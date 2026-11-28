@@ -78,6 +78,7 @@
             android:exported="false" />
         <activity android:name=".ManaControlCenterActivity" android:exported="false" />
         <activity android:name=".ManaSystemStatusActivity" android:exported="false" />
+        <activity android:name=".ManaRecoveryHubActivity" android:exported="false" />
         <activity android:name=".ManaDiagnosticsActivity" android:exported="false" />
         <provider
             android:name="androidx.core.content.FileProvider"
