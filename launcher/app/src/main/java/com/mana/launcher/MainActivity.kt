@@ -695,6 +695,11 @@ class MainActivity : Activity() {
             "Открыть центр управления"
         ) { startActivity(Intent(this, ManaControlCenterActivity::class.java)) }
         addDashboardCard(
+            "Центр восстановления MANA",
+            "Безопасная диагностика автомобиля и подключений, восстановление сетевых настроек через Android и проверка системы MANA.",
+            "Открыть восстановление"
+        ) { startActivity(Intent(this, ManaRecoveryHubActivity::class.java)) }
+        addDashboardCard(
             "Настройки MANA",
             "Голос, аватар, память, разрешения, подключаемые сервисы и состояние движка.",
             "Открыть настройки"
