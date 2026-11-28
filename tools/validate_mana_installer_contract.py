@@ -17,6 +17,7 @@ wallpaper_studio = (root / "launcher/app/src/main/java/com/mana/launcher/ManaWal
 wallpaper_worker = (root / "launcher/app/src/main/java/com/mana/launcher/ManaWallpaperWorker.kt").read_text()
 avatar_studio = (root / "launcher/app/src/main/java/com/mana/launcher/ManaAvatarPreviewActivity.kt").read_text()
 control_center = (root / "launcher/app/src/main/java/com/mana/launcher/ManaControlCenterActivity.kt").read_text()
+recovery_hub = (root / "launcher/app/src/main/java/com/mana/launcher/ManaRecoveryHubActivity.kt").read_text()
 android_manifest = (root / "launcher/app/src/main/AndroidManifest.xml").read_text()
 app_gradle = (root / "launcher/app/build.gradle.kts").read_text()
 requirements = (root / "docs/MANA_GENESIS_4_0_NON_NEGOTIABLE_REQUIREMENTS_AND_GAPS.md").read_text()
@@ -35,7 +36,11 @@ for required in (
     "activateCompletedModelDownload()",
     "startModelProgressUpdates()",
     "startGemmaDownload(catalog)",
-    "hasAcknowledgedGemmaLicense()",
+    "catalog.acknowledgeGemmaLicense()",
+    "chooseBundledModelArchive()",
+    "importBundledModelArchive",
+    "ZipInputStream",
+    "Автоматически извлечь из Ω ZIP",
 ):
     assert required in activity, f"Installer UI/flow missing: {required}"
 
@@ -93,6 +98,16 @@ for required in (
 ):
     assert required in control_center, f"Control center feature missing: {required}"
 assert ".ManaControlCenterActivity" in android_manifest
+assert ".ManaRecoveryHubActivity" in android_manifest
+for required in (
+    "ВОССТАНОВЛЕНИЕ АВТОМОБИЛЯ",
+    "ВОССТАНОВЛЕНИЕ СВЯЗИ",
+    "ВОССТАНОВЛЕНИЕ СИСТЕМЫ",
+    "ACTION_BLUETOOTH_SETTINGS",
+    "ACTION_WIRELESS_SETTINGS",
+):
+    assert required in recovery_hub, f"Recovery hub contract missing: {required}"
+
 lock_screen = (root / "launcher/app/src/main/java/com/mana/launcher/ManaLockScreenActivity.kt").read_text()
 for required in (
     "MANA  •  GENESIS 4.0",
