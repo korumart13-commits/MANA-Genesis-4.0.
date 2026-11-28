@@ -86,8 +86,8 @@ class MainActivity : Activity() {
     private var apps: List<ResolveInfo> = emptyList()
     private val voiceRequestCode = 4107
     private val modelRequestCode = 4108
-    private val bundledModelFolderRequestCode = 4115
-    private val bundledModelArchiveRequestCode = 4116
+    private val bundledModelFolderRequestCode = 4117
+    private val bundledModelArchiveRequestCode = 4118
     private val secureAccessRequestCode = 4114
     private lateinit var localRuntime: LocalModelRuntime
     private lateinit var cloudGateway: ManaCloudGateway
