@@ -473,14 +473,76 @@ jobs:
           (cd release/offline && zip -0 -q -r ../MANA-Omega-FULL-INSTALLER.zip Ω/)
           sha256sum release/MANA-Omega-FULL-INSTALLER.zip > release/MANA-Omega-FULL-INSTALLER.zip.sha256
 
-      - name: Upload one-button MANA installer and source bundle
+      - name: Split complete Omega installer into verified download parts
+        run: |
+          set -euo pipefail
+          mkdir -p release/omega-parts
+          split -b 400m -d -a 2 --additional-suffix=.part release/MANA-Omega-FULL-INSTALLER.zip release/omega-parts/MANA-Omega-FULL-INSTALLER.zip.part-
+          cp release/MANA-Omega-FULL-INSTALLER.zip.sha256 release/omega-parts/
+          (cd release/omega-parts && sha256sum MANA-Omega-FULL-INSTALLER.zip.part-* > PARTS-SHA256SUMS.txt)
+      - name: Upload Omega installer part 00
         uses: actions/upload-artifact@v4
         with:
-          name: MANA-Omega-FULL-INSTALLER
+          name: MANA-Omega-Installer-part-00
+          path: release/omega-parts/MANA-Omega-FULL-INSTALLER.zip.part-00
+          compression-level: 0
+          retention-days: 30
+      - name: Upload Omega installer part 01
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-Omega-Installer-part-01
+          path: release/omega-parts/MANA-Omega-FULL-INSTALLER.zip.part-01
+          compression-level: 0
+          retention-days: 30
+      - name: Upload Omega installer part 02
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-Omega-Installer-part-02
+          path: release/omega-parts/MANA-Omega-FULL-INSTALLER.zip.part-02
+          compression-level: 0
+          retention-days: 30
+      - name: Upload Omega installer part 03
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-Omega-Installer-part-03
+          path: release/omega-parts/MANA-Omega-FULL-INSTALLER.zip.part-03
+          compression-level: 0
+          retention-days: 30
+      - name: Upload Omega installer part 04
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-Omega-Installer-part-04
+          path: release/omega-parts/MANA-Omega-FULL-INSTALLER.zip.part-04
+          compression-level: 0
+          retention-days: 30
+      - name: Upload Omega installer part 05
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-Omega-Installer-part-05
+          path: release/omega-parts/MANA-Omega-FULL-INSTALLER.zip.part-05
+          compression-level: 0
+          retention-days: 30
+      - name: Upload Omega installer part 06
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-Omega-Installer-part-06
+          path: release/omega-parts/MANA-Omega-FULL-INSTALLER.zip.part-06
+          compression-level: 0
+          retention-days: 30
+      - name: Upload Omega installer part 07
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-Omega-Installer-part-07
+          path: release/omega-parts/MANA-Omega-FULL-INSTALLER.zip.part-07
+          compression-level: 0
+          retention-days: 30
+      - name: Upload Omega installer checksums and join manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-Omega-Installer-MANIFEST
           path: |
-            release/MANA-Omega-FULL-INSTALLER.zip
-            release/MANA-Omega-FULL-INSTALLER.zip.sha256
-          if-no-files-found: error
+            release/omega-parts/MANA-Omega-FULL-INSTALLER.zip.sha256
+            release/omega-parts/PARTS-SHA256SUMS.txt
           compression-level: 0
           retention-days: 30
       - name: Package complete tracked MANA source tree
