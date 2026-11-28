@@ -118,7 +118,7 @@ jobs:
           (cd "$ROOT" && sha256sum --check 04_Documentation/SHA256SUMS.txt)
           test -s "$ROOT/02_Android_APK/MANA-Genesis-4.0-debug.apk"
           test -s "$ROOT/03_Local_AI_Gemma_LiteRT/gemma-4-E2B-it.litertlm"
-          test -s "$ROOT/01_Source_Project/ManaK.md"
+          test -s "$ROOT/01_Source_Project/MANA_K_CORE.md"
           du -sh "$ROOT"
 
       - name: Create and integrity-test the complete ZIP
