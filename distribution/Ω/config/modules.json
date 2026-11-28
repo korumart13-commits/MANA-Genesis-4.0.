@@ -25,10 +25,10 @@
       "name": "Local AI engine and Gemma model",
       "required": true,
       "mode": "offline",
-      "status": "LiteRT_LM_runtime_in_source_model_in_full_archive_device_test_pending",
+      "status": "LiteRT_LM_runtime_and_Gemma_weights_in_full_archive_folder_auto_discovery_source_present_physical_inference_test_pending",
       "engine": "LiteRT-LM Android 0.16.1",
       "model": "../models/Gemma/gemma-4-E2B-it.litertlm",
-      "delivery": "APK_runtime_plus_separate_model_file"
+      "delivery": "full_omega_archive_model_with_automatic_folder_discovery_and_verified_activation"
     },
     {
       "id": "brain.internet_research",
@@ -42,6 +42,30 @@
       "name": "Skill research, tests and update proposals",
       "required": true,
       "status": "orchestration_and_policy_source_present_full_autonomous_loop_pending"
+    },
+    {
+      "id": "recovery.vehicle",
+      "name": "MANA Vehicle Recovery and Diagnostics",
+      "required": false,
+      "mode": "read-only-by-default",
+      "status": "safe_bluetooth_guidance_ui_present_obd2_adapter_and_protocol_integration_pending",
+      "safety": "No ECU writes, immobilizer operations, safety-critical control or fault-code clearing."
+    },
+    {
+      "id": "recovery.connectivity",
+      "name": "MANA Connectivity Recovery",
+      "required": false,
+      "mode": "owner-confirmed-android-settings",
+      "status": "safe_settings_handoff_ui_present_live_network_diagnostics_pending",
+      "safety": "No silent radio toggles, network resets or credential changes."
+    },
+    {
+      "id": "recovery.system",
+      "name": "MANA System Recovery",
+      "required": false,
+      "mode": "diagnostics-and-guided-repair",
+      "status": "recovery_hub_ui_present_full_backup_restore_and_device_validation_pending",
+      "safety": "No automatic data wipe, root escalation, bootloader unlock or firmware flashing."
     },
     {
       "id": "memory.local",
