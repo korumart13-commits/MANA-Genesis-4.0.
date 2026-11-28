@@ -1,5 +1,7 @@
 package com.mana.launcher
 
+import androidx.documentfile.provider.DocumentFile
+
 import android.app.Activity
 import android.app.DownloadManager
 import android.Manifest
@@ -83,6 +85,7 @@ class MainActivity : Activity() {
     private var apps: List<ResolveInfo> = emptyList()
     private val voiceRequestCode = 4107
     private val modelRequestCode = 4108
+    private val bundledModelFolderRequestCode = 4115
     private val secureAccessRequestCode = 4114
     private lateinit var localRuntime: LocalModelRuntime
     private lateinit var cloudGateway: ManaCloudGateway
@@ -1473,6 +1476,46 @@ class MainActivity : Activity() {
         startActivityForResult(intent, modelRequestCode)
     }
 
+    /**
+     * The Ω distribution already contains Gemma. The owner selects the extracted
+     * package folder once; MANA finds the exact model file and performs verified
+     * activation itself, without asking the owner to locate/import a model file.
+     */
+    private fun chooseBundledModelFolder() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        startActivityForResult(intent, bundledModelFolderRequestCode)
+    }
+
+    private fun importBundledModelFromFolder(treeUri: Uri) {
+        try {
+            contentResolver.takePersistableUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_: SecurityException) {
+            // A temporary read grant is still valid for this immediate import.
+        }
+        showMessage("Ищу Gemma внутри комплекта MANA Ω…")
+        Thread {
+            try {
+                val root = DocumentFile.fromTreeUri(this, treeUri)
+                    ?: error("Android не предоставил доступ к выбранной папке.")
+                fun findModel(folder: DocumentFile, depth: Int): DocumentFile? {
+                    if (depth > 8) return null
+                    for (entry in folder.listFiles()) {
+                        if (entry.isFile && entry.name == ManaModelCatalog.MODEL_FILE) return entry
+                        if (entry.isDirectory) findModel(entry, depth + 1)?.let { return it }
+                    }
+                    return null
+                }
+                val model = findModel(root, 0)
+                    ?: error("В выбранной папке не найден ${ManaModelCatalog.MODEL_FILE}. Сначала распакуй единый архив MANA Ω.")
+                runOnUiThread { importModel(model.uri) }
+            } catch (error: Exception) {
+                runOnUiThread { showMessage("Не удалось найти Gemma в комплекте: ${error.message}") }
+            }
+        }.start()
+    }
+
     private fun importModel(uri: Uri) {
         showMessage("Импортирую файл модели…")
         Thread {
@@ -1736,9 +1779,9 @@ class MainActivity : Activity() {
                 catalog.acknowledgeGemmaLicense()
                 startGemmaDownload(catalog)
             }
-            .setPositiveButton("Выбрать Gemma из комплекта") { _, _ ->
+            .setPositiveButton("Автоматически найти в папке MANA Ω") { _, _ ->
                 catalog.acknowledgeGemmaLicense()
-                chooseModelFile()
+                chooseBundledModelFolder()
             }
             .show()
     }
@@ -2055,6 +2098,9 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == modelRequestCode && resultCode == RESULT_OK) {
             data?.data?.let(::importModel)
+        }
+        if (requestCode == bundledModelFolderRequestCode && resultCode == RESULT_OK) {
+            data?.data?.let(::importBundledModelFromFolder)
         }
         if (requestCode == voiceRequestCode && resultCode == RESULT_OK) {
             val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
