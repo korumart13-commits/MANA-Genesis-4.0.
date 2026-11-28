@@ -400,41 +400,49 @@ jobs:
           node --check game/minecraft-bedrock/scripts/mana_bridge.js
           python3 -c 'import json; json.load(open("game/minecraft-bedrock/MANA_Companion_BP/manifest.json", encoding="utf-8"))'
           (cd game/minecraft-bedrock/MANA_Companion_BP && zip -qr "$GITHUB_WORKSPACE/$PACKAGE/game/MANA_Companion_BP.mcpack" manifest.json scripts)
-          cat > "$PACKAGE/README_RU.md" <<'EOF'
-          # MANA XZ — Ω (OMEGA FINAL)
+          mkdir -p "$PACKAGE/00-НАЧНИ-СЮДА" "$PACKAGE/01-УСТАНОВИТЬ-MANA" "$PACKAGE/02-ЛОКАЛЬНЫЙ-ИИ" "$PACKAGE/03-ДОПОЛНИТЕЛЬНО" "$PACKAGE/04-ИСХОДНИКИ"
+          cp "$PACKAGE/README_RU.md" "$PACKAGE/00-НАЧНИ-СЮДА/ИНСТРУКЦИЯ-МАНА.md"
+          cp "$PACKAGE/Launcher/INSTALL_MANA_XZ.apk" "$PACKAGE/01-УСТАНОВИТЬ-MANA/MANA-Genesis-4.0.apk"
+          cp "$PACKAGE/Engine/Inference/Models/Gemma/gemma-4-E2B-it.litertlm" "$PACKAGE/02-ЛОКАЛЬНЫЙ-ИИ/"
+          cat > "$PACKAGE/00-НАЧНИ-СЮДА/ПРОЧИТАЙ-ПЕРЕД-УСТАНОВКОЙ.txt" <<'EOF'
+          MANA GENESIS 4.0 — КОРОТКАЯ ИНСТРУКЦИЯ
 
-          Это полный Android-комплект MANA XZ / MANA Genesis 4.0.
+          1. Открой папку 01-УСТАНОВИТЬ-MANA и установи MANA-Genesis-4.0.apk.
+          2. Если Android спросит, разреши установку приложений из этого файлового менеджера.
+          3. Открой MANA Design Launcher и пройди первоначальную настройку.
+          4. В MANA открой подключение локальной модели и выбери ZIP-комплект MANA Ω, если доступен режим импорта всего комплекта. Если приложение попросит именно файл модели, выбери файл из папки 02-ЛОКАЛЬНЫЙ-ИИ.
+          5. Подтверди условия лицензии Gemma и дождись импорта и проверки целостности.
+          6. Для назначения MANA главным экраном подтверди системный запрос Android.
 
-          ## Что находится в папке
-          - Launcher/INSTALL_MANA_XZ.apk — единственная точка установки Android-приложения MANA Design Launcher.
-          - LiteRT-LM Android runtime, sherpa-onnx Piper runtime и Filament/SceneView входят в APK.
-          - Gemma 4 E2B IT (2,588,147,712 байт) включена в единый ZIP; MANA сама извлекает её из выбранного архива, без ручного выбора файла модели.
-          - Audio/Voice/ru-RU/ — ресурсы Piper Irina; они также упакованы в APK.
-          - Assets/Avatar/ — glTF-модели постоянного 3D-аватара МАНЫ; они также находятся в APK.
-          - Engine/Brain/ и Source/Project/ — исходники MANA Brain и полный исходный проект.
-          - Worlds/ и Games/ — проект MANA Living World и Minecraft Bedrock companion pack.
-          - firmware/ — AOSP local manifest, MANA system modules и RMX5566RU профиль для будущей ROM-интеграции.
-          - design/ и config/ — визуальная система, настройки и статусы всех модулей.
-          - source/MANA-XZ-source-project.zip — полный исходный проект на commit этого CI запуска.
-
-          ## Установка
-          1. Распакуй архив на телефоне; желательно иметь около 8 ГБ свободного места.
-          2. Установи Launcher/INSTALL_MANA_XZ.apk.
-          3. Запусти MANA Design Launcher и выбери Engine/Inference/Models/Gemma/gemma-4-E2B-it.litertlm в системном Android file picker.
-          4. MANA проверит размер и SHA-256 и импортирует модель в приватное хранилище.
-          5. После успешного импорта основной диалог работает локально. Голос Piper и 3D-аватар уже находятся в APK.
-
-          ## Реальные ограничения
-          - APK — debug-прототип приложения, не системная прошивка.
-          - Полноценный AOSP ROM не собран. Firmware tree — исходники/план, не flashable image.
-          - Реальная обработка телефонных вызовов секретарём, Android–Minecraft bridge, Google services OAuth, wearable/car adapters, Shogun/Hydra/Microworld и Adaptive System Merge не выдаются за готовые функции; их состояния перечислены в config/modules.json.
-          - Wallpaper сейчас автоматически создаёт статические изображения только для lock screen с интервалами 15/30/60/180 минут; Android может задерживать WorkManager.
-          - Фоновые исследования работают в рамках ограничений Android; гарантий непрерывной работы 24/7 нет.
-          - MANA Resource Governor использует ориентир 3,548 MB доступной физической RAM для этой модели. Это консервативная внутренняя оценка, не официальное требование Gemma; тест на реальном RMX5566 обязателен.
-          - 16 GB динамического расширения памяти не считается физической RAM.
-
-          Не прошивать содержимое firmware/ и не копировать его в системные разделы Android.
+          Нужно свободное место: ориентировочно не менее 8 ГБ для архива, распаковки и копии модели.
+          APK — Android-приложение-прототип, НЕ прошивка. Не запускай файлы из firmware/ и не прошивай их.
+          Результат установки и запуск на реальном RMX5566 пока не подтверждены физическим тестом.
           EOF
+          cat > "$PACKAGE/README_RU.md" <<'EOF'
+          # MANA Genesis 4.0 — Ω
+
+          ## Начни отсюда
+          Открой папку 00-НАЧНИ-СЮДА и прочитай ПРОЧИТАЙ-ПЕРЕД-УСТАНОВКОЙ.txt.
+
+          ## Быстрая установка
+          1. Установи 01-УСТАНОВИТЬ-MANA/MANA-Genesis-4.0.apk.
+          2. Запусти MANA Design Launcher и пройди настройку.
+          3. Подключи локальную Gemma через экран импорта модели. Используй файл из 02-ЛОКАЛЬНЫЙ-ИИ, если приложение просит сам файл модели; если приложение предлагает импорт полного Ω ZIP, используй этот архив.
+          4. Дождись завершения импорта и проверки целостности.
+
+          ## Комплектация
+          - 01-УСТАНОВИТЬ-MANA/ — APK для установки.
+          - 02-ЛОКАЛЬНЫЙ-ИИ/ — локальная модель Gemma 4 E2B IT.
+          - 03-ДОПОЛНИТЕЛЬНО/ — дополнительные материалы.
+          - 04-ИСХОДНИКИ/ — исходники и технические данные.
+          - Launcher/, Engine/, Assets/, Audio/, firmware/, config/ — полная структура проекта для аудита и совместимости.
+
+          ## Важно
+          APK — debug-подписанный Android-прототип, не системная прошивка. Полноценный AOSP ROM не собран; firmware/ нельзя прошивать или копировать в системные разделы. Реальная работа на физическом RMX5566 пока не тестировалась. Android не гарантирует фоновую работу 24/7. Некоторые заявленные интеграции и модули пока являются прототипами или планами.
+          EOF
+          cp "$PACKAGE/Audio/Voice/ru-RU/"* "$PACKAGE/03-ДОПОЛНИТЕЛЬНО/" 2>/dev/null || true
+          cp "$PACKAGE/Source/Project/"*.zip "$PACKAGE/04-ИСХОДНИКИ/" 2>/dev/null || true
+          
           APK_SHA256="$(sha256sum "$PACKAGE/Launcher/INSTALL_MANA_XZ.apk" | awk '{print $1}')"
           MODEL_SHA256="$(sha256sum "$PACKAGE/Engine/Inference/Models/Gemma/gemma-4-E2B-it.litertlm" | awk '{print $1}')"
           cat > "$PACKAGE/BUILD_REPORT_RU.txt" <<EOF
