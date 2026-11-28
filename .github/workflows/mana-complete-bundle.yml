@@ -2,11 +2,6 @@ name: MANA Genesis 4.0 Complete Bundle
 
 on:
   workflow_dispatch:
-  workflow_run:
-    workflows:
-      - "MANA Launcher — Gradle source verification"
-    types: [completed]
-    branches: [main]
 
 permissions:
   actions: read
