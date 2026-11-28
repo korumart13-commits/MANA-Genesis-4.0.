@@ -52,6 +52,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import java.util.Locale
+import java.util.zip.ZipInputStream
 import kotlin.math.max
 import com.mana.os.core.EncryptedFileManaDiaryStore
 import com.mana.os.core.ManaDiaryService
@@ -86,6 +87,7 @@ class MainActivity : Activity() {
     private val voiceRequestCode = 4107
     private val modelRequestCode = 4108
     private val bundledModelFolderRequestCode = 4115
+    private val bundledModelArchiveRequestCode = 4116
     private val secureAccessRequestCode = 4114
     private lateinit var localRuntime: LocalModelRuntime
     private lateinit var cloudGateway: ManaCloudGateway
@@ -1493,6 +1495,90 @@ class MainActivity : Activity() {
         startActivityForResult(intent, bundledModelFolderRequestCode)
     }
 
+    private fun chooseBundledModelArchive() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/zip"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        startActivityForResult(intent, bundledModelArchiveRequestCode)
+    }
+
+    /** Extracts only Gemma from the complete Ω ZIP; no manual unpacking or model-file selection. */
+    private fun importBundledModelArchive(uri: Uri) {
+        showMessage("Ищу и извлекаю Gemma из архива MANA Ω…")
+        Thread {
+            val directory = File(filesDir, "mana-models").apply { mkdirs() }
+            val target = File(directory, "selected-model.litertlm")
+            val temp = File.createTempFile("mana-gemma-", ".part", directory)
+            try {
+                require(directory.usableSpace >= ManaModelCatalog.MODEL_SIZE + 256L * 1024L * 1024L) {
+                    "Для Gemma требуется около 2,59 ГБ свободного места и дополнительный резерв."
+                }
+                val digest = MessageDigest.getInstance("SHA-256")
+                var copied = 0L
+                var found = false
+                val raw = contentResolver.openInputStream(uri) ?: error("Не удалось открыть ZIP-архив MANA Ω.")
+                ZipInputStream(BufferedInputStream(raw)).use { zip ->
+                    while (true) {
+                        val entry = zip.nextEntry ?: break
+                        if (!entry.isDirectory && entry.name.substringAfterLast('/') == ManaModelCatalog.MODEL_FILE) {
+                            found = true
+                            FileOutputStream(temp).use { fileOutput ->
+                                BufferedOutputStream(fileOutput).use { output ->
+                                    val buffer = ByteArray(1024 * 1024)
+                                    while (true) {
+                                        val count = zip.read(buffer)
+                                        if (count < 0) break
+                                        copied += count
+                                        require(copied <= ManaModelCatalog.MODEL_SIZE) { "Размер модели в архиве превышает ожидаемый." }
+                                        digest.update(buffer, 0, count)
+                                        output.write(buffer, 0, count)
+                                    }
+                                    output.flush()
+                                    fileOutput.fd.sync()
+                                }
+                            }
+                            zip.closeEntry()
+                            break
+                        }
+                        zip.closeEntry()
+                    }
+                }
+                require(found) { "В выбранном ZIP не найдена Gemma. Выбери полный архив MANA Ω." }
+                require(copied == ManaModelCatalog.MODEL_SIZE) {
+                    "Размер Gemma не совпадает с официальным: ожидалось ${ManaModelCatalog.MODEL_SIZE}, получено $copied."
+                }
+                val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+                require(hash == OFFICIAL_GEMMA_4_E2B_SHA256) { "SHA-256 Gemma не совпал с официальным значением. Модель не установлена." }
+                Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+                File(directory, "selected-model.sha256").writeText("$hash  selected-model.litertlm\\n")
+                runOnUiThread {
+                    modelStatus?.text = "Загружаю Gemma в LiteRT-LM…"
+                    localRuntime.load(target) { result ->
+                        runOnUiThread {
+                            result.onSuccess { name ->
+                                stopModelProgressUpdates()
+                                modelStatus?.text = "Локальная модель готова: $name"
+                                chatOutput?.text = "Gemma извлечена из комплекта MANA Ω и подключена к локальному MANA Brain."
+                                showMessage("Gemma найдена, проверена и подключена.")
+                            }.onFailure { error ->
+                                stopModelProgressUpdates()
+                                modelStatus?.text = "Ошибка запуска Gemma"
+                                chatOutput?.text = error.message ?: "Не удалось запустить локальную модель."
+                                showMessage("Модель проверена, но LiteRT-LM не смог её запустить: ${error.message}")
+                            }
+                        }
+                    }
+                }
+            } catch (error: Exception) {
+                runOnUiThread { showMessage("Не удалось извлечь Gemma из комплекта: ${error.message}") }
+            } finally {
+                if (temp.exists()) temp.delete()
+            }
+        }.start()
+    }
+
     private fun importBundledModelFromFolder(treeUri: Uri) {
         try {
             contentResolver.takePersistableUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -1771,22 +1857,18 @@ class MainActivity : Activity() {
     private fun downloadOfficialModel() {
         val catalog = modelCatalog
         if (catalog == null) { showMessage("Хранилище загрузок Android недоступно."); return }
-        val message = if (catalog.hasAcknowledgedGemmaLicense()) {
-            "Gemma 4 E2B уже включена в установочный ZIP и распространяется по Apache 2.0. Выбери её файл в распакованной папке MANA — приложение скопирует модель в защищённое хранилище, проверит точный размер и SHA-256, а затем подключит её. Если ZIP недоступен, можно скачать модель по Wi-Fi."
-        } else {
-            "Gemma 4 E2B занимает около 2,59 ГБ и уже включена в полный установочный ZIP. Перед импортом ознакомься с лицензией Apache 2.0, включённой в ZIP. После выбора корневой папки комплекта MANA сама найдёт Gemma, проверит размер и SHA-256 и подключит её. Отдельно выбирать файл модели не нужно. Нажатие кнопки подтверждает ознакомление с лицензией Apache 2.0."
-        }
+        val message = "Gemma 4 E2B уже включена в единый архив MANA Ω (около 2,59 ГБ). Ознакомься с Apache License 2.0. Затем выбери сам ZIP-архив один раз: MANA сама извлечёт только Gemma, проверит точный размер и SHA-256, скопирует её в приватное хранилище и подключит к локальному Brain. Вручную распаковывать комплект или выбирать отдельный файл модели не нужно."
         AlertDialog.Builder(this)
             .setTitle("Gemma 4 E2B · лицензия Apache 2.0")
             .setMessage(message)
             .setNegativeButton("Отмена", null)
-            .setNeutralButton("Скачать по Wi-Fi") { _, _ ->
-                catalog.acknowledgeGemmaLicense()
-                startGemmaDownload(catalog)
-            }
-            .setPositiveButton("Автоматически найти в папке MANA Ω") { _, _ ->
+            .setNeutralButton("Найти в папке комплекта") { _, _ ->
                 catalog.acknowledgeGemmaLicense()
                 chooseBundledModelFolder()
+            }
+            .setPositiveButton("Автоматически извлечь из Ω ZIP") { _, _ ->
+                catalog.acknowledgeGemmaLicense()
+                chooseBundledModelArchive()
             }
             .show()
     }
@@ -2106,6 +2188,9 @@ class MainActivity : Activity() {
         }
         if (requestCode == bundledModelFolderRequestCode && resultCode == RESULT_OK) {
             data?.data?.let(::importBundledModelFromFolder)
+        }
+        if (requestCode == bundledModelArchiveRequestCode && resultCode == RESULT_OK) {
+            data?.data?.let(::importBundledModelArchive)
         }
         if (requestCode == voiceRequestCode && resultCode == RESULT_OK) {
             val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
