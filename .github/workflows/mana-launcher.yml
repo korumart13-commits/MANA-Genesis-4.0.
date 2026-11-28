@@ -103,7 +103,17 @@ jobs:
           assert "Локальная модель ещё не установлена" in owner
           assert "pendingCallbacks.forEach" in owner
           assert "fun acknowledgeGemmaLicense()" in catalog
-          assert "Выбрать Gemma из комплекта" in activity
+          assert "Автоматически найти в папке MANA Ω" in activity
+          assert "ACTION_OPEN_DOCUMENT_TREE" in activity
+          assert "DocumentFile.fromTreeUri" in activity
+          assert "findModel(root, 0)" in activity
+          recovery = Path("launcher/app/src/main/java/com/mana/launcher/ManaRecoveryHubActivity.kt").read_text()
+          assert "ВОССТАНОВЛЕНИЕ АВТОМОБИЛЯ" in recovery
+          assert "ВОССТАНОВЛЕНИЕ СВЯЗИ" in recovery
+          assert "ВОССТАНОВЛЕНИЕ СИСТЕМЫ" in recovery
+          assert "ACTION_BLUETOOTH_SETTINGS" in recovery
+          assert "ACTION_WIRELESS_SETTINGS" in recovery
+          assert "ManaRecoveryHubActivity" in manifest
           assert "catalog.acknowledgeGemmaLicense()" in activity
           assert "copied == ManaModelCatalog.MODEL_SIZE" in activity
           assert "initializeFromService(" not in activity
