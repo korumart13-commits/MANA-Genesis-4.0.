@@ -1552,7 +1552,7 @@ class MainActivity : Activity() {
                 val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
                 require(hash == OFFICIAL_GEMMA_4_E2B_SHA256) { "SHA-256 Gemma не совпал с официальным значением. Модель не установлена." }
                 Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-                File(directory, "selected-model.sha256").writeText("$hash  selected-model.litertlm\\n")
+                File(directory, "selected-model.sha256").writeText("$hash  selected-model.litertlm\n")
                 runOnUiThread {
                     modelStatus?.text = "Загружаю Gemma в LiteRT-LM…"
                     localRuntime.load(target) { result ->
