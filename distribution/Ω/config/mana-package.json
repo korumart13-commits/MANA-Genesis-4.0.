@@ -42,11 +42,14 @@
       "sizeBytes": 2588147712,
       "sha256": "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c",
       "includedInFullOmegaArchive": true,
-      "ownerMustConfirmLicenseAndImport": true,
+      "ownerMustConfirmLicenseAndImport": false,
       "offlineAfterSuccessfulImport": true,
       "physicalDeviceBenchmarkRequired": true,
       "minimumAvailablePhysicalRamMb": 3548,
-      "memoryGate": "conservative_app_estimate_not_vendor_minimum"
+      "memoryGate": "conservative_app_estimate_not_vendor_minimum",
+      "ownerMustAcknowledgeLicense": true,
+      "activation": "select_extracted_omega_folder_once_mana_auto_discovers_copies_verifies_and_loads_model",
+      "manualModelFileSelectionRequired": false
     },
     "internetResearch": true,
     "selfDevelopment": true,
@@ -74,7 +77,10 @@
     "bootBranding": "MANA_future_ROM_requirement",
     "shogunOrchestrator": "planned_internal_subsystem",
     "hydraCapabilityLayer": "planned_internal_subsystem",
-    "microworld": "planned"
+    "microworld": "planned",
+    "vehicleRecovery": "safe_bluetooth_guidance_only_obd2_integration_pending",
+    "connectivityRecovery": "android_settings_handoff_live_diagnostics_pending",
+    "systemRecovery": "read_only_diagnostics_and_guided_settings_no_wipe_or_flash"
   },
   "security": {
     "verifyHashes": true,
@@ -87,14 +93,17 @@
     "noSilentFirmwareChanges": true
   },
   "notes": [
-    "The APK includes the local inference runtime and offline Russian voice assets; the Gemma model is a separate file inside the complete Ω archive and must be imported through Android's file picker after license acknowledgement.",
+    "The complete Ω archive contains Gemma 4 E2B. After the owner acknowledges Apache 2.0 and selects the extracted Ω folder once, MANA automatically discovers the exact model file, verifies its size and SHA-256, copies it into private storage and activates it; no separate model-file selection is required.",
     "The presence of source code and model weights does not prove that inference is stable on the physical RMX5566 device.",
     "Android background scheduling is best-effort and does not guarantee uninterrupted 24/7 execution.",
     "A full ROM remains a separate future deliverable requiring exact OEM platform inputs and device validation.",
     "The 16 GB dynamic RAM expansion reported by the owner is not treated as physical RAM; the app governor reads Android ActivityManager memory.",
     "The 3,548 MB free-memory gate is an internal MANA estimate, not an official Gemma minimum. Actual RMX5566 performance and memory use require a physical-device benchmark.",
     "Shogun, Hydra, Microworld, Adaptive System Merge, Google services connectors and MANA boot branding are architecture targets; see config/modules.json for truthful implementation states.",
-    "Android WorkManager and foreground-service scheduling are best-effort; uninterrupted 24/7 operation is not guaranteed by Android."
+    "Android WorkManager and foreground-service scheduling are best-effort; uninterrupted 24/7 operation is not guaranteed by Android.",
+    "Vehicle recovery currently provides safe Bluetooth pairing guidance only; OBD-II adapter/protocol support and all vehicle diagnostics require separate implementation and physical validation. No ECU write or safety-critical control.",
+    "Connectivity recovery currently opens owner-controlled Android network settings; automatic network repair is not claimed.",
+    "System recovery currently provides MANA diagnostics and safe Android settings handoffs; no automatic factory reset, data wipe, root, bootloader unlock or firmware flash."
   ],
   "productIdentity": {
     "productName": "MANA",
