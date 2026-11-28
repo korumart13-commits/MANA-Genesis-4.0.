@@ -96,6 +96,9 @@ jobs:
               fi
               sleep 55
             done
+            adb logcat -d > "$GITHUB_WORKSPACE/emulator-results/full-logcat.txt"
+            adb logcat -d -b crash > "$GITHUB_WORKSPACE/emulator-results/crash-buffer.txt"
+            adb shell dumpsys activity exit-info com.mana.launcher > "$GITHUB_WORKSPACE/emulator-results/exit-info.txt"
             if grep -E 'FATAL EXCEPTION|Fatal signal|SIGSEGV|ANR in com\.mana\.launcher' "$GITHUB_WORKSPACE/emulator-results/full-logcat.txt"; then
               echo "Crash/ANR signature detected in emulator log" >&2
               exit 1
