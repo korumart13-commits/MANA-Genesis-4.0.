@@ -1857,19 +1857,23 @@ class MainActivity : Activity() {
     private fun downloadOfficialModel() {
         val catalog = modelCatalog
         if (catalog == null) { showMessage("Хранилище загрузок Android недоступно."); return }
-        val message = "Gemma 4 E2B уже включена в единый архив MANA Ω (около 2,59 ГБ). Ознакомься с Apache License 2.0. Затем выбери сам ZIP-архив один раз: MANA сама извлечёт только Gemma, проверит точный размер и SHA-256, скопирует её в приватное хранилище и подключит к локальному Brain. Вручную распаковывать комплект или выбирать отдельный файл модели не нужно."
+        val message = "Gemma 4 E2B уже включена в единый архив MANA Ω (около 2,59 ГБ). Ознакомься с Apache License 2.0. Выбери один вариант: MANA автоматически извлечёт Gemma из ZIP, найдёт её в папке комплекта или загрузит по Wi-Fi. Во всех случаях MANA проверит размер и SHA-256 и сама подключит модель. Отдельно выбирать файл модели не нужно."
         AlertDialog.Builder(this)
             .setTitle("Gemma 4 E2B · лицензия Apache 2.0")
             .setMessage(message)
+            .setItems(arrayOf(
+                "Автоматически извлечь из Ω ZIP",
+                "Найти в папке комплекта",
+                "Загрузить по Wi-Fi"
+            )) { _, which ->
+                catalog.acknowledgeGemmaLicense()
+                when (which) {
+                    0 -> chooseBundledModelArchive()
+                    1 -> chooseBundledModelFolder()
+                    2 -> startGemmaDownload(catalog)
+                }
+            }
             .setNegativeButton("Отмена", null)
-            .setNeutralButton("Найти в папке комплекта") { _, _ ->
-                catalog.acknowledgeGemmaLicense()
-                chooseBundledModelFolder()
-            }
-            .setPositiveButton("Автоматически извлечь из Ω ZIP") { _, _ ->
-                catalog.acknowledgeGemmaLicense()
-                chooseBundledModelArchive()
-            }
             .show()
     }
 
