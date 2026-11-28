@@ -1,6 +1,7 @@
 package com.mana.launcher
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.WallpaperManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -10,6 +11,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Shader
 import android.os.Bundle
+import android.os.Debug
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -33,7 +35,7 @@ class ManaWallpaperStudioActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 28, 24, 24)
-            setBackgroundColor(background)
+            setBackgroundColor(this@ManaWallpaperStudioActivity.background)
         }
         root.addView(TextView(this).apply {
             text = "MANA • ОБОИ ЭКРАНА БЛОКИРОВКИ"
@@ -43,12 +45,12 @@ class ManaWallpaperStudioActivity : Activity() {
         root.addView(TextView(this).apply {
             text = "Мана сама создаёт новую иллюстрацию и обновляет только экран блокировки. Рабочий стол лаунчера не затрагивается. Генерация работает локально, без интернета."
             textSize = 14f
-            setTextColor(foreground)
+            setTextColor(this@ManaWallpaperStudioActivity.foreground)
             setPadding(0, 12, 0, 16)
         })
-        val ram = ManaResourceGovernor.snapshot(this)
+        val ram = memorySummary()
         root.addView(TextView(this).apply {
-            text = "РАСХОД ПАМЯТИ • доступно ${ram.availableRamMb} МБ из ${ram.totalRamMb} МБ • приложение ${ram.appPssMb} МБ"
+            text = ram
             textSize = 12f
             setTextColor(0xFF9EDCFF.toInt())
             setPadding(0, 0, 0, 16)
@@ -59,7 +61,7 @@ class ManaWallpaperStudioActivity : Activity() {
             recreate()
         })
         root.addView(button("Изменить частоту • сейчас ${rotationMinutes()} мин") {
-            val next = when (rotationMinutes()) { 15 -> 30; 30 -> 60; 60 -> 180; else -> 15 }
+            val next = when (rotationMinutes()) { 15L -> 30; 30L -> 60; 60L -> 180; else -> 15 }
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putInt(KEY_INTERVAL, next).apply()
             if (isRotationEnabled()) scheduleRotation()
             android.widget.Toast.makeText(this, "Новая частота: каждые $next минут", android.widget.Toast.LENGTH_SHORT).show()
@@ -72,6 +74,16 @@ class ManaWallpaperStudioActivity : Activity() {
             setPadding(0, 18, 0, 0)
         })
         setContentView(root)
+    }
+
+    private fun memorySummary(): String {
+        val manager = getSystemService(ACTIVITY_SERVICE) as ActivityManager
+        val memory = ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(memory)
+        val availableMb = memory.availMem / (1024L * 1024L)
+        val totalMb = memory.totalMem / (1024L * 1024L)
+        val appPssMb = Debug.getPss() / 1024L
+        return "РАСХОД ПАМЯТИ • доступно $availableMb МБ из $totalMb МБ • приложение $appPssMb МБ"
     }
 
     private fun button(title: String, click: () -> Unit) = Button(this).apply {
