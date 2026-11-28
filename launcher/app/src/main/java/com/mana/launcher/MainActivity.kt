@@ -1013,7 +1013,7 @@ class MainActivity : Activity() {
         overlay.addView(label("MANA • локальный интеллект", 13, textColor, true).apply {
             setPadding(0, dp(12), 0, dp(5))
         })
-        modelStatus = label(if (localRuntime.isReady()) "Модель: ${localRuntime.modelName()}" else "Модель не выбрана • импортируй .litertlm", 11, muted, false)
+        modelStatus = label(if (localRuntime.isReady()) "Модель: ${localRuntime.modelName()}" else "Gemma ещё не активирована • установи комплект Ω", 11, muted, false)
         overlay.addView(modelStatus)
         overlay.addView(action("Выбрать локальную модель (.litertlm)") { chooseModelFile() }.apply {
             setPadding(0, dp(10), 0, dp(10))
@@ -1774,7 +1774,7 @@ class MainActivity : Activity() {
         val message = if (catalog.hasAcknowledgedGemmaLicense()) {
             "Gemma 4 E2B уже включена в установочный ZIP и распространяется по Apache 2.0. Выбери её файл в распакованной папке MANA — приложение скопирует модель в защищённое хранилище, проверит точный размер и SHA-256, а затем подключит её. Если ZIP недоступен, можно скачать модель по Wi-Fi."
         } else {
-            "Gemma 4 E2B занимает около 2,59 ГБ и уже включена в полный установочный ZIP. Перед импортом ознакомься с лицензией Apache 2.0, включённой в ZIP. После выбора файла MANA проверит точный размер и SHA-256. Нажатие одной из кнопок подтверждает, что ты ознакомился с лицензией. Если не хочешь импортировать файл из ZIP, MANA может загрузить его автоматически по Wi-Fi."
+            "Gemma 4 E2B занимает около 2,59 ГБ и уже включена в полный установочный ZIP. Перед импортом ознакомься с лицензией Apache 2.0, включённой в ZIP. После выбора корневой папки комплекта MANA сама найдёт Gemma, проверит размер и SHA-256 и подключит её. Отдельно выбирать файл модели не нужно. Нажатие кнопки подтверждает ознакомление с лицензией Apache 2.0."
         }
         AlertDialog.Builder(this)
             .setTitle("Gemma 4 E2B · лицензия Apache 2.0")
