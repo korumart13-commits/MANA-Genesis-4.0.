@@ -107,3 +107,40 @@ Guardian использует только предоставленные Androi
 Ранее выданная debug APK проходила compile/unit/archive checks, но пользователь сообщал о случайных вылетах через разное время. Приложение на устройстве удалено, crash log отсутствует, поэтому точная первопричина пока неизвестна. Не объявлять проблему исправленной по одному успешному build или emulator smoke test.
 
 Следующая сборка должна пройти отдельный emulator lifecycle soak и модельный inference test. После этого требуется реальная проверка на RMX5566. Если эмулятор или тесты выявят падение, сначала исправить причину и повторить весь release gate, а не выдавать новый APK «на удачу».
+
+
+## 11. Maximum autonomy — continuous, supervised evolution
+
+**Product goal:** MANA should make the greatest practical progress independently while the device is available, without pretending Android grants unrestricted or permanent execution. Autonomy means independently planning and carrying out reversible, low-risk work; it does not mean bypassing Android security or silently taking consequential actions.
+
+### 11.1 Continuous operating loop
+The single MANA Brain coordinates a checkpointed loop:
+1. Observe permitted inputs: user commands, app/device health exposed by public APIs, opted-in sensors, and approved internet sources.
+2. Normalize and classify information; record provenance, timestamp, confidence, and applicable privacy scope.
+3. Retrieve relevant encrypted local memory and compare new information with existing knowledge.
+4. Form a bounded task plan with objective, expected benefit, resource budget, permissions, and stop conditions.
+5. Execute safe research, indexing, summarization, diagnostics, and isolated tests.
+6. Evaluate results; reject unsupported claims and failed changes.
+7. Save a checkpoint and a concise evolution/learning journal entry.
+8. Surface meaningful findings, proposed skills, and update candidates to the user.
+
+Every task must be resumable after process death or reboot. WorkManager/JobScheduler and foreground services are used according to Android policy; jobs use constraints, backoff, quotas, battery/network conditions, and cancellation. Do not use infinite loops, hidden persistence, or repeated service restarts to evade OS limits.
+
+### 11.2 Autonomy levels and action gates
+- **Independent:** local organization, permitted research, indexing, summarization, health checks, diagnostics, test generation, and sandboxed candidate code changes.
+- **Prepare and propose:** permission requests, system-setting changes, app installation/update, model downloads, firmware work, messages/calls, data sharing, payments, and any action with external or irreversible effects.
+- **Never autonomous:** bypassing lock screen, Verified Boot, Android sandbox, permission prompts, consent indicators, or silently recording people.
+
+MANA explains the purpose of a permission, opens the official Android settings/permission flow, and verifies the resulting grant. A grant does not guarantee continuous background access; camera/microphone use must be user-visible and comply with foreground-service and platform restrictions.
+
+### 11.3 Resource-aware scheduling
+Before expensive inference, indexing, camera analysis, or model updates, check available memory/storage, battery/thermal state, network constraints, and device idle state. Defer or reduce work when resources are low. Enforce bounded queues, concurrency limits, timeouts, cancellation, and a safe neutral avatar state if Brain or rendering becomes unavailable. Do not assume the full 2.59 GB model fits merely because storage is available.
+
+### 11.4 Evolution and self-update pipeline
+MANA may independently draft code and configuration candidates from verified findings, but must keep them isolated from the active installation. Each candidate records source revision, changed files, tests, resource impact, security review, model/runtime compatibility, and rollback plan. Require reproducible CI, signed artifacts, SHA-256 verification, backup, and explicit user approval before installing any update. Failed candidates are discarded; the last known-good version remains available.
+
+### 11.5 Evidence and user control
+Expose a readable status for each capability: READY, RUNNING, PAUSED_BY_ANDROID, NEEDS_PERMISSION, RESOURCE_LIMITED, MODEL_MISSING, TEST_FAILED, or PROPOSAL_PENDING. Maintain an audit trail of task start/stop, source provenance, permission state, model/runtime version, test outcome, and user approvals. Provide pause/resume controls, data export/deletion, and clear sensor-use indicators. Do not represent simulated emotion states as subjective human feelings.
+
+### 11.6 Release gates for autonomy
+Autonomy is not considered operational until tests prove: work resumes from checkpoints after process death/reboot; scheduler respects battery/network constraints; duplicate jobs are prevented; model/runtime failures do not crash the app; sensor access is visible and permission-gated; candidate updates cannot replace the active build before approval; and all failures produce actionable diagnostics. Emulator success must be followed by device validation on RMX5566.
