@@ -30,10 +30,10 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: |
-          platform-tools
-          platforms;android-36
-          build-tools;36.0.0
-          system-images;android-36;google_apis;x86_64
+            platform-tools
+            platforms;android-36
+            build-tools;36.0.0
+            system-images;android-36;google_apis;x86_64
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
