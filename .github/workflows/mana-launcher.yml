@@ -401,9 +401,12 @@ jobs:
           python3 -c 'import json; json.load(open("game/minecraft-bedrock/MANA_Companion_BP/manifest.json", encoding="utf-8"))'
           (cd game/minecraft-bedrock/MANA_Companion_BP && zip -qr "$GITHUB_WORKSPACE/$PACKAGE/game/MANA_Companion_BP.mcpack" manifest.json scripts)
           mkdir -p "$PACKAGE/00-НАЧНИ-СЮДА" "$PACKAGE/01-УСТАНОВИТЬ-MANA" "$PACKAGE/02-ЛОКАЛЬНЫЙ-ИИ" "$PACKAGE/03-ДОПОЛНИТЕЛЬНО" "$PACKAGE/04-ИСХОДНИКИ"
-          cp "$PACKAGE/README_RU.md" "$PACKAGE/00-НАЧНИ-СЮДА/ИНСТРУКЦИЯ-МАНА.md"
           cp "$PACKAGE/Launcher/INSTALL_MANA_XZ.apk" "$PACKAGE/01-УСТАНОВИТЬ-MANA/MANA-Genesis-4.0.apk"
-          cp "$PACKAGE/Engine/Inference/Models/Gemma/gemma-4-E2B-it.litertlm" "$PACKAGE/02-ЛОКАЛЬНЫЙ-ИИ/"
+          cat > "$PACKAGE/02-ЛОКАЛЬНЫЙ-ИИ/ГДЕ-МОДЕЛЬ.txt" <<'EOF'
+          Файл Gemma находится в папке Engine/Inference/Models/Gemma/
+          Имя файла: gemma-4-E2B-it.litertlm
+          Он включён в архив один раз, чтобы не занимать лишние 2,6 ГБ дубликатом.
+          EOF
           cat > "$PACKAGE/00-НАЧНИ-СЮДА/ПРОЧИТАЙ-ПЕРЕД-УСТАНОВКОЙ.txt" <<'EOF'
           MANA GENESIS 4.0 — КОРОТКАЯ ИНСТРУКЦИЯ
 
@@ -440,6 +443,7 @@ jobs:
           ## Важно
           APK — debug-подписанный Android-прототип, не системная прошивка. Полноценный AOSP ROM не собран; firmware/ нельзя прошивать или копировать в системные разделы. Реальная работа на физическом RMX5566 пока не тестировалась. Android не гарантирует фоновую работу 24/7. Некоторые заявленные интеграции и модули пока являются прототипами или планами.
           EOF
+          cp "$PACKAGE/README_RU.md" "$PACKAGE/00-НАЧНИ-СЮДА/ИНСТРУКЦИЯ-МАНА.md"
           cp "$PACKAGE/Audio/Voice/ru-RU/"* "$PACKAGE/03-ДОПОЛНИТЕЛЬНО/" 2>/dev/null || true
           cp "$PACKAGE/Source/Project/"*.zip "$PACKAGE/04-ИСХОДНИКИ/" 2>/dev/null || true
           
