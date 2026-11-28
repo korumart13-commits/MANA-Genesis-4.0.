@@ -3,6 +3,7 @@ name: MANA Launcher — Gradle source verification
 on:
   push:
     paths:
+      - 'ManaK.md'
       - 'launcher/**'
       - 'system/mana/**'
       - 'platform/**'
@@ -59,6 +60,8 @@ jobs:
           test ! -e launcher/app/src/main/java/com/mana/brain/ManaBrain.kt
       - name: Validate MANA Engine service ownership boundaries
         run: |
+          test -s ManaK.md
+          grep -F 'Mana K' ManaK.md
           python3 - <<'PY'
           from pathlib import Path
           activity = Path("launcher/app/src/main/java/com/mana/launcher/MainActivity.kt").read_text()
