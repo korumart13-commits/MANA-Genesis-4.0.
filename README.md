@@ -18,7 +18,7 @@ The APK audits only information exposed by Android APIs, marks inaccessible/unkn
 
 ## Mana K — unified AI contract
 
-The single source of truth for MANA identity, brain routing, LiteRT-LM/Gemma integration, encrypted memory, emotion journal, continual learning, Guardian safety, Evolution updates, and crash/stability gates is [ManaK.md](ManaK.md). All AI-related modules must implement this shared contract; do not create duplicate brains or personalities.
+The single source of truth for MANA identity, brain routing, LiteRT-LM/Gemma integration, encrypted memory, emotion journal, continual learning, Guardian safety, Evolution updates, and crash/stability gates is [MANA_K_CORE.md](MANA_K_CORE.md). The earlier ManaK.md is retained only as historical context. All AI-related modules must implement this shared contract; do not create duplicate brains or personalities.
 
 ## Core architecture
 
