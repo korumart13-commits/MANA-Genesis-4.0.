@@ -353,7 +353,7 @@ jobs:
           Закреплённый файл: https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/21c646194210256750db12cfa1e4fdf22bd3ddf1/gemma-4-E2B-it.litertlm
           Лицензия модели Gemma 4: Apache License 2.0; копия лицензии находится в LICENSE-APACHE-2.0.txt.
           Полный файл модели включён в Engine/Inference/Models/Gemma/gemma-4-E2B-it.litertlm внутри этого ZIP.
-          После явного согласия владелец выбирает этот файл в системном Android-пикере; MANA копирует его в закрытое хранилище, проверяет размер и SHA-256, затем подключает.
+          После явного согласия владелец выбирает полный ZIP-архив MANA Ω в системном Android-пикере; MANA сама извлекает модель из архива, проверяет размер и SHA-256, копирует в закрытое хранилище и подключает.
           Альтернативно MANA может загрузить ту же закреплённую версию через Android Download Manager по Wi-Fi.
           EOF
           cp launcher/LOCAL_MODEL_SETUP.md "$PACKAGE/docs/LOCAL_MODEL_SETUP_RU.md"
@@ -372,8 +372,8 @@ jobs:
           Центральная карта: MANA_OMEGA_ENTRY.json. Контрольные суммы: SHA256SUMS.txt.
 
           ВАЖНО:
-          - LiteRT-LM runtime и Piper Irina offline voice входят в APK; файл Gemma (2,588,147,712 байт) находится в Engine/Inference/Models/Gemma.
-          - Рекомендуется около 8 ГБ свободного места для распаковки и импорта модели.
+          - LiteRT-LM runtime и Piper Irina offline voice входят в APK; Gemma (2,588,147,712 байт) находится внутри полного ZIP-архива MANA Ω.
+          - Архив разбит на части меньше 400 МиБ для надёжной загрузки; рекомендуется не менее 8 ГБ свободного места для архива, извлечения и приватной копии модели.
           - MANA проверяет доступную физическую RAM. Динамическое расширение памяти не считается физической RAM.
           - APK — debug-подписанный Android-прототип, не прошивка. Папку firmware/ нельзя прошивать или копировать в системный раздел.
           - MANA Wallpaper генерирует статические изображения только для экрана блокировки; анимированный live wallpaper пока не подтверждён.
@@ -408,7 +408,7 @@ jobs:
           ## Что находится в папке
           - Launcher/INSTALL_MANA_XZ.apk — единственная точка установки Android-приложения MANA Design Launcher.
           - LiteRT-LM Android runtime, sherpa-onnx Piper runtime и Filament/SceneView входят в APK.
-          - Engine/Inference/Models/Gemma/gemma-4-E2B-it.litertlm — локальные веса Gemma 4 E2B IT (2,588,147,712 байт); импортируются один раз через Android file picker.
+          - Gemma 4 E2B IT (2,588,147,712 байт) включена в единый ZIP; MANA сама извлекает её из выбранного архива, без ручного выбора файла модели.
           - Audio/Voice/ru-RU/ — ресурсы Piper Irina; они также упакованы в APK.
           - Assets/Avatar/ — glTF-модели постоянного 3D-аватара МАНЫ; они также находятся в APK.
           - Engine/Brain/ и Source/Project/ — исходники MANA Brain и полный исходный проект.
