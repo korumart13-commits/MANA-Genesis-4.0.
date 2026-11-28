@@ -103,7 +103,7 @@ jobs:
           assert "Локальная модель ещё не установлена" in owner
           assert "pendingCallbacks.forEach" in owner
           assert "fun acknowledgeGemmaLicense()" in catalog
-          assert "Автоматически найти в папке MANA Ω" in activity
+          assert "Найти в папке комплекта" in activity
           assert "ACTION_OPEN_DOCUMENT_TREE" in activity
           assert "DocumentFile.fromTreeUri" in activity
           assert "findModel(root, 0)" in activity
