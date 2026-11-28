@@ -16,6 +16,10 @@ The APK audits only information exposed by Android APIs, marks inaccessible/unkn
 - Build the MANA system layer into AOSP after the device-specific source and recovery gates pass.
 - Preserve the stock boot chain until device-specific sources, recovery and signing are verified.
 
+## Mana K — unified AI contract
+
+The single source of truth for MANA identity, brain routing, LiteRT-LM/Gemma integration, encrypted memory, emotion journal, continual learning, Guardian safety, Evolution updates, and crash/stability gates is [ManaK.md](ManaK.md). All AI-related modules must implement this shared contract; do not create duplicate brains or personalities.
+
 ## Core architecture
 
 The requested Shogun MANA brain, MANA Hydra capability orchestration and MANA Engine integration plan are documented in [docs/SHOGUN_MANA_HYDRA_MANA_ENGINE_ARCHITECTURE.md](docs/SHOGUN_MANA_HYDRA_MANA_ENGINE_ARCHITECTURE.md). Existing MANA Brain code is preserved as the initial inference-routing foundation.
