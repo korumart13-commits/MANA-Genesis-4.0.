@@ -304,7 +304,7 @@ jobs:
           mkdir -p "$PACKAGE"
           cp -a "distribution/Ω/." "$PACKAGE/"
           # One game-style root: preserve the entire tracked MANA source tree beside the runtime payload.
-          mkdir -p "$PACKAGE/Source/Project" "$PACKAGE/Launcher" "$PACKAGE/Engine/Brain" "$PACKAGE/Engine/Runtime" "$PACKAGE/Engine/Inference/Models/Gemma" "$PACKAGE/Data/Memory" "$PACKAGE/Data/Knowledge" "$PACKAGE/Data/Diary" "$PACKAGE/Data/Saves" "$PACKAGE/Assets/Avatar" "$PACKAGE/Assets/Textures" "$PACKAGE/Assets/Materials" "$PACKAGE/Assets/UI" "$PACKAGE/Audio/Voice/ru-RU" "$PACKAGE/Audio/SFX" "$PACKAGE/Worlds/MANA-Living-World" "$PACKAGE/Games/Minecraft-Bedrock" "$PACKAGE/Modules" "$PACKAGE/Config" "$PACKAGE/Updates" "$PACKAGE/Logs" "$PACKAGE/Docs"
+          mkdir -p "$PACKAGE/Source/Project" "$PACKAGE/Launcher" "$PACKAGE/Engine/Brain" "$PACKAGE/Engine/Runtime" "$PACKAGE/Engine/Inference/Models/Gemma" "$PACKAGE/02-ЛОКАЛЬНЫЙ-ИИ" "$PACKAGE/Data/Memory" "$PACKAGE/Data/Knowledge" "$PACKAGE/Data/Diary" "$PACKAGE/Data/Saves" "$PACKAGE/Assets/Avatar" "$PACKAGE/Assets/Textures" "$PACKAGE/Assets/Materials" "$PACKAGE/Assets/UI" "$PACKAGE/Audio/Voice/ru-RU" "$PACKAGE/Audio/SFX" "$PACKAGE/Worlds/MANA-Living-World" "$PACKAGE/Games/Minecraft-Bedrock" "$PACKAGE/Modules" "$PACKAGE/Config" "$PACKAGE/Updates" "$PACKAGE/Logs" "$PACKAGE/Docs"
           git archive HEAD | tar -x -C "$PACKAGE/Source/Project"
           cp "distribution/Ω/MANA_OMEGA_ENTRY.json" "$PACKAGE/MANA_OMEGA_ENTRY.json"
           cp "distribution/Ω/START_HERE_RU.md" "$PACKAGE/START_HERE_RU.md"
@@ -327,10 +327,10 @@ jobs:
           URL="https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/21c646194210256750db12cfa1e4fdf22bd3ddf1/gemma-4-E2B-it.litertlm"
           curl --fail --location --retry 5 --retry-all-errors --connect-timeout 30 --max-time 3600 "$URL" --output "$MODEL"
           echo "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c  $MODEL" | sha256sum --check -
-          cp "$MODEL" "$PACKAGE/Engine/Inference/Models/Gemma/gemma-4-E2B-it.litertlm"
-          test "$(stat -c '%s' "$PACKAGE/Engine/Inference/Models/Gemma/gemma-4-E2B-it.litertlm")" = "2588147712"
-          curl --fail --location --retry 5 --connect-timeout 30 --max-time 120 https://www.apache.org/licenses/LICENSE-2.0.txt --output "$PACKAGE/Engine/Inference/Models/Gemma/LICENSE-APACHE-2.0.txt"
-          cat > "$PACKAGE/Engine/Inference/Models/Gemma/NOTICE.txt" <<'NOTICE'
+          cp "$MODEL" "$PACKAGE/02-ЛОКАЛЬНЫЙ-ИИ/gemma-4-E2B-it.litertlm"
+          test "$(stat -c '%s' "$PACKAGE/02-ЛОКАЛЬНЫЙ-ИИ/gemma-4-E2B-it.litertlm")" = "2588147712"
+          curl --fail --location --retry 5 --connect-timeout 30 --max-time 120 https://www.apache.org/licenses/LICENSE-2.0.txt --output "$PACKAGE/02-ЛОКАЛЬНЫЙ-ИИ/LICENSE-APACHE-2.0.txt"
+          cat > "$PACKAGE/02-ЛОКАЛЬНЫЙ-ИИ/NOTICE.txt" <<'NOTICE'
           Gemma 4 E2B instruction-tuned model weights by Google DeepMind.
           LiteRT-LM package published by litert-community.
           Licensed under the Apache License, Version 2.0; see LICENSE-APACHE-2.0.txt.
@@ -344,7 +344,7 @@ jobs:
           cp -a launcher/app/build/generated/manaVoiceAssets/mana_voice/. "$PACKAGE/Audio/Voice/ru-RU/"
           cp -a game/mana-xz-world/. "$PACKAGE/Worlds/MANA-Living-World/"
           cp -a game/minecraft-bedrock/. "$PACKAGE/Games/Minecraft-Bedrock/"
-          cat > "$PACKAGE/Engine/Inference/Models/Gemma/MODEL_MANIFEST_RU.txt" <<'EOF'
+          cat > "$PACKAGE/02-ЛОКАЛЬНЫЙ-ИИ/MODEL_MANIFEST_RU.txt" <<'EOF'
           Локальная модель MANA Genesis 4.0
           Имя файла: gemma-4-E2B-it.litertlm
           Размер: 2 588 147 712 байт (около 2,59 ГБ)
@@ -352,7 +352,7 @@ jobs:
           Источник: https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm
           Закреплённый файл: https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/21c646194210256750db12cfa1e4fdf22bd3ddf1/gemma-4-E2B-it.litertlm
           Лицензия модели Gemma 4: Apache License 2.0; копия лицензии находится в LICENSE-APACHE-2.0.txt.
-          Полный файл модели включён в Engine/Inference/Models/Gemma/gemma-4-E2B-it.litertlm внутри этого ZIP.
+          Полный файл модели включён в 02-ЛОКАЛЬНЫЙ-ИИ/gemma-4-E2B-it.litertlm внутри этого ZIP.
           После явного согласия владелец выбирает полный ZIP-архив MANA Ω в системном Android-пикере; MANA сама извлекает модель из архива, проверяет размер и SHA-256, копирует в закрытое хранилище и подключает.
           Альтернативно MANA может загрузить ту же закреплённую версию через Android Download Manager по Wi-Fi.
           EOF
@@ -365,7 +365,7 @@ jobs:
           1. Распакуй архив полностью. Все компоненты находятся внутри одной папки Ω.
           2. Установи Launcher/INSTALL_MANA_XZ.apk.
           3. Открой MANA Design Launcher и выполни первоначальную настройку.
-          4. Подтверди лицензию Gemma и выбери Engine/Inference/Models/Gemma/gemma-4-E2B-it.litertlm в Android-пикере.
+          4. Подтверди лицензию Gemma и выбери 02-ЛОКАЛЬНЫЙ-ИИ/gemma-4-E2B-it.litertlm в Android-пикере.
           5. Дождись импорта и проверки SHA-256. После успешной загрузки модель можно использовать офлайн.
           6. 3D-аватар и Piper Irina находятся в APK и дублируются в Assets/Avatar и Audio/Voice/ru-RU для комплекта и аудита.
 
@@ -448,7 +448,7 @@ jobs:
           cp "$PACKAGE/Source/Project/"*.zip "$PACKAGE/04-ИСХОДНИКИ/" 2>/dev/null || true
           
           APK_SHA256="$(sha256sum "$PACKAGE/Launcher/INSTALL_MANA_XZ.apk" | awk '{print $1}')"
-          MODEL_SHA256="$(sha256sum "$PACKAGE/Engine/Inference/Models/Gemma/gemma-4-E2B-it.litertlm" | awk '{print $1}')"
+          MODEL_SHA256="$(sha256sum "$PACKAGE/02-ЛОКАЛЬНЫЙ-ИИ/gemma-4-E2B-it.litertlm" | awk '{print $1}')"
           cat > "$PACKAGE/BUILD_REPORT_RU.txt" <<EOF
           MANA XZ — Ω build report
           Branch: $GITHUB_REF_NAME
@@ -456,7 +456,7 @@ jobs:
           GitHub Actions run: $GITHUB_RUN_ID
           APK: Launcher/INSTALL_MANA_XZ.apk
           APK SHA-256: $APK_SHA256
-          Gemma file: Engine/Inference/Models/Gemma/gemma-4-E2B-it.litertlm
+          Gemma file: 02-ЛОКАЛЬНЫЙ-ИИ/gemma-4-E2B-it.litertlm
           Gemma SHA-256: $MODEL_SHA256
           Piper archive SHA-256 pinned by Gradle: 1fc0f54e5e084fe287c07909f2f6e0ba6d857864cf800e3ab80286a4e8233008
           Checks completed before packaging: MANA Brain tests, OS Core tests, Android app unit tests, debug APK build, unsigned release build, Gemma file size/SHA-256 verification, Piper archive SHA-256 verification, source/package contract validation.
