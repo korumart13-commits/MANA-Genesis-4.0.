@@ -48,8 +48,9 @@
       "minimumAvailablePhysicalRamMb": 3548,
       "memoryGate": "conservative_app_estimate_not_vendor_minimum",
       "ownerMustAcknowledgeLicense": true,
-      "activation": "select_extracted_omega_folder_once_mana_auto_discovers_copies_verifies_and_loads_model",
-      "manualModelFileSelectionRequired": false
+      "activation": "select_full_omega_zip_once_mana_stream_extracts_verifies_copies_and_loads_gemma",
+      "manualModelFileSelectionRequired": false,
+      "manualArchiveExtractionRequired": false
     },
     "internetResearch": true,
     "selfDevelopment": true,
@@ -93,7 +94,7 @@
     "noSilentFirmwareChanges": true
   },
   "notes": [
-    "The complete Ω archive contains Gemma 4 E2B. After the owner acknowledges Apache 2.0 and selects the extracted Ω folder once, MANA automatically discovers the exact model file, verifies its size and SHA-256, copies it into private storage and activates it; no separate model-file selection is required.",
+    "The full Ω archive contains Gemma 4 E2B. After Apache 2.0 acknowledgement, the owner selects the full Ω ZIP once in Android's document picker; MANA stream-extracts only the exact Gemma entry, verifies size and SHA-256, copies it to private storage and activates it. No separate model-file selection or manual archive extraction is required.",
     "The presence of source code and model weights does not prove that inference is stable on the physical RMX5566 device.",
     "Android background scheduling is best-effort and does not guarantee uninterrupted 24/7 execution.",
     "A full ROM remains a separate future deliverable requiring exact OEM platform inputs and device validation.",
