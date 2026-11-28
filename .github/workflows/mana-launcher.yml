@@ -477,7 +477,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release/omega-parts
-          split -b 400m -d -a 2 --additional-suffix=.part release/MANA-Omega-FULL-INSTALLER.zip release/omega-parts/MANA-Omega-FULL-INSTALLER.zip.part-
+          split -b 400m -d -a 2 release/MANA-Omega-FULL-INSTALLER.zip release/omega-parts/MANA-Omega-FULL-INSTALLER.zip.part-
           cp release/MANA-Omega-FULL-INSTALLER.zip.sha256 release/omega-parts/
           (cd release/omega-parts && sha256sum MANA-Omega-FULL-INSTALLER.zip.part-* > PARTS-SHA256SUMS.txt)
       - name: Upload Omega installer part 00
