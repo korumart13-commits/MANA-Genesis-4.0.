@@ -1,12 +1,6 @@
 name: MANA Android 16 emulator lifecycle validation
 
 on:
-  push:
-    paths:
-      - 'MANA_K_CORE.md'
-      - 'launcher/**'
-      - 'engine/mana-brain/**'
-      - '.github/workflows/mana-emulator-validation.yml'
   workflow_dispatch:
 
 permissions:

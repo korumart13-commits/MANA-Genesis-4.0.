@@ -40,6 +40,7 @@ concurrency:
 jobs:
   compile:
     runs-on: ubuntu-latest
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -277,6 +278,55 @@ jobs:
           (cd release/offline && sha256sum MANA-Martynova-Genesis-4.0.apk MANA-Martynova-AI-Gemma4-E2B.litertlm MANA-Genesis-4.0-source-project.zip > SHA256SUMS.txt)
           (cd release/offline && zip -0 -q ../MANA-Martynova-FULL-PACKAGE.zip MANA-Martynova-Genesis-4.0.apk MANA-Martynova-AI-Gemma4-E2B.litertlm MANA-Genesis-4.0-source-project.zip README-FIRST-RU.txt SHA256SUMS.txt)
           sha256sum release/MANA-Martynova-FULL-PACKAGE.zip > release/MANA-Martynova-FULL-PACKAGE.zip.sha256
+      - name: Verify Gemma inference and MANA lifecycle on Pixel 6 / Android 16
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            mkdir -p release/emulator-results
+            APK="$GITHUB_WORKSPACE/release/offline/MANA-Martynova-Genesis-4.0.apk"
+            MODEL="$GITHUB_WORKSPACE/release/offline/MANA-Martynova-AI-Gemma4-E2B.litertlm"
+            trap 'adb logcat -d > "$GITHUB_WORKSPACE/release/emulator-results/logcat.txt"; adb logcat -d -b crash > "$GITHUB_WORKSPACE/release/emulator-results/crash-buffer.txt"; adb shell dumpsys activity exit-info com.mana.launcher > "$GITHUB_WORKSPACE/release/emulator-results/exit-info.txt" 2>/dev/null || true' EXIT
+            adb logcat -c
+            adb install -r "$APK"
+            adb shell mkdir -p /sdcard/Android/data/com.mana.launcher/files/Download
+            adb push "$MODEL" /sdcard/Android/data/com.mana.launcher/files/Download/gemma-4-E2B-it.litertlm
+            (cd launcher && gradle --no-daemon :app:connectedDebugAndroidTest --stacktrace)
+            adb shell am force-stop com.mana.launcher
+            adb shell am start -W -n com.mana.launcher/.MainActivity
+            sleep 15
+            adb shell pidof com.mana.launcher
+            for cycle in $(seq 1 30); do
+              adb shell input keyevent 3
+              sleep 2
+              adb shell am start -W -n com.mana.launcher/.MainActivity
+              sleep 3
+              adb shell pidof com.mana.launcher >/dev/null
+              sleep 55
+            done
+            adb logcat -d > release/emulator-results/logcat.txt
+            adb logcat -d -b crash > release/emulator-results/crash-buffer.txt
+            adb shell dumpsys activity exit-info com.mana.launcher > release/emulator-results/exit-info.txt
+            adb shell dumpsys meminfo com.mana.launcher > release/emulator-results/meminfo.txt
+            if grep -E 'FATAL EXCEPTION|Fatal signal|SIGSEGV|ANR in com\\.mana\\.launcher' release/emulator-results/logcat.txt; then
+              echo "Crash/ANR signature detected; offline bundle is blocked." >&2
+              exit 1
+            fi
+            echo "PASS: local Gemma inference through LiteRT-LM/MANA Brain and 30 foreground/background cycles."
+      - name: Upload Pixel 6 emulator diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-Pixel6-Android16-Release-Gate-Logs
+          path: release/emulator-results/
+          if-no-files-found: warn
+          retention-days: 14
       - name: Upload complete offline MANA bundle (APK + 2.59 GB model)
         uses: actions/upload-artifact@v4
         with:
