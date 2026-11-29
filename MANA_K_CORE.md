@@ -144,3 +144,14 @@ Expose a readable status for each capability: READY, RUNNING, PAUSED_BY_ANDROID,
 
 ### 11.6 Release gates for autonomy
 Autonomy is not considered operational until tests prove: work resumes from checkpoints after process death/reboot; scheduler respects battery/network constraints; duplicate jobs are prevented; model/runtime failures do not crash the app; sensor access is visible and permission-gated; candidate updates cannot replace the active build before approval; and all failures produce actionable diagnostics. Emulator success must be followed by device validation on RMX5566.
+
+## 12. Implementation hardening record — 2026-11-29
+
+The Android app implementation now treats LiteRT-LM native linkage failures and memory exhaustion as explicit runtime failures rather than allowing those errors to escape the local inference worker:
+- Model-load and generation paths catch LinkageError and report a diagnosable LiteRT-LM incompatibility state.
+- Model-load and generation paths catch OutOfMemoryError, close the loaded local engine/conversation, and return a resource-limited failure. GPU initialization OOM does not trigger CPU fallback, because immediately retrying a large model on CPU could worsen memory pressure.
+- The user-started foreground ManaEngineService returns START_STICKY, asking Android to recreate it after process reclaim. This is best-effort only: Android background-start policy, battery controls, explicit stops, and OEM power management remain authoritative.
+- Regression tests cover missing model files, inference without a loaded model, idempotent shutdown, and rejection of loads after shutdown.
+- The Gemma Android instrumentation test verifies both the exact artifact size and SHA-256 before loading it, then requests a non-empty local-only response through ManaBrainBridge with cloud disabled.
+
+These are source changes, not yet a verified release. Their status becomes complete only after the current Gradle and emulator workflows pass. A caught Java/Kotlin error does not guarantee recovery from a native process crash, SIGSEGV, kernel OOM kill, or device-specific driver fault; those still require log-based and real-device validation.
