@@ -40,11 +40,21 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
             complete(Result.failure(IllegalStateException("MANA local inference runtime is shut down")))
             return
         }
+        if (!modelFile.isFile || !modelFile.canRead()) {
+            complete(Result.failure(IllegalArgumentException("Файл модели недоступен для чтения.")))
+            return
+        }
+        if (!modelFile.extension.equals("litertlm", ignoreCase = true)) {
+            complete(Result.failure(IllegalArgumentException("Выбери файл с расширением .litertlm.")))
+            return
+        }
+        if (modelFile.length() <= 0L) {
+            complete(Result.failure(IllegalArgumentException("Файл модели пуст.")))
+            return
+        }
         try {
             executor.execute {
                 try {
-                    require(modelFile.isFile && modelFile.canRead()) { "Файл модели недоступен для чтения." }
-                    require(modelFile.extension.equals("litertlm", ignoreCase = true)) { "Выбери файл с расширением .litertlm." }
                     closeLoaded()
                     cacheDirectory.mkdirs()
                     val (candidate, newConversation, backendName) = createEngineWithFallback(modelFile)
