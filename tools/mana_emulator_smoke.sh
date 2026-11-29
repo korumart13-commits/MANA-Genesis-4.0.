@@ -4,7 +4,7 @@ set -euo pipefail
 mana_launcher_crash_detected() {
   local log_file="$1"
   grep -Fq 'Process: com.mana.launcher,' "$log_file" ||
-    grep -Eq 'Fatal signal [0-9]+.*\\(com\\.mana\\.launcher\\)' "$log_file"
+    grep -Eq 'Fatal signal [0-9]+.*\(com\.mana\.launcher\)' "$log_file"
 }
 
 self_test() {
@@ -42,7 +42,7 @@ EOF
   echo "PASS: crash filter rejects unrelated system crashes and detects MANA Java/native crashes."
 }
 
-if [[ "${1:-}" == "--self-test" ]]; then
+if [[ "\${1:-}" == "--self-test" ]]; then
   self_test
   exit 0
 fi
@@ -51,7 +51,7 @@ if [[ "$#" -gt 0 ]]; then
   exit 2
 fi
 
-ROOT="${GITHUB_WORKSPACE:-$(git rev-parse --show-toplevel)}"
+ROOT="\${GITHUB_WORKSPACE:-$(git rev-parse --show-toplevel)}"
 cd "$ROOT"
 
 APK="$ROOT/launcher/app/build/outputs/apk/debug/app-debug.apk"
@@ -87,7 +87,7 @@ adb wait-for-device
 
 BOOT_COMPLETED=""
 for attempt in {1..120}; do
-  BOOT_COMPLETED="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r' || true)"
+  BOOT_COMPLETED="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
   [[ "$BOOT_COMPLETED" == "1" ]] && break
   sleep 2
 done
@@ -137,7 +137,7 @@ adb shell monkey -p com.mana.launcher -c android.intent.category.LAUNCHER 1
 
 APP_PID=""
 for attempt in {1..15}; do
-  APP_PID="$(adb shell pidof com.mana.launcher 2>/dev/null | tr -d '\\r' || true)"
+  APP_PID="$(adb shell pidof com.mana.launcher 2>/dev/null | tr -d '\r' || true)"
   [[ -n "$APP_PID" ]] && break
   sleep 2
 done
@@ -153,10 +153,10 @@ adb logcat -b crash -d -t 4000 > "$CRASH_LOG" 2>/dev/null || true
 adb logcat -d -t 12000 >> "$CRASH_LOG" 2>/dev/null || true
 if mana_launcher_crash_detected "$CRASH_LOG"; then
   echo "A crash belonging to com.mana.launcher was detected." >&2
-  grep -E 'Process: com\\.mana\\.launcher,|Fatal signal [0-9]+.*\\(com\\.mana\\.launcher\\)' "$CRASH_LOG" >&2 || true
+  grep -E 'Process: com\.mana\.launcher,|Fatal signal [0-9]+.*\(com\.mana\.launcher\)' "$CRASH_LOG" >&2 || true
   collect_diagnostics
   exit 1
 fi
 
-adb shell dumpsys activity activities | grep -E 'com\\.mana\\.launcher|mResumedActivity'
+adb shell dumpsys activity activities | grep -E 'com\.mana\.launcher|mResumedActivity'
 echo "PASS: emulator booted, Package Manager became ready, MANA APK installed and launched, process remained alive, and no MANA-specific crash was detected."
