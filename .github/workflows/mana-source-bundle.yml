@@ -3,17 +3,6 @@ name: MANA Genesis 4.0 — source bundle
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "os/**"
-      - "engine/**"
-      - "launcher/**"
-      - "system/**"
-      - "game/**"
-      - "tools/**"
-      - "platform/**"
-      - ".github/workflows/mana-source-bundle.yml"
 
 permissions:
   contents: read
