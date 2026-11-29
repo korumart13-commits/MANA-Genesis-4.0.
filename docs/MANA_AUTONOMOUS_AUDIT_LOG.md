@@ -82,3 +82,54 @@ PR: [#22](https://github.com/korumart13-commits/MANA-Genesis-4.0./pull/22)
 ## Следующий инженерный шаг
 
 Дождаться завершения CI для `fc6795a20847da9dc48e4b176f767e508bbdb0d2`; исправлять только конкретные ошибки, найденные в этих runs. После зелёной Android сборки получить проверяемый APK artifact, затем отдельно проверить установку и локальный inference на физическом RMX5566. Workflow dispatch остаётся заблокирован до owner-approved попадания workflow в `main`.
+
+
+## Аудит 2026-11-29 — исправление Android smoke test и согласование спецификации
+
+Проверенный кодовый снимок: `973a4561889a5e03f69457ddce6dc197308939fe`. Перед этой проверкой повторно прочитаны `MANA_GENESIS_4.0_MASTER_FILE_RU.md` и `docs/MANA_COMPLETENESS_GUARD_RU.md`. PR #22 остаётся открытым draft; `main` не менялся, merge/close не выполнялись.
+
+### Найденные проблемы
+
+- Для предыдущего снимка `1f6063991a978e1a3cb9271c7a0434af6e6b5017` 8 основных CI-проверок завершились успешно: Brain CI, Brain Engine JVM, Microworld JVM, Engineering CI, JNI ARM64, OS Core JVM, Soong/Binder и Launcher Gradle.
+- [Universal Android Smoke Test run 46125828195](https://github.com/korumart13-commits/MANA-Genesis-4.0./actions/runs/46125828195) завершился ошибкой на всех трёх API:
+  - API 29 и API 33: сборка APK и unit tests прошли, но `adb install` завершился `Failure calling service package: Broken pipe (32)`.
+  - API 36: APK установился, приложение было запущено и процесс MANA наблюдался; тест ошибочно завершился из-за системных падений `droid.bluetooth` (`bt_stack_manage`), которые прежний grep принимал за падение MANA.
+- Обнаружено противоречие в документации о первичном Android runtime: master-файл и фактический Android-код используют LiteRT-LM как основной runtime, а два вторичных документа ошибочно называли llama.cpp основным. Исправлено без удаления llama.cpp JNI build: llama.cpp оставлен экспериментальным/вторичным до сравнительных тестов и явного изменения master.
+- В описании и UI использовалось неподтверждённое розничное название C85 4G. В других материалах есть упоминание C85 5G на Dimensity 6300 как другого аппаратного профиля. Название C85 4G/5G не используется как доказательство; профиль RMX5566RU/RE645F определяется только runtime Build-полями и fingerprint.
+
+### Изменения этого аудита
+
+- `tools/mana_emulator_smoke.sh`:
+  - проверяет готовность Package Manager после `sys.boot_completed`;
+  - использует `adb install --no-streaming -r` и до трёх ограниченных попыток; при окончательной ошибке выводит диагностику вместо скрытия отказа;
+  - проверяет только crash, принадлежащие `com.mana.launcher`, а не падения посторонних Android system-процессов;
+  - включает self-test с фиктивными журналами системного, MANA Java и MANA native crash.
+- Локально выполнены `bash -n` и `bash tools/mana_emulator_smoke.sh --self-test` на рабочей копии тестового фрагмента; результат self-test: **PASS**. Это не заменяет GitHub emulator run.
+- `MainActivity.kt` и `ManaOneTapSetupCoordinator.kt` больше не называют аппарат C85 4G без runtime-доказательства; показывают профиль RMX5566RU/RE645F.
+- UI уточняет, что после отдельного согласия с условиями Gemma MANA сама загружает модель по Wi-Fi, проверяет SHA-256 и подключает её. Ручная кнопка остаётся запасным способом.
+- `docs/MANA_GENESIS_4_0_COMPLETE_USER_VISION_RU.md` и `docs/MASTER_PRODUCT_REQUIREMENTS.md` согласованы с master-файлом: LiteRT-LM — основной Android runtime, GPU-first и CPU fallback; llama.cpp — вторичный/экспериментальный до измерений.
+- Описание PR #22 согласовано с реальной кнопкой приложения `ЗАПУСТИТЬ MANA` и больше не утверждает розничную модель C85 как доказанную аппаратную идентичность.
+
+### Коммиты исправлений
+
+- Smoke-test implementation: `434977f6a9c2d71e11a6f403e1c9487e3be8e8d3`.
+- Runtime documentation alignment: `2011b4480d1ebf495e4b3770d73a2faeccd735b4`, `b439f1aa3b26fbcc465a64ae38b1a8fa73f37f6b`.
+- Device-profile UI corrections: `ffcbc461fbec0585a78581ed0e6a7c00c798f701`, `b7093c57a04f4f77899032eeac0b78c6e43d39a2`.
+- Gemma setup UI wording: `973a4561889a5e03f69457ddce6dc197308939fe`.
+
+### CI для снимка 973a456
+
+На момент записи:
+
+- [MANA Universal Android Emulator matrix run 46240551454](https://github.com/korumart13-commits/MANA-Genesis-4.0./actions/runs/46240551454) — **in progress**, API 29/33/36.
+- [MANA Launcher Gradle run 46240551457](https://github.com/korumart13-commits/MANA-Genesis-4.0./actions/runs/46240551457) — **queued**.
+- [MANA Universal Android Compatibility matrix run 46240551516](https://github.com/korumart13-commits/MANA-Genesis-4.0./actions/runs/46240551516) — **queued**, API 29/33/36.
+- Успехи на `1f606399` не считаются результатом проверки нового снимка. Новый кодовый снимок ещё не получил полного CI PASS.
+
+### Статусы модулей и блокеры
+
+Ни один модуль не повышен до IMPLEMENTED/TESTED в результате этого аудита. Матрица выше в этом журнале остаётся действующей: Brain и локальная модель — PARTIAL/NEEDS_DEVICE_TEST; GPT/Claude/Gemini/Grok — PARTIAL; память/Diary/голос/аватар/Life Manager — PARTIAL; Adaptive Learning/Future Updates — PARTIAL; Smart Receptionist — BLOCKED; Contact Intelligence/Yandex/VK/Minecraft — PARTIAL; Google service connectors — NOT_IMPLEMENTED; wearables/earbuds/vehicle — PARTIAL; one-action setup — PARTIAL; self-development — PARTIAL/BLOCKED; AOSP/ROM/OTA — BLOCKED.
+
+Остаются конкретные блокеры: workflow_dispatch требует наличия инженерного workflow в default branch; приложению не предоставлен repository-scoped GitHub token; физический inference и производительность Gemma не проверены на RMX5566; точная retail/device identity C85 4G/5G требует runtime-подтверждения; нет полного device tree/kernel/vendor/VINTF/HAL и проверенного AOSP boot/rollback. Внешние OpenHands/Codex/Copilot/Claude Code не подключены как работающие независимые агенты.
+
+Следующий шаг: дождаться трёх новых CI runs для `973a456`, разобрать фактические результаты API 29/33/36 и исправлять только подтверждённые ошибки. Не объявлять APK, Gemma или прошивку готовыми до соответствующих проверок.
