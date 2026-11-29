@@ -42,7 +42,7 @@ EOF
   echo "PASS: crash filter rejects unrelated system crashes and detects MANA Java/native crashes."
 }
 
-if [[ "\${1:-}" == "--self-test" ]]; then
+if [[ "${1:-}" == "--self-test" ]]; then
   self_test
   exit 0
 fi
@@ -51,7 +51,7 @@ if [[ "$#" -gt 0 ]]; then
   exit 2
 fi
 
-ROOT="\${GITHUB_WORKSPACE:-$(git rev-parse --show-toplevel)}"
+ROOT="${GITHUB_WORKSPACE:-$(git rev-parse --show-toplevel)}"
 cd "$ROOT"
 
 APK="$ROOT/launcher/app/build/outputs/apk/debug/app-debug.apk"
