@@ -193,3 +193,54 @@ PR: [#22](https://github.com/korumart13-commits/MANA-Genesis-4.0./pull/22)
 - Smart Receptionist требует разрешённых Android/OEM telephony roles; Google services, Minecraft, device-specific wearable/vehicle APIs и полноценный AOSP device bring-up остаются нереализованными/непроверенными.
 
 **Следующий шаг:** дождаться всех runs для `549044f1`, получить точные failure logs при необходимости и исправлять только подтверждённые ошибки. Не запускать bundle без явного согласия с условиями Gemma и не объявлять APK, Gemma или прошивку готовыми до фактической проверки.
+
+
+## Аудит 2026-11-29 — расхождение feature branch с актуальным main
+
+### Git state
+
+Сравнение `main...chatgpt/mana-asi-rmx5566-one-action-setup` после исправлений показало:
+
+- merge base: `70dcb1bf9ca24e6f174821ae3dcbecb87aa6ec6f`;
+- feature branch: **205 commits ahead** и **36 commits behind** относительно `main`;
+- GitHub PR API: `mergeable=false`, `mergeable_state=dirty`;
+- текущий PR head на момент проверки: `d1d3cbf66f2e7ca7cdd75b489a9bb0a6dc154917`;
+- PR #22 остаётся open/draft. Никаких merge, force-push или изменений `main` не выполнялось.
+
+### Что находится в main и пока не интегрировано в feature branch
+
+В 36 новых commits main появились существенные изменения, которые нельзя потерять:
+
+- новые канонические архитектурные документы `MANA_K_CORE.md` и `ManaK.md`: единый MANA Brain, один источник состояния аватара, Gemma + LiteRT-LM как единая локальная цепочка, supervised continuous evolution, ресурсные ограничения и release gates;
+- Brain-owned avatar directive, общий render snapshot и зашифрованный emotion journal;
+- дополнительные тесты LiteRT-LM/Gemma: SHA-256 внутри inference test, обработка отсутствующей/пустой модели, cleanup native GPU/CPU и lifecycle soak;
+- восстановление user-started foreground engine после process reclaim;
+- дополнительные изменения в `LocalModelRuntime.kt`, `MainActivity.kt`, `ManaEngineProcessOwner.kt`, `ManaAvatarState.kt`, avatar renderer и CI workflows.
+
+### Пересекающиеся файлы и риск
+
+Изменения main пересекаются с файлами feature branch, в частности:
+- `.github/workflows/mana-complete-bundle.yml`, `.github/workflows/mana-launcher.yml`;
+- `launcher/app/src/main/java/com/mana/launcher/LocalModelRuntime.kt`;
+- `MainActivity.kt`, `ManaEngineProcessOwner.kt`, `ManaBrainBridge.kt`;
+- `GemmaLiteRtBrainIntegrationTest.kt`, `ManaWallpaperStudioActivity.kt`;
+- новые avatar state/decision/rendering files.
+
+В main-версии bundle workflow есть автоматический `workflow_run` путь и загрузка Gemma без явного consent input; это не должно быть механически перенесено в feature branch. В feature branch оставлен более строгий manual-only consent gate, а поиск артефакта привязан к выбранной ветке и exact SHA.
+
+**Решение этого аудита:** не выполнять слепой merge/rebase и не заменять целые файлы main-версией. PR сейчас dirty, изменения затрагивают общий runtime и жизненный цикл Brain. Для безопасного объединения нужен полноценный Git checkout с разрешением конфликтов и повторным запуском всей матрицы тестов. Доступные GitHub contents API позволяют менять отдельные файлы, но не дают безопасной среды для разрешения такого набора конфликтов. Этот пункт остаётся **BLOCKED_INTEGRATION**; код main не перезаписывался.
+
+### Обновлённый CI evidence
+
+Для исправленного code/test snapshot `549044f1a0e5fbd3300548e9f5a9d27cdadf8680`:
+
+- [MANA Brain CI 46244318664](https://github.com/korumart13-commits/MANA-Genesis-4.0./actions/runs/46244318664) — **success**. Тесты Brain прошли после добавления обязательных master/guard файлов в test context.
+- [MANA Launcher Gradle 46244318649](https://github.com/korumart13-commits/MANA-Genesis-4.0./actions/runs/46244318649) — **in progress**, выполняется сборка unsigned release APK для последующей AOSP platform signing; это не обычный installable APK.
+- [MANA Brain Engine JVM 46244318657](https://github.com/korumart13-commits/MANA-Genesis-4.0./actions/runs/46244318657) — queued.
+- [MANA Engineering CI 46244318652](https://github.com/korumart13-commits/MANA-Genesis-4.0./actions/runs/46244318652) — queued.
+- [Android emulator API 29/33/36 matrix 46244318643](https://github.com/korumart13-commits/MANA-Genesis-4.0./actions/runs/46244318643) — все три job queued.
+- Эти результаты относятся к code/test snapshot `549044f1`. Последующий `f5a24fba` изменил bundle workflow, а `d1d3cbf6` обновил только журнал; отдельного запуска bundle на текущем HEAD нет.
+
+### Следующий безопасный шаг
+
+Сначала дождаться завершения Launcher, Brain Engine, Engineering CI и API 29/33/36 jobs для `549044f1`. Затем выполнить полноценную интеграцию 36 main commits с сохранением feature branch one-action setup, consent-gated Gemma bundle и обязательного Completeness Guard. До разрешения конфликтов PR остаётся dirty и не готов к merge.
