@@ -79,6 +79,8 @@ class ManaBrainBridge(
                 preferredCloudProvider = preferredCloudProvider
             )
         )
+        // MANA Brain chooses the shared avatar directive; renderers only display it.
+        ManaAvatarState.applyBrainDecision(ManaAvatarDecisionPolicy.decide(prompt, response.text))
         if (!response.local) onChunk(response.text)
         return response
     }

@@ -22,9 +22,8 @@ class ManaAvatarPreviewActivity : ComponentActivity() {
         setContent {
             val engine = rememberEngine()
             val modelLoader = rememberModelLoader(engine)
-            val isSpeaking = ManaAvatarState.isSpeaking
-            val expression = ManaAvatarState.expressionIndex
-            val animationName = when { isSpeaking -> "Speaking"; expression == 1 -> "Happy"; expression == 2 -> "Playful"; else -> "Idle" }
+            val avatarDirective = ManaAvatarState.directive
+            val animationName = avatarDirective.animationName
             SceneView(
                 modifier = Modifier.fillMaxSize(),
                 engine = engine,

@@ -155,3 +155,9 @@ The Android app implementation now treats LiteRT-LM native linkage failures and 
 - The Gemma Android instrumentation test verifies both the exact artifact size and SHA-256 before loading it, then requests a non-empty local-only response through ManaBrainBridge with cloud disabled.
 
 These are source changes, not yet a verified release. Their status becomes complete only after the current Gradle and emulator workflows pass. A caught Java/Kotlin error does not guarantee recovery from a native process crash, SIGSEGV, kernel OOM kill, or device-specific driver fault; those still require log-based and real-device validation.
+
+## 13. Avatar directive implementation — 2026-11-29
+
+The MANA Brain bridge now owns the first executable avatar decision path. After a response, the Brain-side policy selects one of the animations actually present in the current glTF asset (`Idle`, `Speaking`, `Happy`, `Playful`) and publishes one shared `ManaAvatarDirective`. The floating avatar and full-screen preview consume the directive directly; they no longer derive the animation from separate local expression rules. TTS speaking is a temporary presentation override and returns to the last Brain-selected animation.
+
+Regression tests cover playful requests, positive greetings/thanks, explicit serious-tone suppression, and neutral requests. The current policy is deterministic and conservative; it is a first implementation, not a claim that the language model emits structured emotional decisions. Gaze direction, independent pose selection, and arbitrary gestures are not yet supported by the current glTF animation set and must not be reported as implemented until the asset rig and renderer support them.
