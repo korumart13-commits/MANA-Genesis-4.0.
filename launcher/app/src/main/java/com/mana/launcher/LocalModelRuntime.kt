@@ -41,10 +41,16 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
             return
         }
         try {
+            require(modelFile.isFile && modelFile.canRead()) { "Файл модели недоступен для чтения." }
+            require(modelFile.extension.equals("litertlm", ignoreCase = true)) { "Выбери файл с расширением .litertlm." }
+            require(modelFile.length() > 0L) { "Файл модели пуст." }
+        } catch (error: Exception) {
+            complete(Result.failure(error))
+            return
+        }
+        try {
             executor.execute {
                 try {
-                    require(modelFile.isFile && modelFile.canRead()) { "Файл модели недоступен для чтения." }
-                    require(modelFile.extension.equals("litertlm", ignoreCase = true)) { "Выбери файл с расширением .litertlm." }
                     closeLoaded()
                     cacheDirectory.mkdirs()
                     val (candidate, newConversation, backendName) = createEngineWithFallback(modelFile)
@@ -53,6 +59,18 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
                     loadedModel = modelFile
                     loadedBackend = backendName
                     complete(Result.success("${modelFile.name} · ${backendName}"))
+                } catch (error: OutOfMemoryError) {
+                    closeLoaded()
+                    complete(Result.failure(IllegalStateException(
+                        "Недостаточно памяти для загрузки локальной модели. MANA освободила ресурсы; попробуй позже или выбери более компактную модель.",
+                        error
+                    )))
+                } catch (error: LinkageError) {
+                    closeLoaded()
+                    complete(Result.failure(IllegalStateException(
+                        "Нативный LiteRT-LM runtime недоступен или несовместим с этой архитектурой устройства.",
+                        error
+                    )))
                 } catch (error: Exception) {
                     closeLoaded()
                     complete(Result.failure(error))
@@ -91,6 +109,18 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
                         }
                     }
                     complete(Result.success(Unit))
+                } catch (error: OutOfMemoryError) {
+                    closeLoaded()
+                    complete(Result.failure(IllegalStateException(
+                        "Во время локальной генерации закончилась память. Движок остановлен безопасно; повтори запрос после освобождения памяти.",
+                        error
+                    )))
+                } catch (error: LinkageError) {
+                    closeLoaded()
+                    complete(Result.failure(IllegalStateException(
+                        "Ошибка нативного LiteRT-LM во время генерации. Локальный движок остановлен; требуется диагностика.",
+                        error
+                    )))
                 } catch (error: Exception) {
                     complete(Result.failure(error))
                 }
@@ -102,13 +132,27 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
         return cancellation
     }
 
+    private fun closeQuietly(close: () -> Unit) {
+        try {
+            close()
+        } catch (_: Exception) {
+            // Best-effort native cleanup; the caller will publish the primary failure.
+        } catch (_: LinkageError) {
+            // A missing/incompatible native symbol must not escape cleanup.
+        } catch (_: OutOfMemoryError) {
+            // Do not turn a resource failure into a second process-level failure.
+        }
+    }
+
     private fun closeLoaded() {
-        try { conversation?.close() } catch (_: Exception) { }
+        val oldConversation = conversation
+        val oldEngine = engine
         conversation = null
-        try { engine?.close() } catch (_: Exception) { }
         engine = null
         loadedModel = null
         loadedBackend = null
+        closeQuietly { oldConversation?.close() }
+        closeQuietly { oldEngine?.close() }
     }
 
     private fun createConversation(engine: Engine): Conversation =
@@ -129,10 +173,16 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
             return Triple(gpuEngine, conversation, "GPU")
         } catch (error: Exception) {
             gpuFailure = error
-            try { gpuEngine?.close() } catch (_: Exception) { }
+            closeQuietly { gpuEngine?.close() }
         } catch (error: LinkageError) {
             gpuFailure = error
-            try { gpuEngine?.close() } catch (_: Exception) { }
+            closeQuietly { gpuEngine?.close() }
+        } catch (error: OutOfMemoryError) {
+            closeQuietly { gpuEngine?.close() }
+            throw IllegalStateException(
+                "Недостаточно памяти для инициализации Gemma на GPU; CPU fallback не запускается, чтобы не усугубить нехватку памяти.",
+                error
+            )
         }
 
         val cpuEngine = Engine(EngineConfig(modelPath = modelFile.absolutePath, backend = Backend.CPU(), cacheDir = cacheDirectory.absolutePath))
@@ -140,8 +190,17 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
             cpuEngine.initialize()
             val conversation = createConversation(cpuEngine)
             return Triple(cpuEngine, conversation, "CPU")
+        } catch (error: OutOfMemoryError) {
+            closeQuietly { cpuEngine.close() }
+            throw IllegalStateException("Недостаточно памяти для инициализации Gemma на CPU.", error)
+        } catch (error: LinkageError) {
+            closeQuietly { cpuEngine.close() }
+            throw IllegalStateException(
+                "LiteRT-LM native runtime is incompatible: GPU failed (${gpuFailure?.message}); CPU failed (${error.message})",
+                error
+            )
         } catch (error: Exception) {
-            try { cpuEngine.close() } catch (_: Exception) { }
+            closeQuietly { cpuEngine.close() }
             throw IllegalStateException(
                 "GPU backend failed (${gpuFailure?.message}); CPU fallback failed (${error.message})",
                 error
