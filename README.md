@@ -1,14 +1,16 @@
-# MANA Genesis 4.0 — Operating-system source project
+# MANA Genesis 4.0 — Android app, launcher and autonomous AI core
 
-MANA Genesis 4.0 is being developed as an Android 16 AOSP-derived operating system for the realme RMX5566RU (RE645F), not as a standalone launcher APK.
+The current deliverable is one Android application with the MANA launcher experience and integrated MANA Brain for the realme RMX5566 / RMX5566RU (RE645F), Android 16, arm64-v8a. This active release track is an installable APK and its source project; it is **not** an AOSP firmware/ROM build. Firmware research and platform contracts may remain in the repository as a separate future track, but they are not prerequisites for delivering the MANA app.
 
-## Current release scope (revised 2026-11-27)
+## Current release scope (revised 2026-11-29)
 
-The immediate deliverable is a MANA OS Design/Update APK plus device self-audit and a forward-compatible system bridge. The current APK release explicitly defers the AI app, Gemma/LLM model downloads, and drivers/kernel/vendor changes. It includes MANA HOME, app-level MANA Shade, Lock Screen Preview, Settings, system information cards, Device Audit, Firmware Readiness reporting, and MANA System Bridge API v1 for future MANA Brain integration.
+The immediate deliverable is the MANA Android app/launcher with a single MANA Brain, encrypted local memory, diary, learning/evolution services, Guardian permission-aware diagnostics, one shared avatar state/controller, and a local inference path using Gemma 4 E2B IT through LiteRT-LM. Optional cloud providers require user-supplied credentials and explicit routing consent.
 
-First-run setup explains and requests necessary Android permissions sequentially, verifies each result, and ends with a user-controlled reboot suggestion. It must not silently reboot, bypass permissions, claim to replace protected System UI/lock screen, or flash partitions. Visual direction combines iOS 13 clarity, Samsung One UI ergonomics, and familiar Android behavior in the dark-blue MANA identity.
+The APK contains the LiteRT-LM runtime and native libraries. The Gemma weights are a separate large model artifact and must be imported or downloaded, hash-verified, and loaded by the app. A successful APK build or presence of JNI libraries does **not** prove that Gemma can run. The dedicated Android instrumentation test must verify the model's exact size and SHA-256, load it through LiteRT-LM, and obtain a non-empty local-only response through MANA Brain before local AI is marked ready.
 
-The APK audits only information exposed by Android APIs, marks inaccessible/unknown values explicitly, and generates a compatibility/missing-components report for the later RMX5566RU AOSP firmware stage. It cannot obtain proprietary OEM sources or build a full ROM on-device. Full AOSP/ROM development remains the later goal after exact device tree, kernel/vendor sources, VINTF, AVB/signing and recovery are verified. See [the revised release scope and self-audit specification](docs/MANA_OS_REVISED_SCOPE_AND_SELF_AUDIT_RU.md).
+First-run setup explains required Android permissions, opens official system permission flows, and verifies the actual result. The app must not silently reboot, bypass permissions, claim to replace protected System UI/lock screen, or flash partitions. Visual direction uses the approved dark-navy MANA identity and the 27 November avatar/launcher design.
+
+MANA's autonomous work is resource-aware and Android-managed: WorkManager/foreground services, checkpoints, bounded retries, visible notifications, and cancellation. Android may defer or stop background work. Consequential actions, external data sharing, app/model installation and updates remain user-approved. The app audits only information exposed by Android APIs and marks inaccessible values as unknown. See [the revised app scope and self-audit specification](docs/MANA_OS_REVISED_SCOPE_AND_SELF_AUDIT_RU.md).
 
 ## Later platform goal
 
