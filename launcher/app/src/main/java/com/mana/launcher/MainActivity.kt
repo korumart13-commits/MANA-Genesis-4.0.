@@ -298,9 +298,9 @@ class MainActivity : Activity() {
                         .putBoolean("target_profile_matched", targetProfileMatched)
                         .apply()
                     val profileMessage = if (targetProfileMatched) {
-                        "Тестовый профиль realme C85 4G / RMX5566 подтверждён."
+                        "Тестовый профиль RMX5566RU / RE645F подтверждён."
                     } else {
-                        "Тестовый профиль realme C85 4G / RMX5566 не подтверждён; продолжаю универсальный режим приложения. Специфичные для устройства функции и прошивка остаются выключенными."
+                        "Тестовый профиль RMX5566RU / RE645F не подтверждён; продолжаю универсальный режим приложения. Специфичные для устройства функции и прошивка остаются выключенными."
                     }
                     showEngineUnavailableScreen("$profileMessage Подключаю MANA Brain…")
                     if (!targetProfileMatched) report?.let { showMessage(it.toReadableText()) }
