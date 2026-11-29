@@ -31,6 +31,27 @@ object EngineeringPatchPolicy {
 
     data class Validation(val changedPaths: Set<String>, val additions: Int, val deletions: Int)
 
+    /** Canonical requirements are mandatory context for every in-app engineering review. */
+    val REQUIRED_REVIEW_CONTEXT_PATHS = listOf(
+        "MANA_GENESIS_4.0_MASTER_FILE_RU.md",
+        "docs/MANA_COMPLETENESS_GUARD_RU.md"
+    )
+
+    /** Adds the two canonical documents and reserves the remaining file slots for task sources. */
+    fun withRequiredReviewContext(userPaths: List<String>): List<String> {
+        require(userPaths.distinct().size == userPaths.size) { "Engineering source paths must be unique." }
+        val selected = userPaths.map(::normalize)
+            .filterNot { it in REQUIRED_REVIEW_CONTEXT_PATHS }
+        require(selected.size <= MAX_FILES - REQUIRED_REVIEW_CONTEXT_PATHS.size) {
+            "At most ${MAX_FILES - REQUIRED_REVIEW_CONTEXT_PATHS.size} task source files may accompany the required master and guard documents."
+        }
+        selected.forEach(::validatePath)
+        return REQUIRED_REVIEW_CONTEXT_PATHS + selected
+    }
+
+    fun hasRequiredReviewContext(paths: Collection<String>): Boolean =
+        REQUIRED_REVIEW_CONTEXT_PATHS.all { it in paths }
+
     fun validate(diff: String): Validation {
         require(diff.isNotBlank()) { "Patch is empty." }
         require(diff.length <= MAX_DIFF_CHARS) { "Patch exceeds the configured size limit." }
