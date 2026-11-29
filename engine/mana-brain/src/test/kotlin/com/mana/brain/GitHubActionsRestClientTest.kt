@@ -70,6 +70,7 @@ class GitHubActionsRestClientTest {
         val zipBytes = logZip(
             "e: unresolved reference: missingSymbol\nFAILURE: Build failed with an exception.\n" +
                 "Authorization: Bearer github_pat_secret_example_12345678901234567890\n" +
+                "standalone credential: github_pat_standalone_secret_12345678901234567890\n" +
                 "ghp_abcdefghijklmnopqrstuvwxyz1234567890\napi_key=sk-example_secret_1234567890123456"
         )
         var receivedRunId = ""
@@ -107,6 +108,7 @@ class GitHubActionsRestClientTest {
             assertTrue(logs.length <= 4_000)
             assertTrue(logs.contains("[REDACTED]"))
             assertTrue(!logs.contains("github_pat_secret_example"))
+            assertTrue(!logs.contains("github_pat_standalone_secret"))
             assertTrue(!logs.contains("ghp_abcdefghijklmnopqrstuvwxyz"))
             assertTrue(!logs.contains("sk-example_secret"))
         } finally { server.stop(0) }
