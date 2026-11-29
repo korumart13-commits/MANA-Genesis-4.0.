@@ -49,9 +49,9 @@ data class EngineeringProposal(
  */
 class ManaEngineeringCopilot(
     private val provider: InferenceProvider,
-    private val maxPromptChars: Int = 24_000
+    private val maxPromptChars: Int = DEFAULT_MAX_PROMPT_CHARS
 ) {
-    init { require(maxPromptChars in 2_000..32_000) }
+    init { require(maxPromptChars in 2_000..MAX_PROMPT_CHARS) }
 
     suspend fun propose(task: EngineeringTask): EngineeringProposal {
         check(task.ownerApprovedContext) { "Owner approval is required before source context can be shared." }
@@ -143,5 +143,10 @@ class ManaEngineeringCopilot(
         )
         patterns.forEach { pattern -> safe = pattern.replace(safe, "[REDACTED]") }
         return safe
+    }
+
+    companion object {
+        const val DEFAULT_MAX_PROMPT_CHARS = 56_000
+        const val MAX_PROMPT_CHARS = 64_000
     }
 }
