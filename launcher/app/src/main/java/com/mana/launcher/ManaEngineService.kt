@@ -108,7 +108,10 @@ class ManaEngineService : Service() {
         }
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_NOT_STICKY
+    // The service is started explicitly by the user-facing app as a foreground service.
+    // If Android reclaims the process, request a restart with a null intent; platform
+    // background-start restrictions and explicit user stops still take precedence.
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
     override fun onBind(intent: Intent?): IBinder = localBinder
 
