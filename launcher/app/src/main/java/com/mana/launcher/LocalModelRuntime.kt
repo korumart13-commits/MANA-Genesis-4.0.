@@ -53,6 +53,18 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
                     loadedModel = modelFile
                     loadedBackend = backendName
                     complete(Result.success("${modelFile.name} · ${backendName}"))
+                } catch (error: OutOfMemoryError) {
+                    closeLoaded()
+                    complete(Result.failure(IllegalStateException(
+                        "Недостаточно памяти для загрузки локальной модели. MANA освободила ресурсы; попробуй позже или выбери более компактную модель.",
+                        error
+                    )))
+                } catch (error: LinkageError) {
+                    closeLoaded()
+                    complete(Result.failure(IllegalStateException(
+                        "Нативный LiteRT-LM runtime недоступен или несовместим с этой архитектурой устройства.",
+                        error
+                    )))
                 } catch (error: Exception) {
                     closeLoaded()
                     complete(Result.failure(error))
@@ -91,6 +103,18 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
                         }
                     }
                     complete(Result.success(Unit))
+                } catch (error: OutOfMemoryError) {
+                    closeLoaded()
+                    complete(Result.failure(IllegalStateException(
+                        "Во время локальной генерации закончилась память. Движок остановлен безопасно; повтори запрос после освобождения памяти.",
+                        error
+                    )))
+                } catch (error: LinkageError) {
+                    closeLoaded()
+                    complete(Result.failure(IllegalStateException(
+                        "Ошибка нативного LiteRT-LM во время генерации. Локальный движок остановлен; требуется диагностика.",
+                        error
+                    )))
                 } catch (error: Exception) {
                     complete(Result.failure(error))
                 }
@@ -133,6 +157,12 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
         } catch (error: LinkageError) {
             gpuFailure = error
             try { gpuEngine?.close() } catch (_: Exception) { }
+        } catch (error: OutOfMemoryError) {
+            try { gpuEngine?.close() } catch (_: Exception) { }
+            throw IllegalStateException(
+                "Недостаточно памяти для инициализации Gemma на GPU; CPU fallback не запускается, чтобы не усугубить нехватку памяти.",
+                error
+            )
         }
 
         val cpuEngine = Engine(EngineConfig(modelPath = modelFile.absolutePath, backend = Backend.CPU(), cacheDir = cacheDirectory.absolutePath))
@@ -140,6 +170,15 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
             cpuEngine.initialize()
             val conversation = createConversation(cpuEngine)
             return Triple(cpuEngine, conversation, "CPU")
+        } catch (error: OutOfMemoryError) {
+            try { cpuEngine.close() } catch (_: Exception) { }
+            throw IllegalStateException("Недостаточно памяти для инициализации Gemma на CPU.", error)
+        } catch (error: LinkageError) {
+            try { cpuEngine.close() } catch (_: Exception) { }
+            throw IllegalStateException(
+                "LiteRT-LM native runtime is incompatible: GPU failed (${gpuFailure?.message}); CPU failed (${error.message})",
+                error
+            )
         } catch (error: Exception) {
             try { cpuEngine.close() } catch (_: Exception) { }
             throw IllegalStateException(
