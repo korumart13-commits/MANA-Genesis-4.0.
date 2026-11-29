@@ -280,6 +280,8 @@ jobs:
           sha256sum release/MANA-Martynova-FULL-PACKAGE.zip > release/MANA-Martynova-FULL-PACKAGE.zip.sha256
       - name: Verify Gemma inference and MANA lifecycle on Pixel 6 / Android 16
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 36
           target: google_apis
@@ -288,8 +290,6 @@ jobs:
           emulator-options: -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096
           disable-animations: true
           emulator-boot-timeout: 1800
-        env:
-          ANDROID_I_WANT_MY_TCG: "yes"
           script: |
             set -euo pipefail
             mkdir -p release/emulator-results
