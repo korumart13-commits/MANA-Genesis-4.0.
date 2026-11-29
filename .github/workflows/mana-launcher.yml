@@ -207,7 +207,7 @@ jobs:
         run: gradle --no-daemon :brain:test :core:test
       - name: Compile Android launcher and test app
         working-directory: launcher
-        run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest
+        run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin
 
       - name: Build unsigned release APK for AOSP platform signing
         working-directory: launcher
