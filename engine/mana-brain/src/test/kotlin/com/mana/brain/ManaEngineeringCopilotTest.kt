@@ -45,6 +45,38 @@ class ManaEngineeringCopilotTest {
         assertTrue(proposal.testPlan.isNotEmpty())
     }
 
+
+    @Test fun includesMasterAndCompletenessGuardWithinExpandedPromptBudget() = runBlocking {
+        val masterPath = "MANA_GENESIS_4.0_MASTER_FILE_RU.md"
+        val guardPath = "docs/MANA_COMPLETENESS_GUARD_RU.md"
+        val sourcePath = "os/core/src/main/kotlin/com/mana/os/core/Example.kt"
+        val response = validResponse.replace(
+            "os/core/src/main/kotlin/com/mana/os/core/Example.kt",
+            masterPath
+        )
+        val provider = FakeProvider(response)
+        val contextTask = EngineeringTask(
+            id = "master-context",
+            objective = "Review the implementation without losing any canonical requirement.",
+            targetDevice = "RMX5566RU",
+            targetBuild = "Android 16",
+            sourceFiles = listOf(
+                EngineeringSourceFile(masterPath, "M".repeat(27_171)),
+                EngineeringSourceFile(guardPath, "G".repeat(9_654)),
+                EngineeringSourceFile(sourcePath, "S".repeat(12_000))
+            ),
+            ownerApprovedContext = true,
+            allowCloud = true
+        )
+
+        val proposal = ManaEngineeringCopilot(provider).propose(contextTask)
+
+        assertEquals(setOf(masterPath), proposal.changedPaths)
+        assertTrue(provider.prompt!!.length in 48_000..ManaEngineeringCopilot.DEFAULT_MAX_PROMPT_CHARS)
+        assertTrue(provider.prompt!!.contains("M".repeat(100)))
+        assertTrue(provider.prompt!!.contains("G".repeat(100)))
+    }
+
     @Test fun refusesCloudWithoutOwnerConsent() = runBlocking {
         val provider = FakeProvider(validResponse)
         assertFailsWith<IllegalStateException> {
