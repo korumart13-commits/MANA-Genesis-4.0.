@@ -38,6 +38,22 @@ class EngineeringPatchPolicyTest {
         assertTrue(!EngineeringPatchPolicy.isAllowedSourcePath("../MANA_GENESIS_4.0_MASTER_FILE_RU.md"))
     }
 
+
+    @Test fun everyReviewContextIncludesMasterAndGuardAndReservesTenTaskFiles() {
+        val master = EngineeringPatchPolicy.REQUIRED_REVIEW_CONTEXT_PATHS[0]
+        val guard = EngineeringPatchPolicy.REQUIRED_REVIEW_CONTEXT_PATHS[1]
+        val source = "os/core/src/main/kotlin/com/mana/os/core/Example.kt"
+        val paths = EngineeringPatchPolicy.withRequiredReviewContext(listOf(guard, source, master))
+
+        assertEquals(listOf(master, guard, source), paths)
+        assertTrue(EngineeringPatchPolicy.hasRequiredReviewContext(paths))
+        assertFailsWith<IllegalArgumentException> {
+            EngineeringPatchPolicy.withRequiredReviewContext(
+                (1..11).map { "docs/engineering/source-$it.md" }
+            )
+        }
+    }
+
     @Test fun rejectsGradleAndWorkflowChanges() {
         for (path in listOf("engine/mana-brain/build.gradle.kts", ".github/workflows/release.yml")) {
             assertFailsWith<IllegalArgumentException> { EngineeringPatchPolicy.validate(diff(path)) }
