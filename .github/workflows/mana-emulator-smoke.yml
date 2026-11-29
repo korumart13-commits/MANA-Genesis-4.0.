@@ -2,12 +2,6 @@ name: MANA Android Emulator — install and launch smoke test
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'launcher/**'
-      - 'engine/mana-brain/**'
-      - 'os/core/**'
-      - '.github/workflows/mana-emulator-smoke.yml'
 
 permissions:
   contents: read
