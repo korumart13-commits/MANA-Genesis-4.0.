@@ -3,7 +3,7 @@ package com.mana.brain
 /**
  * Fail-closed policy for patches proposed by MANA's engineering copilot.
  *
- * Only source/test files and documentation may be changed by this pipeline.
+ * Only source/test files and approved project documentation may be changed by this pipeline.
  * Build logic, CI workflows, signing material, device firmware and repository
  * metadata are deliberately outside the autonomous patch surface.
  */
@@ -21,6 +21,13 @@ object EngineeringPatchPolicy {
         "system/mana/services/",
         "docs/"
     )
+    // The root master requirements file is the canonical spec and must be fetchable/updatable.
+    private val allowedExactPaths = setOf("MANA_GENESIS_4.0_MASTER_FILE_RU.md")
+
+    /** Exact source/document path gate shared by source fetching and patch validation. */
+    fun isAllowedSourcePath(raw: String): Boolean = runCatching {
+        validatePath(normalize(raw))
+    }.isSuccess
 
     data class Validation(val changedPaths: Set<String>, val additions: Int, val deletions: Int)
 
@@ -101,7 +108,7 @@ object EngineeringPatchPolicy {
     }
 
     private fun validatePath(path: String) {
-        require(allowedRoots.any { path.startsWith(it) }) {
+        require(allowedRoots.any { path.startsWith(it) } || path in allowedExactPaths) {
             "Patch path is outside the approved source and documentation workspaces: $path"
         }
         require(!path.endsWith(".jar") && !path.endsWith(".class") && !path.endsWith(".so") &&
