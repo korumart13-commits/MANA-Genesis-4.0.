@@ -23,9 +23,18 @@ class GemmaLiteRtBrainIntegrationTest {
     @Test(timeout = 1_500_000)
     fun gemmaRespondsThroughLiteRtAndManaBrainWithoutCloud() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val downloads = requireNotNull(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS))
-        val model = File(downloads, ManaModelCatalog.MODEL_FILE)
-        assertTrue("Gemma model file is missing: ${model.absolutePath}", model.isFile)
+        val privateModel = File(context.filesDir, "mana-models/selected-model.litertlm")
+        val externalDownloads = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+        val externalModel = externalDownloads?.let { File(it, ManaModelCatalog.MODEL_FILE) }
+        val model = when {
+            privateModel.isFile -> privateModel
+            externalModel?.isFile == true -> externalModel
+            else -> throw AssertionError(
+                "Gemma model file is missing from app-private staging and app-specific Downloads."
+            )
+        }
+
+        assertTrue("Gemma model file is unreadable: ${model.absolutePath}", model.canRead())
         assertEquals("Gemma model file size mismatch", ManaModelCatalog.MODEL_SIZE, model.length())
         val actualSha256 = model.inputStream().buffered().use { input ->
             val digest = MessageDigest.getInstance("SHA-256")
