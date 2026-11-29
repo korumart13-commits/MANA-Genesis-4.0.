@@ -76,8 +76,9 @@ class GitHubActionsRestClient(
         require(path.length in 1..240 && !path.startsWith("/") && !path.contains(92.toChar()))
         val normalized = path
         require(normalized.split('/').none { it.isBlank() || it == "." || it == ".." })
-        val allowedRoots = listOf("engine/mana-brain/src/main/", "engine/mana-brain/src/test/", "os/core/src/main/", "os/core/src/test/", "launcher/app/src/main/", "launcher/app/src/test/", "system/mana/services/", "docs/")
-        require(allowedRoots.any(normalized::startsWith)) { "Source path is outside MANA approved workspaces." }
+        require(EngineeringPatchPolicy.isAllowedSourcePath(normalized)) {
+            "Source path is outside the exact MANA source/document allowlist."
+        }
         val encodedPath = normalized.split('/').joinToString("/") { java.net.URLEncoder.encode(it, StandardCharsets.UTF_8.name()).replace("+", "%20") }
         val encodedBranch = java.net.URLEncoder.encode(branch, StandardCharsets.UTF_8.name()).replace("+", "%20")
         val item = JsonParser.parseString(request("GET", "contents/$encodedPath?ref=$encodedBranch")).asJsonObject
