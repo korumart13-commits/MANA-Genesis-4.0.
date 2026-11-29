@@ -10,7 +10,6 @@ mana_launcher_crash_detected() {
 self_test() {
   local temp_dir
   temp_dir="$(mktemp -d)"
-  trap 'rm -rf "$temp_dir"' RETURN
 
   cat > "$temp_dir/system-crashes.log" <<'EOF'
 E AndroidRuntime: FATAL EXCEPTION: main
@@ -18,6 +17,7 @@ E AndroidRuntime: Process: com.android.systemui, PID: 101
 F libc: Fatal signal 6 (SIGABRT) in tid 22 (bt_stack_manage), pid 23 (droid.bluetooth)
 EOF
   if mana_launcher_crash_detected "$temp_dir/system-crashes.log"; then
+    rm -rf "$temp_dir"
     echo "FAIL: a system-process crash was misclassified as a MANA crash." >&2
     return 1
   fi
@@ -27,6 +27,7 @@ E AndroidRuntime: FATAL EXCEPTION: main
 E AndroidRuntime: Process: com.mana.launcher, PID: 123
 EOF
   if ! mana_launcher_crash_detected "$temp_dir/launcher-java-crash.log"; then
+    rm -rf "$temp_dir"
     echo "FAIL: a MANA Java crash was not detected." >&2
     return 1
   fi
@@ -35,10 +36,12 @@ EOF
 F libc: Fatal signal 6 (SIGABRT), code -1 in tid 123 (main), pid 123 (com.mana.launcher)
 EOF
   if ! mana_launcher_crash_detected "$temp_dir/launcher-native-crash.log"; then
+    rm -rf "$temp_dir"
     echo "FAIL: a MANA native crash was not detected." >&2
     return 1
   fi
 
+  rm -rf "$temp_dir"
   echo "PASS: crash filter rejects unrelated system crashes and detects MANA Java/native crashes."
 }
 
