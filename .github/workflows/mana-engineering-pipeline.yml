@@ -124,7 +124,11 @@ jobs:
           mkdir -p dist
           cp engine/mana-brain/build/libs/*.jar dist/
           cd dist
-          sha256sum *.jar > SHA256SUMS.txt
+          if [[ -f proposed.patch ]]; then
+            sha256sum *.jar proposed.patch > SHA256SUMS.txt
+          else
+            sha256sum *.jar > SHA256SUMS.txt
+          fi
           cat SHA256SUMS.txt
 
       - name: Write machine-readable CI diagnostics
@@ -169,8 +173,10 @@ jobs:
           retention-days: 30
 
   attest:
-    name: Attest the tested MANA Brain candidate
-    if: github.event_name != 'pull_request'
+    name: Attest committed-source MANA Brain candidates only
+    # workflow_dispatch candidates include an ephemeral, uncommitted patch;
+    # a commit-only provenance attestation would misidentify their source.
+    if: github.event_name == 'push'
     needs: validate-build-test
     runs-on: ubuntu-latest
     permissions:
