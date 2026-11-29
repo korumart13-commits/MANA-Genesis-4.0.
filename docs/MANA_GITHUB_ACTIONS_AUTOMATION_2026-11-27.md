@@ -32,6 +32,8 @@ The Android Engineering Lab exposes the same flow through `ManaGitHubActionsConn
 - This loop does not install APKs, flash partitions, unlock bootloaders or install firmware. Firmware OTA remains gated by the separate RMX5566RU bring-up and recovery requirements.
 - Retries are hard-capped at two. A branch-head change aborts the task. Patches remain subject to the same source-only validation policy on every attempt.
 - The patch-execution job receives only `contents: read`; OIDC `id-token: write` and `attestations: write` are isolated in a separate post-test job that downloads the candidate artifact and does not execute the proposed source. This prevents patched Gradle/test code from reading an OIDC token.
+- Provenance attestation is restricted to `push` builds from committed source. A `workflow_dispatch` candidate includes an ephemeral, uncommitted patch; its patch SHA is included in the candidate checksum manifest, but it is not falsely attested as though `github.sha` alone described the complete build input.
+- Gemma weights are never downloaded by push/PR launcher CI. The full model bundle and Android 16 Gemma inference workflow require a manual `workflow_dispatch` with `accept_gemma_terms=true`, after the owner reviews the Gemma Terms of Use and Prohibited Use Policy. The complete bundle assembler is manual-only and selects the consent-approved launcher artifact for the exact same main commit SHA.
 
 ## CI workflow contract
 
@@ -68,6 +70,7 @@ GitHub requires a workflow file configured for `workflow_dispatch` to exist on t
 ## Not yet verified / not claimed
 
 - A real `workflow_dispatch` from an installed MANA APK has not been executed because the app has not yet been provisioned with the owner's GitHub token and cloud model credential.
+- The Gemma Android instrumentation test is compiled by launcher CI; actual inference and lifecycle soak require the manual consent-gated Android 16 workflow and have not yet passed.
 - The Android UI has not yet been verified on the RMX5566RU handset.
 - No successful Android APK install or firmware OTA is implied by the JVM engineering pipeline.
 - The workflow checks the MANA Brain JVM project; it is not yet a full Android/AOSP ROM build, and the repair loop does not commit accepted changes. A separately approved merge/release stage remains required.
