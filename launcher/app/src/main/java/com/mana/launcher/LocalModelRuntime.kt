@@ -180,9 +180,9 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
             closeQuietly { gpuEngine?.close() }
         } catch (error: LinkageError) {
             gpuFailure = error
-            try { gpuEngine?.close() } catch (_: Exception) { }
+            closeQuietly { gpuEngine?.close() }
         } catch (error: OutOfMemoryError) {
-            try { gpuEngine?.close() } catch (_: Exception) { }
+            closeQuietly { gpuEngine?.close() }
             throw IllegalStateException(
                 "Недостаточно памяти для инициализации Gemma на GPU; CPU fallback не запускается, чтобы не усугубить нехватку памяти.",
                 error
@@ -198,7 +198,7 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
             closeQuietly { cpuEngine.close() }
             throw IllegalStateException("Недостаточно памяти для инициализации Gemma на CPU.", error)
         } catch (error: LinkageError) {
-            try { cpuEngine.close() } catch (_: Exception) { }
+            closeQuietly { cpuEngine.close() }
             throw IllegalStateException(
                 "LiteRT-LM native runtime is incompatible: GPU failed (${gpuFailure?.message}); CPU failed (${error.message})",
                 error
