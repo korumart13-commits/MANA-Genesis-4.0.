@@ -29,6 +29,15 @@ class EngineeringPatchPolicyTest {
         assertEquals(setOf(path), EngineeringPatchPolicy.validate(diff(path)).changedPaths)
     }
 
+
+    @Test fun acceptsOnlyTheExactRootMasterRequirementsDocument() {
+        val path = "MANA_GENESIS_4.0_MASTER_FILE_RU.md"
+        assertTrue(EngineeringPatchPolicy.isAllowedSourcePath(path))
+        assertEquals(setOf(path), EngineeringPatchPolicy.validate(diff(path)).changedPaths)
+        assertTrue(!EngineeringPatchPolicy.isAllowedSourcePath("README.md"))
+        assertTrue(!EngineeringPatchPolicy.isAllowedSourcePath("../MANA_GENESIS_4.0_MASTER_FILE_RU.md"))
+    }
+
     @Test fun rejectsGradleAndWorkflowChanges() {
         for (path in listOf("engine/mana-brain/build.gradle.kts", ".github/workflows/release.yml")) {
             assertFailsWith<IllegalArgumentException> { EngineeringPatchPolicy.validate(diff(path)) }
