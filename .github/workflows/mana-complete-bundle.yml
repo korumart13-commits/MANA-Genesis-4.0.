@@ -44,135 +44,7 @@ jobs:
         run: |
           set -euo pipefail
           UPSTREAM_RUN_ID=""
-          while IFS=
-          echo "UPSTREAM_RUN_ID=$UPSTREAM_RUN_ID" >> "$GITHUB_ENV"
-          echo "UPSTREAM_SHA=$UPSTREAM_SHA" >> "$GITHUB_ENV"
-          mkdir -p raw/full raw/release
-          gh run download "$UPSTREAM_RUN_ID" --repo "$GH_REPO" --name "MANA-Gemma-consent-approved-FULL-PACKAGE-APK-AND-AI" --dir raw/full
-          gh run download "$UPSTREAM_RUN_ID" --repo "$GH_REPO" --name "MANA-Android-release-unsigned-for-AOSP-platform-signing" --dir raw/release
-          FULL_ZIP="$(find raw/full -type f -name 'MANA-Martynova-FULL-PACKAGE.zip' -print -quit)"
-          SIDECAR="$(find raw/full -type f -name 'MANA-Martynova-FULL-PACKAGE.zip.sha256' -print -quit)"
-          test -s "$FULL_ZIP"
-          test -s "$SIDECAR"
-          EXPECTED="$(awk 'NR==1 {print $1}' "$SIDECAR")"
-          ACTUAL="$(sha256sum "$FULL_ZIP" | awk '{print $1}')"
-          test "$EXPECTED" = "$ACTUAL"
-          unzip -tq "$FULL_ZIP"
-          mkdir -p raw/full/extracted
-          unzip -q "$FULL_ZIP" -d raw/full/extracted
-          echo "FULL_ZIP=$FULL_ZIP" >> "$GITHUB_ENV"
-
-      - name: Verify source package, APK, Gemma weights and manifest
-        shell: bash
-        run: |
-          set -euo pipefail
-          ROOT="raw/full/extracted"
-          MODEL="$ROOT/MANA-Martynova-AI-Gemma4-E2B.litertlm"
-          DEBUG_APK="$ROOT/MANA-Martynova-Genesis-4.0.apk"
-          SOURCE_ZIP="$ROOT/MANA-Genesis-4.0-source-project.zip"
-          test -s "$MODEL"
-          test -s "$DEBUG_APK"
-          test -s "$SOURCE_ZIP"
-          test -s "$ROOT/README-FIRST-RU.txt"
-          test -s "$ROOT/SHA256SUMS.txt"
-          (cd "$ROOT" && sha256sum --check SHA256SUMS.txt)
-          test "$(basename "$MODEL")" = "MANA-Martynova-AI-Gemma4-E2B.litertlm"
-          test "$(stat -c '%s' "$MODEL")" -gt 2500000000
-          test "$(stat -c '%s' "$MODEL")" -lt 3000000000
-          echo "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c  $MODEL" | sha256sum --check -
-          unzip -tq "$SOURCE_ZIP"
-          DEBUG_APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
-          APKANALYZER="$(find "$ANDROID_HOME" -type f -name apkanalyzer | sort -V | tail -n 1)"
-          test -x "$DEBUG_APKSIGNER"
-          test -x "$APKANALYZER"
-          "$DEBUG_APKSIGNER" verify --verbose "$DEBUG_APK"
-          test "$("$APKANALYZER" manifest application-id "$DEBUG_APK")" = "com.mana.launcher"
-          RELEASE_APK="$(find raw/release -type f -name '*.apk' -print -quit)"
-          test -s "$RELEASE_APK"
-          test "$("$APKANALYZER" manifest application-id "$RELEASE_APK")" = "com.mana.launcher"
-          if "$DEBUG_APKSIGNER" verify "$RELEASE_APK" >/dev/null 2>&1; then
-            echo "Release artifact is expected to be unsigned for later AOSP platform signing." >&2
-            exit 1
-          fi
-          echo "MODEL=$MODEL" >> "$GITHUB_ENV"
-          echo "DEBUG_APK=$DEBUG_APK" >> "$GITHUB_ENV"
-          echo "RELEASE_APK=$RELEASE_APK" >> "$GITHUB_ENV"
-          echo "SOURCE_ZIP=$SOURCE_ZIP" >> "$GITHUB_ENV"
-
-      - name: Assemble one directory with the matching source, APK and Gemma model
-        shell: bash
-        run: |
-          set -euo pipefail
-          ROOT="$RUNNER_TEMP/MANA_Genesis_4.0_COMPLETE"
-          mkdir -p "$ROOT/01_Source_Project" "$ROOT/02_Local_AI_Gemma_LiteRT" "$ROOT/03_APK_Installers/Debug_signed" "$ROOT/03_APK_Installers/Release_unsigned" "$ROOT/04_Documentation"
-          unzip -q "$SOURCE_ZIP" -d "$ROOT/01_Source_Project"
-          cp "$MODEL" "$ROOT/02_Local_AI_Gemma_LiteRT/"
-          cp "$DEBUG_APK" "$ROOT/03_APK_Installers/Debug_signed/MANA-Genesis-4.0-debug.apk"
-          cp "$RELEASE_APK" "$ROOT/03_APK_Installers/Release_unsigned/MANA-Genesis-4.0-release-unsigned.apk"
-          printf 'Repository: %s\nUpstream workflow run: %s\nSource commit: %s\n' "$GITHUB_REPOSITORY" "$UPSTREAM_RUN_ID" "$UPSTREAM_SHA" > "$ROOT/04_Documentation/BUILD_ORIGIN.txt"
-          cat > "$ROOT/README_FIRST_RU.txt" <<'EOF'
-          MANA GENESIS 4.0 — ЕДИНЫЙ КОМПЛЕКТ
-
-          Состав архива:
-          01_Source_Project/             Исходный проект из того же коммита, что и APK.
-          02_Local_AI_Gemma_LiteRT/      Gemma 4 E2B в формате LiteRT-LM.
-          03_APK_Installers/             Подписанный debug APK и unsigned release APK.
-          04_Documentation/              Происхождение сборки и контрольные суммы.
-
-          Установка на Android:
-          Устанавливайте MANA-Genesis-4.0-debug.apk из папки Debug_signed.
-          Release_unsigned предназначен для платформенной подписи AOSP и
-          не устанавливается обычным установщиком Android.
-
-          Локальная модель:
-          Файл .litertlm поставляется отдельно от APK. Импортируйте его в MANA,
-          если соответствующая функция доступна в этой версии приложения.
-          Наличие файла модели и зависимости LiteRT-LM само по себе не доказывает,
-          что модель уже успешно запущена на конкретном телефоне.
-
-          ВАЖНО:
-          Это единый архив исходников, APK и модели, но НЕ прошивка, ROM или OTA.
-          APK не получает root/system privileges и не прошивает разделы телефона.
-          Совместимость и скорость Gemma на RMX5566RU должны быть проверены на устройстве.
-          EOF
-          cp "$ROOT/README_FIRST_RU.txt" "$ROOT/04_Documentation/README_FIRST_RU.txt"
-
-      - name: Generate SHA-256 manifest and verify every packaged file
-        shell: bash
-        run: |
-          set -euo pipefail
-          ROOT="$RUNNER_TEMP/MANA_Genesis_4.0_COMPLETE"
-          (cd "$ROOT" && find . -type f ! -path './04_Documentation/SHA256SUMS.txt' -print0 | sort -z | xargs -0 sha256sum > 04_Documentation/SHA256SUMS.txt)
-          (cd "$ROOT" && sha256sum --check 04_Documentation/SHA256SUMS.txt)
-          test "$(find "$ROOT/02_Local_AI_Gemma_LiteRT" -maxdepth 1 -type f -name '*.litertlm' | wc -l)" -eq 1
-          test -s "$ROOT/03_APK_Installers/Debug_signed/MANA-Genesis-4.0-debug.apk"
-          test -s "$ROOT/01_Source_Project/launcher/app/build.gradle.kts"
-          du -sh "$ROOT"
-
-      - name: Create and integrity-test the single ZIP
-        shell: bash
-        run: |
-          set -euo pipefail
-          ROOT="$RUNNER_TEMP/MANA_Genesis_4.0_COMPLETE"
-          BUNDLE="$RUNNER_TEMP/MANA_Genesis_4.0_COMPLETE.zip"
-          (cd "$RUNNER_TEMP" && zip -0 -qr "$BUNDLE" "MANA_Genesis_4.0_COMPLETE")
-          unzip -tq "$BUNDLE"
-          sha256sum "$BUNDLE" > "$BUNDLE.sha256"
-          test -s "$BUNDLE"
-          test -s "$BUNDLE.sha256"
-          ls -lh "$BUNDLE" "$BUNDLE.sha256"
-
-      - name: Upload the single unified MANA ZIP
-        uses: actions/upload-artifact@v4
-        with:
-          name: MANA-Genesis-4.0-COMPLETE-SOURCE-APK-GEMMA-LITERT
-          path: |
-            ${{ runner.temp }}/MANA_Genesis_4.0_COMPLETE.zip
-            ${{ runner.temp }}/MANA_Genesis_4.0_COMPLETE.zip.sha256
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 14
-\\t' read -r CANDIDATE_ID CANDIDATE_SHA; do
+          while IFS='|' read -r CANDIDATE_ID CANDIDATE_SHA; do
             [[ -n "$CANDIDATE_ID" ]] || continue
             [[ "$CANDIDATE_SHA" == "$GITHUB_SHA" ]] || continue
             ARTIFACTS="$(gh api "repos/$GH_REPO/actions/runs/$CANDIDATE_ID/artifacts" --jq '.artifacts[].name')"
@@ -180,7 +52,7 @@ jobs:
               UPSTREAM_RUN_ID="$CANDIDATE_ID"
               break
             fi
-          done < <(gh run list --repo "$GH_REPO" --workflow mana-launcher.yml --branch main --event workflow_dispatch --status success --limit 20 --json databaseId,headSha --jq '.[] | [.databaseId,.headSha] | @tsv')
+          done < <(gh run list --repo "$GH_REPO" --workflow mana-launcher.yml --branch main --event workflow_dispatch --status success --limit 20 --json databaseId,headSha --jq '.[] | [.databaseId,.headSha] | join("|")')
           test -n "$UPSTREAM_RUN_ID"
           RUN_JSON="$(gh run view "$UPSTREAM_RUN_ID" --repo "$GH_REPO" --json conclusion,headBranch,headSha,workflowName,event)"
           echo "$RUN_JSON"
@@ -193,7 +65,7 @@ jobs:
           echo "UPSTREAM_RUN_ID=$UPSTREAM_RUN_ID" >> "$GITHUB_ENV"
           echo "UPSTREAM_SHA=$UPSTREAM_SHA" >> "$GITHUB_ENV"
           mkdir -p raw/full raw/release
-          gh run download "$UPSTREAM_RUN_ID" --repo "$GH_REPO" --name "MANA-Martynova-FULL-PACKAGE-APK-AND-AI" --dir raw/full
+          gh run download "$UPSTREAM_RUN_ID" --repo "$GH_REPO" --name "MANA-Gemma-consent-approved-FULL-PACKAGE-APK-AND-AI" --dir raw/full
           gh run download "$UPSTREAM_RUN_ID" --repo "$GH_REPO" --name "MANA-Android-release-unsigned-for-AOSP-platform-signing" --dir raw/release
           FULL_ZIP="$(find raw/full -type f -name 'MANA-Martynova-FULL-PACKAGE.zip' -print -quit)"
           SIDECAR="$(find raw/full -type f -name 'MANA-Martynova-FULL-PACKAGE.zip.sha256' -print -quit)"
