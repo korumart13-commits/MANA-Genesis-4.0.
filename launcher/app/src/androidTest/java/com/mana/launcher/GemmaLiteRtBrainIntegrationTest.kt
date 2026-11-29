@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -26,6 +27,17 @@ class GemmaLiteRtBrainIntegrationTest {
         val model = File(downloads, ManaModelCatalog.MODEL_FILE)
         assertTrue("Gemma model file is missing: ${model.absolutePath}", model.isFile)
         assertEquals("Gemma model file size mismatch", ManaModelCatalog.MODEL_SIZE, model.length())
+        val actualSha256 = model.inputStream().buffered().use { input ->
+            val digest = MessageDigest.getInstance("SHA-256")
+            val buffer = ByteArray(1024 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+            digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        }
+        assertEquals("Gemma model SHA-256 mismatch", ManaModelCatalog.SHA256, actualSha256)
 
         val runtime = LocalModelRuntime(File(context.cacheDir, "mana-gemma-instrumentation-cache"))
         val loaded = CountDownLatch(1)
