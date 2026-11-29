@@ -9,6 +9,8 @@ import kotlinx.coroutines.runBlocking
 
 class ManaEngineeringAutomationTest {
     private val sourcePath = "engine/mana-brain/src/main/kotlin/com/mana/brain/Fixture.kt"
+    private val masterPath = "MANA_GENESIS_4.0_MASTER_FILE_RU.md"
+    private val guardPath = "docs/MANA_COMPLETENESS_GUARD_RU.md"
     private val head = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
     private class FakeProvider : InferenceProvider {
@@ -22,7 +24,7 @@ class ManaEngineeringAutomationTest {
             return """
                 {
                   "summary":"Add a bounded test change (proposal $calls)",
-                  "unifiedDiff":"diff --git a/engine/mana-brain/src/main/kotlin/com/mana/brain/Fixture.kt b/engine/mana-brain/src/main/kotlin/com/mana/brain/Fixture.kt\n--- a/engine/mana-brain/src/main/kotlin/com/mana/brain/Fixture.kt\n+++ b/engine/mana-brain/src/main/kotlin/com/mana/brain/Fixture.kt\n@@ -1 +1,2 @@\n class Fixture\n+// reviewed change",
+                  "unifiedDiff":"diff --git a/engine/mana-brain/src/main/kotlin/com/mana/brain/Fixture.kt b/engine/mana-brain/src/main/kotlin/com/mana/brain/Fixture.kt\\n--- a/engine/mana-brain/src/main/kotlin/com/mana/brain/Fixture.kt\\n+++ b/engine/mana-brain/src/main/kotlin/com/mana/brain/Fixture.kt\\n@@ -1 +1,2 @@\\n class Fixture\\n+// reviewed change",
                   "testPlan":["Run MANA Brain JVM tests"],
                   "riskNotes":["Review before merge"]
                 }
@@ -70,7 +72,11 @@ class ManaEngineeringAutomationTest {
         objective = "Add a harmless test fixture change",
         targetDevice = "RMX5566RU",
         targetBuild = "Android 16",
-        sourceFiles = listOf(EngineeringSourceFile(sourcePath, "class Fixture")),
+        sourceFiles = listOf(
+            EngineeringSourceFile(sourcePath, "class Fixture"),
+            EngineeringSourceFile(masterPath, "# MANA Genesis 4.0 master test context"),
+            EngineeringSourceFile(guardPath, "# MANA completeness guard test context")
+        ),
         ownerApprovedContext = approved,
         allowCloud = true
     )
@@ -90,6 +96,8 @@ class ManaEngineeringAutomationTest {
         assertEquals(2, gateway.dispatches)
         assertEquals(1, gateway.logReads)
         assertEquals(2, provider.calls)
+        assertTrue(provider.prompts.first().contains("SOURCE FILE: $masterPath"))
+        assertTrue(provider.prompts.first().contains("SOURCE FILE: $guardPath"))
         assertTrue(provider.prompts[1].contains("Compilation failed"))
         assertTrue(provider.prompts[1].contains("Previous candidate diff"))
         assertTrue(result.attempts.first().failureLogExcerpt!!.contains("Compilation failed"))
