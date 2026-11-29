@@ -18,6 +18,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import com.mana.brain.EngineeringSourceFile
 import com.mana.brain.EngineeringTask
+import com.mana.brain.EngineeringPatchPolicy
 import com.mana.brain.ManaEngineeringCopilot
 import kotlinx.coroutines.launch
 
@@ -66,7 +67,7 @@ class ManaEngineeringActivity : ComponentActivity() {
             sourcePicker.launch(arrayOf("text/*", "application/json", "application/xml"))
         })
         repositoryPaths = EditText(this).apply {
-            hint = "Пути файлов в GitHub, по одному на строку. Можно загружать без выбора локальных файлов."
+            hint = "До 10 путей файлов GitHub. MANA автоматически добавит master-файл и completeness guard."
             setTextColor(0xFFFFFFFF.toInt())
             setHintTextColor(0xFF9CB6D4.toInt())
             minLines = 2
@@ -111,12 +112,15 @@ class ManaEngineeringActivity : ComponentActivity() {
     private fun applyRepositoryPaths() {
         if (selectedFiles.isEmpty()) { status.text = "Сначала выбери файлы."; return }
         val paths = repositoryPaths.text.toString().lines().map { it.trim() }.filter { it.isNotBlank() }
-        if (paths.size != selectedFiles.size) {
-            status.text = "Укажи ровно ${selectedFiles.size} путей — по одному на каждый выбранный файл."
+        val required = EngineeringPatchPolicy.REQUIRED_REVIEW_CONTEXT_PATHS.toSet()
+        val fixedContext = selectedFiles.filter { it.path in required }
+        val editableFiles = selectedFiles.filterNot { it.path in required }
+        if (paths.size != editableFiles.size) {
+            status.text = "Укажи ровно ${editableFiles.size} путей — по одному на каждый выбранный исходник."
             return
         }
         try {
-            selectedFiles = selectedFiles.mapIndexed { index, file -> file.copy(path = paths[index]) }
+            selectedFiles = fixedContext + editableFiles.mapIndexed { index, file -> file.copy(path = paths[index]) }
             repositoryHeadSha = null
             sourceSummary.text = "Подготовлено для GitHub:\n" + selectedFiles.joinToString("\n") { it.path }
             status.text = "Пути применены. Они будут проверены политикой MANA перед отправкой."
@@ -125,11 +129,16 @@ class ManaEngineeringActivity : ComponentActivity() {
 
     private fun loadRepositorySources() {
         if (!github.isConfigured()) { status.text = "Сначала подключи GitHub Actions."; return }
+        val required = EngineeringPatchPolicy.REQUIRED_REVIEW_CONTEXT_PATHS.toSet()
         val typedPaths = repositoryPaths.text.toString().lines().map { it.trim() }.filter { it.isNotBlank() }
-        val paths = typedPaths.ifEmpty { selectedFiles.map { it.path } }
-        if (paths.isEmpty()) { status.text = "Укажи хотя бы один путь к файлу в репозитории GitHub."; return }
-        if (paths.size > 12 || paths.distinct().size != paths.size) { status.text = "Нужно от 1 до 12 уникальных путей."; return }
-        status.text = "MANA загружает исходники и фиксирует SHA ветки GitHub…"
+        val userPaths = typedPaths.ifEmpty { selectedFiles.map { it.path }.filterNot { it in required } }
+        val paths = try {
+            EngineeringPatchPolicy.withRequiredReviewContext(userPaths)
+        } catch (error: Exception) {
+            status.text = error.message ?: "Проверь список путей GitHub."
+            return
+        }
+        status.text = "MANA загружает master-файл, completeness guard и выбранные исходники из одного SHA ветки GitHub…"
         lifecycleScope.launch {
             try {
                 val snapshot = github.fetchRepositorySources(paths)
@@ -166,7 +175,10 @@ class ManaEngineeringActivity : ComponentActivity() {
     private fun confirmAndRunEngineeringLoop() {
         val goal = objective.text.toString().trim()
         if (goal.isBlank() || selectedFiles.isEmpty()) { status.text = "Нужны описание задачи и выбранные исходники."; return }
-        if (repositoryHeadSha == null) { status.text = "Сначала нажми «Загрузить точные исходники из GitHub» после указания путей."; return }
+        if (repositoryHeadSha == null || !EngineeringPatchPolicy.hasRequiredReviewContext(selectedFiles.map { it.path })) {
+            status.text = "Сначала загрузи точный GitHub-снимок с master-файлом и completeness guard."
+            return
+        }
         if (!github.isConfigured()) { status.text = "Сначала подключи GitHub Actions."; return }
         if (!provider.isAvailable()) { status.text = "Запусти MANA Engine и загрузи локальную модель либо включи разрешённый облачный резерв."; return }
         val task = EngineeringTask(
@@ -209,8 +221,8 @@ class ManaEngineeringActivity : ComponentActivity() {
 
     private fun loadSelectedSources(uris: List<Uri>) {
         if (uris.isEmpty()) return
-        if (uris.size > 12) {
-            status.text = "Можно выбрать не более 12 файлов за один запрос."
+        if (uris.size > EngineeringPatchPolicy.MAX_FILES - EngineeringPatchPolicy.REQUIRED_REVIEW_CONTEXT_PATHS.size) {
+            status.text = "Можно выбрать не более 10 исходников: master-файл и completeness guard добавляются автоматически."
             return
         }
         try {
@@ -247,7 +259,10 @@ class ManaEngineeringActivity : ComponentActivity() {
     private fun confirmAndGenerate() {
         val goal = objective.text.toString().trim()
         if (goal.isBlank()) { status.text = "Сначала опиши задачу."; return }
-        if (selectedFiles.isEmpty()) { status.text = "Сначала выбери исходные файлы."; return }
+        if (repositoryHeadSha == null || !EngineeringPatchPolicy.hasRequiredReviewContext(selectedFiles.map { it.path })) {
+            status.text = "Сначала загрузи точный GitHub-снимок: MANA автоматически добавит master-файл и completeness guard."
+            return
+        }
         if (!provider.isAvailable()) {
             status.text = "Запусти MANA Engine и загрузи локальную модель либо настрой разрешённый облачный резерв."
             return
