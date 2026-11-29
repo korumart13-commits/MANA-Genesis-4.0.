@@ -52,12 +52,12 @@ jobs:
               UPSTREAM_RUN_ID="$CANDIDATE_ID"
               break
             fi
-          done < <(gh run list --repo "$GH_REPO" --workflow mana-launcher.yml --branch main --event workflow_dispatch --status success --limit 20 --json databaseId,headSha --jq '.[] | [.databaseId,.headSha] | join("|")')
+          done < <(gh run list --repo "$GH_REPO" --workflow mana-launcher.yml --branch "$GITHUB_REF_NAME" --event workflow_dispatch --status success --limit 20 --json databaseId,headSha --jq '.[] | [.databaseId,.headSha] | join("|")')
           test -n "$UPSTREAM_RUN_ID"
           RUN_JSON="$(gh run view "$UPSTREAM_RUN_ID" --repo "$GH_REPO" --json conclusion,headBranch,headSha,workflowName,event)"
           echo "$RUN_JSON"
           test "$(jq -r '.conclusion' <<< "$RUN_JSON")" = "success"
-          test "$(jq -r '.headBranch' <<< "$RUN_JSON")" = "main"
+          test "$(jq -r '.headBranch' <<< "$RUN_JSON")" = "$GITHUB_REF_NAME"
           test "$(jq -r '.workflowName' <<< "$RUN_JSON")" = "MANA Launcher — Gradle source verification"
           test "$(jq -r '.event' <<< "$RUN_JSON")" = "workflow_dispatch"
           UPSTREAM_SHA="$(jq -r '.headSha' <<< "$RUN_JSON")"
