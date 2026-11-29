@@ -4,6 +4,13 @@ import android.content.Context
 import com.mana.os.core.ManaMemoryService
 import com.mana.os.core.EncryptedFileManaMemoryStore
 import com.mana.os.core.EncryptedFileManaDiaryStore
+import java.io.File
+
+internal fun resolveSavedModelForStartup(
+    verifiedSavedModel: () -> File?,
+    completedDownload: () -> File?,
+    fallbackModel: () -> File?
+): File? = verifiedSavedModel() ?: completedDownload() ?: fallbackModel()
 
 /**
  * Process-level owner for the service-created MANA Engine and its shared dependencies.
@@ -101,9 +108,14 @@ object ManaEngineProcessOwner {
         Thread({
             try {
                 val catalog = ManaModelCatalog(app)
-                val model = catalog.verifiedSavedModel()
-                    ?: java.io.File(app.filesDir, "mana-models/selected-model.litertlm")
-                        .takeIf { it.isFile && it.canRead() }
+                val model = resolveSavedModelForStartup(
+                    verifiedSavedModel = { catalog.verifiedSavedModel() },
+                    completedDownload = { catalog.verifyCompletedDownload() },
+                    fallbackModel = {
+                        File(app.filesDir, "mana-models/selected-model.litertlm")
+                            .takeIf { it.isFile && it.canRead() }
+                    }
+                )
                 if (model == null) {
                     modelLoadCallbacks.complete(
                         Result.failure(
