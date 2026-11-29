@@ -21,7 +21,7 @@ No device image may be described as installable until device tree, kernel/KMI, v
 
 ## 3. AI runtime and provider ecosystem
 
-- Local inference: llama.cpp on Android ARM64 is the selected primary integration direction; LiteRT-LM may remain a fallback until comparative tests justify removal.
+- Local inference: LiteRT-LM is the primary Android runtime for the current MANA Genesis 4.0 implementation; GPU is attempted first and CPU is the supported fallback. llama.cpp ARM64 may remain an experimental/secondary backend, but it is not the selected primary runtime unless the master specification is explicitly changed.
 - Cloud providers: support pluggable official integrations for OpenAI GPT, Google Gemini, Anthropic Claude, xAI Grok, and other providers where official APIs and terms permit.
 - Google ecosystem: design optional integrations for supported Google services (for example account-authorized productivity, storage, search, maps, and calendar capabilities where official APIs are available).
 - Target capacity: architecture should support up to 100 provider/service connectors, but this is a scalability target, not a claim that 100 integrations exist today.
@@ -69,7 +69,7 @@ Shogun MANA; MANA Brain and persistent memory; Hydra tool registry and permissio
 
 1. Unit tests for core logic, memory, Microworld persistence, permissions, and orchestration.
 2. Android module compilation and instrumentation tests on supported API levels.
-3. llama.cpp model-load, inference, memory, thermal, and battery tests on actual target hardware.
+3. LiteRT-LM/Gemma model-load, inference, memory, thermal, and battery tests on actual target hardware; evaluate any llama.cpp secondary backend separately.
 4. Connector contract tests using mocks and official sandbox environments.
 5. Security review, dependency/license review, privacy review, and recovery/rollback validation.
 6. Device-specific ROM build and boot/hardware tests only after verified RMX5566RU device sources and a safe recovery route exist.
@@ -120,7 +120,7 @@ The earlier Section 12 described a temporary design/update APK scope that exclud
 - MANA Brain, the local MANA Engine, Shogun orchestration, Hydra capability heads, local memory, model runtime, self-development, Microworld, Cloud Home/Internet Presence, and all previously requested modules remain in the full product target.
 - The intended final product remains a complete MANA OS / AOSP-derived system for the exact RMX5566RU target, with an automated, signed, compatibility-checked OTA update and rollback path.
 - A portable APK may be used as a bootstrap/development milestone, but it is not the final product and must not replace the full ROM/OTA objective.
-- Local inference direction: llama.cpp ARM64 CPU-first is the primary target; LiteRT-LM remains an optional secondary runtime until measured parity and device tests justify a change. Gemma 4 E2B is one candidate model, not the only intelligence or a claim of device readiness.
+- Local inference direction: LiteRT-LM is the current primary Android runtime, with GPU-first and CPU fallback where supported. llama.cpp ARM64 remains a secondary/experimental backend until comparative device tests and an explicit master-spec update justify promoting it. Gemma 4 E2B is one candidate model, not the only intelligence or a claim of device readiness.
 - Cloud providers remain optional connectors. The local Brain must work without paid subscriptions or API keys. The architecture may scale to 100 connectors over time; that is a capacity goal, not a current completion claim.
 - Cloud Home or an owner-controlled host is the optional path for permitted 24/7 work; the phone alone cannot guarantee continuous execution under Android/OEM power and lifecycle restrictions.
 - The full target includes the previously requested Diary, Smart Receptionist (playful; 10-second delay; summaries enabled; unknown-number handling enabled), Contact Intelligence, Life Manager, Yandex, VK, Google ecosystem integrations, game/Minecraft intelligence, connected devices, avatar and voice, security/Deadman, diagnostics, update/recovery and adaptive device discovery.
