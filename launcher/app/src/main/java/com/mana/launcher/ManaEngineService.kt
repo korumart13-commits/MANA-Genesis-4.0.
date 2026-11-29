@@ -108,7 +108,9 @@ class ManaEngineService : Service() {
         }
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_NOT_STICKY
+    // Best-effort restart after process reclaim. Android background-start policy,
+    // battery/OEM controls and explicit user stops remain authoritative.
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
     override fun onBind(intent: Intent?): IBinder = localBinder
 
