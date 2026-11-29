@@ -55,6 +55,9 @@ class ManaEngineeringCopilot(
 
     suspend fun propose(task: EngineeringTask): EngineeringProposal {
         check(task.ownerApprovedContext) { "Owner approval is required before source context can be shared." }
+        check(EngineeringPatchPolicy.hasRequiredReviewContext(task.sourceFiles.map { it.path })) {
+            "Every engineering review must include MANA_GENESIS_4.0_MASTER_FILE_RU.md and docs/MANA_COMPLETENESS_GUARD_RU.md."
+        }
         check(task.allowCloud) { "Cloud engineering assistance was not permitted for this task." }
         check(provider.isAvailable()) { "Selected engineering provider is not configured or enabled." }
 
@@ -139,6 +142,7 @@ class ManaEngineeringCopilot(
         val patterns = listOf(
             Regex("(?i)(api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password)(\\s*[:=]\\s*)[\"']?[^\\s,\"']+"),
             Regex("sk-[A-Za-z0-9_-]{16,}"),
+            Regex("github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9_]{20,}"),
             Regex("(?i)-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----[\\s\\S]*?-----END (RSA |EC |OPENSSH )?PRIVATE KEY-----")
         )
         patterns.forEach { pattern -> safe = pattern.replace(safe, "[REDACTED]") }
