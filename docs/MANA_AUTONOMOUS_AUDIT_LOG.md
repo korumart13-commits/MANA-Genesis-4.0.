@@ -133,3 +133,63 @@ PR: [#22](https://github.com/korumart13-commits/MANA-Genesis-4.0./pull/22)
 Остаются конкретные блокеры: workflow_dispatch требует наличия инженерного workflow в default branch; приложению не предоставлен repository-scoped GitHub token; физический inference и производительность Gemma не проверены на RMX5566; точная retail/device identity C85 4G/5G требует runtime-подтверждения; нет полного device tree/kernel/vendor/VINTF/HAL и проверенного AOSP boot/rollback. Внешние OpenHands/Codex/Copilot/Claude Code не подключены как работающие независимые агенты.
 
 Следующий шаг: дождаться трёх новых CI runs для `973a456`, разобрать фактические результаты API 29/33/36 и исправлять только подтверждённые ошибки. Не объявлять APK, Gemma или прошивку готовыми до соответствующих проверок.
+
+
+## Аудит 2026-11-29 — mandatory review context, retry tests и branch-aware bundle
+
+**Проверенный источник требований:** перед этим аудитом повторно прочитаны `MANA_GENESIS_4.0_MASTER_FILE_RU.md` и `docs/MANA_COMPLETENESS_GUARD_RU.md`.  
+**PR:** #22, draft/open, base `main`; main не изменялся, merge/close не выполнялись.  
+**HEAD перед записью этого раздела:** `f5a24fba1f12e700c0a82d41d4ac016395d53510`.
+
+### Найденные проблемы
+
+1. **Тестовая регрессия после обязательного review context.** В `ManaEngineeringCopilot.propose()` уже требуется передавать оба канонических документа в каждом инженерном контексте. Старый helper в `ManaEngineeringAutomationTest` передавал только Fixture.kt. Из-за этого три теста падали до проверки retry-логики:
+   - `dispatchesReadsFailureAndRetriesUntilCiPasses`;
+   - `neverExceedsConfiguredRetryBudget`;
+   - `abortsRepairWhenBranchHeadChangesAfterFailedAttempt`.
+   Подтверждение: Brain CI run [46242849211](https://github.com/korumart13-commits/MANA-Genesis-4.0./actions/runs/46242849211) и Launcher Gradle run [46243104443](https://github.com/korumart13-commits/MANA-Genesis-4.0./actions/runs/46243104443); в каждом Gradle сообщил 56 тестов, 3 failures.
+2. **Невозможный выбор артефакта для feature branch.** `.github/workflows/mana-complete-bundle.yml` искал upstream Gemma-approved launcher run только на `main`, хотя требовал, чтобы SHA upstream run совпадал с `GITHUB_SHA` текущего bundle workflow. Для запуска на feature branch это условие невыполнимо. Теперь поиск и проверка `headBranch` используют выбранный `GITHUB_REF_NAME`, а точное равенство SHA сохранено.
+3. **Согласие на модель сохранено.** Bundle workflow остаётся manual-only и требует явного `accept_gemma_terms == true`; upstream launcher run должен быть успешным `workflow_dispatch` на том же ref и exact SHA, а artifact с Gemma должен присутствовать. Никакая загрузка модели этим аудитом не запускалась.
+4. Два старых bundle runs [46243261178](https://github.com/korumart13-commits/MANA-Genesis-4.0./actions/runs/46243261178) и [46243264217](https://github.com/korumart13-commits/MANA-Genesis-4.0./actions/runs/46243264217) завершились failure на предшествующих коммитах с повреждённым/дублированным YAML-блоком. В последующем commit `a52573f6` дублированный фрагмент удалён, итоговый workflow-файл восстановлен; текущий workflow manual-only, поэтому новый run автоматически не создавался.
+
+### Изменения этого аудита
+
+- `engine/mana-brain/src/test/kotlin/com/mana/brain/ManaEngineeringAutomationTest.kt`:
+  - test task теперь передаёт Fixture.kt, `MANA_GENESIS_4.0_MASTER_FILE_RU.md` и `docs/MANA_COMPLETENESS_GUARD_RU.md`;
+  - добавлены assertions, что оба канонических файла действительно присутствуют в prompt;
+  - исправлено экранирование `\n` в JSON fixture, чтобы fake provider выдавал настоящий многострочный unified diff, а не буквальные backslash-n.
+- `.github/workflows/mana-complete-bundle.yml`:
+  - upstream run ищется на `$GITHUB_REF_NAME`, а не жёстко на `main`;
+  - `headBranch` проверяется против выбранного ref;
+  - строгая проверка exact `GITHUB_SHA`, успешного workflow, события `workflow_dispatch` и наличия consent-approved artifact сохранена.
+
+### Коммиты
+
+- `4d7cb104711db65a69131c59ebeb7cffbb9d2b05` — тестовые задачи включают mandatory review context.
+- `549044f1a0e5fbd3300548e9f5a9d27cdadf8680` — исправлено экранирование JSON/unified diff fixture.
+- `f5a24fba1f12e700c0a82d41d4ac016395d53510` — bundle workflow привязан к выбранной feature branch и exact SHA.
+
+### CI evidence для исправленного test snapshot
+
+На момент проверки **29 ноября 2026, около 09:44 CET**, CI для commit `549044f1a0e5fbd3300548e9f5a9d27cdadf8680` ещё не завершился:
+
+- [MANA Brain CI 46244318664](https://github.com/korumart13-commits/MANA-Genesis-4.0./actions/runs/46244318664) — queued.
+- [MANA Launcher Gradle 46244318649](https://github.com/korumart13-commits/MANA-Genesis-4.0./actions/runs/46244318649) — in progress, выполняется проверка canonical MANA Brain и OS core.
+- [MANA Brain Engine JVM 46244318657](https://github.com/korumart13-commits/MANA-Genesis-4.0./actions/runs/46244318657) — queued.
+- [MANA Engineering CI 46244318652](https://github.com/korumart13-commits/MANA-Genesis-4.0./actions/runs/46244318652) — queued.
+- [Android emulator API 29/33/36 matrix 46244318643](https://github.com/korumart13-commits/MANA-Genesis-4.0./actions/runs/46244318643) — все три job queued.
+- Более ранний emulator run [46243104448](https://github.com/korumart13-commits/MANA-Genesis-4.0./actions/runs/46243104448) относится к старому SHA `69721dc27a5ca49ec9a853f35d16174ca93ea202`: API 29 прошёл, API 33 и API 36 на момент проверки ещё выполнялись. Это не доказательство для исправленного snapshot.
+- Новый commit `f5a24fba` меняет только bundle workflow; для него нет нового bundle run. Создание единого ZIP, APK или model artifact не подтверждено.
+
+### Статусы модулей и оставшиеся блокеры
+
+Исправления не меняют функциональные статусы из предыдущего раздела: Brain/LiteRT-LM/Gemma — PARTIAL и NEEDS_DEVICE_TEST; OpenAI/Claude/Gemini/Grok — PARTIAL; memory/Diary/voice/avatar/Life Manager — PARTIAL; Adaptive Learning/Future Updates — PARTIAL; Smart Receptionist — BLOCKED; Contact Intelligence/Yandex/VK/Minecraft — PARTIAL; Google ecosystem connectors — NOT_IMPLEMENTED; wearables/earbuds/vehicle — PARTIAL; one-action setup — PARTIAL; secure self-development — PARTIAL/BLOCKED; AOSP/ROM/OTA — BLOCKED.
+
+Остаются блокеры:
+- `.github/workflows/mana-engineering-pipeline.yml` ещё не находится в default branch `main`; app-originated `workflow_dispatch` из установленного APK остаётся BLOCKED до разрешённого владельцем появления workflow в default branch.
+- Repository-scoped GitHub token не настроен в установленном APK; токен нельзя отправлять в чат или коммитить.
+- Нужны физические установка и inference Gemma/LiteRT-LM на подтверждённом RMX5566 profile; CI emulator не заменяет тест на телефоне.
+- Внешние OpenHands/Codex/Copilot/Claude Code не подключены как реальные независимые агенты; Open Jarvis и Nyral остаются pinned research submodules.
+- Smart Receptionist требует разрешённых Android/OEM telephony roles; Google services, Minecraft, device-specific wearable/vehicle APIs и полноценный AOSP device bring-up остаются нереализованными/непроверенными.
+
+**Следующий шаг:** дождаться всех runs для `549044f1`, получить точные failure logs при необходимости и исправлять только подтверждённые ошибки. Не запускать bundle без явного согласия с условиями Gemma и не объявлять APK, Gemma или прошивку готовыми до фактической проверки.
