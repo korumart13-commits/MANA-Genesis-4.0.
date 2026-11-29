@@ -287,6 +287,9 @@ jobs:
           profile: pixel_6
           emulator-options: -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096
           disable-animations: true
+          emulator-boot-timeout: 1800
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
           script: |
             set -euo pipefail
             mkdir -p release/emulator-results
