@@ -488,6 +488,9 @@ class MainActivity : Activity() {
         card.addView(action("Назначить MANA системным ассистентом") { requestAssistantRole() })
         card.addView(label("После назначения жест или долгое нажатие питания откроет MANA только если прошивка realme передаёт его выбранному ассистенту.", 11, muted, false))
         card.addView(action("Открыть зашифрованный дневник MANA") { showDiary() })
+        card.addView(action("Открыть журнал эмоций MANA") {
+            startActivity(Intent(this, ManaAvatarEmotionJournalActivity::class.java))
+        })
         card.addView(action("Открыть MANA Life Manager") { showLifeManager() })
         card.addView(action("Открыть MANA Future Updates") {
             startActivity(Intent(this, ManaFutureUpdatesActivity::class.java))

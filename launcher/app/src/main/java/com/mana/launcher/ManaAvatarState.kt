@@ -23,6 +23,13 @@ object ManaAvatarState {
     @Volatile
     private var brainSelectedAnimation: String = "Idle"
 
+    @Volatile
+    private var emotionJournalSink: ((ManaAvatarDirective) -> Unit)? = null
+
+    fun setEmotionJournalSink(sink: ((ManaAvatarDirective) -> Unit)?) {
+        emotionJournalSink = sink
+    }
+
     /** Lock-free scalar snapshot for the legacy OpenGL render thread. */
     @Volatile
     var renderExpressionIndex: Int = 0
@@ -70,13 +77,16 @@ object ManaAvatarState {
         }
         brainSelectedAnimation = decision.animationName
         renderExpressionIndex = decision.expressionIndex.coerceIn(0, 2)
-        directive = decision.copy(
+        val applied = decision.copy(
             animationName = if (renderIsSpeaking) "Speaking" else decision.animationName,
             expressionIndex = renderExpressionIndex,
             intensity = decision.intensity.coerceIn(0f, 1f),
             reason = decision.reason.take(160),
             updatedAtMillis = System.currentTimeMillis()
         )
+        directive = applied
+        // Journal I/O runs on the Brain request worker, never on the renderer/UI thread.
+        runCatching { emotionJournalSink?.invoke(applied) }
     }
 
     fun resetToNeutral(reason: String = "brain-unavailable") {

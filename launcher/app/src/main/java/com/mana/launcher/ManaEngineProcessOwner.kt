@@ -4,6 +4,7 @@ import android.content.Context
 import com.mana.os.core.ManaMemoryService
 import com.mana.os.core.EncryptedFileManaMemoryStore
 import com.mana.os.core.EncryptedFileManaDiaryStore
+import com.mana.os.core.ManaDiaryService
 
 /**
  * Process-level owner for the service-created MANA Engine and its shared dependencies.
@@ -17,6 +18,7 @@ object ManaEngineProcessOwner {
     @Volatile private var memory: ManaMemoryService? = null
     @Volatile private var cloud: ManaCloudGateway? = null
     @Volatile private var yandex: ManaYandexAiStudioProvider? = null
+    @Volatile private var avatarEmotionJournal: ManaDiaryService? = null
     private var serviceOwners = 0
     private var modelLoadRequested = false
 
@@ -131,6 +133,24 @@ object ManaEngineProcessOwner {
                     error
                 )
             }
+            val emotionJournal = runCatching {
+                ManaDiaryService(
+                    EncryptedFileManaDiaryStore(
+                        java.io.File(app.filesDir, "mana/avatar-emotions.bin"),
+                        keyProvider,
+                        "mana.avatar.emotions.v1"
+                    )
+                )
+            }.onFailure { android.util.Log.w("MANA-Avatar", "Encrypted emotion journal unavailable", it) }
+                .getOrNull()
+            avatarEmotionJournal = emotionJournal
+            ManaAvatarState.setEmotionJournalSink { directive ->
+                emotionJournal?.create(
+                    title = "Выразительное состояние MANA: ${directive.animationName}",
+                    body = "Анимация: ${directive.animationName}\nИнтенсивность: ${directive.intensity}\nПричина решения MANA Brain: ${directive.reason}",
+                    tags = setOf("mana:avatar-emotion", "animation:${directive.animationName}")
+                )
+            }
             inference = local
             cloud = cloudGateway
             yandex = yandexProvider
@@ -183,6 +203,8 @@ object ManaEngineProcessOwner {
         memory = null
         cloud = null
         yandex = null
+        avatarEmotionJournal = null
+        ManaAvatarState.setEmotionJournalSink(null)
         modelLoadRequested = false
     }
 }
