@@ -1,0 +1,117 @@
+name: MANA Android 16 Gemma and lifecycle validation
+
+on:
+  workflow_dispatch:
+    inputs:
+      accept_gemma_terms:
+        description: "I have reviewed and accept the Gemma Terms of Use and Prohibited Use Policy for this CI model download."
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mana-emulator-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pixel6-api36-soak:
+    if: ${{ inputs.accept_gemma_terms == true }}
+    name: Pixel 6 profile / Android 16 API 36 / x86_64
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 system-images;android-36;google_apis;x86_64'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Compile app, unit tests and Gemma instrumentation test
+        working-directory: launcher
+        run: |
+          gradle --no-daemon :brain:test :core:test :app:testDebugUnitTest :app:assembleDebug :app:compileDebugAndroidTestKotlin
+          test -s app/build/outputs/apk/debug/app-debug.apk
+      - name: Verify target APK and LiteRT-LM native libraries
+        run: |
+          APK=launcher/app/build/outputs/apk/debug/app-debug.apk
+          unzip -Z1 "$APK" | grep -Fx 'lib/arm64-v8a/liblitertlm_jni.so'
+          unzip -Z1 "$APK" | grep -Fx 'lib/x86_64/liblitertlm_jni.so'
+          sha256sum "$APK"
+      - name: Confirm consent and download exact Gemma model
+        timeout-minutes: 70
+        run: |
+          set -euo pipefail
+          echo "Gemma Terms of Use: https://ai.google.dev/gemma/terms"
+          echo "Gemma Prohibited Use Policy: https://ai.google.dev/gemma/prohibited_use_policy"
+          mkdir -p model-artifact
+          MODEL="model-artifact/gemma-4-E2B-it.litertlm"
+          URL="https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/21c646194210256750db12cfa1e4fdf22bd3ddf1/gemma-4-E2B-it.litertlm"
+          curl --fail --location --retry 5 --retry-all-errors --connect-timeout 30 --max-time 4200 "$URL" --output "$MODEL"
+          test "$(stat -c '%s' "$MODEL")" -eq 2588147712
+          echo "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c  $MODEL" | sha256sum --check -
+      - name: Boot Android 16 Pixel 6 emulator and run local Gemma inference plus lifecycle soak
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            APK="$GITHUB_WORKSPACE/launcher/app/build/outputs/apk/debug/app-debug.apk"
+            MODEL="$GITHUB_WORKSPACE/model-artifact/gemma-4-E2B-it.litertlm"
+            mkdir -p "$GITHUB_WORKSPACE/emulator-results"
+            trap 'adb logcat -d > "$GITHUB_WORKSPACE/emulator-results/full-logcat.txt"; adb logcat -d -b crash > "$GITHUB_WORKSPACE/emulator-results/crash-buffer.txt"; adb shell dumpsys activity exit-info com.mana.launcher > "$GITHUB_WORKSPACE/emulator-results/exit-info.txt" 2>/dev/null || true' EXIT
+            adb logcat -c
+            adb install -r "$APK"
+            adb shell mkdir -p /sdcard/Android/data/com.mana.launcher/files/Download
+            adb push "$MODEL" /sdcard/Android/data/com.mana.launcher/files/Download/gemma-4-E2B-it.litertlm
+            adb shell chmod 644 /sdcard/Android/data/com.mana.launcher/files/Download/gemma-4-E2B-it.litertlm
+            (cd "$GITHUB_WORKSPACE/launcher" && gradle --no-daemon :app:connectedDebugAndroidTest --stacktrace)
+            adb shell am force-stop com.mana.launcher
+            adb shell am start -W -n com.mana.launcher/.MainActivity
+            sleep 15
+            if ! adb shell pidof com.mana.launcher >/dev/null; then
+              adb logcat -d > "$GITHUB_WORKSPACE/emulator-results/first-launch-logcat.txt"
+              echo "MANA process exited during initial launch" >&2
+              exit 1
+            fi
+            for i in $(seq 1 30); do
+              adb shell input keyevent 3
+              sleep 2
+              adb shell am start -W -n com.mana.launcher/.MainActivity
+              sleep 3
+              if ! adb shell pidof com.mana.launcher >/dev/null; then
+                adb logcat -d > "$GITHUB_WORKSPACE/emulator-results/crash-loop-logcat.txt"
+                echo "MANA process died during lifecycle cycle $i" >&2
+                exit 1
+              fi
+              sleep 55
+            done
+            adb logcat -d > "$GITHUB_WORKSPACE/emulator-results/full-logcat.txt"
+            adb logcat -d -b crash > "$GITHUB_WORKSPACE/emulator-results/crash-buffer.txt"
+            adb shell dumpsys activity exit-info com.mana.launcher > "$GITHUB_WORKSPACE/emulator-results/exit-info.txt"
+            if grep -E 'FATAL EXCEPTION|Fatal signal|SIGSEGV|ANR in com\.mana\.launcher' "$GITHUB_WORKSPACE/emulator-results/full-logcat.txt"; then
+              echo "Crash/ANR signature detected; Gemma validation is blocked." >&2
+              exit 1
+            fi
+            adb shell dumpsys meminfo com.mana.launcher > "$GITHUB_WORKSPACE/emulator-results/meminfo.txt"
+            echo "PASS: local Gemma inference through LiteRT-LM/MANA Brain and 30 foreground/background cycles."
+      - name: Upload emulator logs even when tests fail
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-Android16-Pixel6-Emulator-Logs
+          path: emulator-results/
+          if-no-files-found: warn
+          retention-days: 14
