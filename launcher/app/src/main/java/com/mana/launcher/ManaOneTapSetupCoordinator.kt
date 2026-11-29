@@ -39,7 +39,7 @@ class ManaOneTapSetupCoordinator(context: Context) {
         fun toReadableText(): String = buildString {
             appendLine("MANA GENESIS 4.0 — ПЕРВИЧНАЯ НАСТРОЙКА")
             appendLine("$deviceName • Android $androidVersion • API $apiLevel")
-            appendLine("Тестовый профиль realme C85 4G / RMX5566: ${if (isTargetDevice) "ПОДТВЕРЖДЁН" else "НЕ ПОДТВЕРЖДЁН"}")
+            appendLine("Тестовый профиль realme RMX5566RU / RE645F: ${if (isTargetDevice) "ПОДТВЕРЖДЁН" else "НЕ ПОДТВЕРЖДЁН"}")
             appendLine()
             appendLine("ВЫПОЛНЕНО АВТОМАТИЧЕСКИ")
             completed.forEach { appendLine("✓ $it") }
@@ -82,9 +82,9 @@ class ManaOneTapSetupCoordinator(context: Context) {
         completed += "Автоматически определены производитель, модель, версия Android, ABI, память, хранилище и аппаратные возможности."
         completed += "Базовая app-level настройка выполняется в универсальном режиме Android API 29+."
         if (targetMatch) {
-            completed += "Подтверждён тестовый профиль realme C85 4G / RMX5566 (RMX5566RU / RE645F) на Android 16."
+            completed += "Подтверждён тестовый профиль realme RMX5566RU / RE645F на Android 16."
         } else {
-            unavailable += "Тестовый профиль realme C85 4G / RMX5566 (RMX5566RU / RE645F) не подтверждён: ${compatibility.profileMismatchReasons.joinToString()}. Универсальная настройка приложения продолжается; device-specific функции и прошивка остаются выключенными."
+            unavailable += "Тестовый профиль realme RMX5566RU / RE645F не подтверждён: ${compatibility.profileMismatchReasons.joinToString()}. Универсальная настройка приложения продолжается; device-specific функции и прошивка остаются выключенными."
         }
 
         runCatching {
@@ -134,7 +134,7 @@ class ManaOneTapSetupCoordinator(context: Context) {
             .put("product", Build.PRODUCT)
             .put("androidRelease", Build.VERSION.RELEASE)
             .put("apiLevel", Build.VERSION.SDK_INT)
-            .put("targetDevice", "realme C85 4G / RMX5566; qualified aliases RMX5566RU / RE645F")
+            .put("targetDevice", "realme RMX5566RU / RE645F; retail marketing name is not a hardware identity")
             .put("targetDeviceMatch", targetMatch)
             .put("targetProfileMismatchReasons", JSONArray(compatibility.profileMismatchReasons))
             .put("profile", JSONObject(profile.toJson()))
