@@ -23,10 +23,19 @@ object ManaAvatarState {
     @Volatile
     private var brainSelectedAnimation: String = "Idle"
 
+    /** Lock-free scalar snapshot for the legacy OpenGL render thread. */
+    @Volatile
+    var renderExpressionIndex: Int = 0
+        private set
+    @Volatile
+    var renderIsSpeaking: Boolean = false
+        private set
+
     /** Speech synthesis is a temporary presentation override, not an emotion decision. */
     var isSpeaking: Boolean
         get() = directive.animationName == "Speaking"
         set(value) {
+            renderIsSpeaking = value
             directive = directive.copy(
                 animationName = if (value) "Speaking" else brainSelectedAnimation,
                 updatedAtMillis = System.currentTimeMillis()
@@ -44,8 +53,9 @@ object ManaAvatarState {
                 else -> "Idle"
             }
             brainSelectedAnimation = animation
+            renderExpressionIndex = safeIndex
             directive = directive.copy(
-                animationName = animation,
+                animationName = if (renderIsSpeaking) "Speaking" else animation,
                 expressionIndex = safeIndex,
                 intensity = 0.55f,
                 reason = "owner-preview",
@@ -59,8 +69,10 @@ object ManaAvatarState {
             "Unsupported MANA avatar animation: ${decision.animationName}"
         }
         brainSelectedAnimation = decision.animationName
+        renderExpressionIndex = decision.expressionIndex.coerceIn(0, 2)
         directive = decision.copy(
-            expressionIndex = decision.expressionIndex.coerceIn(0, 2),
+            animationName = if (renderIsSpeaking) "Speaking" else decision.animationName,
+            expressionIndex = renderExpressionIndex,
             intensity = decision.intensity.coerceIn(0f, 1f),
             reason = decision.reason.take(160),
             updatedAtMillis = System.currentTimeMillis()
@@ -69,6 +81,8 @@ object ManaAvatarState {
 
     fun resetToNeutral(reason: String = "brain-unavailable") {
         brainSelectedAnimation = "Idle"
+        renderExpressionIndex = 0
+        renderIsSpeaking = false
         directive = ManaAvatarDirective(
             animationName = "Idle",
             expressionIndex = 0,

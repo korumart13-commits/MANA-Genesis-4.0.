@@ -332,7 +332,7 @@ class ManaAvatar3DView(
         @Volatile var outfitIndex = 0
         @Volatile var accessoryEnabled = true
         var expressionIndex: Int
-            get() = ManaAvatarState.expressionIndex
+            get() = ManaAvatarState.renderExpressionIndex
             set(value) { ManaAvatarState.expressionIndex = value }
         private val coat: FloatArray
             get() = when (outfitIndex % 3) {
@@ -348,7 +348,7 @@ class ManaAvatar3DView(
         private val iris = floatArrayOf(0.08f, 0.52f, 0.86f, 1f)
         private val lips = floatArrayOf(0.66f, 0.22f, 0.32f, 1f)
         var isSpeaking: Boolean
-            get() = ManaAvatarState.isSpeaking
+            get() = ManaAvatarState.renderIsSpeaking
             set(value) { ManaAvatarState.isSpeaking = value }
         private val blush = floatArrayOf(0.95f, 0.38f, 0.43f, 0.48f)
         private val accent = floatArrayOf(0.05f, 0.43f, 0.78f, 1f)
