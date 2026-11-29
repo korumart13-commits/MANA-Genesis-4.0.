@@ -26,9 +26,14 @@ class GitHubActionsRestClientTest {
     @Test fun dispatchesAndPollsTheCorrelatedWorkflowRun() = runBlocking {
         var receivedRunId = ""
         var receivedPatch = ""
+        val masterFixture = "# MANA master requirements fixture"
         val server = startServer { path, exchange ->
             when {
                 path.endsWith("/branches/test-branch") -> respond(exchange, 200, """{"commit":{"sha":"$head"}}""")
+                path.endsWith("/contents/MANA_GENESIS_4.0_MASTER_FILE_RU.md") -> {
+                    val encoded = java.util.Base64.getEncoder().encodeToString(masterFixture.toByteArray(StandardCharsets.UTF_8))
+                    respond(exchange, 200, """{"encoding":"base64","content":"$encoded"}""")
+                }
                 path.contains("/contents/engine/mana-brain/src/main/kotlin/com/mana/brain/Fixture.kt") -> {
                     val encoded = java.util.Base64.getEncoder().encodeToString("class Fixture".toByteArray(StandardCharsets.UTF_8))
                     respond(exchange, 200, """{"encoding":"base64","content":"$encoded"}""")
@@ -47,6 +52,8 @@ class GitHubActionsRestClientTest {
         try {
             val client = client(server)
             assertEquals(head, client.currentHeadSha("test-branch"))
+            val master = client.fetchRepositoryFile("test-branch", "MANA_GENESIS_4.0_MASTER_FILE_RU.md")
+            assertEquals(masterFixture, master.content)
             val source = client.fetchRepositoryFile("test-branch", "engine/mana-brain/src/main/kotlin/com/mana/brain/Fixture.kt")
             assertEquals("class Fixture", source.content)
             val dispatched = client.dispatchPatch("test-branch", patch, head, "run-test-1")
