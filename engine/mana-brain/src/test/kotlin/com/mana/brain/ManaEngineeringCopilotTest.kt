@@ -27,7 +27,11 @@ class ManaEngineeringCopilotTest {
         content: String = "class Example"
     ) = EngineeringTask(
         "task-1", "Add an example capability", "RMX5566RU", "Android 16",
-        listOf(EngineeringSourceFile(path, content)), ownerApproved, allowCloud
+        listOf(
+            EngineeringSourceFile("MANA_GENESIS_4.0_MASTER_FILE_RU.md", "# MANA master requirements"),
+            EngineeringSourceFile("docs/MANA_COMPLETENESS_GUARD_RU.md", "# MANA completeness guard"),
+            EngineeringSourceFile(path, content)
+        ), ownerApproved, allowCloud
     )
 
     private val validResponse = """{
@@ -75,6 +79,30 @@ class ManaEngineeringCopilotTest {
         assertTrue(provider.prompt!!.length in 48_000..ManaEngineeringCopilot.DEFAULT_MAX_PROMPT_CHARS)
         assertTrue(provider.prompt!!.contains("M".repeat(100)))
         assertTrue(provider.prompt!!.contains("G".repeat(100)))
+    }
+
+    @Test fun rejectsEngineeringTaskWithoutMasterAndCompletenessGuard() = runBlocking {
+        val provider = FakeProvider(validResponse)
+        val incomplete = task().copy(
+            sourceFiles = listOf(
+                EngineeringSourceFile(
+                    "os/core/src/main/kotlin/com/mana/os/core/Example.kt",
+                    "class Example"
+                )
+            )
+        )
+        assertFailsWith<IllegalStateException> {
+            ManaEngineeringCopilot(provider).propose(incomplete)
+        }
+        assertEquals(null, provider.prompt)
+    }
+
+    @Test fun redactsStandaloneFineGrainedGitHubTokenBeforeSendingSourceContext() = runBlocking {
+        val provider = FakeProvider(validResponse)
+        val secret = "github_pat_standalone_secret_12345678901234567890"
+        ManaEngineeringCopilot(provider).propose(task(content = "credential = \"$secret\""))
+        assertTrue(provider.prompt!!.contains("[REDACTED]"))
+        assertTrue(!provider.prompt!!.contains(secret))
     }
 
     @Test fun refusesCloudWithoutOwnerConsent() = runBlocking {
