@@ -126,13 +126,27 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
         return cancellation
     }
 
+    private fun closeQuietly(close: () -> Unit) {
+        try {
+            close()
+        } catch (_: Exception) {
+            // Best-effort native cleanup; the caller will publish the primary failure.
+        } catch (_: LinkageError) {
+            // A missing/incompatible native symbol must not escape cleanup.
+        } catch (_: OutOfMemoryError) {
+            // Do not turn a resource failure into a second process-level failure.
+        }
+    }
+
     private fun closeLoaded() {
-        try { conversation?.close() } catch (_: Exception) { }
+        val oldConversation = conversation
+        val oldEngine = engine
         conversation = null
-        try { engine?.close() } catch (_: Exception) { }
         engine = null
         loadedModel = null
         loadedBackend = null
+        closeQuietly { oldConversation?.close() }
+        closeQuietly { oldEngine?.close() }
     }
 
     private fun createConversation(engine: Engine): Conversation =
@@ -153,7 +167,7 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
             return Triple(gpuEngine, conversation, "GPU")
         } catch (error: Exception) {
             gpuFailure = error
-            try { gpuEngine?.close() } catch (_: Exception) { }
+            closeQuietly { gpuEngine?.close() }
         } catch (error: LinkageError) {
             gpuFailure = error
             try { gpuEngine?.close() } catch (_: Exception) { }
@@ -171,7 +185,7 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
             val conversation = createConversation(cpuEngine)
             return Triple(cpuEngine, conversation, "CPU")
         } catch (error: OutOfMemoryError) {
-            try { cpuEngine.close() } catch (_: Exception) { }
+            closeQuietly { cpuEngine.close() }
             throw IllegalStateException("Недостаточно памяти для инициализации Gemma на CPU.", error)
         } catch (error: LinkageError) {
             try { cpuEngine.close() } catch (_: Exception) { }
