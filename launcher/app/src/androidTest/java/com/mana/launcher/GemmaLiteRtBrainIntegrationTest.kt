@@ -1,0 +1,72 @@
+package com.mana.launcher
+
+import android.os.Environment
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.security.MessageDigest
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * End-to-end local inference test: official Gemma weights -> LiteRT-LM -> MANA LocalModelRuntime
+ * -> MANA Brain. Cloud fallback is explicitly disabled for this test.
+ */
+@RunWith(AndroidJUnit4::class)
+class GemmaLiteRtBrainIntegrationTest {
+    @Test(timeout = 1_500_000)
+    fun gemmaRespondsThroughLiteRtAndManaBrainWithoutCloud() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val downloads = requireNotNull(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS))
+        val model = File(downloads, ManaModelCatalog.MODEL_FILE)
+        assertTrue("Gemma model file is missing: ${model.absolutePath}", model.isFile)
+        assertEquals("Gemma model file size mismatch", ManaModelCatalog.MODEL_SIZE, model.length())
+        val actualSha256 = model.inputStream().buffered().use { input ->
+            val digest = MessageDigest.getInstance("SHA-256")
+            val buffer = ByteArray(1024 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+            digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        }
+        assertEquals("Gemma model SHA-256 mismatch", ManaModelCatalog.SHA256, actualSha256)
+
+        val runtime = LocalModelRuntime(File(context.cacheDir, "mana-gemma-instrumentation-cache"))
+        val loaded = CountDownLatch(1)
+        val loadResult = AtomicReference<Result<String>?>(null)
+        val bridge = ManaBrainBridge(runtime)
+
+        try {
+            runtime.load(model) {
+                loadResult.set(it)
+                loaded.countDown()
+            }
+            assertTrue("LiteRT-LM did not finish loading Gemma within 15 minutes", loaded.await(15, TimeUnit.MINUTES))
+            val loadedName = requireNotNull(loadResult.get()).getOrThrow()
+            assertTrue("LocalModelRuntime did not enter ready state", runtime.isReady())
+            assertTrue("Loaded model identity is unexpected", loadedName.contains(ManaModelCatalog.MODEL_FILE))
+
+            val response = runBlocking {
+                bridge.respondDetailed(
+                    prompt = "Ответь коротко: MANA готова.",
+                    allowCloud = false,
+                    sensitive = true
+                )
+            }
+            assertTrue("MANA Brain used a cloud provider instead of the local model", response.local)
+            assertEquals("local-runtime", response.provider)
+            assertTrue("Gemma returned an empty response", response.text.isNotBlank())
+        } finally {
+            bridge.shutdown()
+            runtime.shutdown()
+        }
+    }
+}
