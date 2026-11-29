@@ -26,6 +26,12 @@ on:
       - 'os/core/**'
       - '.github/workflows/mana-launcher.yml'
   workflow_dispatch:
+    inputs:
+      accept_gemma_terms:
+        description: "I have reviewed and accept the Gemma Terms of Use and Prohibited Use Policy before CI downloads model weights."
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -230,14 +236,17 @@ jobs:
             fi
           done
           sha256sum "$APK" > app/build/outputs/apk/release/SHA256SUMS.txt
-      - name: Download and verify official Gemma 4 E2B LiteRT-LM weights
+      - name: Download and verify official Gemma 4 E2B LiteRT-LM weights after owner consent
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.accept_gemma_terms == true }}
         timeout-minutes: 60
         run: |
           set -euo pipefail
+          echo "Gemma Terms of Use: https://ai.google.dev/gemma/terms"
+          echo "Gemma Prohibited Use Policy: https://ai.google.dev/gemma/prohibited_use_policy"
           mkdir -p release/offline
           git archive --format=zip --output=release/offline/MANA-Genesis-4.0-source-project.zip HEAD
           MODEL="release/offline/MANA-Martynova-AI-Gemma4-E2B.litertlm"
-          URL="https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm"
+          URL="https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/21c646194210256750db12cfa1e4fdf22bd3ddf1/gemma-4-E2B-it.litertlm"
           curl --fail --location --retry 5 --retry-all-errors --connect-timeout 30 --max-time 3600 "$URL" --output "$MODEL"
           echo "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c  $MODEL" | sha256sum --check -
           test "$(stat -c '%s' "$MODEL")" -gt 2500000000
@@ -270,10 +279,11 @@ jobs:
           (cd release/offline && sha256sum MANA-Martynova-Genesis-4.0.apk MANA-Martynova-AI-Gemma4-E2B.litertlm MANA-Genesis-4.0-source-project.zip > SHA256SUMS.txt)
           (cd release/offline && zip -0 -q ../MANA-Martynova-FULL-PACKAGE.zip MANA-Martynova-Genesis-4.0.apk MANA-Martynova-AI-Gemma4-E2B.litertlm MANA-Genesis-4.0-source-project.zip README-FIRST-RU.txt SHA256SUMS.txt)
           sha256sum release/MANA-Martynova-FULL-PACKAGE.zip > release/MANA-Martynova-FULL-PACKAGE.zip.sha256
-      - name: Upload complete offline MANA bundle (APK + 2.59 GB model)
+      - name: Upload consent-approved offline MANA bundle (APK + 2.59 GB model)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.accept_gemma_terms == true }}
         uses: actions/upload-artifact@v4
         with:
-          name: MANA-Martynova-FULL-PACKAGE-APK-AND-AI
+          name: MANA-Gemma-consent-approved-FULL-PACKAGE-APK-AND-AI
           path: |
             release/MANA-Martynova-FULL-PACKAGE.zip
             release/MANA-Martynova-FULL-PACKAGE.zip.sha256
