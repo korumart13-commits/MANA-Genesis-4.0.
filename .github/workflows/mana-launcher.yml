@@ -287,7 +287,7 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          emulator-options: -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096
+          emulator-options: -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 6144 -cores 4
           disable-animations: true
           emulator-boot-timeout: 1800
           script: bash tools/verify_mana_emulator.sh
