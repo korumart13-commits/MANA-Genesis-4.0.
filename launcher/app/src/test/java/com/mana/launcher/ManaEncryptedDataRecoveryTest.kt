@@ -1,6 +1,7 @@
 package com.mana.launcher
 
 import java.io.File
+import java.nio.file.Files
 import java.security.MessageDigest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -11,7 +12,7 @@ import org.junit.Test
 class ManaEncryptedDataRecoveryTest {
     @Test
     fun preservesEncryptedBytesAndLeavesOriginalUntouched() {
-        val root = createTempDir(prefix = "mana-recovery-")
+        val root = Files.createTempDirectory("mana-recovery-").toFile()
         try {
             val source = File(root, "memory.bin").apply { writeBytes(ByteArray(4096) { (it % 251).toByte() }) }
             val original = source.readBytes()
@@ -29,7 +30,7 @@ class ManaEncryptedDataRecoveryTest {
 
     @Test
     fun createsDistinctCopiesInsteadOfOverwritingPreviousRecovery() {
-        val root = createTempDir(prefix = "mana-recovery-")
+        val root = Files.createTempDirectory("mana-recovery-").toFile()
         try {
             val source = File(root, "diary.bin").apply { writeText("encrypted-payload") }
             val recovery = File(root, "private-recovery")
@@ -45,7 +46,7 @@ class ManaEncryptedDataRecoveryTest {
 
     @Test
     fun rejectsInvalidLabelAndMissingSource() {
-        val root = createTempDir(prefix = "mana-recovery-")
+        val root = Files.createTempDirectory("mana-recovery-").toFile()
         try {
             val source = File(root, "empty.bin")
             assertThrows(IllegalArgumentException::class.java) {
