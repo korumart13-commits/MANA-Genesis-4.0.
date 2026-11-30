@@ -16,11 +16,11 @@ import java.util.concurrent.atomic.AtomicReference
 
 /**
  * End-to-end local inference test: official Gemma weights -> LiteRT-LM -> MANA LocalModelRuntime
- * -> MANA Brain. Cloud fallback is explicitly disabled for this test.
+ * -> MANA Brain. Cloud fallback is explicitly disabled.
  */
 @RunWith(AndroidJUnit4::class)
 class GemmaLiteRtBrainIntegrationTest {
-    @Test(timeout = 1_500_000)
+    @Test(timeout = 900_000)
     fun gemmaRespondsThroughLiteRtAndManaBrainWithoutCloud() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val privateModel = File(context.filesDir, "mana-models/selected-model.litertlm")
@@ -48,7 +48,12 @@ class GemmaLiteRtBrainIntegrationTest {
         }
         assertEquals("Gemma model SHA-256 mismatch", ManaModelCatalog.SHA256, actualSha256)
 
-        val runtime = LocalModelRuntime(File(context.cacheDir, "mana-gemma-instrumentation-cache"))
+        // The CI emulator has no physical Adreno GPU; exercise the supported CPU path explicitly.
+        val runtime = LocalModelRuntime(
+            File(context.cacheDir, "mana-gemma-instrumentation-cache"),
+            preferGpu = false,
+            maxOutputTokens = 64
+        )
         val loaded = CountDownLatch(1)
         val loadResult = AtomicReference<Result<String>?>(null)
         val bridge = ManaBrainBridge(runtime)
@@ -58,14 +63,14 @@ class GemmaLiteRtBrainIntegrationTest {
                 loadResult.set(it)
                 loaded.countDown()
             }
-            assertTrue("LiteRT-LM did not finish loading Gemma within 15 minutes", loaded.await(15, TimeUnit.MINUTES))
+            assertTrue("LiteRT-LM did not finish loading Gemma within 12 minutes", loaded.await(12, TimeUnit.MINUTES))
             val loadedName = requireNotNull(loadResult.get()).getOrThrow()
             assertTrue("LocalModelRuntime did not enter ready state", runtime.isReady())
-            assertTrue("Loaded model identity is unexpected", loadedName.contains(ManaModelCatalog.MODEL_FILE))
+            assertTrue("Expected CPU backend in emulator test", loadedName.contains("CPU"))
 
             val response = runBlocking {
                 bridge.respondDetailed(
-                    prompt = "Ответь коротко: MANA готова.",
+                    prompt = "Ответь одним коротким предложением: MANA готова.",
                     allowCloud = false,
                     sensitive = true
                 )
