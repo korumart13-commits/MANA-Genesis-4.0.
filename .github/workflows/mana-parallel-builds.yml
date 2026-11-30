@@ -167,7 +167,9 @@ jobs:
           test "${#apks[@]}" -eq 2
           for apk in "${apks[@]}"; do
             test -s "$apk"
-            (cd "$(dirname "$apk")" && sha256sum --check "$(basename "$apk").sha256")
+            expected="$(awk '{print $1}' "$(dirname "$apk")/$(basename "$apk").sha256")"
+            actual="$(sha256sum "$apk" | awk '{print $1}')"
+            test "$actual" = "$expected"
             echo "Verified: $apk"
           done
           echo "PASS: debug and unsigned release APKs were built independently and all parallel test lanes passed."
