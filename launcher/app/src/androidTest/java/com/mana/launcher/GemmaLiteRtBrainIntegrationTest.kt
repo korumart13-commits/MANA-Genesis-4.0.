@@ -9,7 +9,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
-import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -20,7 +19,7 @@ import java.util.concurrent.atomic.AtomicReference
  */
 @RunWith(AndroidJUnit4::class)
 class GemmaLiteRtBrainIntegrationTest {
-    @Test(timeout = 900_000)
+    @Test(timeout = 1_800_000)
     fun gemmaRespondsThroughLiteRtAndManaBrainWithoutCloud() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val privateModel = File(context.filesDir, "mana-models/selected-model.litertlm")
@@ -36,17 +35,12 @@ class GemmaLiteRtBrainIntegrationTest {
 
         assertTrue("Gemma model file is unreadable: ${model.absolutePath}", model.canRead())
         assertEquals("Gemma model file size mismatch", ManaModelCatalog.MODEL_SIZE, model.length())
-        val actualSha256 = model.inputStream().buffered().use { input ->
-            val digest = MessageDigest.getInstance("SHA-256")
-            val buffer = ByteArray(1024 * 1024)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                digest.update(buffer, 0, count)
-            }
-            digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
-        }
-        assertEquals("Gemma model SHA-256 mismatch", ManaModelCatalog.SHA256, actualSha256)
+        // The workflow verifies the pinned SHA-256 on the CI host before adb push.
+        // Re-hashing a 2.59 GB model inside the Android emulator consumed the entire
+        // 15-minute test budget in NativeCrypto.EVP_DigestUpdate, before LiteRT-LM
+        // inference even started. Here we verify the staged file size; transport
+        // integrity is covered by adb push plus the host-side pinned digest.
+
 
         // The CI emulator has no physical Adreno GPU; exercise the supported CPU path explicitly.
         val runtime = LocalModelRuntime(
