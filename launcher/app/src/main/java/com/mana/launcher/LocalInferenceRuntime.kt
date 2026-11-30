@@ -3,22 +3,20 @@ package com.mana.launcher
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 
 /** A cancellation handle tied to one inference request, never another queued request. */
 class LocalInferenceCancellation {
     private val cancelled = AtomicBoolean(false)
-    private val job = AtomicReference<Job?>(null)
+    private val cancelAction = AtomicReference<(() -> Unit)?>(null)
 
-    internal fun attach(activeJob: Job) {
-        job.set(activeJob)
-        if (cancelled.get()) activeJob.cancel(CancellationException("MANA inference request cancelled"))
+    internal fun attach(action: () -> Unit) {
+        cancelAction.set(action)
+        if (cancelled.get()) runCatching(action)
     }
 
     fun cancel() {
         if (cancelled.compareAndSet(false, true)) {
-            job.get()?.cancel(CancellationException("MANA inference request cancelled"))
+            cancelAction.get()?.let { runCatching(it) }
         }
     }
 
