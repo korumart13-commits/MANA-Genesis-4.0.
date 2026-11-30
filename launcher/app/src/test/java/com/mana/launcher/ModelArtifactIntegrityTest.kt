@@ -1,6 +1,7 @@
 package com.mana.launcher
 
 import java.io.File
+import java.nio.file.Files
 import java.security.MessageDigest
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -9,7 +10,7 @@ import org.junit.Test
 class ModelArtifactIntegrityTest {
     @Test
     fun acceptsExactDigestAndLengthInsideAllowedDirectory() {
-        val root = createTempDir(prefix = "mana-model-")
+        val root = Files.createTempDirectory("mana-model-").toFile()
         try {
             val file = File(root, "model.bin").apply { writeText("trusted-model") }
             assertTrue(ModelArtifactIntegrity.matches(file, file.length(), sha256("trusted-model"), root))
@@ -20,7 +21,7 @@ class ModelArtifactIntegrityTest {
 
     @Test
     fun rejectsSameLengthReplacementEvenWhenMtimeIsRestored() {
-        val root = createTempDir(prefix = "mana-model-")
+        val root = Files.createTempDirectory("mana-model-").toFile()
         try {
             val file = File(root, "model.bin").apply { writeText("trusted-model") }
             val originalLength = file.length()
@@ -35,8 +36,8 @@ class ModelArtifactIntegrityTest {
 
     @Test
     fun rejectsFileOutsideAllowedDirectory() {
-        val root = createTempDir(prefix = "mana-model-root-")
-        val outside = createTempDir(prefix = "mana-model-outside-")
+        val root = Files.createTempDirectory("mana-model-root-").toFile()
+        val outside = Files.createTempDirectory("mana-model-outside-").toFile()
         try {
             val file = File(outside, "model.bin").apply { writeText("trusted-model") }
             assertFalse(ModelArtifactIntegrity.matches(file, file.length(), sha256("trusted-model"), root))
