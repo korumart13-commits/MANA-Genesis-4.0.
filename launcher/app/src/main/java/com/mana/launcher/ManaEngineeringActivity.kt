@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
@@ -109,6 +110,20 @@ class ManaEngineeringActivity : ComponentActivity() {
     }
 
 
+
+    private fun currentEngineeringTarget(): ManaEngineeringTarget =
+        ManaEngineeringTargetFactory.from(
+            ManaDeviceIdentity(
+                manufacturer = Build.MANUFACTURER.orEmpty(),
+                model = Build.MODEL.orEmpty(),
+                device = Build.DEVICE.orEmpty(),
+                product = Build.PRODUCT.orEmpty(),
+                fingerprint = Build.FINGERPRINT.orEmpty(),
+                apiLevel = Build.VERSION.SDK_INT
+            ),
+            Build.VERSION.RELEASE
+        )
+
     private fun applyRepositoryPaths() {
         if (selectedFiles.isEmpty()) { status.text = "Сначала выбери файлы."; return }
         val paths = repositoryPaths.text.toString().lines().map { it.trim() }.filter { it.isNotBlank() }
@@ -181,11 +196,12 @@ class ManaEngineeringActivity : ComponentActivity() {
         }
         if (!github.isConfigured()) { status.text = "Сначала подключи GitHub Actions."; return }
         if (!provider.isAvailable()) { status.text = "Запусти MANA Engine и загрузи локальную модель либо включи разрешённый облачный резерв."; return }
+        val target = currentEngineeringTarget()
         val task = EngineeringTask(
             id = "mana-auto-${System.currentTimeMillis()}",
             objective = goal,
-            targetDevice = "realme RMX5566RU / RE645F",
-            targetBuild = "Android 16 / RMX5566_16.0.5.1310(EX01)",
+            targetDevice = target.device,
+            targetBuild = target.build,
             sourceFiles = selectedFiles,
             ownerApprovedContext = true,
             allowCloud = true
@@ -283,11 +299,12 @@ class ManaEngineeringActivity : ComponentActivity() {
         result.text = "Ожидание ответа провайдера."
         lifecycleScope.launch {
             try {
+                val target = currentEngineeringTarget()
                 val task = EngineeringTask(
                     id = "owner-${System.currentTimeMillis()}",
                     objective = goal,
-                    targetDevice = "realme RMX5566RU / RE645F",
-                    targetBuild = "Android 16 / RMX5566_16.0.5.1310(EX01)",
+                    targetDevice = target.device,
+                    targetBuild = target.build,
                     sourceFiles = selectedFiles,
                     ownerApprovedContext = true,
                     allowCloud = true
