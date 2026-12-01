@@ -142,13 +142,16 @@ def export_mana(model, path: Path, metrics: dict):
         "parameter_count": parameter_count,
         **metrics,
     }
-    meta = json.dumps(metadata, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    if len(meta) > 65536:
-        raise ValueError("metadata exceeds format limit")
+    if not (0 <= metrics["seed"] <= 0xFFFFFFFF):
+        raise ValueError("seed must fit uint32")
     with path.open("wb") as out:
         out.write(b"MANAMDL1")
-        out.write(struct.pack("<II", 1, len(meta)))
-        out.write(meta)
+        out.write(struct.pack(
+            "<11I2f",
+            1, VOCAB_SIZE, CONTEXT, WIDTH, HEADS, LAYERS, FFN,
+            len(tensors), parameter_count, metrics["training_steps"], metrics["seed"],
+            metrics["train_loss"], metrics["validation_loss"]
+        ))
         for name, shape, values in tensors:
             encoded_name = name.encode("utf-8")
             out.write(struct.pack("<H", len(encoded_name)))
