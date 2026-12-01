@@ -300,3 +300,11 @@ PR: [#22](https://github.com/korumart13-commits/MANA-Genesis-4.0./pull/22)
 - Текущий feature branch HEAD после документационных уточнений: `df79a419389a1c9a621bd69e918e7740e2103ecb`.
 - Сравнение с `main`: 208 commits ahead / 53 behind; PR #22 остаётся open/draft и diverged (`mergeable=false`).
 - Последний проверенный кодовый commit — `ac217a1356c4d0eb83cf9de996325994788e736d`; последующий `df79a419` меняет только master/audit documentation.
+
+
+## 2026-12-01 — последующее обновление Android smoke tests
+
+- Родительский feature-branch HEAD перед этой записью: `37281922aa887341e0d5b1616975b6f3ec9eedcf`; сравнение с `main`: 209 ahead / 53 behind, `mergeable=false`.
+- [Compatibility smoke run 46603327600](https://github.com/korumart13-commits/MANA-Genesis-4.0./actions/runs/46603327600): API 29 полностью прошёл unit tests, APK build, emulator install/launch и artifact upload — **success**. API 33 и API 36 прошли unit tests/APK build; emulator install/launch ещё выполнялся.
+- [Universal emulator matrix run 46603327687](https://github.com/korumart13-commits/MANA-Genesis-4.0./actions/runs/46603327687): API 29/33/36 unit tests и debug APK build прошли; emulator boot/install/launch jobs оставались `in_progress`.
+- Это CI emulator evidence, не физический тест RMX5566RU. До завершения API 33/36 не заявлять полную совместимость матрицы.
