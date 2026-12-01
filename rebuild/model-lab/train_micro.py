@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import math
 import random
 import struct
@@ -128,20 +127,6 @@ def export_mana(model, path: Path, metrics: dict):
         tensors.append((name, tuple(tensor.shape), values))
         parameter_count += len(values)
 
-    metadata = {
-        "format": "mana.micro.transformer",
-        "format_version": 1,
-        "tokenizer": "mana.byte.v1",
-        "vocab_size": VOCAB_SIZE,
-        "context_length": CONTEXT,
-        "d_model": WIDTH,
-        "n_heads": HEADS,
-        "n_layers": LAYERS,
-        "d_ff": FFN,
-        "tensor_count": len(tensors),
-        "parameter_count": parameter_count,
-        **metrics,
-    }
     if not (0 <= metrics["seed"] <= 0xFFFFFFFF):
         raise ValueError("seed must fit uint32")
     with path.open("wb") as out:
