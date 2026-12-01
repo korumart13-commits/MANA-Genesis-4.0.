@@ -270,6 +270,29 @@
       "required": false,
       "delivery": "future_rom_only",
       "status": "design_target_not_implemented"
+    },
+    {
+      "id": "security.cyberlab",
+      "name": "MANA CyberLab — defensive Android security and Pegasus threat research",
+      "required": false,
+      "mode": "defensive-read-only-by-default",
+      "status": "architecture_specified_implementation_and_device_verification_pending",
+      "capabilities": [
+        "owner-authorized device security posture audit",
+        "permission and special-access inventory",
+        "indicator-based compromise checks using documented public indicators",
+        "Android security patch and vulnerability exposure assessment",
+        "safe forensic collection with explicit owner export",
+        "isolated lab analysis of public exploit samples without deploying them"
+      ],
+      "prohibited": [
+        "covert installation or persistence",
+        "unauthorized access or privilege escalation",
+        "message, microphone, camera, or location spying",
+        "exploitation of third-party devices",
+        "stealth, evasion, or exfiltration"
+      ],
+      "dataPolicy": "local-first; read-only by default; redact secrets and personal content; export only with owner confirmation"
     }
   ]
 }
