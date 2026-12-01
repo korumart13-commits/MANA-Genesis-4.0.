@@ -266,7 +266,7 @@ PR: [#22](https://github.com/korumart13-commits/MANA-Genesis-4.0./pull/22)
 - Добавлены unit tests для статусов DownloadManager и политики показа consent prompt. Gradle unit tests и launcher build прошли в run `46603327691`; unit-test/debug-APK steps для API 29/33/36 прошли в runs `46603327687` и `46603327600`. Emulator install/launch steps оставались в работе.
 
 ### Реальная полнота и блокеры
-- LiteRT-LM runtime в PR содержит реальный Engine/Conversation и вызов `sendMessageAsync`; это SOURCE evidence, но не доказательство успешного Gemma inference на телефоне. Модельный файл закреплён по размеру/SHA и требует явного согласия владельца.
+- LiteRT-LM runtime в PR содержит реальный `Engine`/`Conversation` и вызывает синхронный `Conversation.sendMessage()` на выделенном worker thread. В текущем коде async Flow API не используется из-за зафиксированного риска зависания callback/Flow completion в LiteRT-LM 0.16.x. Это SOURCE evidence, но не доказательство успешного Gemma inference на физическом RMX5566. Модельный файл закреплён по размеру/SHA и требует явного согласия владельца.
 - One-action bootstrap запускает базовый профиль устройства, зашифрованный first-boot checkpoint, WorkManager и подключение Engine; разрешения/роль/условия Gemma остаются отдельными системными/владельческими подтверждениями. Полная автоматическая активация каждого модуля ещё не доказана.
 - Engineering Lab требует явного подтверждения перед отправкой исходников/облачным резервом и выдаёт проверяемый diff; in-app цикл пока не делает commit/merge и зависит от GitHub token. Его workflow отсутствует в default branch, поэтому реальный dispatch из APK остаётся BLOCKED.
 - GPT/Claude/Gemini/Grok и Yandex/VK: адаптеры/настройки есть, но реальные пользовательские ключи и запросы не проверены. Diary, memory, voice/avatar, Future Updates, Adaptive Learning, Contact Intelligence, Life Manager и Smart Receptionist — различная степень частичной реализации; полноценные end-to-end проверки отсутствуют. Minecraft, wearables, earbuds и vehicle integrations не завершены.
@@ -308,3 +308,28 @@ PR: [#22](https://github.com/korumart13-commits/MANA-Genesis-4.0./pull/22)
 - [Compatibility smoke run 46603327600](https://github.com/korumart13-commits/MANA-Genesis-4.0./actions/runs/46603327600): API 29 полностью прошёл unit tests, APK build, emulator install/launch и artifact upload — **success**. API 33 и API 36 прошли unit tests/APK build; emulator install/launch ещё выполнялся.
 - [Universal emulator matrix run 46603327687](https://github.com/korumart13-commits/MANA-Genesis-4.0./actions/runs/46603327687): API 29/33/36 unit tests и debug APK build прошли; emulator boot/install/launch jobs оставались `in_progress`.
 - Это CI emulator evidence, не физический тест RMX5566RU. До завершения API 33/36 не заявлять полную совместимость матрицы.
+
+
+## 2026-12-01 — аудит после обновления инженерной среды
+
+### Обязательная проверка требований
+- Перед аудитом повторно прочитаны `MANA_GENESIS_4.0_MASTER_FILE_RU.md` (blob `3e53355468dec2b99b6be4aa93aa602dc375780d`) и `docs/MANA_COMPLETENESS_GUARD_RU.md` (blob `a89190b0486d8bb960dd95ff6c6cedf894144d07`).
+- После исправления оба документа повторно прочитаны на новом HEAD; требования one-action setup, локальной Gemma/LiteRT-LM, четырёх облачных провайдеров, модулей, Android API 29+ и отдельного AOSP/OTA track сохранены.
+
+### Исправление
+- Найдена недостоверная аппаратная привязка в `ManaEngineeringActivity`: оба пути инженерного запроса всегда объявляли целевым устройством RMX5566RU / RE645F и Android 16, даже если приложение запущено на другом Android-устройстве.
+- Добавлен `ManaEngineeringTargetFactory`; инженерная задача теперь получает manufacturer/model/device/product/fingerprint/API/release из текущих `Build.*` значений. Добавлен unit test, проверяющий, что Samsung API 29 не маркируется как RMX5566.
+- Commits: helper `6b49eda3924c1bfa611d9ff259ea059f33f8d88f`; test `3302c7c249118eaed78071aeadeb58036f01c057`; Activity wiring `49556e73bffea53461076642b1d945759a1293e3`.
+- Исправлена устаревшая документация Engineering Pipeline: Android-клиент уже умеет отправлять workflow_dispatch, отслеживать run и получать ограниченные логи ошибок; он не скачивает автоматически candidate artifacts и не делает commit/merge. Реальный dispatch всё ещё BLOCKED, поскольку workflow находится только в feature branch, а не в default branch; дополнительно нужен owner fine-grained token.
+- Уточнено фактическое LiteRT-LM API: текущая PR-реализация использует синхронный `Conversation.sendMessage()` на выделенном worker thread, а не `sendMessageAsync`.
+
+### CI evidence и ограничения
+- Последние подтверждённые Launcher Gradle/build artifacts: run `46603327691`, head `ac217a1356c4d0eb83cf9de996325994788e736d` — success. Это предшествует трём новым кодовым commits; не считать проверкой текущего HEAD.
+- Compatibility run `46603327600`, head `ac217a1356c4d0eb83cf9de996325994788e736d`: API 29 и API 33 завершились success; API 36 был cancelled.
+- Emulator matrix run `46603327687`, тот же head: API 29 success; API 33 failed внутри emulator-runner setup после boot из-за `adb` Broken pipe / exit 224; в доступном логе нет MANA-specific crash signature, поэтому это не доказательство дефекта приложения и не доказательство успешного install/launch; API 36 оставался in_progress на момент проверки.
+- После новых commits `6b49eda`, `3302c7c`, `49556e7` GitHub connector не вернул workflow run/check records для текущего SHA; поэтому их сборка и unit test пока **NOT VERIFIED**. Не приписывать предыдущий CI success текущему HEAD.
+
+### Статус ветки и модулей
+- Текущий feature branch HEAD на момент этой записи: `49556e73bffea53461076642b1d945759a1293e3`.
+- PR #22 остаётся open/draft; сравнение с `main`: 213 commits ahead / 53 behind; `mergeable=false`. Не выполнять merge/rebase и не менять `main`.
+- Без изменений: локальная Gemma inference на RMX5566 физически не подтверждена; cloud adapters требуют owner keys/API tests; Smart Receptionist call screening, Minecraft control, Google Calendar/Maps/Search/Drive, управление wearables/earbuds/vehicle и полноценная OTA/Recovery остаются NOT_IMPLEMENTED/BLOCKED/NEEDS_DEVICE_TEST по предыдущему реестру.
