@@ -273,3 +273,24 @@ PR: [#22](https://github.com/korumart13-commits/MANA-Genesis-4.0./pull/22)
 - AOSP/Soong/ROM/Recovery/OTA: отдельный трек, не готов; нет физического boot, platform-signing и OTA rollback evidence на RMX5566RU.
 - Новый кодовый commit не объявляется готовым APK. Слияние PR запрещено до безопасного разрешения 53-commit divergence и повторного полного CI.
 
+
+
+## 2026-12-01 — результаты CI и уточнение статусов модулей
+
+### Новая проверка после commit `ac217a1356c4d0eb83cf9de996325994788e736d`
+- [MANA Launcher Gradle run 46603327691](https://github.com/korumart13-commits/MANA-Genesis-4.0./actions/runs/46603327691) — **success**. Canonical Brain/OS checks, Gradle unit tests, Android launcher compile и unsigned release APK build прошли.
+- Артефакты run 46603327691: source project ZIP (~17.7 MB), debug prototype (~49 MB), unsigned release APK (~46.3 MB). Последний предназначен для AOSP platform signing и не объявляется обычным installable APK.
+- Шаги скачивания Gemma и сборки полного offline bundle были **skipped**, поскольку workflow не получил отдельного owner consent.
+- В обоих emulator workflow runs `46603327687` и `46603327600` unit-test/debug-APK steps для API 29, 33 и 36 прошли. Emulator install/launch steps оставались `in_progress` на момент этой записи; физическое устройство не проверялось.
+
+### Подтверждённая реализация по модулям
+- **SOURCE_PRESENT / DEVICE_NOT_TESTED:** LiteRT-LM Engine/Conversation; облачные адаптеры OpenAI GPT, Claude, Gemini, Grok; Yandex AI Studio/Search; VK read-only; зашифрованные Diary, Memory, Life Manager и Future Updates; локальный Contact Intelligence lookup; voice STT/TTS и 3D/floating avatar.
+- **PARTIAL:** Adaptive Learning — opt-in Yandex Search и сохранение результатов в зашифрованную базу знаний, не fine-tuning модели; One-action Setup — базовый bootstrap/Engine start и owner consent prompt, но не end-to-end активация всех модулей; Contact Intelligence — локальный поиск контакта, без полноценного telephony/call context; voice/avatar — нет доказательства постоянной OEM-интеграции и Brain-owned emotion journal в PR-ветке.
+- **NOT IMPLEMENTED:** Smart Receptionist call screening/answering (в коде только policy); Minecraft adapter/управление миром (есть только список игр, foreground detection и ссылка на workflow); Google Calendar/Maps/Search/Drive connectors; управление часами/наушниками/автомобилем (есть только список уже сопряжённых Bluetooth-устройств).
+- **BLOCKED:** in-app autonomous commit/merge — нужен workflow на default branch и owner GitHub token; реальная работа cloud adapters — нужны owner keys и реальные API tests; Gemma inference на RMX5566RU — нужен явный license consent, модель и физический тест; AOSP/ROM/OTA — нужны device tree/vendor/kernel, platform signing, recovery и физические boot/rollback tests.
+- `ManaSystemModuleCatalog` прямо описывает себя как архитектурные metadata, а не доказательство существования Binder services/privileged packages. `ManaSelfDevelopmentEngine` имеет host interface/orchestrator, но production host, который безопасно stage/install/rollback, в app не подключён. Не считать эти контракты готовыми функциями.
+
+### Документация
+- Главный master-файл дополнен явным списком необязательных cloud providers: OpenAI GPT, Anthropic Claude, Google Gemini и xAI Grok; отдельные ключи/настройки и согласие владельца сохранены.
+- `docs/MANA_COMPLETENESS_GUARD_RU.md` перечитан после изменений; все исходные требования сохранены. Merge/rebase и изменения `main` не выполнялись.
+
