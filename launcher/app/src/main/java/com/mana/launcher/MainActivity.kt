@@ -543,10 +543,9 @@ class MainActivity : Activity() {
         }
         val navItems = listOf(
             "⌂\nГлавная" to { showHome() },
-            "✧\nMANA" to { toggleAvatarPanel() },
-            "◈\nИгры" to { showGameHub() },
-            "⚙\nСистема" to { showSettingsHub() },
-            "▦\nПриложения" to { showDrawer() }
+            "◉\nЧат" to { toggleAvatarPanel() },
+            "▦\nМодули" to { showModules() },
+            "▤\nПриложения" to { showDrawer() }
         )
         navItems.forEach { (title, callback) ->
             nav.addView(action(title, callback).apply {
@@ -591,28 +590,29 @@ class MainActivity : Activity() {
     }
 
     private fun showHome() {
+        showingDrawer    private fun showHome() {
         showingDrawer = false
         search.setText("")
         content.removeAllViews()
 
         val ready = localRuntime.isReady()
-        val status = if (ready) "Локальный интеллект активен • ${localRuntime.modelName()}" else "Локальная модель ожидает подключения"
+        val status = if (ready) "Локальная модель активна: ${localRuntime.modelName()}" else "Локальная модель пока не активна"
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(18), dp(14), dp(18))
             background = rounded(Color.rgb(10, 39, 78), 24)
         }
-        hero.addView(AvatarView(this), LinearLayout.LayoutParams(dp(112), dp(132)))
+        hero.addView(AvatarView(this), LinearLayout.LayoutParams(dp(92), dp(104)))
         val intro = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), 0, 0, 0)
         }
-        intro.addView(label("MANA GENESIS 4.0", 11, accent, true))
-        intro.addView(label("Привет! Я рядом. ♡", 19, textColor, true).apply {
+        intro.addView(label("MANA XZ • GENESIS 4.0", 11, accent, true))
+        intro.addView(label("Твой личный ИИ-мир", 19, textColor, true).apply {
             setPadding(0, dp(7), 0, dp(5))
         })
-        intro.addView(label("Константа Омега Ω", 11, accentSoft, true))
+        intro.addView(label("Один Brain. Одна MANA. Твой телефон.", 11, accentSoft, false))
         intro.addView(label(status, 10, if (ready) accent else muted, false).apply {
             setPadding(0, dp(8), 0, dp(8))
         })
@@ -623,99 +623,70 @@ class MainActivity : Activity() {
         })
         hero.addView(intro, LinearLayout.LayoutParams(0, -2, 1f))
         content.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
-        addDashboardCard(
-            "MANA как главный экран",
-            "Назначь MANA приложением главного экрана Android. Выбор подтверждается в системных настройках и его можно изменить обратно.",
-            "Выбрать MANA"
-        ) { openHomeAppSettings() }
 
         val statusRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val battery = dashboardCard("УСТРОЙСТВО", "Android 16 • realme C85 4G", "Диагностика") {
+        val brain = dashboardCard("MANA BRAIN", if (ready) "Локальный движок готов" else "Нужна локальная модель", "Состояние") {
             startActivity(Intent(this, ManaSystemStatusActivity::class.java))
         }
-        val brain = dashboardCard("MANA BRAIN", if (ready) "Локальная модель подключена" else "Ожидает модель", "Открыть чат") {
-            toggleAvatarPanel()
+        val device = dashboardCard("УСТРОЙСТВО", "Android 16 • RMX5566", "Диагностика") {
+            startActivity(Intent(this, ManaSystemStatusActivity::class.java))
         }
-        statusRow.addView(battery, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(5) })
-        statusRow.addView(brain, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(5) })
-        content.addView(statusRow)
+        statusRow.addView(brain, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(5) })
+        statusRow.addView(device, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(5) })
+        content.addView(statusRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
 
-        content.addView(label("БЫСТРЫЙ ДОСТУП", 14, accentSoft, true).apply {
-            setPadding(dp(2), dp(17), 0, dp(8))
+        content.addView(label("БЫСТРЫЕ ВИДЖЕТЫ", 14, accentSoft, true).apply {
+            setPadding(dp(2), 0, 0, dp(8))
         })
-        val quick = listOf(
-            "Голосовой помощник" to { toggleAvatarPanel() },
-            "MANA Memory" to { showMemory() },
-            "Дневник" to { showDiary() },
-            "Планы и задачи" to { showLifeManager() }
+        val quickRows = listOf(
+            listOf(
+                Triple("Память", "Локальные данные", "Открыть") { showMemory() },
+                Triple("Дневник", "Личные записи", "Открыть") { showDiary() }
+            ),
+            listOf(
+                Triple("Задачи", "Планы и напоминания", "Открыть") { showLifeManager() },
+                Triple("Голос", "Голосовое управление", "Открыть") { toggleAvatarPanel() }
+            )
         )
-        quick.forEach { (name, callback) ->
-            content.addView(action("✦   $name     ›", callback).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                textSize = 13f
-                setTextColor(textColor)
-                setPadding(dp(15), 0, dp(12), 0)
-                background = rounded(panel, 15)
-            }, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(7) })
+        quickRows.forEach { items ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            items.forEachIndexed { index, item ->
+                val tile = dashboardCard(item.first, item.second, item.third, item.fourth)
+                row.addView(tile, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                    if (index == 0) rightMargin = dp(5) else leftMargin = dp(5)
+                })
+            }
+            content.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         }
 
-        content.addView(label("ЭКРАН И ПЕРСОНАЛИЗАЦИЯ", 14, accentSoft, true).apply {
-            setPadding(dp(2), dp(13), 0, dp(8))
+        content.addView(label("ТВОЯ MANA", 14, accentSoft, true).apply {
+            setPadding(dp(2), dp(8), 0, dp(8))
         })
         addDashboardCard(
             "3D-аватар MANA",
-            "Одна постоянная внешность, выбор одежды и аксессуаров, выражения лица и плавающий аватар по разрешению Android.",
+            "Оригинальная 3D-модель, образы, выражения и настройки плавающего аватара.",
             "Открыть студию аватара"
         ) { startActivity(Intent(this, ManaAvatarPreviewActivity::class.java)) }
         addDashboardCard(
-            "Экран блокировки MANA",
-            "Предпросмотр оформления, времени, аватара и безопасного перехода к системной разблокировке.",
-            "Посмотреть экран блокировки"
-        ) { showLockScreenPreview() }
+            "Все модули",
+            "Память, дневник, Life Manager, секретарь, контакты, интеграции, игры и развитие.",
+            "Открыть каталог модулей"
+        ) { showModules() }
         addDashboardCard(
-            "Обои Маны",
-            "Локальные иллюстрации для экрана блокировки. Рабочий стол не меняется.",
-            "Открыть студию обоев"
-        ) { startActivity(Intent(this, ManaWallpaperStudioActivity::class.java)) }
-
-        content.addView(label("ИГРЫ И ПРИЛОЖЕНИЯ", 14, accentSoft, true).apply {
-            setPadding(dp(2), dp(13), 0, dp(8))
-        })
-        addDashboardCard("Игровой центр", "Найти установленные игры и запустить их без поддельных игровых интеграций.", "Открыть игры") {
-            showGameHub()
-        }
-        addDashboardCard("Все приложения", "${apps.size} доступных приложений на телефоне.", "Открыть каталог") {
-            showDrawer()
-        }
-
-        content.addView(label("СИСТЕМА MANA", 14, accentSoft, true).apply {
-            setPadding(dp(2), dp(13), 0, dp(8))
-        })
-        addDashboardCard(
-            "Центр управления",
-            "Быстрые переходы к Wi-Fi, Bluetooth, звуку, экрану и безопасности через штатные настройки Android.",
-            "Открыть центр управления"
-        ) { startActivity(Intent(this, ManaControlCenterActivity::class.java)) }
-        addDashboardCard(
-            "Центр восстановления MANA",
-            "Безопасная диагностика автомобиля и подключений, восстановление сетевых настроек через Android и проверка системы MANA.",
-            "Открыть восстановление"
-        ) { startActivity(Intent(this, ManaRecoveryHubActivity::class.java)) }
-        addDashboardCard(
-            "Настройки MANA",
-            "Голос, аватар, память, разрешения, подключаемые сервисы и состояние движка.",
-            "Открыть настройки"
+            "Персонализация и система",
+            "Экран блокировки, обои, разрешения, подключение сервисов и восстановление.",
+            "Настройки MANA"
         ) { showSettingsHub() }
         addDashboardCard(
-            "Защищённый доступ",
-            "Подтверждение личности штатным экраном безопасности Android перед открытием инструментов разработчика MANA.",
-            "Подтвердить личность"
-        ) { requestSecureDeveloperAccess() }
+            "Игровой центр",
+            "Установленные игры и возможности Game Intelligence.",
+            "Открыть игры"
+        ) { showGameHub() }
         addDashboardCard(
-            "Состояние системы",
-            if (ready) "MANA Engine сообщает о готовности локального движка." else "Движок приложения доступен; локальная модель ещё не активна.",
-            "Открыть диагностику"
-        ) { startActivity(Intent(this, ManaSystemStatusActivity::class.java)) }
+            "Все приложения",
+            "${apps.size} доступных приложений на телефоне.",
+            "Открыть каталог"
+        ) { showDrawer() }
     }
 
     private fun showLockScreenPreview() {
