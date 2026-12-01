@@ -638,20 +638,26 @@ class MainActivity : Activity() {
         content.addView(label("БЫСТРЫЕ ВИДЖЕТЫ", 14, accentSoft, true).apply {
             setPadding(dp(2), 0, 0, dp(8))
         })
+        data class QuickTile(
+            val title: String,
+            val description: String,
+            val button: String,
+            val onClick: () -> Unit
+        )
         val quickRows = listOf(
             listOf(
-                Triple("Память", "Локальные данные", "Открыть") { showMemory() },
-                Triple("Дневник", "Личные записи", "Открыть") { showDiary() }
+                QuickTile("Память", "Локальные данные", "Открыть") { showMemory() },
+                QuickTile("Дневник", "Личные записи", "Открыть") { showDiary() }
             ),
             listOf(
-                Triple("Задачи", "Планы и напоминания", "Открыть") { showLifeManager() },
-                Triple("Голос", "Голосовое управление", "Открыть") { toggleAvatarPanel() }
+                QuickTile("Задачи", "Планы и напоминания", "Открыть") { showLifeManager() },
+                QuickTile("Голос", "Голосовое управление", "Открыть") { toggleAvatarPanel() }
             )
         )
         quickRows.forEach { items ->
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             items.forEachIndexed { index, item ->
-                val tile = dashboardCard(item.first, item.second, item.third, item.fourth)
+                val tile = dashboardCard(item.title, item.description, item.button, item.onClick)
                 row.addView(tile, LinearLayout.LayoutParams(0, -2, 1f).apply {
                     if (index == 0) rightMargin = dp(5) else leftMargin = dp(5)
                 })
