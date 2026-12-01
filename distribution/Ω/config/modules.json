@@ -293,6 +293,36 @@
         "stealth, evasion, or exfiltration"
       ],
       "dataPolicy": "local-first; read-only by default; redact secrets and personal content; export only with owner confirmation"
+    },
+    {
+      "id": "security.shield",
+      "name": "MANA Shield — anti-spyware hardening and incident response",
+      "required": false,
+      "mode": "local-first-read-only-by-default",
+      "status": "requirements_approved_implementation_and_device_validation_pending",
+      "capabilities": [
+        "device security posture audit",
+        "known public IOC checks with source and date",
+        "permission and attack-surface review",
+        "privacy-preserving diagnostic export with owner approval",
+        "phishing and suspicious configuration warnings",
+        "guided incident response and device hardening",
+        "authenticated consent-based connection to owner-authorized devices"
+      ],
+      "limitations": [
+        "cannot guarantee detection of all Pegasus variants or zero tracking",
+        "cannot inspect all protected OS areas on a locked non-rooted Android device",
+        "absence of known indicators is not proof of device integrity"
+      ],
+      "prohibited": [
+        "covert surveillance",
+        "stealth access to other devices",
+        "microphone/camera/message interception",
+        "exploit deployment",
+        "security-control bypass",
+        "unauthorized persistence"
+      ],
+      "dataPolicy": "local-first; no telemetry or personal-data export without explicit owner approval"
     }
   ]
 }
