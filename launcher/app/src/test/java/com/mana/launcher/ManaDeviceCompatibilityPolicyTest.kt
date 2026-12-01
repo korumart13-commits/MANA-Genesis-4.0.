@@ -66,4 +66,22 @@ class ManaDeviceCompatibilityPolicyTest {
 
         assertFalse(result.canRunUniversalSetup)
     }
+
+    @Test
+    fun engineeringTargetUsesObservedDeviceInsteadOfAssumingRmx5566() {
+        val target = ManaEngineeringTargetFactory.from(
+            identity(),
+            androidRelease = "14"
+        )
+
+        assertEquals(
+            "manufacturer=Samsung model=Galaxy A55 device=a55x product=a55x",
+            target.device
+        )
+        assertEquals(
+            "Android 14 / API 29 / fingerprint=samsung/a55x/a55x:14/UP1A.231005.007/release",
+            target.build
+        )
+        assertFalse(target.device.contains("RMX5566"))
+    }
 }
