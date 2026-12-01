@@ -330,6 +330,12 @@ PR: [#22](https://github.com/korumart13-commits/MANA-Genesis-4.0./pull/22)
 - После новых commits `6b49eda`, `3302c7c`, `49556e7` GitHub connector не вернул workflow run/check records для текущего SHA; поэтому их сборка и unit test пока **NOT VERIFIED**. Не приписывать предыдущий CI success текущему HEAD.
 
 ### Статус ветки и модулей
-- Текущий feature branch HEAD на момент этой записи: `49556e73bffea53461076642b1d945759a1293e3`.
-- PR #22 остаётся open/draft; сравнение с `main`: 213 commits ahead / 53 behind; `mergeable=false`. Не выполнять merge/rebase и не менять `main`.
+- Последний кодовый fix commit: `49556e73bffea53461076642b1d945759a1293e3`; затем pipeline-doc correction commit `9b85192df6a242eac05a1827b25f15f2b2296eb4` и audit-log update commit `e02d153c6f67367104d522fa7e7b2b3f27e8d171`.
+- PR #22 остаётся open/draft; после документальных commits сравнение с `main`: 215 commits ahead / 53 behind; `mergeable=false`. `main` не изменялся.
 - Без изменений: локальная Gemma inference на RMX5566 физически не подтверждена; cloud adapters требуют owner keys/API tests; Smart Receptionist call screening, Minecraft control, Google Calendar/Maps/Search/Drive, управление wearables/earbuds/vehicle и полноценная OTA/Recovery остаются NOT_IMPLEMENTED/BLOCKED/NEEDS_DEVICE_TEST по предыдущему реестру.
+
+### Проверка default-branch dispatch gate и финальная граница этого запуска
+- Повторная проверка `main` подтвердила HTTP 404 для `.github/workflows/mana-engineering-pipeline.yml`: workflow отсутствует на default branch. Это реальный блокер для in-app `workflow_dispatch`, а не отсутствие кода клиента.
+- Commit `9b85192df6a242eac05a1827b25f15f2b2296eb4` исправил описание работающего Android dispatch/poll/log flow и отдельно отметил отсутствие автоматического скачивания candidate artifacts.
+- Последний проверенный PR metadata snapshot до этого audit-log append: head `e02d153c6f67367104d522fa7e7b2b3f27e8d171`; branch остаётся open/draft/diverged. Для этого SHA GitHub connector не вернул workflow-run или combined-status records.
+- Попытка локального clone для независимого Gradle запуска не удалась из-за отсутствия DNS/network доступа к github.com в рабочей среде. Поэтому новые unit tests и Android build после runtime-identity fix остаются **NOT VERIFIED** до CI evidence.
