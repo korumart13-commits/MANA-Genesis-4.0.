@@ -263,7 +263,7 @@ PR: [#22](https://github.com/korumart13-commits/MANA-Genesis-4.0./pull/22)
 ### Исправление в этом аудите
 - `ManaModelCatalog` теперь повторно использует существующую queued/running/paused загрузку Gemma вместо создания второго запроса на 2.59 GB; завершённая загрузка повторно проверяется и активируется.
 - После ошибки восстановления модели `MainActivity` проверяет файл/DownloadManager в фоне, не вычисляет SHA-256 многогигабайтного файла на UI thread и не показывает повторный consent prompt, пока загрузка уже выполняется.
-- Добавлены unit tests для статусов DownloadManager и политики показа consent prompt. Тесты должны пройти в CI на новом commit; до результата статус — NOT YET VERIFIED.
+- Добавлены unit tests для статусов DownloadManager и политики показа consent prompt. Gradle unit tests и launcher build прошли в run `46603327691`; unit-test/debug-APK steps для API 29/33/36 прошли в runs `46603327687` и `46603327600`. Emulator install/launch steps оставались в работе.
 
 ### Реальная полнота и блокеры
 - LiteRT-LM runtime в PR содержит реальный Engine/Conversation и вызов `sendMessageAsync`; это SOURCE evidence, но не доказательство успешного Gemma inference на телефоне. Модельный файл закреплён по размеру/SHA и требует явного согласия владельца.
@@ -294,3 +294,9 @@ PR: [#22](https://github.com/korumart13-commits/MANA-Genesis-4.0./pull/22)
 - Главный master-файл дополнен явным списком необязательных cloud providers: OpenAI GPT, Anthropic Claude, Google Gemini и xAI Grok; отдельные ключи/настройки и согласие владельца сохранены.
 - `docs/MANA_COMPLETENESS_GUARD_RU.md` перечитан после изменений; все исходные требования сохранены. Merge/rebase и изменения `main` не выполнялись.
 
+
+
+## 2026-12-01 — итоговый указатель текущего снимка
+- Текущий feature branch HEAD после документационных уточнений: `df79a419389a1c9a621bd69e918e7740e2103ecb`.
+- Сравнение с `main`: 208 commits ahead / 53 behind; PR #22 остаётся open/draft и diverged (`mergeable=false`).
+- Последний проверенный кодовый commit — `ac217a1356c4d0eb83cf9de996325994788e736d`; последующий `df79a419` меняет только master/audit documentation.
