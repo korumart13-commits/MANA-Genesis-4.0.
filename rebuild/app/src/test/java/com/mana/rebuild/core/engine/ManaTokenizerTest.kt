@@ -23,8 +23,12 @@ class ManaTokenizerTest {
     @Test fun byteVocabularyIsStableAndBounded() {
         assertEquals(260, tokenizer.vocabularySize)
         assertArrayEquals(
-            intArrayOf(ManaTokenizer.BYTE_TOKEN_OFFSET, ManaTokenizer.BYTE_TOKEN_OFFSET + 255),
-            tokenizer.encode(String(byteArrayOf(0, -1), Charsets.ISO_8859_1))
+            intArrayOf(
+                ManaTokenizer.BYTE_TOKEN_OFFSET,
+                ManaTokenizer.BYTE_TOKEN_OFFSET + 0xC3,
+                ManaTokenizer.BYTE_TOKEN_OFFSET + 0xBF
+            ),
+            tokenizer.encode("\u0000\u00ff")
         )
     }
 
