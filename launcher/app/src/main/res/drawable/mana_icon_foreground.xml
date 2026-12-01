@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#102B50"
+        android:pathData="M54,9 C59,23 66,31 76,39 C89,49 95,58 96,69 C83,65 72,66 62,73 C57,77 55,84 54,94 C53,84 51,77 46,73 C36,66 25,65 12,69 C13,58 19,49 32,39 C42,31 49,23 54,9 Z" />
+    <path
+        android:fillColor="#1765A8"
+        android:pathData="M54,17 C59,31 65,39 76,47 C84,53 88,59 89,64 C76,61 66,64 58,72 C56,74 55,78 54,83 C53,78 52,74 50,72 C42,64 32,61 19,64 C20,59 24,53 32,47 C43,39 49,31 54,17 Z" />
+    <path
+        android:fillColor="#54C8F5"
+        android:pathData="M54,20 C58,34 60,42 54,55 C48,42 50,34 54,20 Z" />
+    <path
+        android:fillColor="#54C8F5"
+        android:pathData="M18,62 C31,59 41,61 49,70 C37,68 28,67 18,62 Z" />
+    <path
+        android:fillColor="#54C8F5"
+        android:pathData="M90,62 C77,59 67,61 59,70 C71,68 80,67 90,62 Z" />
+    <path
+        android:fillColor="#1765A8"
+        android:pathData="M29,77 C39,74 47,78 51,89 C41,85 34,82 29,77 Z" />
+    <path
+        android:fillColor="#1765A8"
+        android:pathData="M79,77 C69,74 61,78 57,89 C67,85 74,82 79,77 Z" />
+    <path
+        android:fillColor="#EAF4FF"
+        android:pathData="M54,42 C62,42 68,48 68,56 C68,64 62,70 54,70 C46,70 40,64 40,56 C40,48 46,42 54,42 Z" />
+    <path
+        android:fillColor="#54C8F5"
+        android:pathData="M54,46 C60,46 64,50 64,56 C64,62 60,66 54,66 C48,66 44,62 44,56 C44,50 48,46 54,46 Z" />
+    <path
+        android:fillColor="#EAF4FF"
+        android:pathData="M54,49 C58,49 61,52 61,56 C61,60 58,63 54,63 C50,63 47,60 47,56 C47,52 50,49 54,49 Z" />
+    <path
+        android:strokeColor="#54C8F5"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M10,54 C20,27 37,15 54,13 C71,15 88,27 98,54" />
+</vector>
