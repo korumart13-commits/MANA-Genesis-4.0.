@@ -18,7 +18,7 @@ class ManaMicroModelTest {
         val out = ByteArrayOutputStream()
         out.write("MANAMDL1".toByteArray(Charsets.US_ASCII))
         val header = ByteBuffer.allocate(52).order(ByteOrder.LITTLE_ENDIAN)
-        listOf(1, 260, 128, 32, 4, 2, 64, 29, parameterCount, 1, 7).forEach(header::putInt)
+        listOf(1, 260, 128, 32, 4, 2, 64, 29, parameterCount, 1, 7).forEach { header.putInt(it) }
         header.putFloat(5f)
         header.putFloat(5f)
         out.write(header.array())
