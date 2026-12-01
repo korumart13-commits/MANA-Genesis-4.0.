@@ -244,3 +244,32 @@ PR: [#22](https://github.com/korumart13-commits/MANA-Genesis-4.0./pull/22)
 ### Следующий безопасный шаг
 
 Сначала дождаться завершения Launcher, Brain Engine, Engineering CI и API 29/33/36 jobs для `549044f1`. Затем выполнить полноценную интеграцию 36 main commits с сохранением feature branch one-action setup, consent-gated Gemma bundle и обязательного Completeness Guard. До разрешения конфликтов PR остаётся dirty и не готов к merge.
+
+
+## 2026-12-01 — автономный аудит, CI и идемпотентность Gemma
+
+### Снимок ветки и расхождение
+- Перед этим аудитом PR #22 был открыт как draft; проверенный head: `095f3a95bbe7a4f64e61783fb5e69f1cf324bb32`. Последний commit на ветке содержал запись аудита; прикладной код не менялся после `549044f1`.
+- Сравнение с `main`: feature branch опережает на 206 commits и отстаёт на 53; GitHub сообщает `mergeable=false`. Не выполнялись merge, rebase или запись в `main`.
+- В `main` появились `MANA_K_CORE.md` и `ManaK.md`, единое Brain-owned состояние/эмоции аватара, дополнительные LiteRT-LM lifecycle/cancellation исправления и настоящая Android 16 Gemma inference проверка. Эти файлы/изменения отсутствуют в PR-ветке или конфликтуют с изменёнными там `MainActivity.kt`, `LocalModelRuntime.kt`, `ManaEngineProcessOwner.kt` и workflow. Автоматический перенос не выполнялся.
+- `main` не содержит `MANA_GENESIS_4.0_MASTER_FILE_RU.md`, `docs/MANA_COMPLETENESS_GUARD_RU.md` и `.github/workflows/mana-engineering-pipeline.yml`; это отдельный блокер для in-app workflow_dispatch до согласованной интеграции.
+
+### CI evidence
+- PR code snapshot `549044f1`: Launcher Gradle run `46244318649` — success; Brain Engine JVM `46244318657` — success; Brain CI `46244318664` — success; Engineering CI `46244318652` — success.
+- Android emulator matrix run `46244318643` — failure. API 29 прошёл; API 33 потерял ADB-соединение после boot (broken pipe/exit 224); API 36 запустился, но Android system processes сообщили ANR/CPU pressure и Monkey aborted из-за meminfo timeout. Debug APK для API 29/33/36 и диагностические артефакты были сохранены; это не подтверждает стабильность приложения на всех трёх API.
+- Launcher run `46244318649` загрузил debug prototype, source project ZIP и unsigned release APK для последующей AOSP platform signing. Загрузка Gemma и полный offline bundle не запускались: CI не получил отдельного подтверждения Gemma terms.
+- Более новый `main` run `46399402962` собрал unsigned APK и скачал/проверил Gemma SHA-256, но `GemmaLiteRtBrainIntegrationTest.gemmaRespondsThroughLiteRtAndManaBrainWithoutCloud` завершился timeout через 900,000 ms; full bundle был skipped. Это результат `main`, не PR #22.
+
+### Исправление в этом аудите
+- `ManaModelCatalog` теперь повторно использует существующую queued/running/paused загрузку Gemma вместо создания второго запроса на 2.59 GB; завершённая загрузка повторно проверяется и активируется.
+- После ошибки восстановления модели `MainActivity` проверяет файл/DownloadManager в фоне, не вычисляет SHA-256 многогигабайтного файла на UI thread и не показывает повторный consent prompt, пока загрузка уже выполняется.
+- Добавлены unit tests для статусов DownloadManager и политики показа consent prompt. Тесты должны пройти в CI на новом commit; до результата статус — NOT YET VERIFIED.
+
+### Реальная полнота и блокеры
+- LiteRT-LM runtime в PR содержит реальный Engine/Conversation и вызов `sendMessageAsync`; это SOURCE evidence, но не доказательство успешного Gemma inference на телефоне. Модельный файл закреплён по размеру/SHA и требует явного согласия владельца.
+- One-action bootstrap запускает базовый профиль устройства, зашифрованный first-boot checkpoint, WorkManager и подключение Engine; разрешения/роль/условия Gemma остаются отдельными системными/владельческими подтверждениями. Полная автоматическая активация каждого модуля ещё не доказана.
+- Engineering Lab требует явного подтверждения перед отправкой исходников/облачным резервом и выдаёт проверяемый diff; in-app цикл пока не делает commit/merge и зависит от GitHub token. Его workflow отсутствует в default branch, поэтому реальный dispatch из APK остаётся BLOCKED.
+- GPT/Claude/Gemini/Grok и Yandex/VK: адаптеры/настройки есть, но реальные пользовательские ключи и запросы не проверены. Diary, memory, voice/avatar, Future Updates, Adaptive Learning, Contact Intelligence, Life Manager и Smart Receptionist — различная степень частичной реализации; полноценные end-to-end проверки отсутствуют. Minecraft, wearables, earbuds и vehicle integrations не завершены.
+- AOSP/Soong/ROM/Recovery/OTA: отдельный трек, не готов; нет физического boot, platform-signing и OTA rollback evidence на RMX5566RU.
+- Новый кодовый commit не объявляется готовым APK. Слияние PR запрещено до безопасного разрешения 53-commit divergence и повторного полного CI.
+

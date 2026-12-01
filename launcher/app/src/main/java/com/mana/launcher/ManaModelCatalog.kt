@@ -6,6 +6,14 @@ import android.net.Uri
 import android.os.Environment
 import java.io.File
 
+internal fun isGemmaDownloadInProgress(status: Int): Boolean =
+    status == DownloadManager.STATUS_PENDING ||
+        status == DownloadManager.STATUS_RUNNING ||
+        status == DownloadManager.STATUS_PAUSED
+
+internal fun shouldPromptForGemmaConsent(modelVerified: Boolean, downloadInProgress: Boolean): Boolean =
+    !modelVerified && !downloadInProgress
+
 /**
  * Official owner-initiated Gemma 4 E2B LiteRT-LM download.
  * Uses DownloadManager for resumable background transfer, then verifies the
@@ -21,6 +29,23 @@ class ManaModelCatalog(context: Context) {
     fun enqueueGemma4E2B(licenseAccepted: Boolean): Long {
         require(licenseAccepted) { "Owner must review and accept the Gemma terms before downloading this model." }
         prefs.edit().putBoolean(KEY_LICENSE_ACCEPTED, true).apply()
+
+        // Reuse an existing Android DownloadManager request. Re-enqueuing the same
+        // 2.59 GB model after an Activity/process restart can waste data and storage.
+        val existingId = prefs.getLong(KEY_DOWNLOAD_ID, -1L)
+        if (existingId >= 0L) {
+            val existingStatus = manager.query(DownloadManager.Query().setFilterById(existingId)).use { cursor ->
+                if (cursor.moveToFirst()) cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                else null
+            }
+            if (existingStatus != null && isGemmaDownloadInProgress(existingStatus)) return existingId
+            if (existingStatus == DownloadManager.STATUS_SUCCESSFUL) {
+                val completed = verifyCompletedDownload()
+                if (completed != null) return -1L
+            }
+            prefs.edit().remove(KEY_DOWNLOAD_ID).apply()
+        }
+
         val target = File(directory, MODEL_FILE)
         if (ModelArtifactIntegrity.matches(target, MODEL_SIZE, SHA256, directory)) {
             prefs.edit().putString(KEY_ACTIVE_PATH, target.canonicalPath).apply()
@@ -48,6 +73,21 @@ class ManaModelCatalog(context: Context) {
     /** Matches only this catalog's active DownloadManager request. */
     fun isTrackedDownload(downloadId: Long): Boolean =
         downloadId >= 0L && prefs.getLong(KEY_DOWNLOAD_ID, -1L) == downloadId
+
+    /** True while the previously accepted model download is queued, running or paused. */
+    fun hasActiveDownload(): Boolean {
+        val id = prefs.getLong(KEY_DOWNLOAD_ID, -1L)
+        if (id < 0L) return false
+        val cursor = manager.query(DownloadManager.Query().setFilterById(id))
+        cursor.use {
+            if (!it.moveToFirst()) {
+                prefs.edit().remove(KEY_DOWNLOAD_ID).apply()
+                return false
+            }
+            val status = it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+            return isGemmaDownloadInProgress(status)
+        }
+    }
 
     fun verifiedSavedModel(): File? {
         if (!prefs.getBoolean(KEY_LICENSE_ACCEPTED, false)) return null

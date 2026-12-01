@@ -427,12 +427,10 @@ class MainActivity : Activity() {
                     modelStatus?.text = "Локальная модель готова: $name"
                 }.onFailure { error ->
                     modelStatus?.text = "Локальная модель ещё не готова: ${error.message}"
-                    if (modelCatalog?.verifiedSavedModel() == null) {
-                        // Bring the required model's owner consent directly into the one-action
-                        // bootstrap flow; never accept model terms or start a multi-GB download
-                        // on the owner's behalf.
-                        downloadOfficialModel()
-                    }
+                    // Model integrity checks read the complete 2.59 GB file. Keep that
+                    // work off the UI thread, reuse a completed download, and do not ask
+                    // for consent or enqueue a duplicate while DownloadManager is active.
+                    continueLocalModelSetupAfterEngineConnection()
                 }
             }
         }
@@ -1501,14 +1499,65 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun activateCompletedModelDownload() {
+    private fun continueLocalModelSetupAfterEngineConnection() {
+        val catalog = modelCatalog ?: run {
+            showMessage("Хранилище загрузок Android недоступно.")
+            return
+        }
+        Thread({
+            val verifiedResult = runCatching {
+                catalog.verifiedSavedModel() ?: catalog.verifyCompletedDownload()
+            }
+            if (verifiedResult.isFailure) {
+                val error = verifiedResult.exceptionOrNull()
+                runOnUiThread {
+                    modelStatus?.text = "Проверка локальной модели не пройдена: ${error?.message}"
+                    showMessage("Проверка Gemma не пройдена: ${error?.message ?: "ошибка"}")
+                }
+                return@Thread
+            }
+
+            val verifiedFile = verifiedResult.getOrNull()
+            val activeResult = if (verifiedFile == null) {
+                runCatching { catalog.hasActiveDownload() }
+            } else {
+                Result.success(false)
+            }
+            if (activeResult.isFailure) {
+                val error = activeResult.exceptionOrNull()
+                runOnUiThread {
+                    modelStatus?.text = "Не удалось проверить загрузку Gemma: ${error?.message}"
+                    showMessage("Не удалось проверить состояние загрузки Gemma.")
+                }
+                return@Thread
+            }
+
+            val downloadInProgress = activeResult.getOrThrow()
+            val shouldPrompt = shouldPromptForGemmaConsent(
+                modelVerified = verifiedFile != null,
+                downloadInProgress = downloadInProgress
+            )
+            runOnUiThread {
+                when {
+                    verifiedFile != null -> activateCompletedModelDownload(verifiedFile)
+                    downloadInProgress -> {
+                        modelStatus?.text = "Загрузка Gemma 4 E2B уже выполняется."
+                        showMessage("Загрузка модели уже выполняется в Android Download Manager. MANA подключит её после завершения.")
+                    }
+                    shouldPrompt -> downloadOfficialModel()
+                }
+            }
+        }, "MANA-Gemma-Setup-Check").start()
+    }
+
+    private fun activateCompletedModelDownload(verifiedFile: File? = null) {
         val catalog = modelCatalog ?: return
         if (localRuntime.isReady() || modelActivationInProgress) return
         modelActivationInProgress = true
         Thread {
             var loadStarted = false
             try {
-                val file = catalog.verifiedSavedModel() ?: catalog.verifyCompletedDownload()
+                val file = verifiedFile ?: catalog.verifiedSavedModel() ?: catalog.verifyCompletedDownload()
                 if (file != null) {
                     loadStarted = true
                     localRuntime.load(file) { result ->
