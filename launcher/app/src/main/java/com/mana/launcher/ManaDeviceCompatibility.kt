@@ -41,3 +41,23 @@ object ManaDeviceCompatibilityPolicy {
         )
     }
 }
+
+/** Runtime identity passed to engineering prompts; never assumes the owner's first test phone. */
+data class ManaEngineeringTarget(
+    val device: String,
+    val build: String
+)
+
+object ManaEngineeringTargetFactory {
+    fun from(identity: ManaDeviceIdentity, androidRelease: String?): ManaEngineeringTarget {
+        fun known(value: String): String = value.trim().ifBlank { "unknown" }
+        val device = listOf(
+            "manufacturer=${known(identity.manufacturer)}",
+            "model=${known(identity.model)}",
+            "device=${known(identity.device)}",
+            "product=${known(identity.product)}"
+        ).joinToString(" ")
+        val build = "Android ${known(androidRelease.orEmpty())} / API ${identity.apiLevel} / fingerprint=${known(identity.fingerprint)}"
+        return ManaEngineeringTarget(device = device, build = build)
+    }
+}
