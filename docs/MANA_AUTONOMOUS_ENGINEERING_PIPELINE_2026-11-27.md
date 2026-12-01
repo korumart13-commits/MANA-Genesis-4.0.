@@ -54,7 +54,7 @@ The GitHub workflow-dispatch API requires the workflow file to exist on the repo
 
 This is a real patch-validation, application-in-disposable-checkout, test and build path. It is not yet a fully unattended self-repair loop:
 
-- MANA's copilot can propose diffs, but the mobile app is not yet wired to submit workflow-dispatch requests or retrieve artifacts automatically.
+- The Android app is wired to fetch the exact branch snapshot, dispatch `workflow_dispatch`, correlate/poll the run, and retrieve bounded failure logs. It does **not** automatically download candidate artifacts or commit/merge changes. Actual dispatch remains **BLOCKED** until `mana-engineering-pipeline.yml` exists on the repository default branch and the owner configures the fine-grained GitHub token; the current feature-branch-only workflow cannot be dispatched through GitHub's API yet.
 - A failed CI report is retained, but MANA does not yet autonomously consume that report, generate a correction and retry without an operator initiating the next run.
 - The workflow produces a tested candidate and provenance attestation, not an APK/ROM release. A provenance attestation is not an Android APK signing certificate.
 - No release-signing key, production release environment, Android platform signing, OTA installer or RMX5566RU firmware flasher is configured by this change.
