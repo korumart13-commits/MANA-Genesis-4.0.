@@ -21,6 +21,11 @@ import javax.crypto.spec.GCMParameterSpec
  * authentication or format failures are reported and never silently reset.
  */
 class ManaEncryptedMemoryStore(private val directory: File) : ManaMemoryStorage {
+    sealed class WriteResult {
+        data object Success : WriteResult()
+        data class Failure(val reason: String) : WriteResult()
+    }
+
     sealed class ReadResult {
         data object Missing : ReadResult()
         data class Success(val records: List<ManaMemoryRecord>) : ReadResult()
@@ -61,7 +66,11 @@ class ManaEncryptedMemoryStore(private val directory: File) : ManaMemoryStorage 
     }
 
     @Synchronized
-    fun write(records: List<ManaMemoryRecord>): Boolean {
+    fun write(records: List<ManaMemoryRecord>): Boolean =
+        writeDetailed(records) is WriteResult.Success
+
+    @Synchronized
+    fun writeDetailed(records: List<ManaMemoryRecord>): WriteResult {
         var committed = false
         try {
             val plaintext = ManaMemoryCodec.encode(records)
@@ -80,9 +89,11 @@ class ManaEncryptedMemoryStore(private val directory: File) : ManaMemoryStorage 
             }
             Files.move(tempFile.toPath(), file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
             committed = true
-            return true
-        } catch (_: Exception) {
-            return false
+            return WriteResult.Success
+        } catch (error: Exception) {
+            return WriteResult.Failure(
+                error.javaClass.simpleName + ": " + (error.message ?: "write failed")
+            )
         } finally {
             if (!committed) tempFile.delete()
         }
