@@ -13,9 +13,9 @@
   "language": "ru-RU",
   "offlineFirst": true,
   "localInference": {
-    "required": true,
-    "preferredEngine": "LiteRT-LM",
-    "preferredModel": "Gemma 4 E2B IT",
+    "required": false,
+    "preferredEngine": "optional compatible adapter",
+    "preferredModel": "none required",
     "backendOrder": [
       "GPU",
       "CPU"
@@ -23,7 +23,8 @@
     "cloudFallback": false,
     "doNotPretendReadyWithoutModel": true,
     "minimumAvailablePhysicalRamMb": 3548,
-    "memoryGateType": "conservative_estimate_not_vendor_minimum"
+    "memoryGateType": "conservative_estimate_not_vendor_minimum",
+    "note": "Without a verified local model, deterministic core features remain available and generative inference is reported as unavailable."
   },
   "internetResearch": {
     "enabled": true,
