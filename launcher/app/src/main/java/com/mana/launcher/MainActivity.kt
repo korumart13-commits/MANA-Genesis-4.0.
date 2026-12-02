@@ -34,6 +34,7 @@ import android.view.View
 import kotlinx.coroutines.runBlocking
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.CheckBox
 import android.text.InputType
 import android.net.Uri
 import java.io.File
@@ -65,6 +66,7 @@ import com.mana.os.core.ManaReceptionistSettings
 import com.mana.os.core.EncryptedFileManaFutureUpdateStore
 import com.mana.os.core.ManaFutureUpdateService
 import com.mana.os.core.ManaUpdateStage
+import com.mana.brain.ManaTaskPlan
 
 class MainActivity : Activity() {
     private val bg = Color.rgb(7, 20, 38)
@@ -812,6 +814,7 @@ class MainActivity : Activity() {
 
         content.addView(label("Личное пространство", 17, accentSoft, true).apply { setPadding(0, 0, 0, dp(8)) })
         addDashboardCard("Локальная память", "Зашифрованные сведения, которыми MANA может пользоваться по твоему разрешению.", "Открыть память") { showMemory() }
+        addDashboardCard("MANA Planner", "Разбивает задачу на этапы, оценивает сроки и риски. Сам ничего не выполняет.", "Создать план") { showPlanner() }
         addDashboardCard("Обои и ресурсы", "Офлайн-обои экрана блокировки, расписание смены и контроль доступной оперативной памяти.", "Настроить") {
             startActivity(Intent(this, ManaWallpaperStudioActivity::class.java))
         }
@@ -1041,6 +1044,149 @@ class MainActivity : Activity() {
         }
         rootFrame.addView(overlay, lp)
         avatarPanel = overlay
+    }
+
+    private fun showPlanner() {
+        showingDrawer = false
+        search.setText("")
+        content.removeAllViews()
+        val preferences = getSharedPreferences("mana.planner", MODE_PRIVATE)
+        val engineBinder = manaEngineBinder
+
+        content.addView(label("MANA PLANNER", 23, textColor, true))
+        content.addView(label("Опиши цель. MANA подготовит 3–5 этапов, оценит сроки и риски. План сохраняется на устройстве; выполнение каждого шага остаётся под твоим контролем.", 12, muted, false))
+
+        val taskInput = EditText(this).apply {
+            hint = "Опиши задачу в 1–3 предложениях"
+            setTextColor(textColor)
+            setHintTextColor(muted)
+            minLines = 3
+            maxLines = 6
+            gravity = Gravity.TOP
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            background = rounded(panel, 14)
+            setPadding(dp(13), dp(12), dp(13), dp(12))
+        }
+        content.addView(taskInput, LinearLayout.LayoutParams(-1, dp(112)).apply { topMargin = dp(12) })
+
+        val deadlineInput = EditText(this).apply {
+            hint = "Срок в днях (необязательно)"
+            setTextColor(textColor)
+            setHintTextColor(muted)
+            inputType = InputType.TYPE_CLASS_NUMBER
+            background = rounded(panel, 12)
+            setPadding(dp(12), 0, dp(12), 0)
+        }
+        content.addView(deadlineInput, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+
+        val cloudConsent = CheckBox(this).apply {
+            text = "Разрешить облачный ИИ для этой задачи"
+            setTextColor(textColor)
+            buttonTintList = android.content.res.ColorStateList.valueOf(accent)
+        }
+        content.addView(cloudConsent)
+        val sensitive = CheckBox(this).apply {
+            text = "Задача содержит личные или чувствительные данные"
+            setTextColor(textColor)
+            buttonTintList = android.content.res.ColorStateList.valueOf(accent)
+        }
+        content.addView(sensitive)
+
+        val planArea = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(planArea, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+        var activePlan: ManaTaskPlan? = null
+
+        fun renderPlan(plan: ManaTaskPlan) {
+            activePlan = plan
+            planArea.removeAllViews()
+            planArea.addView(label(plan.summary, 18, textColor, true))
+            planArea.addView(label("ОЦЕНКА: " + plan.totalEstimateDays + " дн. • ИСТОЧНИК: " + plan.provider, 11, accent, true).apply {
+                setPadding(0, dp(6), 0, dp(4))
+            })
+            val progress = label("Выполнено: " + plan.completedSteps + "/" + plan.steps.size + " • " + plan.progressPercent + "%", 12, accentSoft, true)
+            planArea.addView(progress)
+            plan.steps.forEachIndexed { index, step ->
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    background = rounded(panel, 14)
+                }
+                val check = CheckBox(this).apply {
+                    text = (index + 1).toString() + ". " + step.title + " • " + step.estimateDays + " дн."
+                    setTextColor(textColor)
+                    buttonTintList = android.content.res.ColorStateList.valueOf(accent)
+                    isChecked = step.completed
+                }
+                check.setOnCheckedChangeListener { _, checked ->
+                    val current = activePlan ?: return@setOnCheckedChangeListener
+                    val updated = current.copy(steps = current.steps.map { if (it.id == step.id) it.copy(completed = checked) else it })
+                    activePlan = updated
+                    preferences.edit().putString("last_plan", com.google.gson.Gson().toJson(updated)).apply()
+                    progress.text = "Выполнено: " + updated.completedSteps + "/" + updated.steps.size + " • " + updated.progressPercent + "%"
+                }
+                card.addView(check)
+                card.addView(label(step.details, 12, muted, false))
+                if (step.dependsOn.isNotEmpty()) card.addView(label("Зависит от: " + step.dependsOn.joinToString(), 10, accentSoft, false))
+                planArea.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
+            }
+            planArea.addView(label("СРОКИ", 14, accent, true).apply { setPadding(0, dp(10), 0, dp(4)) })
+            planArea.addView(label(plan.deadlineAssessment, 12, muted, false))
+            planArea.addView(label("РИСКИ", 14, accent, true).apply { setPadding(0, dp(12), 0, dp(4)) })
+            plan.risks.forEach { risk ->
+                planArea.addView(label("• " + risk.title + ": " + risk.impact + " Как снизить: " + risk.mitigation, 12, muted, false).apply {
+                    setPadding(0, 0, 0, dp(6))
+                })
+            }
+            if (plan.assumptions.isNotEmpty()) {
+                planArea.addView(label("ДОПУЩЕНИЯ", 14, accent, true).apply { setPadding(0, dp(10), 0, dp(4)) })
+                plan.assumptions.forEach { planArea.addView(label("• " + it, 11, muted, false)) }
+            }
+            preferences.edit().putString("last_plan", com.google.gson.Gson().toJson(plan)).apply()
+        }
+
+        val createButton = action("СОЗДАТЬ ПЛАН") {
+            val task = taskInput.text.toString().trim()
+            if (task.isBlank()) {
+                showMessage("Сначала опиши задачу.")
+                return@action
+            }
+            val deadlineText = deadlineInput.text.toString().trim()
+            val deadline = if (deadlineText.isBlank()) null else deadlineText.toIntOrNull()
+            if (deadlineText.isNotBlank() && (deadline == null || deadline !in 1..3650)) {
+                showMessage("Срок должен быть целым числом от 1 до 3650 дней.")
+                return@action
+            }
+            val binder = engineBinder
+            if (binder == null || !binder.isReady()) {
+                showMessage("MANA Engine пока не готов. Открой экран ещё раз после запуска движка.")
+                return@action
+            }
+            isEnabled = false
+            text = "АНАЛИЗИРУЮ…"
+            Thread({
+                val result = runCatching {
+                    runBlocking { binder.createTaskPlan(task, deadline, cloudConsent.isChecked, sensitive.isChecked) }
+                }
+                runOnUiThread {
+                    isEnabled = true
+                    text = "СОЗДАТЬ ПЛАН"
+                    result.onSuccess(::renderPlan).onFailure { error ->
+                        showMessage("Не удалось создать план: " + (error.message ?: "ошибка движка"))
+                    }
+                }
+            }, "MANA-Planner-Request").start()
+        }
+        content.addView(createButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+
+        preferences.getString("last_plan", null)?.let { saved ->
+            runCatching { com.google.gson.Gson().fromJson(saved, ManaTaskPlan::class.java) }
+                .getOrNull()?.let(::renderPlan)
+        }
+        if (engineBinder == null) {
+            content.addView(label("Сервис движка ещё подключается. Если кнопка недоступна, вернись сюда после запуска MANA Engine.", 11, muted, false).apply {
+                setPadding(0, dp(10), 0, 0)
+            })
+        }
     }
 
     private fun showContactIntelligence() {
