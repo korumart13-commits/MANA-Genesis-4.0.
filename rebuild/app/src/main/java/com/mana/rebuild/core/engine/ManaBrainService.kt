@@ -44,6 +44,8 @@ class ManaBrainService : Service() {
 
     fun isReady(): Boolean = engine.isReady
 
+    fun modelVersion(): Int? = engine.modelVersion
+
     /** Validates and atomically installs a checkpoint supplied by the app/user. */
     fun installModel(input: InputStream): CompletableFuture<ManaModelInstaller.InstallResult> =
         CompletableFuture.supplyAsync({
