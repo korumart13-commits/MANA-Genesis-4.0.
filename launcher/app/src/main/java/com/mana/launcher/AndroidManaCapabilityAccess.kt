@@ -49,9 +49,11 @@ class AndroidManaCapabilityAccess(
             ManaAccessMechanism.SYSTEM_ROLE -> Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
                 app.getSystemService(RoleManager::class.java) != null
             ManaAccessMechanism.ACCESSIBILITY_SERVICE -> Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP
-            ManaAccessMechanism.ADB_DEBUG_SESSION -> adbDebugSessionActive()
-            ManaAccessMechanism.DEVICE_OWNER -> Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP &&
-                devicePolicy.isDeviceOwnerApp(app.packageName)
+            // These are supported Android mechanisms even when the owner has not
+            // provisioned/connected them yet. Their current state is reported as a
+            // missing grant below, not mislabelled as an unsupported device.
+            ManaAccessMechanism.ADB_DEBUG_SESSION -> Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+            ManaAccessMechanism.DEVICE_OWNER -> Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP
             ManaAccessMechanism.PLATFORM_SIGNED_SERVICE ->
                 packageManager.checkSignatures(app.packageName, "android") == PackageManager.SIGNATURE_MATCH
         }
