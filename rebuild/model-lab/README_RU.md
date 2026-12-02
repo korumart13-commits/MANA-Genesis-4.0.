@@ -7,7 +7,7 @@
 - Собственная маленькая decoder-only Transformer: byte-token embeddings, positional embeddings, causal self-attention, residual blocks, LayerNorm и GELU MLP.
 - Byte tokenizer, совместимый с начальным `ManaTokenizer`: PAD=0, BOS=1, EOS=2, UNK=3, byte IDs 4..259.
 - Обучение next-token prediction на текстовом корпусе, который пользователь предоставляет сам.
-- Разделение train/validation по целым записям (не разрезая одну запись между выборками), фиксируемый seed, детерминированные окна оценки, loss и perplexity.
+- Разделение train/validation по целым записям: записи сначала перемешиваются локальным генератором с фиксированным seed, затем делятся 90/10; ни одна запись не разрезается между выборками. Детерминированные окна оценки, loss и perplexity.
 - JSON-отчёт обучения с конфигурацией модели, количеством записей/токенов, SHA-256 исходного корпуса и checkpoint; атомарная запись checkpoint и запрет перезаписи существующих файлов без `--force`.
 - Экспорт параметров в бинарный формат `MANAMDL1`, описанный в `MANA_MODEL_FORMAT_V1_RU.md`.
 
