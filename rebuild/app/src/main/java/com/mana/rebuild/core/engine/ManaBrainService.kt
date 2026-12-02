@@ -25,6 +25,9 @@ class ManaBrainService : Service() {
     private val binder = LocalBinder()
     private val worker: ExecutorService = Executors.newSingleThreadExecutor()
     private val engine = ManaBrainEngine()
+    private val memoryStore by lazy {
+        com.mana.rebuild.core.memory.ManaEncryptedMemoryStore(File(filesDir, "mana/memory"))
+    }
 
     private val modelFile: File
         get() = File(File(File(filesDir, "mana"), "models"), "active.manamdl")
@@ -43,6 +46,17 @@ class ManaBrainService : Service() {
                 FileInputStream(file).use(engine::load)
             }
         }, worker)
+
+    /** Reads encrypted local memory on the same serialized worker as model operations. */
+    fun loadMemory(): CompletableFuture<com.mana.rebuild.core.memory.ManaEncryptedMemoryStore.ReadResult> =
+        CompletableFuture.supplyAsync({ memoryStore.read() }, worker)
+
+    /** Persists only records explicitly supplied by the app/user; no network access. */
+    fun saveMemory(
+        records: List<com.mana.rebuild.core.memory.ManaMemoryRecord>
+    ): CompletableFuture<Boolean> = CompletableFuture.supplyAsync({
+        memoryStore.write(records)
+    }, worker)
 
     /** Runs inference away from the Android main thread. */
     fun generateText(
