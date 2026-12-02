@@ -1,0 +1,83 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from prepare_corpus import DatasetError, build_corpus
+
+
+class PrepareCorpusTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.records = self.root / "records.jsonl"
+        self.sources = self.root / "sources.json"
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def write_inputs(self, records, *, allowed_uses=None):
+        source = {
+            "source_id": "owned-notes",
+            "origin": "user-provided test corpus",
+            "license": "User-owned; explicit permission",
+            "license_url": "https://example.invalid/permission",
+            "collected_at": "2026-12-02T00:00:00Z",
+            "allowed_uses": allowed_uses or ["model_training"],
+        }
+        self.sources.write_text(json.dumps({"sources": [source]}), encoding="utf-8")
+        self.records.write_text(
+            "".join(json.dumps(item, ensure_ascii=False) + "\n" for item in records),
+            encoding="utf-8",
+        )
+
+    def test_normalizes_and_builds_deterministic_corpus(self):
+        self.write_inputs([
+            {"record_id": "a", "source_id": "owned-notes", "text": "  Привет   мир  "},
+            {"record_id": "b", "source_id": "owned-notes", "text": "Привет мир"},
+            {"record_id": "c", "source_id": "owned-notes", "text": "Вторая строка"},
+        ])
+        first, report1 = build_corpus(self.records, self.sources)
+        second, report2 = build_corpus(self.records, self.sources)
+        self.assertEqual(first, "Привет мир\nВторая строка\n".encode())
+        self.assertEqual(report1, report2)
+        self.assertEqual(report1["duplicate_count"], 1)
+        self.assertEqual(report1["record_count"], 2)
+
+    def test_personal_records_need_separate_training_consent(self):
+        self.write_inputs([
+            {"record_id": "private", "source_id": "owned-notes", "text": "secret", "personal": True},
+            {"record_id": "approved", "source_id": "owned-notes", "text": "allowed", "personal": True, "training_consent": True},
+        ])
+        corpus, report = build_corpus(self.records, self.sources)
+        self.assertEqual(corpus, b"allowed\n")
+        self.assertEqual(report["excluded_personal_without_consent"], 1)
+        self.assertEqual(report["included_record_ids"], ["approved"])
+
+    def test_rejects_source_without_training_license(self):
+        self.write_inputs([], allowed_uses=["research"])
+        with self.assertRaisesRegex(DatasetError, "does not explicitly permit"):
+            build_corpus(self.records, self.sources)
+
+    def test_rejects_unknown_source_and_duplicate_ids(self):
+        self.write_inputs([
+            {"record_id": "x", "source_id": "missing", "text": "x"},
+        ])
+        with self.assertRaisesRegex(DatasetError, "unknown source"):
+            build_corpus(self.records, self.sources)
+        self.write_inputs([
+            {"record_id": "x", "source_id": "owned-notes", "text": "one"},
+            {"record_id": "x", "source_id": "owned-notes", "text": "two"},
+        ])
+        with self.assertRaisesRegex(DatasetError, "duplicate record_id"):
+            build_corpus(self.records, self.sources)
+
+    def test_rejects_invalid_json_and_oversized_record(self):
+        self.sources.write_text('{"sources":[]}', encoding="utf-8")
+        self.records.write_text("{bad json}\n", encoding="utf-8")
+        with self.assertRaisesRegex(DatasetError, "invalid UTF-8 JSON"):
+            build_corpus(self.records, self.sources)
+
+
+if __name__ == "__main__":
+    unittest.main()
