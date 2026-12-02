@@ -33,7 +33,19 @@ class ManaModelV2CheckpointTest {
         val parameterCount = config.estimatedParameterCount()
         val payloadSize = parameterCount.toInt() * 4
         val payloadBuffer = ByteBuffer.allocate(payloadSize).order(ByteOrder.LITTLE_ENDIAN)
-        repeat(parameterCount.toInt()) { payloadBuffer.putFloat(0f) }
+        var valueIndex = 0
+        for ((name, shape) in shapes) {
+            val elements = shape.fold(1) { acc, dim -> acc * dim }
+            repeat(elements) {
+                val value = if (name.endsWith("norm.weight")) {
+                    1f
+                } else {
+                    ((valueIndex % 13) - 6) * 0.001f
+                }
+                payloadBuffer.putFloat(value)
+                valueIndex++
+            }
+        }
         val payload = payloadBuffer.array() + extraPayload
         val tokenizerHash = "a".repeat(64)
         val tensors = JSONArray()
@@ -86,7 +98,7 @@ class ManaModelV2CheckpointTest {
             "%02x".format(it)
         }
 
-    @Test fun readsCheckpointAndRunsZeroWeightModel() {
+    @Test fun readsCheckpointAndRunsModel() {
         val fixture = fixture()
         val checkpoint = ManaModelV2Checkpoint.read(
             ByteArrayInputStream(fixture.bytes), fixture.tokenizerHash
@@ -94,12 +106,13 @@ class ManaModelV2CheckpointTest {
         assertEquals(260, checkpoint.config.vocabularySize)
         assertEquals(12, checkpoint.tensorNames().size)
         val externalCopy = checkpoint.tensor("token_embedding.weight")
+        val originalValue = externalCopy[0]
         externalCopy[0] = 9f
-        assertEquals(0f, checkpoint.tensor("token_embedding.weight")[0], 0f)
+        assertEquals(originalValue, checkpoint.tensor("token_embedding.weight")[0], 0f)
         val model = ManaModelV2(checkpoint)
         val logits = model.logits(intArrayOf(1, 4, 5))
         assertEquals(3, logits.size)
-        assertTrue(logits.all { row -> row.size == 260 && row.all { it == 0f } })
+        assertTrue(logits.all { row -> row.size == 260 && row.all { it.isFinite() } })
     }
 
     @Test fun readsCheckpointWhenInputReturnsShortChunks() {
