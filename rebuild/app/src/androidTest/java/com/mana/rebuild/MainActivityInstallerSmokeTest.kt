@@ -1,21 +1,23 @@
 package com.mana.rebuild
 
-import android.widget.Button
 import android.view.ViewGroup
+import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Verifies that the installable app opens and exposes its local model installer. */
+/** Verifies the install action and offline chat controls are exposed by the app. */
 @RunWith(AndroidJUnit4::class)
 class MainActivityInstallerSmokeTest {
     @Test
-    fun launcherShowsMANAIdentityAndModelInstallAction() {
+    fun launcherShowsMANAIdentityInstallerAndLocalChat() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 val content = activity.findViewById<ViewGroup>(android.R.id.content)
@@ -24,6 +26,11 @@ class MainActivityInstallerSmokeTest {
                 assertEquals("MANA GENESIS", (root.getChildAt(0) as TextView).text.toString())
                 val installButton = root.getChildAt(2) as Button
                 assertEquals("Установить модель (.manapack)", installButton.text.toString())
+                val prompt = root.getChildAt(3) as EditText
+                assertEquals("Напиши сообщение MANA", prompt.hint.toString())
+                val sendButton = root.getChildAt(4) as Button
+                assertEquals("Отправить в MANA", sendButton.text.toString())
+                assertFalse("Chat must stay disabled until a local model is loaded", sendButton.isEnabled)
             }
         }
     }
