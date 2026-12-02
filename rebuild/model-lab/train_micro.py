@@ -181,8 +181,8 @@ def main():
         parser.error("corpus must contain at least two non-empty records for a record-level train/validation split")
     split_lines = max(1, int(len(lines) * 0.9))
     split_lines = min(split_lines, len(lines) - 1)
-    train_ids = encode_corpus("\\n".join(lines[:split_lines]))
-    val_ids = encode_corpus("\\n".join(lines[split_lines:]))
+    train_ids = encode_corpus("\n".join(lines[:split_lines]))
+    val_ids = encode_corpus("\n".join(lines[split_lines:]))
     if len(train_ids) <= CONTEXT + 1 or len(val_ids) <= CONTEXT + 1:
         parser.error(
             f"each train/validation split needs more than {CONTEXT + 1} byte tokens; "
@@ -264,7 +264,7 @@ def main():
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as stream:
                 json.dump(report, stream, ensure_ascii=False, indent=2, sort_keys=True)
-                stream.write("\\n")
+                stream.write("\n")
                 stream.flush()
                 os.fsync(stream.fileno())
             os.replace(temporary, args.report)
