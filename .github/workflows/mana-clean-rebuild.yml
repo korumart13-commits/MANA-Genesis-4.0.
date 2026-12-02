@@ -38,10 +38,14 @@ jobs:
         run: gradle testDebugUnitTest
       - name: Run Android Keystore instrumentation tests (API 35 emulator)
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # GitHub Linux hosted runners may not expose KVM; opt in to emulator TCG.
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           arch: x86_64
           disable-animations: true
+          emulator-boot-timeout: 900
           script: cd rebuild && gradle connectedDebugAndroidTest
       - name: Assemble debug APK
         run: gradle assembleDebug
