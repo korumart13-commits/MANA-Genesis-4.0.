@@ -99,6 +99,17 @@ class ManaSystemStatusActivity : Activity() {
         }
         entries += "Приложение" to "MANA Genesis • диагностика приложения, не статус прошивки"
 
+        val capabilityStatuses = runCatching { ManaCapabilityRuntime(this).snapshot() }.getOrNull()
+        if (capabilityStatuses == null) {
+            entries += "Реестр возможностей MANA" to "Недоступен: ошибка чтения статуса"
+        } else {
+            entries += "Реестр возможностей MANA" to "Проверено записей: ${capabilityStatuses.size}"
+            capabilityStatuses.forEach { status ->
+                entries += "Возможность: ${status.descriptor.id}" to
+                    "${status.availability}" + (status.detail?.let { " — $it" } ?: "")
+            }
+        }
+
         // Universal runtime profile: generated on every audit, independent of phone brand.
         val universalProfile = runCatching { ManaUniversalDeviceProfiler.inspect(this) }.getOrNull()
         if (universalProfile != null) {
