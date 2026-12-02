@@ -75,6 +75,16 @@ class EngineeringPatchPolicyTest {
             EngineeringPatchPolicy.validate(diff("launcher/app/src/main/res/drawable/avatar.png"))
         }
     }
+    @Test fun rejectsCredentialAndLocalConfigurationFiles() {
+        for (path in listOf(
+            "docs/api_token.json",
+            "docs/client_secret.json",
+            "launcher/app/src/main/res/raw/local.properties",
+            "docs/credentials/provider.json"
+        )) {
+            assertFailsWith<IllegalArgumentException> { EngineeringPatchPolicy.validate(diff(path)) }
+        }
+    }
     @Test fun rejectsMissingHunksAndMismatchedHeaders() {
         assertFailsWith<IllegalArgumentException> {
             EngineeringPatchPolicy.validate(diff().substringBefore("@@"))
