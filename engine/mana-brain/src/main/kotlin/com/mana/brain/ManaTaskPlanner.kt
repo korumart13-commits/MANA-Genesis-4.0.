@@ -63,7 +63,7 @@ class ManaTaskPlanner(
         val content = generated?.let { runCatching { parse(it.text) }.getOrNull() } ?: fallback(request.task)
         val steps = content.steps.take(MAX_STEPS).mapIndexed { index, step ->
             val id = "step-" + (index + 1)
-            step.copy(
+            ManaPlanStep(
                 id = id,
                 title = clean(step.title, 120),
                 details = clean(step.details, 500),
