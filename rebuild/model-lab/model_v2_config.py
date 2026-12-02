@@ -34,6 +34,8 @@ class ModelV2Config:
             raise ValueError("all model dimensions and resource limits must be positive")
         if self.model_width % self.query_heads:
             raise ValueError("model_width must be divisible by query_heads")
+        if (self.model_width // self.query_heads) % 2:
+            raise ValueError("head_width must be even for RoPE")
         if self.query_heads % self.key_value_heads:
             raise ValueError("query_heads must be divisible by key_value_heads")
         if self.bytes_per_weight not in (2, 4):
