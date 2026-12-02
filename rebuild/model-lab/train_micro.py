@@ -159,11 +159,18 @@ def main():
     parser.add_argument("--seed", type=int, default=SEED_DEFAULT)
     parser.add_argument("--eval-interval", type=int, default=100)
     parser.add_argument("--report", type=Path, help="optional JSON training and checkpoint audit report")
+    parser.add_argument("--force", action="store_true", help="allow replacing existing checkpoint/report files")
     args = parser.parse_args()
     if args.steps < 1 or args.batch_size < 1 or args.eval_interval < 1:
         parser.error("steps, batch-size and eval-interval must be positive")
     if not (0 <= args.seed <= 0xFFFFFFFF):
         parser.error("seed must fit an unsigned 32-bit integer")
+    if args.report and args.report.resolve() == args.out.resolve():
+        parser.error("--report and --out must be different files")
+    if not args.force:
+        existing = [str(path) for path in (args.out, args.report) if path is not None and path.exists()]
+        if existing:
+            parser.error("refusing to overwrite existing output(s): " + ", ".join(existing) + " (use --force)")
 
     random.seed(args.seed)
     torch.manual_seed(args.seed)
@@ -228,12 +235,27 @@ def main():
             print(f"step={step} train_loss={last_train:.4f} val_loss={last_val:.4f}", flush=True)
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    export_mana(model, args.out, {
-        "training_steps": args.steps,
-        "seed": args.seed,
-        "train_loss": round(last_train, 8),
-        "validation_loss": round(last_val, 8),
-    })
+    checkpoint_fd, checkpoint_temp_name = tempfile.mkstemp(
+        prefix=f".{args.out.name}.", dir=args.out.parent
+    )
+    os.close(checkpoint_fd)
+    checkpoint_temp = Path(checkpoint_temp_name)
+    try:
+        export_mana(model, checkpoint_temp, {
+            "training_steps": args.steps,
+            "seed": args.seed,
+            "train_loss": round(last_train, 8),
+            "validation_loss": round(last_val, 8),
+        })
+        with checkpoint_temp.open("rb") as checkpoint_stream:
+            os.fsync(checkpoint_stream.fileno())
+        os.replace(checkpoint_temp, args.out)
+    except Exception:
+        try:
+            checkpoint_temp.unlink()
+        except OSError:
+            pass
+        raise
     parameter_count = sum(p.numel() for p in model.parameters())
     checkpoint_hash = hashlib.sha256(args.out.read_bytes()).hexdigest()
     report = {
