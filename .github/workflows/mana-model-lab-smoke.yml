@@ -44,4 +44,5 @@ jobs:
       - name: Verify Python checkpoint in Kotlin MANA Runtime
         env:
           MANA_CHECKPOINT_PATH: ${{ runner.temp }}/mana-smoke-artifacts/mana-smoke.mana
+          MANA_REFERENCE_LOGITS_PATH: ${{ runner.temp }}/mana-smoke-artifacts/reference-logits.txt
         run: cd rebuild && gradle testDebugUnitTest
