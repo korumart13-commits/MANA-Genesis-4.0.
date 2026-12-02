@@ -31,7 +31,7 @@ jobs:
       - name: Install Android SDK
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - name: Check Model Lab Python syntax
-        run: python -m py_compile model-lab/train_micro.py model-lab/prepare_corpus.py model-lab/split_corpus.py model-lab/make_dataset_splits.py model-lab/model_v2_config.py model-lab/evaluate_micro.py model-lab/mana_bpe_tokenizer.py model-lab/train_bpe_tokenizer.py model-lab/model_v2.py model-lab/mana_model_v2_checkpoint.py
+        run: python -m py_compile model-lab/train_micro.py model-lab/prepare_corpus.py model-lab/split_corpus.py model-lab/make_dataset_splits.py model-lab/model_v2_config.py model-lab/evaluate_micro.py model-lab/mana_bpe_tokenizer.py model-lab/train_bpe_tokenizer.py model-lab/model_v2.py model-lab/mana_model_v2_checkpoint.py model-lab/train_model_v2.py
       - name: Test Model Lab corpus preparation and tokenizer
         run: PYTHONPATH=model-lab python -m unittest discover -s model-lab/tests -v
       - name: Run unit tests
