@@ -56,7 +56,7 @@ class MainActivityInstallerSmokeTest {
         val modelDirectory = File(context.cacheDir, "mana-manapack-instrumentation")
         modelDirectory.deleteRecursively()
         try {
-            val install = ManaModelV2Installer(modelDirectory).installPackage(fixture)
+            val install = fixture.use { ManaModelV2Installer(modelDirectory).installPackage(it) }
             assertTrue("MANAPKG2 import failed: $install",
                 install is ManaModelV2Installer.InstallResult.Installed)
             val active = ManaModelV2Installer.activeVersionDirectory(modelDirectory)
