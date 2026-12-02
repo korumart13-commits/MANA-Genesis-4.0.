@@ -34,7 +34,9 @@ class ManaEncryptedMemoryStoreInstrumentedTest {
             val store = ManaEncryptedMemoryStore(directory)
             val record = sampleRecord()
 
-            assertTrue("Encrypted write should succeed: " + store.writeDetailed(listOf(record)), store.writeDetailed(listOf(record)) is ManaEncryptedMemoryStore.WriteResult.Success)
+            val writeResult = store.writeDetailed(listOf(record))
+            assertTrue("Encrypted write should succeed: $writeResult",
+                writeResult is ManaEncryptedMemoryStore.WriteResult.Success)
             val encryptedFile = File(directory, "memory-v1.enc")
             assertTrue(encryptedFile.isFile)
             val raw = encryptedFile.readBytes().toString(Charsets.ISO_8859_1)
