@@ -57,15 +57,11 @@ jobs:
           pre-emulator-launch-script: adb start-server
           script: |
             adb wait-for-device
-            for attempt in $(seq 1 60); do
-              sdk_level="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
-              if [ "$sdk_level" = "${{ matrix.api-level }}" ]; then
-                break
-              fi
-              sleep 2
-            done
+            sdk_level="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
+            echo "Detected Android SDK level: $sdk_level"
             test "$sdk_level" = "${{ matrix.api-level }}"
-            cd rebuild && gradle connectedDebugAndroidTest
+            cd rebuild
+            gradle connectedDebugAndroidTest
       - name: Assemble debug APK
         run: gradle assembleDebug
       - name: Verify APK exists
