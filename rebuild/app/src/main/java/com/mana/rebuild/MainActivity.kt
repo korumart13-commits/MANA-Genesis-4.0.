@@ -115,6 +115,7 @@ class MainActivity : Activity() {
         if (!modelReady || generating || prompt.isEmpty()) return
         generating = true
         promptInput.setText("")
+        lastUserPrompt = prompt
         appendChat("Ты: $prompt\nMANA: думаю локально…\n\n")
         updateChatControls()
         service.generateWithMemory(prompt, System.currentTimeMillis()).whenComplete { reply, error ->
