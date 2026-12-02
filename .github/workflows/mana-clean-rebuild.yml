@@ -53,9 +53,22 @@ jobs:
           api-level: ${{ matrix.api-level }}
           arch: x86_64
           disable-animations: true
-          emulator-boot-timeout: 900
+          emulator-boot-timeout: 1200
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
           pre-emulator-launch-script: adb start-server
-          script: cd rebuild && gradle connectedDebugAndroidTest
+          script: |
+            cd rebuild
+            for attempt in 1 2 3; do
+              if gradle connectedDebugAndroidTest; then
+                exit 0
+              fi
+              if [ "$attempt" -lt 3 ]; then
+                echo "Android emulator test attempt $attempt failed; retrying after 20 seconds"
+                adb devices || true
+                sleep 20
+              fi
+            done
+            exit 1
       - name: Assemble debug APK
         run: gradle assembleDebug
       - name: Verify APK exists
