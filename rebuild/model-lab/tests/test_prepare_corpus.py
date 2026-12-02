@@ -72,7 +72,21 @@ class PrepareCorpusTest(unittest.TestCase):
         with self.assertRaisesRegex(DatasetError, "duplicate record_id"):
             build_corpus(self.records, self.sources)
 
-    def test_rejects_invalid_json_and_oversized_record(self):
+    def test_missing_personal_flag_is_private_by_default(self):
+        self.write_inputs([
+            {"record_id": "unspecified", "source_id": "owned-notes", "text": "must stay out"},
+        ])
+        corpus, report = build_corpus(self.records, self.sources)
+        self.assertEqual(corpus, b"")
+        self.assertEqual(report["excluded_personal_without_consent"], 1)
+
+    def test_rejects_oversized_record(self):
+        self.write_inputs([])
+        self.records.write_bytes(b'{"record_id":"large","source_id":"owned-notes","text":"' + b"x" * 65537 + b'"}\\n')
+        with self.assertRaisesRegex(DatasetError, "exceeds 65536 bytes"):
+            build_corpus(self.records, self.sources)
+
+    def test_rejects_invalid_json(self):
         self.sources.write_text('{"sources":[]}', encoding="utf-8")
         self.records.write_text("{bad json}\n", encoding="utf-8")
         with self.assertRaisesRegex(DatasetError, "invalid UTF-8 JSON"):
