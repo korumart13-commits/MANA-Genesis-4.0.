@@ -24,15 +24,20 @@ jobs:
           cache-dependency-path: rebuild/model-lab/requirements.txt
       - name: Install CPU PyTorch
         run: python -m pip install --index-url https://download.pytorch.org/whl/cpu -r rebuild/model-lab/requirements.txt
-      - name: Test MANA v2 reference Transformer and MANAMDL2
+      - name: Test MANA v2 reference Transformer, MANAMDL2 and training
         env:
           PYTHONPATH: rebuild/model-lab
         run: python -m unittest discover -s rebuild/model-lab/tests_torch -v
-      - name: Train and evaluate a temporary synthetic smoke model
+      - name: Train and evaluate a temporary synthetic v1 smoke model
         env:
           PYTHONPATH: rebuild/model-lab
           MANA_SMOKE_ARTIFACT_DIR: ${{ runner.temp }}/mana-smoke-artifacts
         run: python rebuild/model-lab/tests/smoke_training.py
+      - name: Export MANAMDL2 Python-to-Kotlin parity fixture
+        env:
+          PYTHONPATH: rebuild/model-lab
+          MANA_V2_ARTIFACT_DIR: ${{ runner.temp }}/mana-v2-parity
+        run: python rebuild/model-lab/tests_torch/export_v2_parity_fixture.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -45,8 +50,10 @@ jobs:
           packages: "platform-tools"
       - name: Install Android SDK
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
-      - name: Verify Python checkpoint in Kotlin MANA Runtime
+      - name: Verify Python checkpoints in Kotlin MANA Runtime
         env:
           MANA_CHECKPOINT_PATH: ${{ runner.temp }}/mana-smoke-artifacts/mana-smoke.mana
           MANA_REFERENCE_LOGITS_PATH: ${{ runner.temp }}/mana-smoke-artifacts/reference-logits.txt
+          MANA_V2_CHECKPOINT_PATH: ${{ runner.temp }}/mana-v2-parity/mana-v2-parity.manamdl2
+          MANA_V2_REFERENCE_LOGITS_PATH: ${{ runner.temp }}/mana-v2-parity/mana-v2-reference.json
         run: cd rebuild && gradle testDebugUnitTest
