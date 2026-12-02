@@ -161,7 +161,8 @@ object ManaEngineProcessOwner {
             val local = LocalModelRuntime(java.io.File(app.cacheDir, "mana-litert-cache"), app)
             val cloudGateway = ManaCloudGateway(app, keyProvider)
             val yandexProvider = ManaYandexAiStudioProvider(app)
-            val brainBridge = ManaBrainBridge(local, listOf(cloudGateway, yandexProvider))
+            val dolphinProvider = DolphinLocalProvider()
+            val brainBridge = ManaBrainBridge(local, listOf(cloudGateway, yandexProvider), listOf(dolphinProvider))
             val memoryFile = java.io.File(app.filesDir, "mana/memory.bin")
             val memoryService = try {
                 ManaMemoryService(
