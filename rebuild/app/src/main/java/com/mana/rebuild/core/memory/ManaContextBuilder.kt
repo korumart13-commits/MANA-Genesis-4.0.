@@ -24,11 +24,10 @@ class ManaContextBuilder {
         require(maxMemoryRecords in 0..10) { "Invalid memory record limit" }
 
         val budgetBytes = maxPromptTokens - 1 // one BOS token is added by ManaTokenizer
-        val safeQuery = truncateUtf8(query.trim(), budgetBytes)
-        val querySection = "Запрос: $safeQuery"
-        val queryBytes = querySection.toByteArray(StandardCharsets.UTF_8).size
-        val boundedQuery = if (queryBytes <= budgetBytes) querySection
-            else truncateUtf8(querySection, budgetBytes)
+        val queryPrefix = "Запрос: "
+        val prefixBytes = queryPrefix.toByteArray(StandardCharsets.UTF_8).size
+        val safeQuery = truncateUtf8(query.trim(), (budgetBytes - prefixBytes).coerceAtLeast(0))
+        val boundedQuery = queryPrefix + safeQuery
         val remaining = budgetBytes - boundedQuery.toByteArray(StandardCharsets.UTF_8).size
         if (remaining <= 0 || maxMemoryRecords == 0 || searchResult !is ManaMemoryRepository.SearchResult.Success) {
             return Context(boundedQuery, emptyList(), boundedQuery.toByteArray(StandardCharsets.UTF_8).size)
