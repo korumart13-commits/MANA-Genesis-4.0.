@@ -1,0 +1,104 @@
+name: MANA Engineering Bootstrap Pipeline
+run-name: MANA Engineering ${{ inputs.client_run_id || github.run_id }}
+
+on:
+  pull_request:
+    paths:
+      - "engine/mana-brain/**"
+      - ".github/workflows/mana-engineering-pipeline.yml"
+      - "tools/validate_mana_engineering_patch.py"
+  push:
+    paths:
+      - "engine/mana-brain/**"
+      - ".github/workflows/mana-engineering-pipeline.yml"
+      - "tools/validate_mana_engineering_patch.py"
+  workflow_dispatch:
+    inputs:
+      client_run_id:
+        description: "Unique MANA engineering task ID."
+        required: true
+        type: string
+      patch:
+        description: "Owner-reviewed unified diff, max 60 KB, source-only."
+        required: true
+        type: string
+      expected_head_sha:
+        description: "Exact 40-character commit SHA used to prepare the proposal."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mana-engineering-bootstrap-${{ github.ref }}-${{ github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout selected branch commit
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Verify reviewed base SHA
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          EXPECTED_HEAD_SHA: ${{ inputs.expected_head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_HEAD_SHA" =~ ^[a-fA-F0-9]{40}$ ]]
+          [[ "$GITHUB_SHA" == "$EXPECTED_HEAD_SHA" ]] || {
+            echo "Stale MANA proposal: checked-out commit differs from reviewed base."
+            exit 1
+          }
+
+      - name: Validate and apply owner-reviewed patch in disposable checkout
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          MANA_PATCH: ${{ inputs.patch }}
+          MANA_PATCH_FILE: ${{ runner.temp }}/mana-owner-reviewed.patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s' "$MANA_PATCH" > "$MANA_PATCH_FILE"
+          python3 tools/validate_mana_engineering_patch.py "$MANA_PATCH_FILE"
+          git apply --check --whitespace=error-all "$MANA_PATCH_FILE"
+          git apply --whitespace=error-all "$MANA_PATCH_FILE"
+          git diff --check
+          git status --short
+
+      - name: Test fail-closed patch validator
+        run: python3 -m unittest tools/test_validate_mana_engineering_patch.py -v
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+
+      - name: Run MANA Brain JVM tests
+        run: gradle --no-daemon -p engine/mana-brain clean test
+
+      - name: Build MANA Brain JAR
+        run: gradle --no-daemon -p engine/mana-brain jar
+
+      - name: Upload test reports and candidate JAR
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-engineering-candidate-${{ github.run_id }}
+          path: |
+            engine/mana-brain/build/reports/tests/test/
+            engine/mana-brain/build/libs/*.jar
+          if-no-files-found: warn
+          retention-days: 14
