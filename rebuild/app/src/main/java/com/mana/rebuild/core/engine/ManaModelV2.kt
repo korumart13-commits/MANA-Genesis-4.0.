@@ -260,7 +260,8 @@ class ManaModelV2(private val checkpoint: ManaModelV2Checkpoint) {
         }
         val generated = ArrayList<Int>()
         val random = Random(seed)
-        val cache = createKvCache()
+        var cache = createKvCache()
+        val sequence = promptTokens.toMutableList()
         var scores = FloatArray(vocab)
         for (token in promptTokens) {
             scores = nextTokenLogits(token, cache)
@@ -289,10 +290,17 @@ class ManaModelV2(private val checkpoint: ManaModelV2Checkpoint) {
             }
             if (selected == ManaBPETokenizer.EOS) return tokenizer.decode(generated.toIntArray())
             generated.add(selected)
-            if (generated.size < maxNewTokens && cache.nextPosition < config.contextLength) {
-                scores = nextTokenLogits(selected, cache)
-            } else if (generated.size < maxNewTokens) {
-                return tokenizer.decode(generated.toIntArray())
+            sequence.add(selected)
+            if (generated.size < maxNewTokens) {
+                if (cache.nextPosition < config.contextLength) {
+                    scores = nextTokenLogits(selected, cache)
+                } else {
+                    // Re-prefill a sliding context window when the cache reaches its limit.
+                    cache = createKvCache()
+                    for (token in sequence.takeLast(config.contextLength)) {
+                        scores = nextTokenLogits(token, cache)
+                    }
+                }
             }
         }
         return tokenizer.decode(generated.toIntArray())
