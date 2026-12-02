@@ -76,6 +76,12 @@ class ManaBrainService : Service() {
             }
         }, worker)
 
+    /** Installs a single validated .manapack file containing tokenizer and model weights. */
+    fun installModelV2Package(packageInput: InputStream): CompletableFuture<ManaModelV2Installer.InstallResult> =
+        CompletableFuture.supplyAsync({
+            packageInput.use(v2Installer::installPackage)
+        }, worker)
+
     /** Loads the active v2 version selected by its atomic pointer file. */
     fun loadModelV2(): CompletableFuture<ManaBrainEngine.V2LoadResult> =
         CompletableFuture.supplyAsync({
