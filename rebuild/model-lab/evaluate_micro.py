@@ -102,8 +102,6 @@ def score_corpus(model: ManaMicroTransformer, text: str) -> float:
         raise ValueError(f"test corpus must contain more than {CONTEXT + 1} byte tokens")
     data = torch.tensor(tokens, dtype=torch.long)
     starts = list(range(0, data.numel() - CONTEXT, CONTEXT))
-    if starts[-1] != data.numel() - CONTEXT - 1:
-        starts.append(data.numel() - CONTEXT - 1)
     losses = []
     for offset in range(0, len(starts), 8):
         batch_starts = starts[offset:offset + 8]
@@ -130,6 +128,7 @@ def generate(model: ManaMicroTransformer, prompt: str, *, seed: int,
         context = torch.tensor([tokens[-CONTEXT:]], dtype=torch.long)
         logits, _ = model(context)
         next_logits = logits[0, -1] / temperature
+        next_logits[[0, 1, 3]] = float("-inf")
         values, indices = torch.topk(next_logits, top_k)
         probabilities = torch.softmax(values, dim=-1)
         selected = int(indices[torch.multinomial(probabilities, 1, generator=generator)].item())
@@ -147,7 +146,7 @@ def atomic_json(path: Path, payload: dict) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
             json.dump(payload, stream, ensure_ascii=False, indent=2, sort_keys=True)
-            stream.write("\\n")
+            stream.write("\n")
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, path)
