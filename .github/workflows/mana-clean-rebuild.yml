@@ -322,6 +322,7 @@ jobs:
   package-single-file-mana-xz:
     name: Package one-file MANA XZ bundle
     needs:
+      - verify-clean-app
       - build-installable-apk-candidate
       - build-experimental-manapack
     runs-on: ubuntu-latest
