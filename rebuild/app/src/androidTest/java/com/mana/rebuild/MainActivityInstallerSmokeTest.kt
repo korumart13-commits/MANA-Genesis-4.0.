@@ -44,6 +44,8 @@ class MainActivityInstallerSmokeTest {
                 assertFalse("Memory save must stay disabled until a local model and explicit prompt exist", rememberButton.isEnabled)
                 val memoryButton = root.getChildAt(6) as Button
                 assertEquals("Моя локальная память", memoryButton.text.toString())
+                val diaryButton = root.getChildAt(7) as Button
+                assertEquals("Запись в дневник", diaryButton.text.toString())
             }
         }
     }
