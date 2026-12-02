@@ -1,0 +1,72 @@
+name: MANA clean rebuild
+
+on:
+  pull_request:
+    paths:
+      - "rebuild/**"
+      - ".github/workflows/mana-clean-rebuild.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify-clean-app:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [29, 33, 36]
+    defaults:
+      run:
+        working-directory: rebuild
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools"
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Check Model Lab Python syntax
+        run: python -m py_compile model-lab/train_micro.py model-lab/prepare_corpus.py model-lab/split_corpus.py model-lab/make_dataset_splits.py model-lab/model_v2_config.py model-lab/evaluate_micro.py model-lab/mana_bpe_tokenizer.py model-lab/train_bpe_tokenizer.py model-lab/model_v2.py model-lab/mana_model_v2_checkpoint.py model-lab/train_model_v2.py model-lab/package_model_v2.py model-lab/evaluate_model_v2.py
+      - name: Test Model Lab corpus preparation and tokenizer
+        run: PYTHONPATH=model-lab python -m unittest discover -s model-lab/tests -v
+      - name: Run unit tests
+        run: gradle testDebugUnitTest
+      - name: Run Android Keystore instrumentation tests (API ${{ matrix.api-level }} emulator)
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # GitHub Linux hosted runners may not expose KVM; opt in to emulator TCG.
+          ANDROID_I_WANT_MY_TCG: "yes"
+        with:
+          api-level: ${{ matrix.api-level }}
+          arch: x86_64
+          disable-animations: true
+          emulator-boot-timeout: 900
+          script: cd rebuild && gradle connectedDebugAndroidTest
+      - name: Assemble debug APK
+        run: gradle assembleDebug
+      - name: Verify APK exists
+        run: test -s app/build/outputs/apk/debug/app-debug.apk
+      - name: Generate APK checksum
+        run: sha256sum app/build/outputs/apk/debug/app-debug.apk > app/build/outputs/apk/debug/app-debug.apk.sha256
+      - name: Upload debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-clean-rebuild-debug-apk
+          path: |
+            rebuild/app/build/outputs/apk/debug/app-debug.apk
+            rebuild/app/build/outputs/apk/debug/app-debug.apk.sha256
+          if-no-files-found: error
+          retention-days: 14
