@@ -16,6 +16,7 @@ on:
       - 'tools/run_mana_emulator_smoke.sh'
       - 'tools/validate_mana_gltf.py'
       - 'tools/validate_mana_brand_assets.py'
+      - 'tools/validate_mana_capability_contract.py'
       - 'tools/validate_mana_installer_contract.py'
       - 'tools/validate_mana_game_pack.py'
       - 'game/mana-xz-world/**'
@@ -243,6 +244,8 @@ jobs:
           for model in launcher/app/src/main/assets/mana_avatar_genesis*.gltf; do
             python3 tools/validate_mana_gltf.py "$model"
           done
+      - name: Validate Android capability registry contract
+        run: python3 tools/validate_mana_capability_contract.py
       - name: Validate MANA launcher icon and 3D avatar wardrobe assets
         run: python3 tools/validate_mana_brand_assets.py
       - name: Validate MANA XZ game companion package
