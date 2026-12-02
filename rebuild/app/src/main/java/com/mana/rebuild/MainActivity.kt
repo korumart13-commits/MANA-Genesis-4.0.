@@ -19,6 +19,8 @@ import android.widget.ScrollView
 import com.mana.rebuild.core.engine.ManaBrainEngine
 import com.mana.rebuild.core.engine.ManaBrainService
 import com.mana.rebuild.core.engine.ManaModelV2Installer
+import com.mana.rebuild.core.memory.ManaMemoryRecord
+import java.util.UUID
 
 /** Local-first host screen, one-file model installer, and on-device chat. */
 class MainActivity : Activity() {
@@ -26,12 +28,14 @@ class MainActivity : Activity() {
     private lateinit var installButton: Button
     private lateinit var promptInput: EditText
     private lateinit var sendButton: Button
+    private lateinit var rememberButton: Button
     private lateinit var responseView: TextView
     private var brainService: ManaBrainService? = null
     private var bound = false
     private var installing = false
     private var generating = false
     private var modelReady = false
+    private var lastUserPrompt: String? = null
     private val chatTranscript = StringBuilder()
 
     private val connection = object : ServiceConnection {
@@ -102,6 +106,7 @@ class MainActivity : Activity() {
     private fun updateChatControls() {
         sendButton.isEnabled = modelReady && !generating && !installing && brainService != null
         promptInput.isEnabled = modelReady && !installing && brainService != null
+        rememberButton.isEnabled = modelReady && !installing && !generating && brainService != null && !lastUserPrompt.isNullOrBlank()
     }
 
     private fun sendPrompt() {
@@ -121,6 +126,38 @@ class MainActivity : Activity() {
                     else -> reply.text.ifBlank { "Модель вернула пустой ответ." }
                 }
                 appendChat("MANA: $answer\n\n")
+                updateChatControls()
+            }
+        }
+    }
+
+
+    /** Saves only the user's explicitly selected last prompt; training consent remains false. */
+    private fun rememberLastPrompt() {
+        val service = brainService ?: return
+        val content = lastUserPrompt?.trim().orEmpty()
+        if (content.isEmpty() || installing || generating) return
+        rememberButton.isEnabled = false
+        val now = System.currentTimeMillis()
+        val record = ManaMemoryRecord(
+            id = UUID.randomUUID().toString(),
+            kind = ManaMemoryRecord.Kind.FACT,
+            content = content,
+            source = "user_explicit_save",
+            createdAtEpochMs = now,
+            confidence = 1.0f,
+            explicitlyApprovedForTraining = false
+        )
+        service.remember(record).whenComplete { result, error ->
+            runOnUiThread {
+                statusView.text = when {
+                    error != null -> "Память: не удалось сохранить запись"
+                    result is com.mana.rebuild.core.memory.ManaMemoryRepository.Result.Success ->
+                        "Память: выбранное сообщение сохранено локально. Для обучения не используется."
+                    result is com.mana.rebuild.core.memory.ManaMemoryRepository.Result.Failure ->
+                        "Память: ${result.reason}"
+                    else -> "Память: запись не сохранена"
+                }
                 updateChatControls()
             }
         }
@@ -263,6 +300,10 @@ class MainActivity : Activity() {
             text = "Отправить в MANA"; isEnabled = false
             setOnClickListener { sendPrompt() }
         }
+        rememberButton = Button(this).apply {
+            text = "Запомнить моё последнее сообщение"; isEnabled = false
+            setOnClickListener { rememberLastPrompt() }
+        }
         responseView = TextView(this).apply {
             text = "История этого экрана хранится только до закрытия приложения."
             textSize = 15f
@@ -280,6 +321,7 @@ class MainActivity : Activity() {
         root.addView(installButton, LinearLayout.LayoutParams(-1, -2))
         root.addView(promptInput, LinearLayout.LayoutParams(-1, -2))
         root.addView(sendButton, LinearLayout.LayoutParams(-1, -2))
+        root.addView(rememberButton, LinearLayout.LayoutParams(-1, -2))
         root.addView(responseView, LinearLayout.LayoutParams(-1, -2))
         root.addView(note, LinearLayout.LayoutParams(-1, -2))
         val scroll = ScrollView(this).apply {
