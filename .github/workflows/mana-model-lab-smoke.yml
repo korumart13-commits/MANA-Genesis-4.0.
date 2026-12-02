@@ -55,5 +55,6 @@ jobs:
           MANA_CHECKPOINT_PATH: ${{ runner.temp }}/mana-smoke-artifacts/mana-smoke.mana
           MANA_REFERENCE_LOGITS_PATH: ${{ runner.temp }}/mana-smoke-artifacts/reference-logits.txt
           MANA_V2_CHECKPOINT_PATH: ${{ runner.temp }}/mana-v2-parity/mana-v2-parity.manamdl2
+          MANA_V2_TOKENIZER_PATH: ${{ runner.temp }}/mana-v2-parity/mana-tokenizer-v2.json
           MANA_V2_REFERENCE_LOGITS_PATH: ${{ runner.temp }}/mana-v2-parity/mana-v2-reference.json
         run: cd rebuild && gradle testDebugUnitTest
