@@ -7,6 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.io.ByteArrayInputStream
+import java.io.FilterInputStream
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -99,6 +100,17 @@ class ManaModelV2CheckpointTest {
         val logits = model.logits(intArrayOf(1, 4, 5))
         assertEquals(3, logits.size)
         assertTrue(logits.all { row -> row.size == 260 && row.all { it == 0f } })
+    }
+
+    @Test fun readsCheckpointWhenInputReturnsShortChunks() {
+        val fixture = fixture()
+        val shortReadInput = object : FilterInputStream(ByteArrayInputStream(fixture.bytes)) {
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
+                super.read(buffer, offset, minOf(length, 7))
+        }
+        val checkpoint = ManaModelV2Checkpoint.read(shortReadInput, fixture.tokenizerHash)
+        assertEquals(260, checkpoint.config.vocabularySize)
+        assertEquals(12, checkpoint.tensorNames().size)
     }
 
     @Test fun rejectsTokenizerHashMismatch() {
