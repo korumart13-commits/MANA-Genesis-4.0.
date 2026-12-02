@@ -33,6 +33,8 @@ jobs:
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - name: Check Model Lab Python syntax
         run: python -m py_compile model-lab/train_micro.py model-lab/prepare_corpus.py
+      - name: Test Model Lab corpus preparation
+        run: PYTHONPATH=model-lab python -m unittest discover -s model-lab/tests -v
       - name: Run unit tests
         run: gradle testDebugUnitTest
       - name: Assemble debug APK
