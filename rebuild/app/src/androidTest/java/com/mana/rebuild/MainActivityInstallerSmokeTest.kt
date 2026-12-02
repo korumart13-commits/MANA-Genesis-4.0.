@@ -6,6 +6,11 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.ScrollView
+import androidx.test.platform.app.InstrumentationRegistry
+import com.mana.rebuild.core.engine.ManaBrainEngine
+import com.mana.rebuild.core.engine.ManaModelV2Installer
+import java.io.File
+import java.io.FileInputStream
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
