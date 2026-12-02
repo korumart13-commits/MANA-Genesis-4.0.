@@ -15,7 +15,7 @@ import java.util.concurrent.Executors
  * Bound Android host for the local MANA Brain.
  *
  * Model I/O and inference are serialized on a private worker. The service never
- * downloads a model and only reads the app-private filesDir/mana/models/active.manamdl.
+ * downloads a model; v1 and versioned v2 files live under app-private filesDir/mana/models.
  * Clients must bind explicitly; the service is not exported.
  */
 class ManaBrainService : Service() {
