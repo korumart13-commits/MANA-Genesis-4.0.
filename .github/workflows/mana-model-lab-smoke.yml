@@ -25,4 +25,21 @@ jobs:
       - name: Train and evaluate a temporary synthetic smoke model
         env:
           PYTHONPATH: rebuild/model-lab
+          MANA_SMOKE_ARTIFACT_DIR: ${{ runner.temp }}/mana-smoke-artifacts
         run: python rebuild/model-lab/tests/smoke_training.py
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools"
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Verify Python checkpoint in Kotlin MANA Runtime
+        env:
+          MANA_CHECKPOINT_PATH: ${{ runner.temp }}/mana-smoke-artifacts/mana-smoke.mana
+        run: cd rebuild && gradle testDebugUnitTest
