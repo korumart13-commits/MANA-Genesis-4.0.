@@ -75,11 +75,10 @@ def read_package(raw: bytes) -> tuple[bytes, bytes]:
     if tokenizer.sha256 != header["tokenizer_sha256"]:
         raise ValueError("MANAPKG2 tokenizer hash mismatch")
     # Full model checkpoint validation also verifies its tokenizer binding.
-    import tempfile as _tempfile
-    with _tempfile.NamedTemporaryFile(suffix=".manamdl2") as stream:
-        stream.write(checkpoint_bytes)
-        stream.flush()
-        load_checkpoint(stream.name, expected_tokenizer_sha256=tokenizer.sha256)
+    with tempfile.TemporaryDirectory(prefix="mana-package-check-") as directory:
+        checkpoint_path = Path(directory) / "candidate.manamdl2"
+        checkpoint_path.write_bytes(checkpoint_bytes)
+        load_checkpoint(checkpoint_path, expected_tokenizer_sha256=tokenizer.sha256)
     return tokenizer_bytes, checkpoint_bytes
 
 
