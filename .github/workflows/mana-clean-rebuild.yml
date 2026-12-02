@@ -148,3 +148,67 @@ jobs:
           path: rebuild/dist/MANA-Genesis-Installer/
           if-no-files-found: error
           retention-days: 30
+
+  build-installable-apk-candidate:
+    name: Build MANA Android installer candidate
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rebuild
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools"
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Run Kotlin and app unit tests
+        run: gradle testDebugUnitTest
+      - name: Assemble candidate APK
+        run: gradle assembleDebug
+      - name: Prepare candidate installer package
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/MANA-Genesis-Installer-CANDIDATE
+          cp app/build/outputs/apk/debug/app-debug.apk dist/MANA-Genesis-Installer-CANDIDATE/MANA-Genesis-Installer-CANDIDATE.apk
+          cd dist/MANA-Genesis-Installer-CANDIDATE
+          sha256sum MANA-Genesis-Installer-CANDIDATE.apk > SHA256SUMS.txt
+          cat > INSTALL-RU.txt <<'EOF'
+          MANA Genesis — установочный APK-кандидат
+
+          Этот пакет собран после успешных Kotlin/app unit-тестов.
+          Эмуляторные Android Keystore и UI smoke-тесты API 29/33/36 выполняются отдельно и пока не подтверждены.
+
+          Установка:
+          1. Откройте APK на Android.
+          2. Разрешите установку для используемого файлового приложения, если Android спросит.
+          3. Подтвердите установку в системном окне.
+          4. Запустите MANA Genesis.
+
+          Важно:
+          - Это debug APK приложения, не прошивка MANA OS.
+          - Это не подписанный релизный APK.
+          - Android требует системного подтверждения установки.
+          - Обученная MANA-модель в пакет не включена: проверенного обученного checkpoint пока нет.
+          - Совместимый .manapack можно импортировать из приложения.
+          - Root не требуется; системные разделы телефона не меняются.
+          EOF
+      - name: Verify candidate APK and checksum
+        run: |
+          test -s dist/MANA-Genesis-Installer-CANDIDATE/MANA-Genesis-Installer-CANDIDATE.apk
+          cd dist/MANA-Genesis-Installer-CANDIDATE
+          sha256sum --check SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANA-Genesis-Android-Installer-CANDIDATE
+          path: rebuild/dist/MANA-Genesis-Installer-CANDIDATE/
+          if-no-files-found: error
+          retention-days: 30
