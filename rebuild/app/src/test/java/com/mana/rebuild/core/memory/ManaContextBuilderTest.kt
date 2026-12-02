@@ -39,6 +39,27 @@ class ManaContextBuilderTest {
         assertTrue(context.prompt.startsWith("Запрос: я"))
     }
 
+    @Test fun supportsLargerV2ByteBudgetWithoutExceedingIt() {
+        val context = ManaContextBuilder().build(
+            "x".repeat(3000),
+            ManaMemoryRepository.SearchResult.Success(emptyList()),
+            maxPromptTokens = 2047
+        )
+        assertTrue(context.prompt.startsWith("Запрос: "))
+        assertTrue(context.usedUtf8Bytes <= 2046)
+        assertTrue(context.prompt.toByteArray(Charsets.UTF_8).size <= 2046)
+    }
+
+    @Test fun rejectsPromptBudgetAboveSafetyLimit() {
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            ManaContextBuilder().build(
+                "query",
+                ManaMemoryRepository.SearchResult.Success(emptyList()),
+                maxPromptTokens = 32769
+            )
+        }
+    }
+
     @Test fun ignoresMemorySearchFailureAndKeepsQuery() {
         val result = ManaMemoryRepository.SearchResult.Failure("keystore unavailable")
         val context = ManaContextBuilder().build("Что дальше?", result)
