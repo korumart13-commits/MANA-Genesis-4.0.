@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertNull
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -25,7 +26,7 @@ class ManaBrainEngineTest {
         assertEquals(128, engine.config?.contextLength)
         engine.unload()
         assertFalse(engine.isReady)
-        assertEquals(null, engine.config)
+        assertNull(engine.config)
     }
 
     @Test fun rejectedCheckpointDoesNotReplaceActiveModel() {
