@@ -46,6 +46,9 @@ assert "Capability '$id' is not registered." in registry
 assert "input.length <= maxInputChars" in registry
 assert "hasOwnerConfirmation(id)" in registry
 assert "return executor.execute(input)" in registry
+assert "class ManaCapabilityProbe" in registry
+assert "UnsupportedOperationException" in registry
+assert "ManaCapabilityProbe(" in runtime
 assert "capabilitySnapshot(): List<ManaCapabilityStatus>" in service
 assert "ManaCapabilityRuntime(this).snapshot()" in diagnostics
 assert "status.availability" in diagnostics
