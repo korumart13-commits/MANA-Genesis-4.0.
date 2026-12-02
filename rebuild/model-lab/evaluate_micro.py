@@ -50,13 +50,16 @@ def load_checkpoint(path: Path) -> tuple[ManaMicroTransformer, dict]:
         expected_config = (1, VOCAB_SIZE, CONTEXT, WIDTH, HEADS, LAYERS, FFN, len(expected_names))
         if (version, vocab, context, width, heads, layers, ffn, tensor_count) != expected_config:
             raise ValueError("checkpoint architecture does not match evaluator")
-        if training_steps < 1 or not (math.isfinite(train_loss) and math.isfinite(validation_loss)):
+        if training_steps < 1 or not (
+            math.isfinite(train_loss) and train_loss >= 0.0
+            and math.isfinite(validation_loss) and validation_loss >= 0.0
+        ):
             raise ValueError("invalid checkpoint training metadata")
 
         loaded = {}
         for expected_name in expected_names:
             name_len = struct.unpack("<H", read_exact(stream, 2))[0]
-            if name_len == 0 or name_len > 256:
+            if name_len == 0 or name_len > 128:
                 raise ValueError("invalid tensor name length")
             name = read_exact(stream, name_len).decode("utf-8", errors="strict")
             if name != expected_name:
