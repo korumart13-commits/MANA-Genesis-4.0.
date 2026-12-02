@@ -105,15 +105,14 @@ jobs:
           assert "modelLoadCallbacks" in owner
           assert "Локальная модель ещё не установлена" in owner
           assert "pendingCallbacks.forEach" in owner
+          # Model import remains an optional adapter; Planner must work without model weights.
           assert "fun acknowledgeGemmaLicense()" in catalog
-          assert "Найти в папке комплекта" in activity
-          assert "ACTION_OPEN_DOCUMENT_TREE" in activity
-          assert "DocumentFile.fromTreeUri" in activity
-          assert "findModel(root, 0)" in activity
-          assert "ZipInputStream" in activity
-          assert "importBundledModelArchive" in activity
-          assert "Автоматически извлечь из Ω ZIP" in activity
-          assert "zip.nextEntry" in activity
+          assert "fun createTaskPlan(" in service
+          assert "ManaTaskPlanner" in owner
+          assert "showPlanner()" in activity
+          assert "ЭКСПОРТИРОВАТЬ ЧЕК-ЛИСТ" in activity
+          assert "last_plan" in activity
+          assert "if (!sensitive.isChecked)" in activity
           recovery = Path("launcher/app/src/main/java/com/mana/launcher/ManaRecoveryHubActivity.kt").read_text()
           assert "ВОССТАНОВЛЕНИЕ АВТОМОБИЛЯ" in recovery
           assert "ВОССТАНОВЛЕНИЕ СВЯЗИ" in recovery
@@ -121,8 +120,6 @@ jobs:
           assert "ACTION_BLUETOOTH_SETTINGS" in recovery
           assert "ACTION_WIRELESS_SETTINGS" in recovery
           assert "ManaRecoveryHubActivity" in manifest
-          assert "catalog.acknowledgeGemmaLicense()" in activity
-          assert "copied == ManaModelCatalog.MODEL_SIZE" in activity
           assert "initializeFromService(" not in activity
           assert "initializeDependenciesFromService(" not in activity
           assert "LocalModelRuntime(" not in activity
