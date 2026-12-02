@@ -37,6 +37,13 @@ jobs:
         run: PYTHONPATH=model-lab python -m unittest discover -s model-lab/tests -v
       - name: Run unit tests
         run: gradle testDebugUnitTest
+      - name: Run Android Keystore instrumentation tests (API 35 emulator)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          script: cd rebuild && gradle connectedDebugAndroidTest
       - name: Assemble debug APK
         run: gradle assembleDebug
       - name: Verify APK exists
