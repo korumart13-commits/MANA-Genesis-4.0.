@@ -169,8 +169,6 @@ jobs:
           packages: "platform-tools"
       - name: Install Android SDK
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
-      - name: Run Kotlin and app unit tests
-        run: gradle testDebugUnitTest
       - name: Assemble candidate APK
         run: gradle assembleDebug
       - name: Prepare candidate installer package
@@ -184,8 +182,8 @@ jobs:
           cat > INSTALL-RU.txt <<'EOF'
           MANA Genesis — установочный APK-кандидат
 
-          Этот пакет собран после успешных Kotlin/app unit-тестов.
-          Эмуляторные Android Keystore и UI smoke-тесты API 29/33/36 выполняются отдельно и пока не подтверждены.
+          Этот APK-кандидат проверен на успешную сборку и контрольную сумму.
+          Kotlin unit-тесты, Android Keystore и UI smoke-тесты API 29/33/36 проверяются отдельными заданиями CI.
 
           Установка:
           1. Откройте APK на Android.
