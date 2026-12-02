@@ -138,6 +138,103 @@ class ManaModelV2(private val checkpoint: ManaModelV2Checkpoint) {
     /** Logits for the last position, suitable for next-token sampling. */
     fun nextTokenLogits(tokens: IntArray): FloatArray = logits(tokens).last()
 
+    /**
+     * Per-request KV cache. It is intentionally not shared between prompts or callers.
+     * Each layer stores already RoPE-transformed keys and raw values for prior positions.
+     */
+    class KvCache internal constructor(
+        internal val owner: ManaModelV2,
+        internal val keys: Array<FloatArray>,
+        internal val values: Array<FloatArray>,
+        internal var nextPosition: Int = 0
+    )
+
+    fun createKvCache(): KvCache {
+        val kvWidth = kvHeads * headWidth
+        return KvCache(
+            this,
+            Array(config.layerCount) { FloatArray(config.contextLength * kvWidth) },
+            Array(config.layerCount) { FloatArray(config.contextLength * kvWidth) }
+        )
+    }
+
+    /**
+     * Incremental single-token forward pass. Position must equal cache.nextPosition;
+     * callers must create a fresh cache for every independent prompt.
+     */
+    fun nextTokenLogits(token: Int, cache: KvCache): FloatArray {
+        require(cache.owner === this) { "KV cache belongs to a different MANA model" }
+        require(token in 0 until vocab) { "Input contains an unknown token ID" }
+        val position = cache.nextPosition
+        require(position in 0 until config.contextLength) { "KV cache context is full" }
+
+        var hidden = FloatArray(width) { column ->
+            tokenEmbedding[token * width + column]
+        }
+        val kvWidth = kvHeads * headWidth
+        for (layerIndex in layers.indices) {
+            val layer = layers[layerIndex]
+            val normalized = rmsNorm(hidden, layer.attentionNorm)
+            val q = linear(normalized, layer.q, queryHeads * headWidth)
+            val k = linear(normalized, layer.k, kvWidth)
+            val v = linear(normalized, layer.v, kvWidth)
+            applyRope(q, position, queryHeads)
+            applyRope(k, position, kvHeads)
+
+            val cacheOffset = position * kvWidth
+            k.copyInto(cache.keys[layerIndex], cacheOffset)
+            v.copyInto(cache.values[layerIndex], cacheOffset)
+
+            val attended = FloatArray(width)
+            for (queryHead in 0 until queryHeads) {
+                val kvHead = queryHead / groups
+                val qOffset = queryHead * headWidth
+                val kvOffset = kvHead * headWidth
+                val scores = DoubleArray(position + 1)
+                var maxScore = Double.NEGATIVE_INFINITY
+                for (keyPosition in 0..position) {
+                    val keyOffset = keyPosition * kvWidth + kvOffset
+                    var dot = 0.0
+                    for (d in 0 until headWidth) {
+                        dot += q[qOffset + d].toDouble() *
+                            cache.keys[layerIndex][keyOffset + d].toDouble()
+                    }
+                    val score = dot / sqrt(headWidth.toDouble())
+                    scores[keyPosition] = score
+                    if (score > maxScore) maxScore = score
+                }
+                var denominator = 0.0
+                for (keyPosition in scores.indices) {
+                    scores[keyPosition] = exp(scores[keyPosition] - maxScore)
+                    denominator += scores[keyPosition]
+                }
+                for (keyPosition in scores.indices) {
+                    val probability = scores[keyPosition] / denominator
+                    val valueOffset = keyPosition * kvWidth + kvOffset
+                    for (d in 0 until headWidth) {
+                        attended[qOffset + d] +=
+                            (probability * cache.values[layerIndex][valueOffset + d]).toFloat()
+                    }
+                }
+            }
+
+            val projected = linear(attended, layer.o, width)
+            hidden = FloatArray(width) { index -> hidden[index] + projected[index] }
+            val normalizedFfn = rmsNorm(hidden, layer.ffnNorm)
+            val gate = linear(normalizedFfn, layer.gate, config.feedForwardWidth)
+            val up = linear(normalizedFfn, layer.up, config.feedForwardWidth)
+            val activated = FloatArray(config.feedForwardWidth) { index ->
+                val value = gate[index]
+                val silu = value / (1f + exp(-value.toDouble()).toFloat())
+                silu * up[index]
+            }
+            val contracted = linear(activated, layer.down, width)
+            hidden = FloatArray(width) { index -> hidden[index] + contracted[index] }
+        }
+        cache.nextPosition++
+        return linear(rmsNorm(hidden, finalNorm), lmHead, vocab)
+    }
+
     /** Local BPE-tokenized generation. No network or external model is used. */
     fun generateText(
         prompt: String,
@@ -161,12 +258,14 @@ class ManaModelV2(private val checkpoint: ManaModelV2Checkpoint) {
         } else {
             encoded
         }
-        val sequence = promptTokens.toMutableList()
         val generated = ArrayList<Int>()
         val random = Random(seed)
+        val cache = createKvCache()
+        var scores = FloatArray(vocab)
+        for (token in promptTokens) {
+            scores = nextTokenLogits(token, cache)
+        }
         repeat(maxNewTokens) {
-            val window = sequence.takeLast(config.contextLength).toIntArray()
-            val scores = nextTokenLogits(window)
             scores[ManaBPETokenizer.PAD] = Float.NEGATIVE_INFINITY
             scores[ManaBPETokenizer.BOS] = Float.NEGATIVE_INFINITY
             scores[ManaBPETokenizer.UNK] = Float.NEGATIVE_INFINITY
@@ -189,8 +288,12 @@ class ManaModelV2(private val checkpoint: ManaModelV2Checkpoint) {
                 }
             }
             if (selected == ManaBPETokenizer.EOS) return tokenizer.decode(generated.toIntArray())
-            sequence.add(selected)
             generated.add(selected)
+            if (generated.size < maxNewTokens && cache.nextPosition < config.contextLength) {
+                scores = nextTokenLogits(selected, cache)
+            } else if (generated.size < maxNewTokens) {
+                return tokenizer.decode(generated.toIntArray())
+            }
         }
         return tokenizer.decode(generated.toIntArray())
     }
