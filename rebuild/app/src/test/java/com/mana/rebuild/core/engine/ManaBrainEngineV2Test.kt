@@ -130,6 +130,37 @@ class ManaBrainEngineV2Test {
         }.toByteArray()
     }
 
+    @Test fun packageInstallerAcceptsShortReadsFromDocumentProviderStreams() {
+        val directory = Files.createTempDirectory("mana-v2-short-read").toFile()
+        try {
+            val packageBytes = packageBytes(validPair(withMerge = true))
+            val chunked = object : java.io.InputStream() {
+                private val delegate = ByteArrayInputStream(packageBytes)
+                override fun read(): Int = delegate.read()
+                override fun read(target: ByteArray, offset: Int, length: Int): Int =
+                    delegate.read(target, offset, minOf(length, 7))
+            }
+            val result = ManaModelV2Installer(directory).installPackage(chunked)
+            assertTrue(result is ManaModelV2Installer.InstallResult.Installed)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun packageInstallerRejectsTruncatedPayload() {
+        val directory = Files.createTempDirectory("mana-v2-truncated").toFile()
+        try {
+            val bytes = packageBytes(validPair()).dropLast(3).toByteArray()
+            val result = ManaModelV2Installer(directory).installPackage(
+                ByteArrayInputStream(bytes)
+            )
+            assertTrue(result is ManaModelV2Installer.InstallResult.Rejected)
+            assertTrue(!File(directory, ManaModelV2Installer.ACTIVE_POINTER).exists())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun singleFilePackageInstallsAndActivatesV2Pair() {
         val directory = Files.createTempDirectory("mana-v2-package").toFile()
         try {
