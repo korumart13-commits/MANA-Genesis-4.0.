@@ -78,7 +78,10 @@ internal object ManaMemoryCodec {
         require(length in 1..(maxChars * 4)) { "Invalid memory field length" }
         val data = ByteArray(length)
         input.readFully(data)
-        val decoded = StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(data)).toString()
+        val decoder = StandardCharsets.UTF_8.newDecoder()
+            .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+            .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+        val decoded = decoder.decode(java.nio.ByteBuffer.wrap(data)).toString()
         require(decoded.isNotBlank() && decoded.length <= maxChars) { "Invalid memory text" }
         return decoded
     }
