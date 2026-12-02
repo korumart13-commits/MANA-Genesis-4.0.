@@ -34,7 +34,7 @@ class ManaEncryptedMemoryStoreInstrumentedTest {
             val store = ManaEncryptedMemoryStore(directory)
             val record = sampleRecord()
 
-            assertTrue("Encrypted write should succeed", store.write(listOf(record)))
+            assertTrue("Encrypted write should succeed: " + store.writeDetailed(listOf(record)), store.writeDetailed(listOf(record)) is ManaEncryptedMemoryStore.WriteResult.Success)
             val encryptedFile = File(directory, "memory-v1.enc")
             assertTrue(encryptedFile.isFile)
             val raw = encryptedFile.readBytes().toString(Charsets.ISO_8859_1)
@@ -53,7 +53,7 @@ class ManaEncryptedMemoryStoreInstrumentedTest {
         val directory = tempDirectory()
         try {
             val store = ManaEncryptedMemoryStore(directory)
-            assertTrue(store.write(listOf(sampleRecord())))
+            assertTrue(store.writeDetailed(listOf(sampleRecord())) is ManaEncryptedMemoryStore.WriteResult.Success)
             val encryptedFile = File(directory, "memory-v1.enc")
             val tampered = encryptedFile.readBytes()
             tampered[tampered.lastIndex] = (tampered.last().toInt() xor 0x01).toByte()
