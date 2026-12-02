@@ -103,16 +103,92 @@ class ManaModelV2Installer(private val modelDirectory: File) {
                 "MANAPKG2 payload SHA-256 mismatch"
             }
 
-            FileInputStream(checkpointFile).use { checkpoint ->
-                FileInputStream(tokenizerFile).use { tokenizer ->
-                    install(checkpoint, tokenizer)
-                }
-            }
+            installFiles(checkpointFile, tokenizerFile)
         } catch (error: Exception) {
             InstallResult.Rejected(error.message ?: "MANA package rejected")
         } finally {
             temporaryDirectory?.deleteRecursively()
         }
+    }
+
+    /** Validates and installs staged files without loading the checkpoint bytes into RAM. */
+    private fun installFiles(checkpointFile: File, tokenizerFile: File): InstallResult {
+        var staging: File? = null
+        return try {
+            require(checkpointFile.isFile && tokenizerFile.isFile) {
+                "Staged MANA package files are missing"
+            }
+            val tokenizer = FileInputStream(tokenizerFile).use {
+                ManaBPETokenizer.read(it)
+            }
+            FileInputStream(checkpointFile).use {
+                ManaModelV2Checkpoint.read(it, tokenizer.sha256)
+            }
+
+            if (!modelDirectory.exists() && !modelDirectory.mkdirs()) {
+                throw IllegalStateException("Cannot create MANA model directory")
+            }
+            require(modelDirectory.isDirectory) { "MANA model path is not a directory" }
+
+            val checkpointHash = sha256File(checkpointFile)
+            val tokenizerHash = sha256File(tokenizerFile)
+            val versionName = VERSION_PREFIX + checkpointHash
+            val versionDirectory = File(modelDirectory, versionName)
+            if (versionDirectory.exists()) {
+                require(versionDirectory.isDirectory &&
+                    sha256File(File(versionDirectory, CHECKPOINT_FILE)) == checkpointHash &&
+                    sha256File(File(versionDirectory, TOKENIZER_FILE)) == tokenizerHash
+                ) { "Existing MANA v2 version directory does not match package hashes" }
+            } else {
+                staging = Files.createTempDirectory(
+                    modelDirectory.toPath(), ".mana-v2-stage-"
+                ).toFile()
+                copySynced(checkpointFile, File(staging, CHECKPOINT_FILE))
+                copySynced(tokenizerFile, File(staging, TOKENIZER_FILE))
+                Files.move(staging.toPath(), versionDirectory.toPath(), ATOMIC_MOVE)
+                staging = null
+            }
+
+            val previous = readPointer(modelDirectory, ACTIVE_POINTER)
+            if (previous != null) {
+                validateVersionDirectory(modelDirectory, previous)
+                writePointer(modelDirectory, PREVIOUS_POINTER, previous)
+            }
+            writePointer(modelDirectory, ACTIVE_POINTER, versionName)
+            InstallResult.Installed(versionDirectory, checkpointHash, tokenizerHash)
+        } catch (error: Exception) {
+            InstallResult.Rejected(error.message ?: "MANA v2 installation failed")
+        } finally {
+            staging?.deleteRecursively()
+        }
+    }
+
+    private fun copySynced(source: File, destination: File) {
+        FileInputStream(source).use { input ->
+            FileOutputStream(destination).use { output ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    if (count > 0) output.write(buffer, 0, count)
+                }
+                output.fd.sync()
+            }
+        }
+    }
+
+    private fun sha256File(file: File): String {
+        require(file.isFile) { "MANA model file is missing: " + file.name }
+        val digest = MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                if (count > 0) digest.update(buffer, 0, count)
+            }
+        }
+        return hex(digest.digest())
     }
 
     private fun readFully(input: InputStream, target: ByteArray) {
