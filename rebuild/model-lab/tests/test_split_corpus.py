@@ -24,6 +24,11 @@ class SplitRecordsTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "at least two"):
             split_records(["only-one"], seed=1)
 
+    def test_three_way_split_rejects_duplicate_records(self):
+        from split_corpus import split_train_validation_test
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            split_train_validation_test(["same", "same", "other"], seed=1)
+
     def test_does_not_mutate_input(self):
         records = ["one", "two", "three"]
         original = list(records)
