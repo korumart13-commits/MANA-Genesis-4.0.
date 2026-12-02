@@ -18,12 +18,16 @@ class PrepareCorpusTest(unittest.TestCase):
         self.temp.cleanup()
 
     def write_inputs(self, records, *, allowed_uses=None):
+        source_bytes = b"test source snapshot"
+        (self.root / "source.txt").write_bytes(source_bytes)
         source = {
             "source_id": "owned-notes",
             "origin": "user-provided test corpus",
             "license": "User-owned; explicit permission",
             "license_url": "https://example.invalid/permission",
             "collected_at": "2026-12-02T00:00:00Z",
+            "source_file": "source.txt",
+            "sha256": hashlib.sha256(source_bytes).hexdigest(),
             "allowed_uses": allowed_uses or ["model_training"],
         }
         self.sources.write_text(json.dumps({"sources": [source]}), encoding="utf-8")
