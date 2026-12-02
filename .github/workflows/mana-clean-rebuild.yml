@@ -32,7 +32,7 @@ jobs:
       - name: Install Android SDK
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - name: Check Model Lab Python syntax
-        run: python -m py_compile model-lab/train_micro.py model-lab/prepare_corpus.py model-lab/split_corpus.py model-lab/make_dataset_splits.py model-lab/evaluate_micro.py
+        run: python -m py_compile model-lab/train_micro.py model-lab/prepare_corpus.py model-lab/split_corpus.py model-lab/make_dataset_splits.py model-lab/model_v2_config.py model-lab/evaluate_micro.py
       - name: Test Model Lab corpus preparation
         run: PYTHONPATH=model-lab python -m unittest discover -s model-lab/tests -v
       - name: Run unit tests
