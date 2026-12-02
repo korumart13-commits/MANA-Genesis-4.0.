@@ -28,26 +28,25 @@ class ManaModelV2Installer(private val modelDirectory: File) {
         data class Rejected(val reason: String) : InstallResult
     }
 
-    /** Installs one MANAPKG2 file containing both the tokenizer and checkpoint. */
+    /** Installs a single MANAPKG2 file without buffering the whole package in RAM. */
     fun installPackage(packageInput: InputStream): InstallResult {
+        var temporaryDirectory: File? = null
         return try {
-            val packageBytes = readBounded(packageInput, MAX_PACKAGE_BYTES)
-            require(packageBytes.size >= 12) { "MANA package is shorter than its prefix" }
-            val buffer = ByteBuffer.wrap(packageBytes).order(ByteOrder.LITTLE_ENDIAN)
             val magic = ByteArray(PACKAGE_MAGIC.size)
-            buffer.get(magic)
+            readFully(packageInput, magic)
             require(magic.contentEquals(PACKAGE_MAGIC)) { "Invalid MANAPKG2 magic" }
-            val headerLength = buffer.int
+
+            val lengthBytes = ByteArray(4)
+            readFully(packageInput, lengthBytes)
+            val headerLength = ByteBuffer.wrap(lengthBytes)
+                .order(ByteOrder.LITTLE_ENDIAN).int
             require(headerLength in 2..MAX_PACKAGE_HEADER_BYTES) {
                 "Invalid MANAPKG2 header length"
             }
-            val payloadStart = 12L + headerLength
-            require(payloadStart <= packageBytes.size) { "Truncated MANAPKG2 header" }
+            val headerBytes = ByteArray(headerLength)
+            readFully(packageInput, headerBytes)
             val header = try {
-                JSONObject(String(
-                    packageBytes.copyOfRange(12, payloadStart.toInt()),
-                    StandardCharsets.UTF_8
-                ))
+                JSONObject(String(headerBytes, StandardCharsets.UTF_8))
             } catch (error: Exception) {
                 throw IllegalArgumentException("Invalid MANAPKG2 header JSON", error)
             }
@@ -65,33 +64,86 @@ class ManaModelV2Installer(private val modelDirectory: File) {
             require(checkpointLength in 12..MAX_CHECKPOINT_BYTES.toLong()) {
                 "Invalid MANAPKG2 checkpoint length"
             }
-            val payload = packageBytes.copyOfRange(payloadStart.toInt(), packageBytes.size)
-            require(payload.size.toLong() == tokenizerLength + checkpointLength) {
-                "MANAPKG2 payload length mismatch or trailing bytes"
+            val payloadLength = Math.addExact(tokenizerLength, checkpointLength)
+            require(payloadLength <= MAX_PACKAGE_BYTES.toLong()) {
+                "MANAPKG2 payload exceeds package size limit"
             }
-            val tokenizerBytes = payload.copyOfRange(0, tokenizerLength.toInt())
-            val checkpointBytes = payload.copyOfRange(
-                tokenizerLength.toInt(), payload.size
-            )
+
             val tokenizerHash = header.getString("tokenizer_sha256")
             val checkpointHash = header.getString("checkpoint_sha256")
             val payloadHash = header.getString("payload_sha256")
             require(HASH_PATTERN.matches(tokenizerHash) &&
-                sha256(tokenizerBytes) == tokenizerHash
-            ) { "MANAPKG2 tokenizer SHA-256 mismatch" }
-            require(HASH_PATTERN.matches(checkpointHash) &&
-                sha256(checkpointBytes) == checkpointHash
-            ) { "MANAPKG2 checkpoint SHA-256 mismatch" }
-            require(HASH_PATTERN.matches(payloadHash) && sha256(payload) == payloadHash) {
+                HASH_PATTERN.matches(checkpointHash) && HASH_PATTERN.matches(payloadHash)
+            ) { "Invalid MANAPKG2 SHA-256 field" }
+
+            temporaryDirectory = Files.createTempDirectory("mana-package-stage-").toFile()
+            val tokenizerFile = File(temporaryDirectory, TOKENIZER_FILE)
+            val checkpointFile = File(temporaryDirectory, CHECKPOINT_FILE)
+            val tokenizerDigest = MessageDigest.getInstance("SHA-256")
+            val checkpointDigest = MessageDigest.getInstance("SHA-256")
+            val payloadDigest = MessageDigest.getInstance("SHA-256")
+
+            FileOutputStream(tokenizerFile).use { output ->
+                copyExact(packageInput, output, tokenizerLength, tokenizerDigest, payloadDigest)
+                output.fd.sync()
+            }
+            FileOutputStream(checkpointFile).use { output ->
+                copyExact(packageInput, output, checkpointLength, checkpointDigest, payloadDigest)
+                output.fd.sync()
+            }
+            require(packageInput.read() == -1) { "MANAPKG2 contains trailing bytes" }
+            require(hex(tokenizerDigest.digest()) == tokenizerHash) {
+                "MANAPKG2 tokenizer SHA-256 mismatch"
+            }
+            require(hex(checkpointDigest.digest()) == checkpointHash) {
+                "MANAPKG2 checkpoint SHA-256 mismatch"
+            }
+            require(hex(payloadDigest.digest()) == payloadHash) {
                 "MANAPKG2 payload SHA-256 mismatch"
             }
-            install(
-                ByteArrayInputStream(checkpointBytes),
-                ByteArrayInputStream(tokenizerBytes)
-            )
+
+            FileInputStream(checkpointFile).use { checkpoint ->
+                FileInputStream(tokenizerFile).use { tokenizer ->
+                    install(checkpoint, tokenizer)
+                }
+            }
         } catch (error: Exception) {
             InstallResult.Rejected(error.message ?: "MANA package rejected")
+        } finally {
+            temporaryDirectory?.deleteRecursively()
         }
+    }
+
+    private fun readFully(input: InputStream, target: ByteArray) {
+        var offset = 0
+        while (offset < target.size) {
+            val count = input.read(target, offset, target.size - offset)
+            if (count < 0) throw IllegalArgumentException("Truncated MANAPKG2 package")
+            if (count == 0) continue
+            offset += count
+        }
+    }
+
+    private fun copyExact(
+        input: InputStream,
+        output: FileOutputStream,
+        length: Long,
+        vararg digests: MessageDigest
+    ) {
+        val buffer = ByteArray(64 * 1024)
+        var remaining = length
+        while (remaining > 0) {
+            val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+            if (count < 0) throw IllegalArgumentException("Truncated MANAPKG2 payload")
+            if (count == 0) continue
+            output.write(buffer, 0, count)
+            digests.forEach { it.update(buffer, 0, count) }
+            remaining -= count
+        }
+    }
+
+    private fun hex(bytes: ByteArray): String = bytes.joinToString("") {
+        "%02x".format(it)
     }
 
     fun install(checkpointInput: InputStream, tokenizerInput: InputStream): InstallResult {
@@ -105,7 +157,6 @@ class ManaModelV2Installer(private val modelDirectory: File) {
             val checkpoint = ManaModelV2Checkpoint.read(
                 ByteArrayInputStream(checkpointBytes), tokenizer.sha256
             )
-            ManaModelV2(checkpoint)
 
             if (!modelDirectory.exists() && !modelDirectory.mkdirs()) {
                 throw IllegalStateException("Cannot create MANA model directory")
@@ -157,7 +208,6 @@ class ManaModelV2Installer(private val modelDirectory: File) {
             val checkpoint = ManaModelV2Checkpoint.read(
                 ByteArrayInputStream(checkpointBytes), tokenizer.sha256
             )
-            ManaModelV2(checkpoint)
             writePointer(modelDirectory, PREVIOUS_POINTER, current)
             writePointer(modelDirectory, ACTIVE_POINTER, previous)
             true
