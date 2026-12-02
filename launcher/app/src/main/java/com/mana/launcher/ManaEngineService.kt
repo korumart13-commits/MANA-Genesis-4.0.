@@ -10,6 +10,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.Binder
+import com.mana.brain.ManaCapabilityStatus
 
 /**
  * Owns MANA Engine initialization and exposes a narrow local Binder API to app clients.
@@ -19,6 +20,7 @@ class ManaEngineService : Service() {
     inner class LocalBinder : Binder() {
         fun isInitialized(): Boolean = ManaEngineProcessOwner.isPrepared() && ManaEngineProcessOwner.isInstalled()
         fun isReady(): Boolean = ManaEngineProcessOwner.isRunning()
+        fun capabilitySnapshot(): List<ManaCapabilityStatus> = capabilityRuntime.snapshot()
         fun localModelRuntime(): LocalModelRuntime = checkNotNull(ManaEngineProcessOwner.localModelRuntime())
         fun memoryService(): com.mana.os.core.ManaMemoryService? = ManaEngineProcessOwner.memoryService()
         fun cloudGateway(): ManaCloudGateway = checkNotNull(ManaEngineProcessOwner.cloudGateway())
@@ -36,6 +38,7 @@ class ManaEngineService : Service() {
     }
 
     private val localBinder = LocalBinder()
+    private lateinit var capabilityRuntime: ManaCapabilityRuntime
 
     override fun onCreate() {
         super.onCreate()
@@ -70,6 +73,7 @@ class ManaEngineService : Service() {
             startForeground(NOTIFICATION_ID, notification)
         }
         try {
+            capabilityRuntime = ManaCapabilityRuntime(this)
             ManaEngineProcessOwner.acquire(this, ManaAndroidKeyProvider())
             startGenesisBootstrapJobs()
         } catch (error: Exception) {
