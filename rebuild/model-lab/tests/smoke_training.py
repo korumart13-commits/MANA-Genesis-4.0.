@@ -40,7 +40,7 @@ def main():
             encoding="utf-8",
         )
         validation.write_text(
-            ("Independent validation sentence for MANA model training smoke. " * 8).strip() + "\\n",
+            ("Independent validation sentence for MANA model training smoke. " * 8).strip() + "\n",
             encoding="utf-8",
         )
         held_out.write_text(
