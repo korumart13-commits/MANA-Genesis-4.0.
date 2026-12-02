@@ -2,36 +2,46 @@
 
 ## Статус
 
-`TOKENIZER IMPLEMENTED; MODEL V2 DESIGN + CONFIG VALIDATOR IMPLEMENTED`. Собственный BPE tokenizer v2 с байтовым fallback и тестами добавлен. Это ещё не обученная языковая модель v2, не MANAMDL2 checkpoint и не Android runtime. V1 остаётся единственной архитектурой, которую текущий Kotlin runtime умеет загружать.
+- Собственный BPE tokenizer с byte fallback: реализован; CI-тесты добавлены.
+- Python reference Transformer: реализован как вычислительный граф; CI-тесты добавлены.
+- Training loop v2, MANAMDL2, Kotlin runtime v2: не реализованы.
+- Реальные веса и разрешённый обучающий корпус: отсутствуют.
+
+Это не готовая языковая модель и не Android runtime. V1 остаётся единственной архитектурой, которую текущий Kotlin runtime умеет загружать.
 
 ## Цели v2
 
-- Сохранить полностью собственные веса, tokenizer, checkpoint и runtime MANA; PyTorch — только вычислительный framework для обучения.
-- Увеличить контекст с 128 byte tokens до конфигурируемого контекста, начальная цель — 2048 токенов.
-- Использовать собственный BPE subword tokenizer с byte fallback, чтобы частые фрагменты русского и английского текста занимали меньше токенов, а незнакомый текст кодировался без потерь.
-- Использовать decoder-only Transformer с RoPE, RMSNorm, SwiGLU и Grouped-Query Attention (GQA).
-- Сделать размеры слоёв и головы конфигурируемыми, но ограничить их валидатором ресурсов до выделения памяти.
-- Сохранить строгую проверку формата, контрольные суммы, staging, атомарную активацию и откат.
+- Полностью собственные веса, tokenizer, checkpoint и runtime MANA; PyTorch — только вычислительный framework для обучения.
+- Контекст 2048 токенов как начальная цель.
+- Собственный BPE subword tokenizer с byte fallback.
+- Decoder-only Transformer с RoPE, RMSNorm, SwiGLU и Grouped-Query Attention.
+- Строгие лимиты ресурсов, контрольные суммы, staging, атомарная активация и откат.
 
 ## Собственный tokenizer v2
 
 Файлы: `mana_bpe_tokenizer.py`, `train_bpe_tokenizer.py`.
 
-- ID 0..3 зарезервированы: PAD, BOS, EOS, UNK.
-- ID 4..259 представляют все 256 возможных байтов.
-- Обученные BPE-слияния добавляются с ID начиная с 260.
-- Обучение детерминировано: на каждом шаге выбирается самая частая пара; при равной частоте — лексикографически меньшая пара ID.
-- Слияния применяются в зафиксированном порядке; кодирование и декодирование не требуют сети или внешнего словаря.
-- Файл токенизатора имеет собственную версию, проверяемую схему, размер словаря и SHA-256.
-- Byte fallback сохраняет round-trip для незнакомого русского/английского текста и emoji.
+- ID 0..3: PAD, BOS, EOS, UNK.
+- ID 4..259: все 256 байтов.
+- Обученные BPE-слияния: ID от 260.
+- Детерминированный выбор самой частой пары; при равной частоте выбирается лексикографически меньшая пара ID.
+- Проверяемая версия JSON, размер словаря и SHA-256.
+- Обратимое кодирование неизвестного русского/английского текста и emoji через byte fallback.
 
-Команда:
+## Python reference Transformer v2
 
-```bash
-python model-lab/train_bpe_tokenizer.py --data ./train.txt --out ./mana-tokenizer-v2.json --vocab-size 8192 --report ./tokenizer-report.json
-```
+Файл: `model_v2.py`.
 
-Токенизатор обучает словарь, а не нейронные веса. Он пока не подключён к v1 runtime и не является частью checkpoint; будущий MANAMDL2 обязан включать SHA-256 токенизатора, чтобы несовместимый словарь нельзя было незаметно подменить.
+- Token embeddings и untied LM head.
+- RoPE с чётной шириной головы.
+- RMSNorm с FP32 вычислением статистики.
+- GQA с раздельными Q и KV проекциями.
+- Causal attention mask.
+- SwiGLU feed-forward блок.
+- Проверка длины контекста и диапазона token IDs.
+- Тесты формы logits, causal property, конечности loss/градиентов, RMSNorm и отклонения некорректных входов.
+
+Это reference реализация для проверки математики и будущего parity. Она не включает KV-cache, streaming, optimized kernels, обучение, сериализацию весов или Android runtime. Для reference GQA KV головы разворачиваются до query heads, что увеличивает временную память; это не целевая оптимизация устройства.
 
 ## Начальная конфигурация-кандидат
 
@@ -53,43 +63,33 @@ python model-lab/train_bpe_tokenizer.py --data ./train.txt --out ./mana-tokenize
 
 ## Валидация конфигурации
 
-Модуль `model_v2_config.py` проверяет:
-- положительные размеры и лимиты;
-- делимость model width на число query heads;
-- делимость query heads на KV heads;
-- safety ceilings для context/width/layers;
-- поддержку storage estimate FP16/FP32;
-- лимиты веса и KV cache до создания модели.
-
-Команда:
+`model_v2_config.py` проверяет положительные размеры, делимость model width/query heads и query heads/KV heads, safety ceilings, FP16/FP32 storage estimate и бюджеты веса/KV cache до создания модели.
 
 ```bash
 python model-lab/model_v2_config.py
 python model-lab/model_v2_config.py --fp16
 ```
 
-Проверка конфигурации не означает, что такой размер уже работает на целевом телефоне.
+## Следующие обязательные этапы
 
-## Обязательные этапы до v2 checkpoint
-
-1. Собственный tokenizer с byte fallback и round-trip Unicode — реализован; интеграция в модель и checkpoint ещё впереди.
-2. Python reference implementation RoPE + RMSNorm + GQA + SwiGLU с causal mask и тестами форм/численной стабильности.
-3. Собственный MANAMDL2 формат: архитектурная конфигурация, tokenizer hash, dtype, именованные тензоры, строгие лимиты, checksum и отказ от trailing bytes.
-4. Kotlin CPU runtime v2 и независимые parity tests против Python logits на фиксированных входах.
-5. Тесты streaming/long-context, ограничение RAM, cancellation и контроль времени inference.
-6. Тесты на целевом Realme: скорость, пиковая память, температура и устойчивость; лишь затем выбирать окончательные параметры.
+1. Python reference Transformer и tokenizer — реализованы; дождаться CI и исправить возможные ошибки.
+2. Собственный v2 training loop с checkpoint/resume, gradient clipping и отчётами.
+3. MANAMDL2: config, tokenizer SHA-256, dtype, именованные тензоры, строгие лимиты и checksum.
+4. Kotlin CPU runtime v2 и независимые parity tests против Python logits.
+5. Streaming/long-context, KV-cache, cancellation, ограничение RAM и контроль времени inference.
+6. Тесты на целевом Realme: скорость, пиковая память, температура и устойчивость.
 
 ## Правила совместимости
 
-- MANAMDL1 и Kotlin v1 не переписываются и не переинтерпретируются.
+- MANAMDL1 и Kotlin v1 не переписываются.
 - MANAMDL2 получает отдельный loader/runtime и явный version dispatch.
 - Неподдерживаемый checkpoint отклоняется до замены активной модели.
-- Модель v2 не активируется, пока не пройдены Python tests, Kotlin parity, checkpoint validation и device tests.
-- Никакой автоматической загрузки чужих pretrained weights.
+- Модель v2 не активируется до Python tests, Kotlin parity, checkpoint validation и device tests.
+- Никаких внешних pretrained weights.
 
 ## Известные ограничения
 
 - Реальный разрешённый обучающий корпус отсутствует.
-- V2 neural training graph, MANAMDL2 и Kotlin runtime ещё не реализованы.
+- V2 training loop, MANAMDL2 и Kotlin runtime ещё не реализованы.
 - 30.5 млн параметров — инженерный стартовый кандидат, не подтверждённая оптимальная модель для телефона.
-- Качественный ассистент требует крупного, законно используемого корпуса, нескольких этапов обучения и независимой оценки; архитектура сама по себе не создаёт знания.
+- Качественный ассистент требует крупного, законно используемого корпуса, нескольких этапов обучения и независимой оценки.
