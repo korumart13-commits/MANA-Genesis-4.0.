@@ -24,6 +24,9 @@ object EngineeringPatchPolicy {
 
     data class Validation(val changedPaths: Set<String>, val additions: Int, val deletions: Int)
 
+    /** Validate an owner-selected source path with the same rules used for generated diffs. */
+    fun validateTargetPath(path: String) = validatePath(normalize(path))
+
     fun validate(diff: String): Validation {
         require(diff.isNotBlank()) { "Patch is empty." }
         require(diff.length <= MAX_DIFF_CHARS) { "Patch exceeds the configured size limit." }
