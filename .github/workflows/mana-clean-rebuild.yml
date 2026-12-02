@@ -37,6 +37,8 @@ jobs:
           packages: "platform-tools"
       - name: Install Android SDK
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Check Model Lab Python syntax
+        run: python -m py_compile model-lab/train_micro.py
       - name: Run unit tests
         run: gradle testDebugUnitTest
       - name: Assemble debug APK
