@@ -590,7 +590,6 @@ class MainActivity : Activity() {
     }
 
     private fun showHome() {
-        showingDrawer    private fun showHome() {
         showingDrawer = false
         search.setText("")
         content.removeAllViews()
