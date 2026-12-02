@@ -180,6 +180,22 @@ class ManaModelV2CheckpointTest {
 
     private fun firstContextLength(): Int = 16
 
+    @Test fun rejectsKvCacheBudgetAboveSafetyCeiling() {
+        val config = ManaModelV2Checkpoint.Config(
+            vocabularySize = 260,
+            contextLength = 16,
+            modelWidth = 16,
+            layerCount = 1,
+            queryHeads = 4,
+            keyValueHeads = 2,
+            feedForwardWidth = 32,
+            bytesPerWeight = 4,
+            maxWeightBytes = 1024 * 1024,
+            maxKvCacheBytes = ManaModelV2Checkpoint.Config.MAX_KV_CACHE_BYTES + 1
+        )
+        assertThrows(IllegalArgumentException::class.java) { config.validate() }
+    }
+
     @Test fun rejectsInvalidInputSequence() {
         val model = ManaModelV2(ManaModelV2Checkpoint.read(ByteArrayInputStream(fixture().bytes)))
         assertThrows(IllegalArgumentException::class.java) { model.logits(intArrayOf()) }

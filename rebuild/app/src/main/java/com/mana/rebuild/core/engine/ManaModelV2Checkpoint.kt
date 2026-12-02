@@ -54,7 +54,7 @@ class ManaModelV2Checkpoint private constructor(
                 "MANAMDL2 currently supports FP32 weights only"
             }
             require(maxWeightBytes in 1..MAX_WEIGHT_BYTES) { "Invalid weight budget" }
-            require(maxKvCacheBytes > 0) { "Invalid KV cache budget" }
+            require(maxKvCacheBytes in 1..MAX_KV_CACHE_BYTES) { "Invalid KV cache budget" }
             require(estimatedParameterCount() * 4L <= maxWeightBytes) {
                 "Model weights exceed configured budget"
             }
@@ -65,6 +65,7 @@ class ManaModelV2Checkpoint private constructor(
 
         companion object {
             const val MAX_WEIGHT_BYTES = 512L * 1024L * 1024L
+            const val MAX_KV_CACHE_BYTES = 256L * 1024L * 1024L
         }
     }
 
