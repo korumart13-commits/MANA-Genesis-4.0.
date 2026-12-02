@@ -13,6 +13,8 @@ import struct
 import tempfile
 from pathlib import Path
 
+from split_corpus import split_records
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -97,7 +99,8 @@ def encode_corpus(text: str) -> list[int]:
 def batchify(data: torch.Tensor, batch_size: int, device: torch.device):
     if data.numel() <= CONTEXT + 1:
         raise ValueError("dataset split is too short for one context window")
-    starts = torch.randint(0, data.numel() - CONTEXT - 1, (batch_size,))
+    # Include the final valid window: start + CONTEXT must remain <= len(data) - 1.
+    starts = torch.randint(0, data.numel() - CONTEXT, (batch_size,))
     x = torch.stack([data[int(i):int(i) + CONTEXT] for i in starts])
     y = torch.stack([data[int(i) + 1:int(i) + CONTEXT + 1] for i in starts])
     return x.to(device), y.to(device)
@@ -163,6 +166,8 @@ def main():
     args = parser.parse_args()
     if args.steps < 1 or args.batch_size < 1 or args.eval_interval < 1:
         parser.error("steps, batch-size and eval-interval must be positive")
+    if not math.isfinite(args.learning_rate) or args.learning_rate <= 0:
+        parser.error("learning-rate must be a finite positive number")
     if not (0 <= args.seed <= 0xFFFFFFFF):
         parser.error("seed must fit an unsigned 32-bit integer")
     if args.report and args.report.resolve() == args.out.resolve():
@@ -184,12 +189,13 @@ def main():
 
     text = args.data.read_text(encoding="utf-8")
     lines = [line for line in text.splitlines() if line.strip()]
-    if len(lines) < 2:
-        parser.error("corpus must contain at least two non-empty records for a record-level train/validation split")
-    split_lines = max(1, int(len(lines) * 0.9))
-    split_lines = min(split_lines, len(lines) - 1)
-    train_ids = encode_corpus("\n".join(lines[:split_lines]))
-    val_ids = encode_corpus("\n".join(lines[split_lines:]))
+    try:
+        train_records, validation_records = split_records(lines, seed=args.seed)
+    except ValueError as exc:
+        parser.error(str(exc))
+    split_lines = len(train_records)
+    train_ids = encode_corpus("\n".join(train_records))
+    val_ids = encode_corpus("\n".join(validation_records))
     if len(train_ids) <= CONTEXT + 1 or len(val_ids) <= CONTEXT + 1:
         parser.error(
             f"each train/validation split needs more than {CONTEXT + 1} byte tokens; "
@@ -270,7 +276,8 @@ def main():
         "training": {
             "steps": args.steps, "batch_size": args.batch_size,
             "learning_rate": args.learning_rate,
-            "train_records": split_lines, "validation_records": len(lines) - split_lines,
+            "split_strategy": "seeded_record_level_90_10",
+            "train_records": split_lines, "validation_records": len(validation_records),
             "train_tokens": int(train_data.numel()), "validation_tokens": int(val_data.numel()),
             "train_loss": last_train, "validation_loss": last_val,
             "train_perplexity": math.exp(min(last_train, 80.0)),
