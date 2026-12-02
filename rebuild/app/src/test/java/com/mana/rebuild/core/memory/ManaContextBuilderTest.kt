@@ -36,7 +36,7 @@ class ManaContextBuilderTest {
         val context = ManaContextBuilder().build("я".repeat(300), ManaMemoryRepository.SearchResult.Success(emptyList()))
         assertTrue(context.usedUtf8Bytes <= 126)
         assertTrue(context.prompt.toByteArray(Charsets.UTF_8).size <= 126)
-        assertTrue(context.prompt.isNotEmpty())
+        assertTrue(context.prompt.startsWith("Запрос: я"))
     }
 
     @Test fun ignoresMemorySearchFailureAndKeepsQuery() {
