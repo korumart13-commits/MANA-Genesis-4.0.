@@ -4,6 +4,9 @@ import android.content.Context
 import com.mana.os.core.ManaMemoryService
 import com.mana.os.core.EncryptedFileManaMemoryStore
 import com.mana.os.core.EncryptedFileManaDiaryStore
+import com.mana.brain.ManaTaskPlanner
+import com.mana.brain.ManaPlannerInference
+import com.mana.brain.PlannerInferenceResult
 
 /**
  * Process-level owner for the service-created MANA Engine and its shared dependencies.
@@ -17,6 +20,7 @@ object ManaEngineProcessOwner {
     @Volatile private var memory: ManaMemoryService? = null
     @Volatile private var cloud: ManaCloudGateway? = null
     @Volatile private var yandex: ManaYandexAiStudioProvider? = null
+    @Volatile private var planner: ManaTaskPlanner? = null
     private var serviceOwners = 0
     private var modelLoadRequested = false
     private val modelLoadCallbacks = mutableListOf<(Result<String>) -> Unit>()
@@ -34,6 +38,7 @@ object ManaEngineProcessOwner {
             brain = brainBridge
             inference = localInference
             memory = memoryService
+            planner = createPlanner(brainBridge)
         }
     }
 
@@ -183,8 +188,16 @@ object ManaEngineProcessOwner {
             yandex = yandexProvider
             memory = memoryService
             brain = brainBridge
+            planner = createPlanner(brainBridge)
         }
     }
+
+    private fun createPlanner(bridge: ManaBrainBridge): ManaTaskPlanner = ManaTaskPlanner(
+        ManaPlannerInference { prompt, allowCloud, sensitive ->
+            val response = bridge.respondDetailed(prompt, allowCloud = allowCloud, sensitive = sensitive)
+            PlannerInferenceResult(response.text, response.provider, response.local)
+        }
+    )
 
     fun initializeFromService(context: Context, keyProvider: ManaAndroidKeyProvider): ManaEngineAndroidRuntime {
         synchronized(lock) {
@@ -211,6 +224,7 @@ object ManaEngineProcessOwner {
     fun memoryService(): ManaMemoryService? = memory
     fun cloudGateway(): ManaCloudGateway? = cloud
     fun yandexProvider(): ManaYandexAiStudioProvider? = yandex
+    fun taskPlanner(): ManaTaskPlanner? = planner
     fun isRunning(): Boolean = engine?.health()?.state == com.mana.os.core.ManaEngineState.READY
 
     fun shutdown() {
@@ -230,6 +244,7 @@ object ManaEngineProcessOwner {
         memory = null
         cloud = null
         yandex = null
+        planner = null
         modelLoadRequested = false
     }
 }
