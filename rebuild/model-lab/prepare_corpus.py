@@ -16,7 +16,7 @@ from typing import Any
 
 MAX_RECORD_BYTES = 64 * 1024
 MAX_CORPUS_BYTES = 32 * 1024 * 1024
-REQUIRED_SOURCE_FIELDS = ("source_id", "origin", "license", "license_url", "collected_at", "allowed_uses")
+REQUIRED_SOURCE_FIELDS = ("source_id", "origin", "license", "license_url", "collected_at")
 
 
 class DatasetError(ValueError):
