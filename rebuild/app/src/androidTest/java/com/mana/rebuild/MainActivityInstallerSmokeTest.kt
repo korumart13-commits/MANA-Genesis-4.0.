@@ -5,6 +5,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.ScrollView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
@@ -22,7 +23,8 @@ class MainActivityInstallerSmokeTest {
             scenario.onActivity { activity ->
                 val content = activity.findViewById<ViewGroup>(android.R.id.content)
                 assertNotNull(content)
-                val root = content.getChildAt(0) as LinearLayout
+                val scroll = content.getChildAt(0) as ScrollView
+                val root = scroll.getChildAt(0) as LinearLayout
                 assertEquals("MANA GENESIS", (root.getChildAt(0) as TextView).text.toString())
                 val installButton = root.getChildAt(2) as Button
                 assertEquals("Установить модель (.manapack)", installButton.text.toString())
