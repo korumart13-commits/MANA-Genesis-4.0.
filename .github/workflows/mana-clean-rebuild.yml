@@ -272,3 +272,43 @@ jobs:
           path: rebuild/dist/MANA-Experimental-Bootstrap/
           if-no-files-found: error
           retention-days: 30
+
+  verify-bootstrap-manapack-on-android:
+    name: Import experimental MANAPKG2 and run MANA inference on Android
+    needs: build-experimental-manapack
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: MANA-Experimental-Bootstrap-Manapack
+          path: rebuild/bootstrap-artifact
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools"
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Verify package fixture
+        run: test -s rebuild/bootstrap-artifact/MANA-Experimental-Bootstrap.manapack
+      - name: Install package and execute local model on API 36 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+        with:
+          api-level: 36
+          arch: x86_64
+          disable-animations: true
+          emulator-boot-timeout: 1200
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          script: |
+            mkdir -p rebuild/app/src/androidTest/assets
+            cp rebuild/bootstrap-artifact/MANA-Experimental-Bootstrap.manapack rebuild/app/src/androidTest/assets/
+            cd rebuild
+            gradle connectedDebugAndroidTest
