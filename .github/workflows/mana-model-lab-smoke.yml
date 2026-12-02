@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - "rebuild/model-lab/**"
+      - "rebuild/app/src/main/java/com/mana/rebuild/core/engine/**"
+      - "rebuild/app/src/test/java/com/mana/rebuild/core/engine/**"
       - ".github/workflows/mana-model-lab-smoke.yml"
   workflow_dispatch:
 
