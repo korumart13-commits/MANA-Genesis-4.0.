@@ -4,9 +4,13 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import math
+import os
 import random
 import struct
+import tempfile
 from pathlib import Path
 
 import torch
@@ -154,6 +158,7 @@ def main():
     parser.add_argument("--learning-rate", type=float, default=3e-4)
     parser.add_argument("--seed", type=int, default=SEED_DEFAULT)
     parser.add_argument("--eval-interval", type=int, default=100)
+    parser.add_argument("--report", type=Path, help="optional JSON training and checkpoint audit report")
     args = parser.parse_args()
     if args.steps < 1 or args.batch_size < 1 or args.eval_interval < 1:
         parser.error("steps, batch-size and eval-interval must be positive")
@@ -171,30 +176,43 @@ def main():
         device = torch.device("cpu")
 
     text = args.data.read_text(encoding="utf-8")
-    ids = encode_corpus(text)
-    if len(ids) < (CONTEXT + 1) * 2:
-        parser.error(f"corpus too short: {len(ids)} tokens; need at least {(CONTEXT + 1) * 2}")
-    split = int(len(ids) * 0.9)
-    train_data = torch.tensor(ids[:split], dtype=torch.long)
-    val_data = torch.tensor(ids[split:], dtype=torch.long)
+    lines = [line for line in text.splitlines() if line.strip()]
+    if len(lines) < 2:
+        parser.error("corpus must contain at least two non-empty records for a record-level train/validation split")
+    split_lines = max(1, int(len(lines) * 0.9))
+    split_lines = min(split_lines, len(lines) - 1)
+    train_ids = encode_corpus("\\n".join(lines[:split_lines]))
+    val_ids = encode_corpus("\\n".join(lines[split_lines:]))
+    if len(train_ids) <= CONTEXT + 1 or len(val_ids) <= CONTEXT + 1:
+        parser.error(
+            f"each train/validation split needs more than {CONTEXT + 1} byte tokens; "
+            f"got train={len(train_ids)} validation={len(val_ids)}"
+        )
+    train_data = torch.tensor(train_ids, dtype=torch.long)
+    val_data = torch.tensor(val_ids, dtype=torch.long)
     if val_data.numel() <= CONTEXT + 1:
         parser.error("validation split is too short; provide a larger corpus")
 
     model = ManaMicroTransformer().to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate)
     @torch.no_grad()
-    def evaluate():
+    def evaluate_split(source):
         model.eval()
-        losses = []
-        for source in (train_data, val_data):
-            samples = []
-            for _ in range(8):
-                x, y = batchify(source, args.batch_size, device)
-                _, loss = model(x, y)
-                samples.append(float(loss.item()))
-            losses.append(sum(samples) / len(samples))
+        max_start = source.numel() - CONTEXT - 1
+        count = min(8, max_start + 1)
+        starts = sorted({round(i * max_start / max(1, count - 1)) for i in range(count)})
+        x = torch.stack([source[start:start + CONTEXT] for start in starts]).to(device)
+        y = torch.stack([source[start + 1:start + CONTEXT + 1] for start in starts]).to(device)
+        logits, _ = model(x)
+        loss = F.cross_entropy(logits.reshape(-1, VOCAB_SIZE), y.reshape(-1))
+        return float(loss.item())
+
+    @torch.no_grad()
+    def evaluate():
+        train_loss = evaluate_split(train_data)
+        validation_loss = evaluate_split(val_data)
         model.train()
-        return losses[0], losses[1]
+        return train_loss, validation_loss
 
     model.train()
     last_train, last_val = float("nan"), float("nan")
@@ -216,8 +234,50 @@ def main():
         "train_loss": round(last_train, 8),
         "validation_loss": round(last_val, 8),
     })
-    print(f"device={device} parameters={sum(p.numel() for p in model.parameters())}")
-    print(f"checkpoint={args.out.resolve()} bytes={args.out.stat().st_size}")
+    parameter_count = sum(p.numel() for p in model.parameters())
+    checkpoint_hash = hashlib.sha256(args.out.read_bytes()).hexdigest()
+    report = {
+        "format": "MANA-TRAINING-REPORT-1",
+        "seed": args.seed,
+        "device": str(device),
+        "architecture": {
+            "vocab_size": VOCAB_SIZE, "context": CONTEXT, "width": WIDTH,
+            "heads": HEADS, "layers": LAYERS, "ffn": FFN,
+            "parameters": parameter_count,
+        },
+        "training": {
+            "steps": args.steps, "batch_size": args.batch_size,
+            "learning_rate": args.learning_rate,
+            "train_records": split_lines, "validation_records": len(lines) - split_lines,
+            "train_tokens": int(train_data.numel()), "validation_tokens": int(val_data.numel()),
+            "train_loss": last_train, "validation_loss": last_val,
+            "train_perplexity": math.exp(min(last_train, 80.0)),
+            "validation_perplexity": math.exp(min(last_val, 80.0)),
+        },
+        "corpus_sha256": hashlib.sha256(args.data.read_bytes()).hexdigest(),
+        "checkpoint_sha256": checkpoint_hash,
+        "checkpoint_bytes": args.out.stat().st_size,
+    }
+    if args.report:
+        args.report.parent.mkdir(parents=True, exist_ok=True)
+        fd, temporary = tempfile.mkstemp(prefix=f".{args.report.name}.", dir=args.report.parent)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                json.dump(report, stream, ensure_ascii=False, indent=2, sort_keys=True)
+                stream.write("\\n")
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, args.report)
+        except Exception:
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
+            raise
+    print(f"device={device} parameters={parameter_count}")
+    print(f"checkpoint={args.out.resolve()} bytes={args.out.stat().st_size} sha256={checkpoint_hash}")
+    if args.report:
+        print(f"report={args.report.resolve()}")
 
 if __name__ == "__main__":
     main()
