@@ -27,7 +27,7 @@
 - Brain Service использует сериализованный worker для install/load/rollback/inference. Memory context builder ограничивает контекст UTF-8-байтами, что консервативно ограничивает число BPE tokens.
 - Python-generated checkpoint/logits и BPE token IDs сравниваются с Kotlin в CI.
 
-Ограничения: только FP32; без KV-cache, streaming и оптимизированных kernels. MainActivity пока только обнаруживает/загружает локальную модель; пользовательский file-picker/one-button installer UI ещё не реализован. Производительность на RMX5566 не измерена.
+Ограничения: только FP32; без KV-cache, streaming и оптимизированных kernels. MainActivity пока только обнаруживает/загружает локальную модель; экран установки с системным file-picker и кнопкой для одного .manapack файла добавлен; после выбора выполняются проверка, установка и загрузка v2. Это не установка всей MANA OS и не firmware/OTA installer. Производительность на RMX5566 не измерена.
 
 ## V2 training loop
 
