@@ -19,11 +19,11 @@ MAX_CORPUS_BYTES = 32 * 1024 * 1024
 REQUIRED_SOURCE_FIELDS = ("source_id", "origin", "license", "license_url", "collected_at")
 SECRET_PATTERNS = (
     re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
-    re.compile(r"\\bAKIA[0-9A-Z]{16}\\b"),
-    re.compile(r"\\bgh[pousr]_[A-Za-z0-9]{20,}\\b"),
-    re.compile(r"\\bsk-[A-Za-z0-9_-]{20,}\\b"),
-    re.compile(r"(?i)\\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|passwd|client[_-]?secret)\\s*[:=]\\s*[^\\s,;]+"),
-    re.compile(r"(?i)\\bBearer\\s+[A-Za-z0-9._~+/-]+=*"),
+    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
+    re.compile(r"\bsk-[A-Za-z0-9_-]{20,}\b"),
+    re.compile(r"(?i)\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|passwd|client[_-]?secret)\s*[:=]\s*[^\s,;]+"),
+    re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*"),
 )
 
 
