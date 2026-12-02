@@ -52,6 +52,8 @@ def _config_from_header(value: object) -> ModelV2Config:
         if not isinstance(item, int) or isinstance(item, bool):
             raise ValueError(f"config field {key} must be an integer")
     config = ModelV2Config(**value)
+    if config.bytes_per_weight != 4:
+        raise ValueError("MANAMDL2 v1 checkpoint currently stores FP32 weights only")
     config.resource_report()
     return config
 
@@ -60,6 +62,8 @@ def export_checkpoint(model: ManaModelV2, tokenizer_sha256: str,
                       path: str | Path, force: bool = False) -> dict:
     if not _HASH_RE.fullmatch(tokenizer_sha256):
         raise ValueError("tokenizer_sha256 must be 64 lowercase hexadecimal characters")
+    if model.config.bytes_per_weight != 4:
+        raise ValueError("MANAMDL2 v1 checkpoint currently stores FP32 weights only")
     destination = Path(path)
     if destination.exists() and not force:
         raise FileExistsError(f"refusing to overwrite {destination}; pass force=True")
@@ -83,8 +87,8 @@ def export_checkpoint(model: ManaModelV2, tokenizer_sha256: str,
         parameter_count += value.numel()
 
     payload = b"".join(payload_parts)
-    if len(payload) > MAX_CHECKPOINT_BYTES:
-        raise ValueError("checkpoint payload exceeds 512 MiB safety limit")
+    if len(payload) > MAX_CHECKPOINT_BYTES or len(payload) > model.config.max_weight_bytes:
+        raise ValueError("checkpoint payload exceeds configured weight/safety budget")
     header = {
         "format": FORMAT,
         "version": VERSION,
@@ -168,6 +172,10 @@ def load_checkpoint(path: str | Path,
 
     config = _config_from_header(header["config"])
     payload = raw[payload_start:]
+    if len(payload) > config.max_weight_bytes:
+        raise ValueError("checkpoint payload exceeds configured weight budget")
+    if not isinstance(header["payload_sha256"], str) or not _HASH_RE.fullmatch(header["payload_sha256"]):
+        raise ValueError("invalid payload SHA-256 in checkpoint")
     if hashlib.sha256(payload).hexdigest() != header["payload_sha256"]:
         raise ValueError("MANAMDL2 payload checksum mismatch")
     if not isinstance(header["tensors"], list):
