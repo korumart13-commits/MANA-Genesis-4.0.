@@ -78,7 +78,7 @@ class ManaGitHubActionsConnector(context: Context) {
 
     companion object {
         const val REPOSITORY = "korumart13-commits/MANA-Genesis-4.0."
-        const val DEFAULT_BRANCH = "chatgpt/mana-asi-rmx5566-one-action-setup"
+        const val DEFAULT_BRANCH = "main"
         const val WORKFLOW_FILE = "mana-engineering-pipeline.yml"
     }
 }
