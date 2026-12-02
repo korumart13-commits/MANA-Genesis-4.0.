@@ -170,8 +170,13 @@ def main():
         parser.error("learning-rate must be a finite positive number")
     if not (0 <= args.seed <= 0xFFFFFFFF):
         parser.error("seed must fit an unsigned 32-bit integer")
-    if args.report and args.report.resolve() == args.out.resolve():
+    resolved_data = args.data.resolve()
+    resolved_out = args.out.resolve()
+    resolved_report = args.report.resolve() if args.report else None
+    if resolved_report is not None and resolved_report == resolved_out:
         parser.error("--report and --out must be different files")
+    if resolved_out == resolved_data or resolved_report == resolved_data:
+        parser.error("input corpus, checkpoint and report must be three different files")
     if not args.force:
         existing = [str(path) for path in (args.out, args.report) if path is not None and path.exists()]
         if existing:
