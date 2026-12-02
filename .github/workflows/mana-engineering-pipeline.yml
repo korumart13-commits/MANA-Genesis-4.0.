@@ -72,6 +72,9 @@ jobs:
           git diff --check
           git status --short
 
+      - name: Test fail-closed patch validator
+        run: python3 -m unittest tools/test_validate_mana_engineering_patch.py -v
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
