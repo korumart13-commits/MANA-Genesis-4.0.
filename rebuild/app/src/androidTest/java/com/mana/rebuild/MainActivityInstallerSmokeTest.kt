@@ -1,5 +1,6 @@
 package com.mana.rebuild
 
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
@@ -25,32 +26,45 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class MainActivityInstallerSmokeTest {
     @Test
-    fun launcherShowsMANAIdentityInstallerAndLocalChat() {
+    fun launcherShowsBrandedMANAIdentityInstallerChatToolsAndAppIcon() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 val content = activity.findViewById<ViewGroup>(android.R.id.content)
                 assertNotNull(content)
-                val scroll = content.getChildAt(0) as ScrollView
-                val root = scroll.getChildAt(0) as LinearLayout
-                assertEquals("MANA GENESIS", (root.getChildAt(0) as TextView).text.toString())
-                val installButton = root.getChildAt(2) as Button
-                assertEquals("Установить модель (.manapack)", installButton.text.toString())
-                val prompt = root.getChildAt(3) as EditText
-                assertEquals("Напиши сообщение MANA", prompt.hint.toString())
-                val sendButton = root.getChildAt(4) as Button
-                assertEquals("Отправить в MANA", sendButton.text.toString())
+                val all = mutableListOf<View>()
+                fun collect(view: View) {
+                    all.add(view)
+                    if (view is ViewGroup) {
+                        for (index in 0 until view.childCount) collect(view.getChildAt(index))
+                    }
+                }
+                collect(content)
+                val labels = all.filterIsInstance<TextView>().map { it.text?.toString().orEmpty() }
+                assertTrue(labels.any { it == "MANA GENESIS" })
+                assertTrue(labels.any { it == "Привет. Я MANA." })
+                assertTrue(labels.any { it == "MANA Brain" })
+                assertTrue(labels.any { it == "Чат с MANA" })
+                assertTrue(labels.any { it == "ИНСТРУМЕНТЫ MANA" })
+
+                fun button(label: String): Button =
+                    all.filterIsInstance<Button>().firstOrNull { it.text.toString() == label }
+                        ?: throw AssertionError("Missing button: $label")
+
+                val installButton = button("УСТАНОВИТЬ МОДЕЛЬ (.MANAPACK)")
+                assertNotNull(installButton)
+                val prompt = all.filterIsInstance<EditText>().firstOrNull()
+                assertNotNull(prompt)
+                assertEquals("Напиши сообщение MANA…", prompt!!.hint.toString())
+                val sendButton = button("ОТПРАВИТЬ")
                 assertFalse("Chat must stay disabled until a local model is loaded", sendButton.isEnabled)
-                val rememberButton = root.getChildAt(5) as Button
-                assertEquals("Запомнить моё последнее сообщение", rememberButton.text.toString())
-                assertFalse("Memory save must stay disabled until a local model and explicit prompt exist", rememberButton.isEnabled)
-                val memoryButton = root.getChildAt(6) as Button
-                assertEquals("Моя локальная память", memoryButton.text.toString())
-                val diaryButton = root.getChildAt(7) as Button
-                assertEquals("Запись в дневник", diaryButton.text.toString())
-                val searchButton = root.getChildAt(8) as Button
-                assertEquals("Найти в памяти", searchButton.text.toString())
-                val diagnosticsButton = root.getChildAt(9) as Button
-                assertEquals("Диагностика телефона (только чтение)", diagnosticsButton.text.toString())
+                assertFalse(button("СОХРАНИТЬ ПОСЛЕДНЕЕ СООБЩЕНИЕ").isEnabled)
+                assertNotNull(button("МОЯ ЛОКАЛЬНАЯ ПАМЯТЬ"))
+                assertNotNull(button("ЗАПИСЬ В ДНЕВНИК"))
+                assertNotNull(button("НАЙТИ В ПАМЯТИ"))
+                assertNotNull(button("ДИАГНОСТИКА ТЕЛЕФОНА"))
+
+                val appInfo = activity.packageManager.getApplicationInfo(activity.packageName, 0)
+                assertTrue("Launcher icon must be configured", appInfo.icon != 0)
             }
         }
     }
