@@ -16,7 +16,7 @@ from typing import Any
 
 MAX_RECORD_BYTES = 64 * 1024
 MAX_CORPUS_BYTES = 32 * 1024 * 1024
-REQUIRED_SOURCE_FIELDS = ("source_id", "origin", "license", "license_url", "collected_at")
+REQUIRED_SOURCE_FIELDS = ("source_id", "origin", "license", "license_url", "collected_at", "source_file", "sha256")
 SECRET_PATTERNS = (
     re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
     re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
@@ -66,20 +66,20 @@ def load_sources(path: Path) -> dict[str, dict[str, Any]]:
             datetime.fromisoformat(item["collected_at"].replace("Z", "+00:00"))
         except ValueError as exc:
             raise DatasetError(f"invalid collected_at for source: {source_id}") from exc
-        expected_hash = item.get("sha256")
-        if expected_hash is not None:
-            if not isinstance(expected_hash, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", expected_hash):
-                raise DatasetError(f"invalid source sha256 for: {source_id}")
-            source_file = item.get("source_file")
-            if not isinstance(source_file, str) or not source_file.strip():
-                raise DatasetError(f"source_file is required when sha256 is supplied: {source_id}")
-            source_path = (path.parent / source_file).resolve()
-            try:
-                actual_hash = _sha256(source_path.read_bytes())
-            except OSError as exc:
-                raise DatasetError(f"cannot read source_file for {source_id}: {exc}") from exc
-            if actual_hash.lower() != expected_hash.lower():
-                raise DatasetError(f"source sha256 mismatch: {source_id}")
+        expected_hash = item["sha256"]
+        if not re.fullmatch(r"[0-9a-fA-F]{64}", expected_hash):
+            raise DatasetError(f"invalid source sha256 for: {source_id}")
+        source_path = (path.parent / item["source_file"]).resolve()
+        try:
+            digest = hashlib.sha256()
+            with source_path.open("rb") as source_stream:
+                for chunk in iter(lambda: source_stream.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            actual_hash = digest.hexdigest()
+        except OSError as exc:
+            raise DatasetError(f"cannot read source_file for {source_id}: {exc}") from exc
+        if actual_hash.lower() != expected_hash.lower():
+            raise DatasetError(f"source sha256 mismatch: {source_id}")
         result[source_id] = item
     return result
 
@@ -162,6 +162,7 @@ def build_corpus(records_path: Path, sources_path: Path) -> tuple[bytes, dict[st
         "excluded_secret_like": excluded_secret_like,
         "duplicate_count": duplicates,
         "source_record_counts": dict(sorted(source_counts.items())),
+        "verified_source_sha256": {key: sources[key]["sha256"].lower() for key in sorted(sources)},
         "included_record_ids": accepted_ids,
         "corpus_bytes": len(corpus),
         "corpus_sha256": _sha256(corpus),
