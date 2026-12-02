@@ -11,6 +11,8 @@ import android.os.Build
 import android.os.IBinder
 import android.os.Binder
 import com.mana.brain.ManaCapabilityStatus
+import com.mana.brain.ManaTaskPlan
+import com.mana.brain.ManaPlannerRequest
 
 /**
  * Owns MANA Engine initialization and exposes a narrow local Binder API to app clients.
@@ -21,6 +23,9 @@ class ManaEngineService : Service() {
         fun isInitialized(): Boolean = ManaEngineProcessOwner.isPrepared() && ManaEngineProcessOwner.isInstalled()
         fun isReady(): Boolean = ManaEngineProcessOwner.isRunning()
         fun capabilitySnapshot(): List<ManaCapabilityStatus> = capabilityRuntime.snapshot()
+        suspend fun createTaskPlan(task: String, deadlineDays: Int? = null, allowCloud: Boolean = false, sensitive: Boolean = false): ManaTaskPlan =
+            checkNotNull(ManaEngineProcessOwner.taskPlanner()) { "MANA Planner is not initialized" }
+                .createPlan(ManaPlannerRequest(task, deadlineDays, allowCloud, sensitive))
         fun localModelRuntime(): LocalModelRuntime = checkNotNull(ManaEngineProcessOwner.localModelRuntime())
         fun memoryService(): com.mana.os.core.ManaMemoryService? = ManaEngineProcessOwner.memoryService()
         fun cloudGateway(): ManaCloudGateway = checkNotNull(ManaEngineProcessOwner.cloudGateway())
