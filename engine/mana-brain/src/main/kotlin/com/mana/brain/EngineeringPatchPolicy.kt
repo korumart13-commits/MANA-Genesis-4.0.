@@ -109,8 +109,22 @@ object EngineeringPatchPolicy {
         require(allowedExtensions.any { path.endsWith(it, ignoreCase = true) }) {
             "Only Kotlin, Java, XML, Markdown, text and JSON source files are accepted."
         }
-        require(!path.split('/').any { it in setOf(".git", "build", "out", "vendor", "keys") }) {
+        val segments = path.split('/')
+        require(!segments.any {
+            it in setOf(".git", "build", "out", "vendor", "keys", "secrets", "credentials")
+        }) {
             "Patch targets a protected or generated directory."
+        }
+        val lowerName = segments.last().lowercase()
+        require(
+            lowerName != "local.properties" &&
+                !lowerName.contains("secret") &&
+                !lowerName.contains("credential") &&
+                !lowerName.contains("token") &&
+                !lowerName.endsWith(".keystore") &&
+                !lowerName.endsWith(".jks")
+        ) {
+            "Secrets, credentials, local configuration and signing material are not patch targets."
         }
     }
 }
