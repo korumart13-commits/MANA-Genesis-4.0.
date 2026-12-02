@@ -207,7 +207,7 @@ class ManaModelV2Checkpoint private constructor(
                     "Invalid tensor offset/length for " + name
                 }
                 require(payloadBytes + expectedBytes <= config.maxWeightBytes &&
-                    payloadBytes + expectedBytes <= MAX_WEIGHT_BYTES
+                    payloadBytes + expectedBytes <= Config.MAX_WEIGHT_BYTES
                 ) { "MANAMDL2 payload exceeds configured weight budget" }
 
                 val tensor = FloatArray(elements.toInt())
@@ -262,23 +262,9 @@ class ManaModelV2Checkpoint private constructor(
             return result
         }
 
-        private fun readBounded(input: InputStream): ByteArray {
-            val output = ByteArrayOutputStream()
-            val chunk = ByteArray(8192)
-            var total = 0
-            while (true) {
-                val count = input.read(chunk)
-                if (count < 0) break
-                total += count
-                require(total <= MAX_FILE_BYTES) { "MANAMDL2 checkpoint exceeds file size limit" }
-                output.write(chunk, 0, count)
-            }
-            return output.toByteArray()
+        private fun hex(bytes: ByteArray): String = bytes.joinToString("") {
+            "%02x".format(it)
         }
 
-        private fun sha256(bytes: ByteArray): String =
-            MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") {
-                "%02x".format(it)
-            }
     }
 }
