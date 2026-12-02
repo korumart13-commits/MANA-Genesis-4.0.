@@ -7,7 +7,7 @@
 - Собственный MANAMDL2 checkpoint с tokenizer SHA-256 — Python exporter/loader и Kotlin strict loader реализованы.
 - Собственный v2 training loop — реализован; короткое синтетическое обучение прошло CI.
 - Kotlin Float32 CPU inference v2 — реализован; Python → Kotlin logits parity прошёл CI для checkpoint fixture.
-- Формат единого пакета MANAPKG2 — Python packager и Kotlin package installer реализованы.
+- Формат единого пакета MANAPKG2 — Python packager и Kotlin package installer реализованы. Android installer читает header и payload потоково во временные файлы, сверяет отдельные и общий SHA-256, отклоняет усечение/лишние байты и не держит целый пакет в RAM.
 - Versioned v2 installer с атомарным active pointer и rollback — реализован.
 - Brain Service поддерживает v2 package install/load/rollback; MainActivity сначала проверяет v2, затем fallback на v1.
 - Реальные веса и разрешённый обучающий корпус — отсутствуют; target-device performance не измерена.
