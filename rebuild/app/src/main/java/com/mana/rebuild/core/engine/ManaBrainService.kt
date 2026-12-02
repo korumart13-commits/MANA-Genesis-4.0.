@@ -26,6 +26,9 @@ class ManaBrainService : Service() {
     private val binder = LocalBinder()
     private val worker: ExecutorService = Executors.newSingleThreadExecutor()
     private val engine = ManaBrainEngine()
+    private val v2Installer by lazy {
+        ManaModelV2Installer(File(filesDir, "mana/models"))
+    }
     private val memoryStore by lazy {
         com.mana.rebuild.core.memory.ManaEncryptedMemoryStore(File(filesDir, "mana/memory"))
     }
@@ -47,16 +50,68 @@ class ManaBrainService : Service() {
             input.use { ManaModelInstaller(File(File(filesDir, "mana"), "models")).install(it) }
         }, worker)
 
-    /** Loads a previously installed checkpoint; never performs network access. */
+    /** Loads a previously installed MANAMDL1 checkpoint; never performs network access. */
     fun loadModel(): CompletableFuture<ManaBrainEngine.LoadResult> =
         CompletableFuture.supplyAsync({
             val file = modelFile
             if (!file.isFile) {
-                ManaBrainEngine.LoadResult.Rejected("Local MANA model file is missing")
+                ManaBrainEngine.LoadResult.Rejected("Local MANA v1 model file is missing")
             } else {
                 FileInputStream(file).use(engine::load)
             }
         }, worker)
+
+    /** Installs a tokenizer/checkpoint pair as an immutable, versioned v2 candidate. */
+    fun installModelV2(
+        checkpoint: InputStream,
+        tokenizer: InputStream
+    ): CompletableFuture<ManaModelV2Installer.InstallResult> =
+        CompletableFuture.supplyAsync({
+            checkpoint.use { checkpointStream ->
+                tokenizer.use { tokenizerStream ->
+                    v2Installer.install(checkpointStream, tokenizerStream)
+                }
+            }
+        }, worker)
+
+    /** Loads the active v2 version selected by its atomic pointer file. */
+    fun loadModelV2(): CompletableFuture<ManaBrainEngine.V2LoadResult> =
+        CompletableFuture.supplyAsync({
+            val directory = ManaModelV2Installer.activeVersionDirectory(
+                File(filesDir, "mana/models")
+            )
+            if (directory == null) {
+                ManaBrainEngine.V2LoadResult.Rejected("No active local MANA v2 model is installed")
+            } else {
+                val checkpoint = File(directory, ManaModelV2Installer.CHECKPOINT_FILE)
+                val tokenizer = File(directory, ManaModelV2Installer.TOKENIZER_FILE)
+                FileInputStream(checkpoint).use { checkpointStream ->
+                    FileInputStream(tokenizer).use { tokenizerStream ->
+                        engine.loadV2(checkpointStream, tokenizerStream)
+                    }
+                }
+            }
+        }, worker)
+
+    /** Rolls back to the previous immutable v2 version and reloads it. */
+    fun rollbackModelV2(): CompletableFuture<Boolean> = CompletableFuture.supplyAsync({
+        if (!v2Installer.rollback()) {
+            false
+        } else {
+            val directory = ManaModelV2Installer.activeVersionDirectory(
+                File(filesDir, "mana/models")
+            )
+            if (directory == null) {
+                false
+            } else {
+                FileInputStream(File(directory, ManaModelV2Installer.CHECKPOINT_FILE)).use { checkpoint ->
+                    FileInputStream(File(directory, ManaModelV2Installer.TOKENIZER_FILE)).use { tokenizer ->
+                        engine.loadV2(checkpoint, tokenizer) is ManaBrainEngine.V2LoadResult.Loaded
+                    }
+                }
+            }
+        }
+    }, worker)
 
     /** Reads encrypted local memory on the same serialized worker as model operations. */
     fun loadMemory(): CompletableFuture<com.mana.rebuild.core.memory.ManaEncryptedMemoryStore.ReadResult> =
@@ -117,7 +172,10 @@ class ManaBrainService : Service() {
         seed: Long = 1L
     ): CompletableFuture<MemoryAwareReply> = CompletableFuture.supplyAsync({
         val search = memoryRepository.search(query, nowEpochMs, limit = 5)
-        val context = contextBuilder.build(query, search, maxPromptTokens = 127, maxMemoryRecords = 3)
+        val promptBudget = ((engine.contextLength ?: 128) - 1).coerceAtLeast(1)
+        val context = contextBuilder.build(
+            query, search, maxPromptTokens = promptBudget, maxMemoryRecords = 3
+        )
         val response = engine.generateText(context.prompt, maxNewTokens, temperature, topK, seed)
         MemoryAwareReply(response, context.includedMemoryIds)
     }, worker)
