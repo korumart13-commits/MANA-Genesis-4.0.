@@ -105,7 +105,7 @@ class ManaSystemStatusActivity : Activity() {
         } else {
             entries += "Реестр возможностей MANA" to "Проверено записей: ${capabilityStatuses.size}"
             capabilityStatuses.forEach { status ->
-                entries += "Возможность: ${status.descriptor.id}" to
+                entries += "Проверка доступа: ${status.descriptor.id}" to
                     "${status.availability}" + (status.detail?.let { " — $it" } ?: "")
             }
         }
