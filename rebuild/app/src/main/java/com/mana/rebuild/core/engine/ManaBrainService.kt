@@ -31,6 +31,7 @@ class ManaBrainService : Service() {
     private val memoryRepository by lazy {
         com.mana.rebuild.core.memory.ManaMemoryRepository(memoryStore)
     }
+    private val contextBuilder by lazy { com.mana.rebuild.core.memory.ManaContextBuilder() }
 
     private val modelFile: File
         get() = File(File(File(filesDir, "mana"), "models"), "active.manamdl")
@@ -82,6 +83,29 @@ class ManaBrainService : Service() {
         approved: Boolean
     ): CompletableFuture<com.mana.rebuild.core.memory.ManaMemoryRepository.Result> =
         CompletableFuture.supplyAsync({ memoryRepository.setTrainingConsent(id, approved) }, worker)
+
+    data class MemoryAwareReply(
+        val text: String,
+        val usedMemoryIds: List<String>
+    )
+
+    /**
+     * Retrieves relevant local memories, builds a context bounded to the model's 128-byte-token
+     * window, and runs inference on the serialized worker. No data leaves the device.
+     */
+    fun generateWithMemory(
+        query: String,
+        nowEpochMs: Long,
+        maxNewTokens: Int = 32,
+        temperature: Float = 0.8f,
+        topK: Int = 20,
+        seed: Long = 1L
+    ): CompletableFuture<MemoryAwareReply> = CompletableFuture.supplyAsync({
+        val search = memoryRepository.search(query, nowEpochMs, limit = 5)
+        val context = contextBuilder.build(query, search, maxPromptTokens = 127, maxMemoryRecords = 3)
+        val response = engine.generateText(context.prompt, maxNewTokens, temperature, topK, seed)
+        MemoryAwareReply(response, context.includedMemoryIds)
+    }, worker)
 
     /** Runs inference away from the Android main thread. */
     fun generateText(
