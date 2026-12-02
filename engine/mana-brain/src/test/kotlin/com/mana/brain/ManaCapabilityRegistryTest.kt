@@ -120,4 +120,49 @@ class ManaCapabilityRegistryTest {
         }
         assertEquals(ManaCapabilityAvailability.BLOCKED, error.availability)
     }
+    @Test
+    fun inputAboveConfiguredLimitIsRejectedBeforeDispatch() = runBlocking {
+        val executor = FakeExecutor(
+            ManaCapabilityDescriptor(
+                "memory.search",
+                "Search memory",
+                ManaAccessMechanism.ANDROID_PUBLIC_API
+            )
+        )
+        val registry = ManaCapabilityRegistry(FakeAccess(), maxInputChars = 4)
+        registry.register(executor)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { registry.execute(executor.descriptor.id, "12345") }
+        }
+        assertEquals(0, executor.calls)
+    }
+
+    @Test
+    fun ownerConfirmationIsRecheckedImmediatelyBeforeDispatch() = runBlocking {
+        var confirmationChecks = 0
+        val access = object : ManaCapabilityAccess {
+            override fun isSupported(descriptor: ManaCapabilityDescriptor) = true
+            override fun missingGrants(descriptor: ManaCapabilityDescriptor) = emptySet<String>()
+            override fun hasOwnerConfirmation(capabilityId: String): Boolean =
+                ++confirmationChecks == 1
+        }
+        val executor = FakeExecutor(
+            ManaCapabilityDescriptor(
+                "updates.install_package",
+                "Install update",
+                ManaAccessMechanism.ANDROID_PUBLIC_API,
+                risk = ManaCapabilityRisk.EXTERNAL_SIDE_EFFECT
+            )
+        )
+        val registry = ManaCapabilityRegistry(access)
+        registry.register(executor)
+
+        assertThrows(ManaCapabilityDeniedException::class.java) {
+            runBlocking { registry.execute(executor.descriptor.id, "package") }
+        }
+        assertEquals(0, executor.calls)
+        assertEquals(2, confirmationChecks)
+    }
+
 }
