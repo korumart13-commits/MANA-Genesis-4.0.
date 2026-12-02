@@ -542,86 +542,241 @@ class MainActivity : Activity() {
         finally { cursor?.close() }
     }
 
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun panelBackground(): android.graphics.drawable.GradientDrawable =
+        android.graphics.drawable.GradientDrawable().apply {
+            setColor(0xFF102B50.toInt())
+            cornerRadius = dp(20).toFloat()
+            setStroke(dp(1), 0xFF1D4770.toInt())
+        }
+
+    private fun actionButton(label: String, primary: Boolean = false): Button =
+        Button(this).apply {
+            text = label
+            isAllCaps = false
+            textSize = 14f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setTextColor(if (primary) 0xFF061426.toInt() else 0xFFEAF4FF.toInt())
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                if (primary) intArrayOf(0xFF54C8F5.toInt(), 0xFF2D91D0.toInt())
+                else intArrayOf(0xFF173B63.toInt(), 0xFF123052.toInt())
+            ).apply {
+                cornerRadius = dp(14).toFloat()
+                if (!primary) setStroke(dp(1), 0xFF285783.toInt())
+            }
+            minHeight = dp(50)
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            stateListAnimator = null
+        }
+
+    private fun addSectionTitle(parent: LinearLayout, title: String, caption: String? = null) {
+        val heading = TextView(this).apply {
+            text = title
+            textSize = 17f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setTextColor(0xFFEAF4FF.toInt())
+        }
+        parent.addView(heading, LinearLayout.LayoutParams(-1, -2))
+        if (caption != null) {
+            val detail = TextView(this).apply {
+                text = caption
+                textSize = 12f
+                setTextColor(0xFF9FC7E8.toInt())
+                setPadding(0, dp(4), 0, dp(10))
+            }
+            parent.addView(detail, LinearLayout.LayoutParams(-1, -2))
+        }
+    }
+
+    private fun addGap(parent: LinearLayout, height: Int = 12) {
+        parent.addView(android.view.View(this), LinearLayout.LayoutParams(1, dp(height)))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = 0xFF071426.toInt()
+        window.navigationBarColor = 0xFF071426.toInt()
+        window.decorView.systemUiVisibility = 0
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(28, 28, 28, 28)
+            gravity = Gravity.TOP
+            setPadding(dp(20), dp(22), dp(20), dp(28))
             setBackgroundColor(0xFF071426.toInt())
         }
-        val title = TextView(this).apply {
-            text = "MANA GENESIS"; textSize = 26f; gravity = Gravity.CENTER
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val mark = TextView(this).apply {
+            text = "M"
+            gravity = Gravity.CENTER
+            textSize = 30f
+            typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD)
+            setTextColor(0xFF54C8F5.toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(0xFF102B50.toInt())
+                setStroke(dp(1), 0xFF347EB5.toInt())
+            }
+        }
+        header.addView(mark, LinearLayout.LayoutParams(dp(58), dp(58)))
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), 0, 0, 0)
+        }
+        brand.addView(TextView(this).apply {
+            text = "MANA GENESIS"
+            textSize = 22f
+            letterSpacing = 0.08f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             setTextColor(0xFFEAF4FF.toInt())
+        })
+        brand.addView(TextView(this).apply {
+            text = "ЛИЧНАЯ ЛОКАЛЬНАЯ СИСТЕМА"
+            textSize = 10f
+            letterSpacing = 0.13f
+            setTextColor(0xFF54C8F5.toInt())
+        })
+        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(header, LinearLayout.LayoutParams(-1, -2))
+        addGap(root, 22)
+
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(20), dp(18), dp(20))
+            background = panelBackground()
         }
+        hero.addView(TextView(this).apply {
+            text = "ТВОЙ ЦИФРОВОЙ МИР"
+            textSize = 11f
+            letterSpacing = 0.14f
+            setTextColor(0xFF54C8F5.toInt())
+        })
+        hero.addView(TextView(this).apply {
+            text = "Привет. Я MANA."
+            textSize = 25f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setTextColor(0xFFEAF4FF.toInt())
+            setPadding(0, dp(7), 0, dp(5))
+        })
+        hero.addView(TextView(this).apply {
+            text = "Локальный интеллект, память и инструменты управления — в одном месте."
+            textSize = 14f
+            setTextColor(0xFFB8D5EC.toInt())
+        })
+        root.addView(hero, LinearLayout.LayoutParams(-1, -2))
+        addGap(root, 14)
+
+        val brainCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = panelBackground()
+        }
+        addSectionTitle(brainCard, "MANA Brain", "Локальная модель работает на устройстве")
         statusView = TextView(this).apply {
-            text = "Подключение локального Brain…"; textSize = 16f; gravity = Gravity.CENTER
-            setTextColor(0xFFEAF4FF.toInt()); setPadding(0, 20, 0, 20)
+            text = "Подключение локального Brain…"
+            textSize = 13f
+            setTextColor(0xFFB8D5EC.toInt())
+            setPadding(0, dp(2), 0, dp(12))
         }
-        installButton = Button(this).apply {
-            text = "Установить модель (.manapack)"; isEnabled = false
+        brainCard.addView(statusView, LinearLayout.LayoutParams(-1, -2))
+        installButton = actionButton("УСТАНОВИТЬ МОДЕЛЬ (.MANAPACK)", true).apply {
+            isEnabled = false
             setOnClickListener { openModelPicker() }
         }
+        brainCard.addView(installButton, LinearLayout.LayoutParams(-1, -2))
+        root.addView(brainCard, LinearLayout.LayoutParams(-1, -2))
+        addGap(root, 14)
+
+        val chatCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = panelBackground()
+        }
+        addSectionTitle(chatCard, "Чат с MANA", "Общение без обязательного подключения к интернету")
         promptInput = EditText(this).apply {
-            hint = "Напиши сообщение MANA"
-            textSize = 16f
+            hint = "Напиши сообщение MANA…"
+            textSize = 15f
             setTextColor(0xFFEAF4FF.toInt())
-            setHintTextColor(0xFF9FC7E8.toInt())
+            setHintTextColor(0xFF82A9C9.toInt())
             setSingleLine(false)
             minLines = 2
             maxLines = 4
             isEnabled = false
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFF091B30.toInt())
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(1), 0xFF285783.toInt())
+            }
+            setPadding(dp(14), dp(12), dp(14), dp(12))
         }
-        sendButton = Button(this).apply {
-            text = "Отправить в MANA"; isEnabled = false
+        chatCard.addView(promptInput, LinearLayout.LayoutParams(-1, -2))
+        addGap(chatCard, 10)
+        sendButton = actionButton("ОТПРАВИТЬ", true).apply {
+            isEnabled = false
             setOnClickListener { sendPrompt() }
         }
-        rememberButton = Button(this).apply {
-            text = "Запомнить моё последнее сообщение"; isEnabled = false
+        chatCard.addView(sendButton, LinearLayout.LayoutParams(-1, -2))
+        rememberButton = actionButton("СОХРАНИТЬ ПОСЛЕДНЕЕ СООБЩЕНИЕ").apply {
+            isEnabled = false
             setOnClickListener { rememberLastPrompt() }
         }
-        memoryButton = Button(this).apply {
-            text = "Моя локальная память"; isEnabled = false
+        val rememberParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+        chatCard.addView(rememberButton, rememberParams)
+        responseView = TextView(this).apply {
+            text = "Здесь появится история диалога. История экрана не сохраняется после закрытия."
+            textSize = 13f
+            setTextColor(0xFFB8D5EC.toInt())
+            setPadding(0, dp(14), 0, dp(4))
+        }
+        chatCard.addView(responseView, LinearLayout.LayoutParams(-1, -2))
+        root.addView(chatCard, LinearLayout.LayoutParams(-1, -2))
+        addGap(root, 14)
+
+        val toolsCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = panelBackground()
+        }
+        addSectionTitle(toolsCard, "ИНСТРУМЕНТЫ MANA", "Память, дневник и поиск по локальным записям")
+        memoryButton = actionButton("МОЯ ЛОКАЛЬНАЯ ПАМЯТЬ").apply {
+            isEnabled = false
             setOnClickListener { showLocalMemory() }
         }
-        diaryButton = Button(this).apply {
-            text = "Запись в дневник"; isEnabled = false
+        toolsCard.addView(memoryButton, LinearLayout.LayoutParams(-1, -2))
+        diaryButton = actionButton("ЗАПИСЬ В ДНЕВНИК").apply {
+            isEnabled = false
             setOnClickListener { openDiaryEntry() }
         }
-        memorySearchButton = Button(this).apply {
-            text = "Найти в памяти"; isEnabled = false
+        toolsCard.addView(diaryButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        memorySearchButton = actionButton("НАЙТИ В ПАМЯТИ").apply {
+            isEnabled = false
             setOnClickListener { searchLocalMemory() }
         }
-        diagnosticsButton = Button(this).apply {
-            text = "Диагностика телефона (только чтение)"
+        toolsCard.addView(memorySearchButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        diagnosticsButton = actionButton("ДИАГНОСТИКА ТЕЛЕФОНА").apply {
             setOnClickListener { showDiagnostics() }
         }
-        responseView = TextView(this).apply {
-            text = "История этого экрана хранится только до закрытия приложения."
-            textSize = 15f
-            setTextColor(0xFFEAF4FF.toInt())
-            setPadding(0, 16, 0, 16)
-            gravity = Gravity.START
-        }
-        val note = TextView(this).apply {
-            text = "Модель и память работают локально. Интернет для чата не требуется."
-            textSize = 13f; gravity = Gravity.CENTER; setTextColor(0xFF9FC7E8.toInt())
-            setPadding(0, 12, 0, 0)
-        }
-        root.addView(title, LinearLayout.LayoutParams(-1, -2))
-        root.addView(statusView, LinearLayout.LayoutParams(-1, -2))
-        root.addView(installButton, LinearLayout.LayoutParams(-1, -2))
-        root.addView(promptInput, LinearLayout.LayoutParams(-1, -2))
-        root.addView(sendButton, LinearLayout.LayoutParams(-1, -2))
-        root.addView(rememberButton, LinearLayout.LayoutParams(-1, -2))
-        root.addView(memoryButton, LinearLayout.LayoutParams(-1, -2))
-        root.addView(diaryButton, LinearLayout.LayoutParams(-1, -2))
-        root.addView(memorySearchButton, LinearLayout.LayoutParams(-1, -2))
-        root.addView(diagnosticsButton, LinearLayout.LayoutParams(-1, -2))
-        root.addView(responseView, LinearLayout.LayoutParams(-1, -2))
-        root.addView(note, LinearLayout.LayoutParams(-1, -2))
+        toolsCard.addView(diagnosticsButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        root.addView(toolsCard, LinearLayout.LayoutParams(-1, -2))
+        addGap(root, 16)
+
+        root.addView(TextView(this).apply {
+            text = "MANA GENESIS  •  ЛОКАЛЬНО И ПОД ТВОИМ КОНТРОЛЕМ"
+            textSize = 10f
+            gravity = Gravity.CENTER
+            letterSpacing = 0.08f
+            setTextColor(0xFF7399B8.toInt())
+            setPadding(0, dp(8), 0, dp(8))
+        }, LinearLayout.LayoutParams(-1, -2))
+
         val scroll = ScrollView(this).apply {
             isFillViewport = true
+            clipToPadding = false
             setBackgroundColor(0xFF071426.toInt())
             addView(root, ViewGroup.LayoutParams(-1, -2))
         }
