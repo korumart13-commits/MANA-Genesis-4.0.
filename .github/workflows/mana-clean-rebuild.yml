@@ -65,9 +65,69 @@ jobs:
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MANA-clean-rebuild-debug-apk
+          name: MANA-clean-rebuild-debug-apk-api-${{ matrix.api-level }}
           path: |
             rebuild/app/build/outputs/apk/debug/app-debug.apk
             rebuild/app/build/outputs/apk/debug/app-debug.apk.sha256
           if-no-files-found: error
           retention-days: 14
+
+  build-installable-apk:
+    name: Package installable MANA Android APK
+    needs: verify-clean-app
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rebuild
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Assemble installable debug APK
+        run: gradle assembleDebug
+      - name: Build installer bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/MANA-Genesis-Installer
+          cp app/build/outputs/apk/debug/app-debug.apk dist/MANA-Genesis-Installer/MANA-Genesis-Installer.apk
+          cd dist/MANA-Genesis-Installer
+          sha256sum MANA-Genesis-Installer.apk > SHA256SUMS.txt
+          cat > INSTALL-RU.txt <<'EOF'
+          MANA Genesis — Android installer package
+
+          Состав:
+          - MANA-Genesis-Installer.apk — устанавливаемое Android-приложение MANA.
+          - SHA256SUMS.txt — контрольная сумма APK.
+
+          Установка:
+          1. Распакуйте этот архив.
+          2. Откройте MANA-Genesis-Installer.apk на Android.
+          3. Подтвердите установку в системном окне Android.
+          4. Запустите MANA Genesis.
+
+          Важно:
+          - Это отладочная (debug) сборка приложения, не прошивка MANA OS.
+          - Android обязательно показывает системное подтверждение установки.
+          - Приложение работает как оболочка локального MANA Brain.
+          - Обученная модель не включена: готового проверенного MANA checkpoint пока нет.
+          - Для загрузки Brain потребуется совместимый пакет .manapack, созданный инструментами MANA Model Lab.
+          - Установка не требует root и не меняет системные разделы телефона.
+          EOF
+          cd ../..
+          zip -qr MANA-Genesis-Installer.zip MANA-Genesis-Installer
+      - name: Verify installer archive
+        run: |
+          test -s dist/MANA-Genesis-Installer.zip
+          unzip -t dist/MANA-Genesis-Installer.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANA-Genesis-Android-Installer
+          path: rebuild/dist/MANA-Genesis-Installer.zip
+          if-no-files-found: error
+          retention-days: 30
