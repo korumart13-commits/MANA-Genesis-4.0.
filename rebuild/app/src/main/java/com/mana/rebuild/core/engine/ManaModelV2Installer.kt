@@ -5,6 +5,10 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
+import org.json.JSONObject
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
@@ -22,6 +26,72 @@ class ManaModelV2Installer(private val modelDirectory: File) {
             val tokenizerSha256: String
         ) : InstallResult
         data class Rejected(val reason: String) : InstallResult
+    }
+
+    /** Installs one MANAPKG2 file containing both the tokenizer and checkpoint. */
+    fun installPackage(packageInput: InputStream): InstallResult {
+        return try {
+            val packageBytes = readBounded(packageInput, MAX_PACKAGE_BYTES)
+            require(packageBytes.size >= 12) { "MANA package is shorter than its prefix" }
+            val buffer = ByteBuffer.wrap(packageBytes).order(ByteOrder.LITTLE_ENDIAN)
+            val magic = ByteArray(PACKAGE_MAGIC.size)
+            buffer.get(magic)
+            require(magic.contentEquals(PACKAGE_MAGIC)) { "Invalid MANAPKG2 magic" }
+            val headerLength = buffer.int
+            require(headerLength in 2..MAX_PACKAGE_HEADER_BYTES) {
+                "Invalid MANAPKG2 header length"
+            }
+            val payloadStart = 12L + headerLength
+            require(payloadStart <= packageBytes.size) { "Truncated MANAPKG2 header" }
+            val header = try {
+                JSONObject(String(
+                    packageBytes.copyOfRange(12, payloadStart.toInt()),
+                    StandardCharsets.UTF_8
+                ))
+            } catch (error: Exception) {
+                throw IllegalArgumentException("Invalid MANAPKG2 header JSON", error)
+            }
+            require(header.keys().asSequence().toSet() == PACKAGE_HEADER_KEYS) {
+                "MANAPKG2 header fields do not match schema"
+            }
+            require(header.getString("format") == "MANAPKG2" && header.getInt("version") == 2) {
+                "Unsupported MANAPKG2 version"
+            }
+            val tokenizerLength = header.getLong("tokenizer_length")
+            val checkpointLength = header.getLong("checkpoint_length")
+            require(tokenizerLength in 1..MAX_TOKENIZER_BYTES.toLong()) {
+                "Invalid MANAPKG2 tokenizer length"
+            }
+            require(checkpointLength in 12..MAX_CHECKPOINT_BYTES.toLong()) {
+                "Invalid MANAPKG2 checkpoint length"
+            }
+            val payload = packageBytes.copyOfRange(payloadStart.toInt(), packageBytes.size)
+            require(payload.size.toLong() == tokenizerLength + checkpointLength) {
+                "MANAPKG2 payload length mismatch or trailing bytes"
+            }
+            val tokenizerBytes = payload.copyOfRange(0, tokenizerLength.toInt())
+            val checkpointBytes = payload.copyOfRange(
+                tokenizerLength.toInt(), payload.size
+            )
+            val tokenizerHash = header.getString("tokenizer_sha256")
+            val checkpointHash = header.getString("checkpoint_sha256")
+            val payloadHash = header.getString("payload_sha256")
+            require(HASH_PATTERN.matches(tokenizerHash) &&
+                sha256(tokenizerBytes) == tokenizerHash
+            ) { "MANAPKG2 tokenizer SHA-256 mismatch" }
+            require(HASH_PATTERN.matches(checkpointHash) &&
+                sha256(checkpointBytes) == checkpointHash
+            ) { "MANAPKG2 checkpoint SHA-256 mismatch" }
+            require(HASH_PATTERN.matches(payloadHash) && sha256(payload) == payloadHash) {
+                "MANAPKG2 payload SHA-256 mismatch"
+            }
+            install(
+                ByteArrayInputStream(checkpointBytes),
+                ByteArrayInputStream(tokenizerBytes)
+            )
+        } catch (error: Exception) {
+            InstallResult.Rejected(error.message ?: "MANA package rejected")
+        }
     }
 
     fun install(checkpointInput: InputStream, tokenizerInput: InputStream): InstallResult {
@@ -125,6 +195,15 @@ class ManaModelV2Installer(private val modelDirectory: File) {
         private const val VERSION_PREFIX = "v2-"
         private const val MAX_CHECKPOINT_BYTES = 512 * 1024 * 1024 + 1024 * 1024 + 12
         private const val MAX_TOKENIZER_BYTES = 16 * 1024 * 1024
+        private const val MAX_CHECKPOINT_BYTES = 512 * 1024 * 1024 + 1024 * 1024 + 12
+        private const val MAX_PACKAGE_HEADER_BYTES = 64 * 1024
+        private const val MAX_PACKAGE_BYTES = MAX_CHECKPOINT_BYTES + MAX_TOKENIZER_BYTES + MAX_PACKAGE_HEADER_BYTES + 12
+        private val PACKAGE_MAGIC = "MANAPKG2".toByteArray(Charsets.US_ASCII)
+        private val HASH_PATTERN = Regex("^[0-9a-f]{64}$")
+        private val PACKAGE_HEADER_KEYS = setOf(
+            "format", "version", "tokenizer_length", "checkpoint_length",
+            "tokenizer_sha256", "checkpoint_sha256", "payload_sha256"
+        )
         private val VERSION_PATTERN = Regex("^v2-[0-9a-f]{64}$")
 
         fun activeVersionDirectory(modelDirectory: File): File? =
