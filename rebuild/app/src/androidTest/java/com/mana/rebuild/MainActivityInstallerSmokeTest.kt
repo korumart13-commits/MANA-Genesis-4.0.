@@ -39,6 +39,9 @@ class MainActivityInstallerSmokeTest {
                 val sendButton = root.getChildAt(4) as Button
                 assertEquals("Отправить в MANA", sendButton.text.toString())
                 assertFalse("Chat must stay disabled until a local model is loaded", sendButton.isEnabled)
+                val rememberButton = root.getChildAt(5) as Button
+                assertEquals("Запомнить моё последнее сообщение", rememberButton.text.toString())
+                assertFalse("Memory save must stay disabled until a local model and explicit prompt exist", rememberButton.isEnabled)
             }
         }
     }
