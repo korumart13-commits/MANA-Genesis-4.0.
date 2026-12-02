@@ -32,6 +32,7 @@ class MainActivity : Activity() {
     private lateinit var rememberButton: Button
     private lateinit var memoryButton: Button
     private lateinit var diaryButton: Button
+    private lateinit var memorySearchButton: Button
     private lateinit var responseView: TextView
     private var brainService: ManaBrainService? = null
     private var bound = false
@@ -112,6 +113,7 @@ class MainActivity : Activity() {
         rememberButton.isEnabled = modelReady && !installing && !generating && brainService != null && !lastUserPrompt.isNullOrBlank()
         memoryButton.isEnabled = !installing && !generating && brainService != null
         diaryButton.isEnabled = !installing && !generating && brainService != null
+        memorySearchButton.isEnabled = !installing && !generating && brainService != null
     }
 
     private fun sendPrompt() {
@@ -172,6 +174,69 @@ class MainActivity : Activity() {
     }
 
 
+
+
+    /** Searches encrypted on-device memories through the repository's offline lexical index. */
+    private fun searchLocalMemory() {
+        val service = brainService ?: return
+        val queryInput = EditText(this).apply {
+            hint = "Что найти в памяти?"
+            setSingleLine(true)
+            setPadding(32, 20, 32, 20)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Поиск по памяти MANA")
+            .setView(queryInput)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Найти") { _, _ ->
+                val query = queryInput.text.toString().trim()
+                if (query.isBlank()) {
+                    statusView.text = "Поиск памяти: введи запрос"
+                    return@setPositiveButton
+                }
+                memorySearchButton.isEnabled = false
+                service.searchMemory(query, System.currentTimeMillis(), limit = 30)
+                    .whenComplete { result, error ->
+                        runOnUiThread {
+                            memorySearchButton.isEnabled = brainService != null && !installing && !generating
+                            when {
+                                error != null -> statusView.text = "Поиск памяти: ошибка"
+                                result is com.mana.rebuild.core.memory.ManaMemoryRepository.SearchResult.Failure ->
+                                    statusView.text = "Поиск памяти: ${result.reason}"
+                                result is com.mana.rebuild.core.memory.ManaMemoryRepository.SearchResult.Success -> {
+                                    val hits = result.hits
+                                    if (hits.isEmpty()) {
+                                        AlertDialog.Builder(this)
+                                            .setTitle("Результаты поиска")
+                                            .setMessage("Совпадений не найдено.")
+                                            .setPositiveButton("Закрыть", null)
+                                            .show()
+                                    } else {
+                                        val labels = hits.map { hit ->
+                                            val preview = hit.record.content.replace(Regex("\\s+"), " ").take(100)
+                                            "${hit.record.kind.name} · ${hit.score}: $preview"
+                                        }.toTypedArray()
+                                        AlertDialog.Builder(this)
+                                            .setTitle("Найдено: ${hits.size}")
+                                            .setItems(labels) { _, index ->
+                                                val record = hits[index].record
+                                                AlertDialog.Builder(this)
+                                                    .setTitle(record.kind.name)
+                                                    .setMessage(record.content)
+                                                    .setPositiveButton("Закрыть", null)
+                                                    .show()
+                                            }
+                                            .setPositiveButton("Закрыть", null)
+                                            .show()
+                                    }
+                                }
+                                else -> statusView.text = "Поиск памяти: нет результата"
+                            }
+                        }
+                    }
+            }
+            .show()
+    }
 
     /** Adds a diary event only after the user explicitly writes and confirms it. */
     private fun openDiaryEntry() {
@@ -436,6 +501,10 @@ class MainActivity : Activity() {
             text = "Запись в дневник"; isEnabled = false
             setOnClickListener { openDiaryEntry() }
         }
+        memorySearchButton = Button(this).apply {
+            text = "Найти в памяти"; isEnabled = false
+            setOnClickListener { searchLocalMemory() }
+        }
         responseView = TextView(this).apply {
             text = "История этого экрана хранится только до закрытия приложения."
             textSize = 15f
@@ -456,6 +525,7 @@ class MainActivity : Activity() {
         root.addView(rememberButton, LinearLayout.LayoutParams(-1, -2))
         root.addView(memoryButton, LinearLayout.LayoutParams(-1, -2))
         root.addView(diaryButton, LinearLayout.LayoutParams(-1, -2))
+        root.addView(memorySearchButton, LinearLayout.LayoutParams(-1, -2))
         root.addView(responseView, LinearLayout.LayoutParams(-1, -2))
         root.addView(note, LinearLayout.LayoutParams(-1, -2))
         val scroll = ScrollView(this).apply {
