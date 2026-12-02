@@ -28,6 +28,8 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
       - name: Run MANA Brain and capability registry tests
         working-directory: launcher
         run: gradle --no-daemon :brain:test
