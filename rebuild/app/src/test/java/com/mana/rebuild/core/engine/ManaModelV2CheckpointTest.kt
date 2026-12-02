@@ -16,7 +16,10 @@ import java.security.MessageDigest
 class ManaModelV2CheckpointTest {
     private data class Fixture(val bytes: ByteArray, val tokenizerHash: String)
 
-    private fun fixture(extraPayload: ByteArray = byteArrayOf()): Fixture {
+    private fun fixture(
+        extraPayload: ByteArray = byteArrayOf(),
+        maxKvCacheBytes: Long = 1024 * 1024
+    ): Fixture {
         val config = ManaModelV2Checkpoint.Config(
             vocabularySize = 260,
             contextLength = 16,
@@ -27,7 +30,7 @@ class ManaModelV2CheckpointTest {
             feedForwardWidth = 32,
             bytesPerWeight = 4,
             maxWeightBytes = 1024 * 1024,
-            maxKvCacheBytes = 1024 * 1024
+            maxKvCacheBytes = maxKvCacheBytes
         )
         val shapes = ManaModelV2Checkpoint.expectedTensorShapes(config)
         val parameterCount = config.estimatedParameterCount()
@@ -179,6 +182,27 @@ class ManaModelV2CheckpointTest {
     }
 
     private fun firstContextLength(): Int = 16
+
+    @Test fun runtimeKvCacheQuotaIsReleasedOnClose() {
+        val cacheBytes = 2L * 1L * 2L * 16L * 4L * 4L
+        val model = ManaModelV2(
+            ManaModelV2Checkpoint.read(
+                ByteArrayInputStream(fixture(maxKvCacheBytes = cacheBytes).bytes)
+            )
+        )
+        val first = model.createKvCache()
+        assertThrows(IllegalArgumentException::class.java) {
+            model.createKvCache()
+        }
+        first.close()
+        first.close() // Closing twice is intentionally idempotent.
+        val second = model.createKvCache()
+        model.nextTokenLogits(1, second)
+        second.close()
+        assertThrows(IllegalStateException::class.java) {
+            model.nextTokenLogits(1, second)
+        }
+    }
 
     @Test fun rejectsKvCacheBudgetAboveSafetyCeiling() {
         val config = ManaModelV2Checkpoint.Config(
