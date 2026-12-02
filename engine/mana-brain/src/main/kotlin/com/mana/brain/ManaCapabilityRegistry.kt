@@ -64,6 +64,18 @@ interface ManaCapabilityExecutor {
     suspend fun execute(input: String): String
 }
 
+/** Status-only entry: reports Android access but does not implement the product action. */
+class ManaCapabilityProbe(
+    override val descriptor: ManaCapabilityDescriptor
+) : ManaCapabilityExecutor {
+    override suspend fun execute(input: String): String {
+        require(input.isBlank()) { "Capability access probes do not accept commands." }
+        throw UnsupportedOperationException(
+            "This entry reports access state only; no action handler is implemented."
+        )
+    }
+}
+
 /**
  * Implemented by the Android layer using PackageManager, RoleManager, AppOps,
  * AccessibilityManager and explicitly configured ADB/Device Owner state.
