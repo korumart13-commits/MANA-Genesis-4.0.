@@ -5,7 +5,8 @@ import java.security.MessageDigest
 /**
  * One-time, owner-confirmed authorization for a specific reviewed proposal and base commit.
  * This gate does not apply patches; it only decides whether a downstream, separately
- * implemented applier may proceed with this exact proposal.
+ * implemented applier may proceed with this exact proposal. Replay protection is
+ * process-local; a persistent owner approval ledger is still required for durable use.
  */
 data class EngineeringApplyApproval(
     val approvalId: String,
@@ -54,11 +55,18 @@ class EngineeringApplyApprovalGate(
         require(approval.proposalSha256 == sha256(proposal.unifiedDiff)) {
             "Approved proposal content does not match the reviewed diff."
         }
+        require(approval.approvedAtEpochMillis > 0L && nowEpochMillis > 0L) {
+            "Approval timestamps must be valid positive epoch values."
+        }
         require(approval.approvedAtEpochMillis <= nowEpochMillis) {
             "Approval timestamp is in the future."
         }
         require(nowEpochMillis - approval.approvedAtEpochMillis <= approvalLifetimeMillis) {
             "Approval expired; review and approve the proposal again."
+        }
+        val validatedPaths = EngineeringPatchPolicy.validate(proposal.unifiedDiff).changedPaths
+        require(validatedPaths == proposal.changedPaths) {
+            "Proposal path metadata does not match the reviewed diff."
         }
         require(consumedApprovalIds.add(approval.approvalId)) {
             "This approval has already been consumed."
@@ -67,7 +75,7 @@ class EngineeringApplyApprovalGate(
             approval.approvalId,
             approval.proposalSha256,
             approval.baseCommitSha,
-            proposal.changedPaths.toSet()
+            validatedPaths
         )
     }
 
@@ -77,6 +85,6 @@ class EngineeringApplyApprovalGate(
 
         fun sha256(value: String): String = MessageDigest.getInstance("SHA-256")
             .digest(value.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
 }
