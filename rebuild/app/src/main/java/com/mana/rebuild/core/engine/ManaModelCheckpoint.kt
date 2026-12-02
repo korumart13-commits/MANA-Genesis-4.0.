@@ -74,8 +74,8 @@ class ManaModelCheckpoint private constructor(
             }
 
             val expected = expectedTensorShapes()
-            val expectedParameters = expected.values.sumOf { shape -> shape.fold(1) { a, b -> a * b } }
-            require(parameterCount == expectedParameters) { "Checkpoint parameter count does not match architecture" }
+            val expectedParameters = expected.values.sumOf { shape -> shape.fold(1L) { acc, dim -> acc * dim.toLong() } }
+            require(parameterCount.toLong() == expectedParameters) { "Checkpoint parameter count does not match architecture" }
 
             val tensors = LinkedHashMap<String, FloatArray>(tensorCount)
             var seenParameters = 0
