@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -79,6 +81,12 @@ def main():
             assert "trailing bytes" in str(exc)
         else:
             raise AssertionError("evaluator accepted a checkpoint with trailing bytes")
+
+        artifact_dir = os.environ.get("MANA_SMOKE_ARTIFACT_DIR")
+        if artifact_dir:
+            destination = Path(artifact_dir)
+            destination.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(checkpoint, destination / "mana-smoke.mana")
 
         print(f"PASS torch={torch.__version__} checkpoint_bytes={checkpoint.stat().st_size}")
         print(f"PASS train_sha256={train_metrics['checkpoint_sha256']}")
