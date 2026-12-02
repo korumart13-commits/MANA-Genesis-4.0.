@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create a tiny deterministic MANAMDL2 checkpoint and Python logits for Kotlin parity."""
+"""Create deterministic MANAMDL2 and BPE tokenizer fixtures for Kotlin parity."""
 from __future__ import annotations
 
 import hashlib
@@ -9,6 +9,7 @@ from pathlib import Path
 
 import torch
 
+from mana_bpe_tokenizer import ManaBPETokenizer
 from mana_model_v2_checkpoint import export_checkpoint
 from model_v2 import ManaModelV2
 from model_v2_config import ModelV2Config
@@ -19,10 +20,21 @@ def main() -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
     checkpoint_path = output_dir / "mana-v2-parity.manamdl2"
     reference_path = output_dir / "mana-v2-reference.json"
+    tokenizer_path = output_dir / "mana-tokenizer-v2.json"
+
+    tokenizer_corpus = [
+        "MANA model tokenizer parity test",
+        "MANA model tokenizer parity test",
+        "локальная модель MANA",
+    ]
+    tokenizer = ManaBPETokenizer.train(tokenizer_corpus, vocab_size=300)
+    tokenizer.save(tokenizer_path)
+    tokenizer_text = "Привет MANA! 🧠"
+    tokenizer_ids = tokenizer.encode(tokenizer_text, add_bos=True, add_eos=True)
 
     torch.manual_seed(20261202)
     config = ModelV2Config(
-        vocab_size=300,
+        vocab_size=tokenizer.vocab_size,
         context_length=16,
         model_width=16,
         layer_count=2,
@@ -37,13 +49,14 @@ def main() -> None:
     tokens = [1, 4, 105, 106, 259]
     with torch.no_grad():
         logits = model(torch.tensor([tokens], dtype=torch.long))[0, -1].tolist()
-    tokenizer_hash = hashlib.sha256(b"MANA v2 parity fixture tokenizer v1").hexdigest()
-    checkpoint_info = export_checkpoint(model, tokenizer_hash, checkpoint_path)
+    checkpoint_info = export_checkpoint(model, tokenizer.sha256, checkpoint_path)
     reference = {
         "format": "MANA-V2-PYTHON-LOGITS-1",
-        "tokenizer_sha256": tokenizer_hash,
+        "tokenizer_sha256": tokenizer.sha256,
         "token_ids": tokens,
         "logits": logits,
+        "tokenizer_text": tokenizer_text,
+        "tokenizer_token_ids": tokenizer_ids,
         "checkpoint_sha256": checkpoint_info["checkpoint_sha256"],
     }
     reference_path.write_text(
@@ -52,10 +65,12 @@ def main() -> None:
     )
     print(json.dumps({
         "checkpoint": str(checkpoint_path),
+        "tokenizer": str(tokenizer_path),
         "reference": str(reference_path),
         "checkpoint_sha256": checkpoint_info["checkpoint_sha256"],
-        "tokenizer_sha256": tokenizer_hash,
+        "tokenizer_sha256": tokenizer.sha256,
         "logit_count": len(logits),
+        "tokenizer_vocab_size": tokenizer.vocab_size,
     }, indent=2))
 
 
