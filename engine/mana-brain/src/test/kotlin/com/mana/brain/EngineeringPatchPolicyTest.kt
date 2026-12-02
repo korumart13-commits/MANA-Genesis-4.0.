@@ -63,10 +63,10 @@ class EngineeringPatchPolicyTest {
 
     @Test fun rejectsExecutableModesSubmodulesAndNonSourceAssets() {
         assertFailsWith<IllegalArgumentException> {
-            EngineeringPatchPolicy.validate(diff() + "\\nnew file mode 100755")
+            EngineeringPatchPolicy.validate(diff() + "\nnew file mode 100755")
         }
         assertFailsWith<IllegalArgumentException> {
-            EngineeringPatchPolicy.validate(diff() + "\\nindex 1234567..abcdef0 160000")
+            EngineeringPatchPolicy.validate(diff() + "\nindex 1234567..abcdef0 160000")
         }
         assertFailsWith<IllegalArgumentException> {
             EngineeringPatchPolicy.validate(diff("launcher/app/src/main/assets/avatar.glb"))
