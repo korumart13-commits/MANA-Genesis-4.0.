@@ -49,7 +49,7 @@ class MainActivity : Activity() {
                         updateChatControls()
                         statusView.text = "MANA Brain v2: локальная модель загружена"
                     }
-                } else loadV1Fallback(connectedService)
+                } else loadPreviousV2OrFallback(connectedService)
             }
         }
         override fun onServiceDisconnected(name: ComponentName?) {
@@ -58,6 +58,26 @@ class MainActivity : Activity() {
             updateChatControls()
             installButton.isEnabled = false
             statusView.text = "MANA Brain: служба отключена"
+        }
+    }
+
+
+    /** If the active v2 model fails to load, restore the previous validated version. */
+    private fun loadPreviousV2OrFallback(service: ManaBrainService) {
+        statusView.post { statusView.text = "MANA: проверка предыдущей версии для восстановления…" }
+        service.rollbackModelV2().whenComplete { restored, rollbackError ->
+            if (rollbackError == null && restored == true) {
+                service.loadModelV2().whenComplete { result, loadError ->
+                    val ready = loadError == null && result is ManaBrainEngine.V2LoadResult.Loaded
+                    if (ready) {
+                        runOnUiThread {
+                            modelReady = true
+                            updateChatControls()
+                            statusView.text = "MANA восстановила предыдущую локальную версию модели"
+                        }
+                    } else loadV1Fallback(service)
+                }
+            } else loadV1Fallback(service)
         }
     }
 
@@ -143,13 +163,32 @@ class MainActivity : Activity() {
                     statusView.post { statusView.text = "Пакет проверен. Загрузка MANA Brain v2…" }
                     service.loadModelV2().whenComplete { loadResult, loadError ->
                         val ready = loadError == null && loadResult is ManaBrainEngine.V2LoadResult.Loaded
-                        val message = when {
-                            loadError != null -> "Пакет установлен, но загрузка завершилась ошибкой: ${loadError.message ?: "неизвестная ошибка"}"
-                            ready -> "MANA Brain v2: модель установлена и загружена"
-                            loadResult is ManaBrainEngine.V2LoadResult.Rejected -> "Пакет установлен, но модель не загрузилась: ${loadResult.reason}"
-                            else -> "Пакет установлен, состояние модели неизвестно"
+                        if (ready) {
+                            finishInstall("MANA Brain v2: модель установлена и загружена", true)
+                        } else {
+                            service.rollbackModelV2().whenComplete { restored, rollbackError ->
+                                if (rollbackError == null && restored == true) {
+                                    service.loadModelV2().whenComplete { previousResult, previousError ->
+                                        val recovered = previousError == null &&
+                                            previousResult is ManaBrainEngine.V2LoadResult.Loaded
+                                        val detail = when {
+                                            recovered -> "Новая модель не загрузилась; предыдущая версия восстановлена."
+                                            loadError != null -> "Ошибка загрузки модели: ${loadError.message ?: "неизвестная ошибка"}"
+                                            loadResult is ManaBrainEngine.V2LoadResult.Rejected -> loadResult.reason
+                                            else -> "Неизвестная ошибка загрузки модели"
+                                        }
+                                        finishInstall("MANA: $detail", recovered)
+                                    }
+                                } else {
+                                    val detail = when {
+                                        loadError != null -> loadError.message ?: "ошибка загрузки"
+                                        loadResult is ManaBrainEngine.V2LoadResult.Rejected -> loadResult.reason
+                                        else -> "неизвестная ошибка"
+                                    }
+                                    finishInstall("Пакет установлен, но модель не загрузилась: $detail", false)
+                                }
+                            }
                         }
-                        finishInstall(message, ready)
                     }
                 }
                 is ManaModelV2Installer.InstallResult.Rejected -> finishInstall("Пакет отклонён: ${result.reason}", false)
