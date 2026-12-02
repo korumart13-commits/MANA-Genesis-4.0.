@@ -17,7 +17,6 @@ on:
       - 'tools/validate_mana_gltf.py'
       - 'tools/validate_mana_brand_assets.py'
       - 'tools/validate_mana_installer_contract.py'
-      - 'tools/validate_mana_brand_assets.py'
       - 'tools/validate_mana_game_pack.py'
       - 'game/mana-xz-world/**'
       - 'game/minecraft-bedrock/**'
@@ -244,6 +243,8 @@ jobs:
           for model in launcher/app/src/main/assets/mana_avatar_genesis*.gltf; do
             python3 tools/validate_mana_gltf.py "$model"
           done
+      - name: Validate MANA launcher icon and 3D avatar wardrobe assets
+        run: python3 tools/validate_mana_brand_assets.py
       - name: Validate MANA XZ game companion package
         run: python3 tools/validate_mana_game_pack.py
       - name: Package standalone MANA XZ game source
