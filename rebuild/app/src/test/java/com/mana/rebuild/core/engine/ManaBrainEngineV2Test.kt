@@ -110,6 +110,67 @@ class ManaBrainEngineV2Test {
         assertEquals("", engine.generateText("MANA", maxNewTokens = 2, topK = 1))
     }
 
+    private fun packageBytes(pair: PairBytes): ByteArray {
+        val payload = pair.tokenizer + pair.checkpoint
+        val header = JSONObject()
+            .put("format", "MANAPKG2")
+            .put("version", 2)
+            .put("tokenizer_length", pair.tokenizer.size)
+            .put("checkpoint_length", pair.checkpoint.size)
+            .put("tokenizer_sha256", sha256(pair.tokenizer))
+            .put("checkpoint_sha256", sha256(pair.checkpoint))
+            .put("payload_sha256", sha256(payload))
+        val headerBytes = header.toString().toByteArray(Charsets.UTF_8)
+        return ByteArrayOutputStream().apply {
+            write("MANAPKG2".toByteArray(Charsets.US_ASCII))
+            write(ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(headerBytes.size).array())
+            write(headerBytes)
+            write(payload)
+        }.toByteArray()
+    }
+
+    @Test fun singleFilePackageInstallsAndActivatesV2Pair() {
+        val directory = Files.createTempDirectory("mana-v2-package").toFile()
+        try {
+            val installer = ManaModelV2Installer(directory)
+            val pair = validPair(withMerge = true)
+            val result = installer.installPackage(ByteArrayInputStream(packageBytes(pair)))
+            assertTrue(result is ManaModelV2Installer.InstallResult.Installed)
+            val active = ManaModelV2Installer.activeVersionDirectory(directory)!!
+            val engine = ManaBrainEngine()
+            val loaded = engine.loadV2(
+                java.io.FileInputStream(File(active, ManaModelV2Installer.CHECKPOINT_FILE)),
+                java.io.FileInputStream(File(active, ManaModelV2Installer.TOKENIZER_FILE))
+            )
+            assertTrue(loaded is ManaBrainEngine.V2LoadResult.Loaded)
+            assertEquals(2, engine.modelVersion)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun corruptedSingleFilePackageDoesNotChangeActivePointer() {
+        val directory = Files.createTempDirectory("mana-v2-package-corrupt").toFile()
+        try {
+            val installer = ManaModelV2Installer(directory)
+            val pair = validPair()
+            assertTrue(installer.installPackage(
+                ByteArrayInputStream(packageBytes(pair))
+            ) is ManaModelV2Installer.InstallResult.Installed)
+            val pointer = File(directory, ManaModelV2Installer.ACTIVE_POINTER).readText()
+            val damaged = packageBytes(validPair(withMerge = true)).copyOf().also {
+                it[it.lastIndex] = (it.last().toInt() xor 1).toByte()
+            }
+            assertTrue(installer.installPackage(
+                ByteArrayInputStream(damaged)
+            ) is ManaModelV2Installer.InstallResult.Rejected)
+            assertEquals(pointer, File(directory, ManaModelV2Installer.ACTIVE_POINTER).readText())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun installerPublishesImmutablePairAndRollbackRestoresPreviousVersion() {
         val directory = Files.createTempDirectory("mana-v2-install").toFile()
         try {
