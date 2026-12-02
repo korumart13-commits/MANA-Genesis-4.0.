@@ -1144,7 +1144,8 @@ class MainActivity : Activity() {
             preferences.edit().putString("last_plan", com.google.gson.Gson().toJson(plan)).apply()
         }
 
-        val createButton = action("СОЗДАТЬ ПЛАН") {
+        lateinit var createButton: TextView
+        createButton = action("СОЗДАТЬ ПЛАН") {
             val task = taskInput.text.toString().trim()
             if (task.isBlank()) {
                 showMessage("Сначала опиши задачу.")
@@ -1161,15 +1162,15 @@ class MainActivity : Activity() {
                 showMessage("MANA Engine пока не готов. Открой экран ещё раз после запуска движка.")
                 return@action
             }
-            isEnabled = false
-            text = "АНАЛИЗИРУЮ…"
+            createButton.isEnabled = false
+            createButton.text = "АНАЛИЗИРУЮ…"
             Thread({
                 val result = runCatching {
                     runBlocking { binder.createTaskPlan(task, deadline, cloudConsent.isChecked, sensitive.isChecked) }
                 }
                 runOnUiThread {
-                    isEnabled = true
-                    text = "СОЗДАТЬ ПЛАН"
+                    createButton.isEnabled = true
+                    createButton.text = "СОЗДАТЬ ПЛАН"
                     result.onSuccess(::renderPlan).onFailure { error ->
                         showMessage("Не удалось создать план: " + (error.message ?: "ошибка движка"))
                     }
