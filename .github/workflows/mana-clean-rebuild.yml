@@ -1,6 +1,12 @@
 name: MANA clean rebuild
 
 on:
+  push:
+    branches:
+      - mana-android-installer-ci-20261202
+    paths:
+      - "rebuild/**"
+      - ".github/workflows/mana-clean-rebuild.yml"
   pull_request:
     paths:
       - "rebuild/**"
@@ -53,7 +59,8 @@ jobs:
           api-level: ${{ matrix.api-level }}
           arch: x86_64
           disable-animations: true
-          emulator-boot-timeout: 900
+          emulator-boot-timeout: 1200
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
           pre-emulator-launch-script: adb start-server
           script: cd rebuild && gradle connectedDebugAndroidTest
       - name: Assemble debug APK
@@ -65,9 +72,324 @@ jobs:
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MANA-clean-rebuild-debug-apk
+          name: MANA-clean-rebuild-debug-apk-api-${{ matrix.api-level }}
           path: |
             rebuild/app/build/outputs/apk/debug/app-debug.apk
             rebuild/app/build/outputs/apk/debug/app-debug.apk.sha256
           if-no-files-found: error
           retention-days: 14
+
+  build-installable-apk:
+    name: Package installable MANA Android APK
+    needs: verify-clean-app
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rebuild
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools"
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Assemble installable debug APK
+        run: gradle assembleDebug
+      - name: Build installer bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/MANA-Genesis-Installer
+          cp app/build/outputs/apk/debug/app-debug.apk dist/MANA-Genesis-Installer/MANA-Genesis-Installer.apk
+          cd dist/MANA-Genesis-Installer
+          sha256sum MANA-Genesis-Installer.apk > SHA256SUMS.txt
+          cat > INSTALL-RU.txt <<'EOF'
+          MANA Genesis — Android installer package
+
+          Состав:
+          - MANA-Genesis-Installer.apk — устанавливаемое Android-приложение MANA.
+          - SHA256SUMS.txt — контрольная сумма APK.
+
+          Установка:
+          1. Распакуйте этот архив.
+          2. Откройте MANA-Genesis-Installer.apk на Android.
+          3. Подтвердите установку в системном окне Android.
+          4. Запустите MANA Genesis.
+
+          Важно:
+          - Это отладочная (debug) сборка приложения, не прошивка MANA OS.
+          - Android обязательно показывает системное подтверждение установки.
+          - Приложение работает как оболочка локального MANA Brain.
+          - Обученная модель не включена: готового проверенного MANA checkpoint пока нет.
+          - Для загрузки Brain потребуется совместимый пакет .manapack, созданный инструментами MANA Model Lab.
+          - Установка не требует root и не меняет системные разделы телефона.
+          EOF
+      - name: Verify installer files
+        run: |
+          test -s dist/MANA-Genesis-Installer/MANA-Genesis-Installer.apk
+          test -s dist/MANA-Genesis-Installer/SHA256SUMS.txt
+          cd dist/MANA-Genesis-Installer && sha256sum --check SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANA-Genesis-Android-Installer
+          path: rebuild/dist/MANA-Genesis-Installer/
+          if-no-files-found: error
+          retention-days: 30
+
+  build-installable-apk-candidate:
+    name: Build MANA Android installer candidate
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rebuild
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools"
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Assemble candidate APK
+        run: gradle assembleDebug
+      - name: Prepare candidate installer package
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/MANA-Genesis-Installer-CANDIDATE
+          cp app/build/outputs/apk/debug/app-debug.apk dist/MANA-Genesis-Installer-CANDIDATE/MANA-Genesis-Installer-CANDIDATE.apk
+          cd dist/MANA-Genesis-Installer-CANDIDATE
+          sha256sum MANA-Genesis-Installer-CANDIDATE.apk > SHA256SUMS.txt
+          cat > INSTALL-RU.txt <<'EOF'
+          MANA Genesis — установочный APK-кандидат
+
+          Этот APK-кандидат проверен на успешную сборку и контрольную сумму.
+          Kotlin unit-тесты, Android Keystore и UI smoke-тесты API 29/33/36 проверяются отдельными заданиями CI.
+
+          Установка:
+          1. Откройте APK на Android.
+          2. Разрешите установку для используемого файлового приложения, если Android спросит.
+          3. Подтвердите установку в системном окне.
+          4. Запустите MANA Genesis.
+
+          Важно:
+          - Это debug APK приложения, не прошивка MANA OS.
+          - Это не подписанный релизный APK.
+          - Android требует системного подтверждения установки.
+          - Обученная MANA-модель в пакет не включена: проверенного обученного checkpoint пока нет.
+          - Совместимый .manapack можно импортировать из приложения.
+          - Root не требуется; системные разделы телефона не меняются.
+          EOF
+      - name: Verify candidate APK and checksum
+        run: |
+          test -s dist/MANA-Genesis-Installer-CANDIDATE/MANA-Genesis-Installer-CANDIDATE.apk
+          cd dist/MANA-Genesis-Installer-CANDIDATE
+          sha256sum --check SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANA-Genesis-Android-Installer-CANDIDATE
+          path: rebuild/dist/MANA-Genesis-Installer-CANDIDATE/
+          if-no-files-found: error
+          retention-days: 30
+
+  build-experimental-manapack:
+    name: Train and package experimental MANA bootstrap model
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rebuild
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install CPU training runtime
+        run: python -m pip install --disable-pip-version-check torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+      - name: Train tokenizer from original bootstrap corpus
+        env:
+          PYTHONPATH: model-lab
+        run: |
+          mkdir -p dist/MANA-Experimental-Bootstrap
+          python model-lab/train_bpe_tokenizer.py \
+            --data model-lab/bootstrap-corpus/train.ru.txt \
+            --out dist/MANA-Experimental-Bootstrap/tokenizer.json \
+            --vocab-size 300
+      - name: Train small local model from scratch
+        env:
+          PYTHONPATH: model-lab
+        run: |
+          python model-lab/train_model_v2.py \
+            --train-data model-lab/bootstrap-corpus/train.ru.txt \
+            --validation-data model-lab/bootstrap-corpus/validation.ru.txt \
+            --tokenizer dist/MANA-Experimental-Bootstrap/tokenizer.json \
+            --out dist/MANA-Experimental-Bootstrap/bootstrap.manamdl2 \
+            --report dist/MANA-Experimental-Bootstrap/TRAINING-REPORT.json \
+            --steps 50 --batch-size 2 --learning-rate 0.001 \
+            --seed 20261202 --eval-interval 10 --context 64 \
+            --width 32 --layers 1 --query-heads 4 --kv-heads 2 \
+            --ffn-width 64 --max-weight-mib 16 --device cpu
+      - name: Build and verify installable MANAPKG2
+        env:
+          PYTHONPATH: model-lab
+        run: |
+          python model-lab/package_model_v2.py \
+            --tokenizer dist/MANA-Experimental-Bootstrap/tokenizer.json \
+            --checkpoint dist/MANA-Experimental-Bootstrap/bootstrap.manamdl2 \
+            --out dist/MANA-Experimental-Bootstrap/MANA-Experimental-Bootstrap.manapack
+          cd dist/MANA-Experimental-Bootstrap
+          sha256sum MANA-Experimental-Bootstrap.manapack > SHA256SUMS.txt
+          cat > STATUS-RU.txt <<'EOF'
+          ЭКСПЕРИМЕНТАЛЬНЫЙ ПАКЕТ MANA — НЕ ПОЛНОЦЕННЫЙ ИИ
+          
+          Этот .manapack создан обучением собственной маленькой модели с нуля
+          на ограниченном оригинальном техническом корпусе из репозитория.
+          
+          Назначение: проверить формат MANAPKG2, импорт в Android-приложение,
+          совместимость токенизатора/весов и запуск локального runtime.
+          
+          Ограничения:
+          - это микромодель с 1 слоем и шириной 32, не разговорный ассистент;
+          - качество ответов крайне низкое и не предназначено для реальных задач;
+          - модель не имеет знаний за пределами маленького обучающего корпуса;
+          - успешная упаковка не доказывает работу на целевом realme RMX5566;
+          - это не MANA OS и не системная прошивка.
+          
+          Не используйте как основную модель. Устанавливайте только для теста
+          цепочки импорта; перед тестом сохраните возможность вернуться к старой модели.
+          EOF
+          sha256sum --check SHA256SUMS.txt
+          test -s MANA-Experimental-Bootstrap.manapack
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANA-Experimental-Bootstrap-Manapack
+          path: rebuild/dist/MANA-Experimental-Bootstrap/
+          if-no-files-found: error
+          retention-days: 30
+
+  verify-bootstrap-manapack-on-android:
+    name: Import experimental MANAPKG2 and run MANA inference on Android
+    needs: build-experimental-manapack
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: MANA-Experimental-Bootstrap-Manapack
+          path: rebuild/bootstrap-artifact
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools"
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Verify package fixture
+        run: test -s rebuild/bootstrap-artifact/MANA-Experimental-Bootstrap.manapack
+      - name: Stage experimental model fixture
+        run: |
+          mkdir -p rebuild/app/src/androidTest/assets
+          cp rebuild/bootstrap-artifact/MANA-Experimental-Bootstrap.manapack rebuild/app/src/androidTest/assets/
+      - name: Install package and execute local model on API 36 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+        with:
+          api-level: 36
+          arch: x86_64
+          disable-animations: true
+          emulator-boot-timeout: 1200
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          script: cd rebuild && gradle connectedDebugAndroidTest
+
+  package-single-file-mana-xz:
+    name: Package one-file MANA XZ bundle
+    needs:
+      - verify-clean-app
+      - build-installable-apk-candidate
+      - build-experimental-manapack
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: MANA-Genesis-Android-Installer-CANDIDATE
+          path: staging/app
+      - uses: actions/download-artifact@v4
+        with:
+          name: MANA-Experimental-Bootstrap-Manapack
+          path: staging/model
+      - name: Assemble single-file MANA XZ bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/MANA-XZ
+          cp staging/app/MANA-Genesis-Installer-CANDIDATE.apk dist/MANA-XZ/MANA-Genesis-Installer.apk
+          cp staging/model/MANA-Experimental-Bootstrap.manapack dist/MANA-XZ/MANA-Experimental-Bootstrap.manapack
+          cp staging/model/TRAINING-REPORT.json dist/MANA-XZ/TRAINING-REPORT.json
+          cp staging/model/STATUS-RU.txt dist/MANA-XZ/MODEL-LIMITATIONS-RU.txt
+          cp staging/app/SHA256SUMS.txt dist/MANA-XZ/APK-SHA256SUMS.txt
+          cp staging/model/SHA256SUMS.txt dist/MANA-XZ/MODEL-SHA256SUMS.txt
+          git archive --format=zip --output=dist/MANA-XZ/MANA-Genesis-4.0-SOURCE.zip HEAD
+          cat > dist/MANA-XZ/УСТАНОВКА-RU.txt <<'EOF'
+          MANA XZ — единый комплект проекта MANA Genesis 4.0
+
+          ВНУТРИ:
+          - MANA-Genesis-Installer.apk — Android-приложение MANA.
+          - MANA-Experimental-Bootstrap.manapack — экспериментальная микромодель.
+          - MANA-Genesis-4.0-SOURCE.zip — исходный код текущего commit.
+          - TRAINING-REPORT.json — отчёт обучения микромодели.
+          - MODEL-LIMITATIONS-RU.txt — ограничения модели.
+          - *SHA256SUMS.txt — контрольные суммы APK и модели.
+
+          УСТАНОВКА:
+          1. Распакуйте этот единый ZIP-файл.
+          2. Установите MANA-Genesis-Installer.apk обычным способом Android.
+          3. Откройте MANA Genesis и нажмите «Установить модель».
+          4. Выберите MANA-Experimental-Bootstrap.manapack из этой папки.
+          5. Android может запросить системное подтверждение установки APK.
+
+          ВАЖНО:
+          Это единый архив материалов, а не бесшовная прошивка и не системная MANA OS.
+          Android не разрешает обычному приложению незаметно устанавливать APK или
+          изменять системные разделы. Установка приложения и импорт модели требуют
+          действий пользователя.
+
+          Встроенная модель — крайне маленькая экспериментальная микромодель,
+          обученная с нуля на ограниченном корпусе. Она предназначена только для
+          проверки импорта и локального запуска, а не для полноценного общения.
+          Она не является законченной MANA Brain. Полноценная обученная модель
+          пока не создана. Не считайте этот архив завершённой ОС.
+          EOF
+          (
+            cd dist/MANA-XZ
+            sha256sum MANA-Genesis-Installer.apk MANA-Experimental-Bootstrap.manapack MANA-Genesis-4.0-SOURCE.zip > SHA256SUMS-ALL.txt
+            sha256sum --check SHA256SUMS-ALL.txt
+          )
+          cd dist
+          zip -qr MANA-XZ-Genesis-4.0-ALL-IN-ONE.zip MANA-XZ
+          unzip -t MANA-XZ-Genesis-4.0-ALL-IN-ONE.zip
+          test -s MANA-XZ-Genesis-4.0-ALL-IN-ONE.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANA-XZ-Genesis-4.0-ALL-IN-ONE
+          path: dist/MANA-XZ-Genesis-4.0-ALL-IN-ONE.zip
+          if-no-files-found: error
+          retention-days: 30
