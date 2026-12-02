@@ -18,21 +18,21 @@ class ManaModelV2(private val checkpoint: ManaModelV2Checkpoint) {
     private val kvHeads = config.keyValueHeads
     private val groups = config.groups
     private val vocab = config.vocabularySize
-    private val tokenEmbedding = checkpoint.tensor("token_embedding.weight")
-    private val finalNorm = checkpoint.tensor("final_norm.weight")
-    private val lmHead = checkpoint.tensor("lm_head.weight")
+    private val tokenEmbedding = checkpoint.tensorView("token_embedding.weight")
+    private val finalNorm = checkpoint.tensorView("final_norm.weight")
+    private val lmHead = checkpoint.tensorView("lm_head.weight")
     private val layers = (0 until config.layerCount).map { index ->
         val prefix = "layers." + index + "."
         LayerWeights(
-            attentionNorm = checkpoint.tensor(prefix + "attention_norm.weight"),
-            q = checkpoint.tensor(prefix + "attention.q_proj.weight"),
-            k = checkpoint.tensor(prefix + "attention.k_proj.weight"),
-            v = checkpoint.tensor(prefix + "attention.v_proj.weight"),
-            o = checkpoint.tensor(prefix + "attention.o_proj.weight"),
-            ffnNorm = checkpoint.tensor(prefix + "ffn_norm.weight"),
-            gate = checkpoint.tensor(prefix + "feed_forward.gate_proj.weight"),
-            up = checkpoint.tensor(prefix + "feed_forward.up_proj.weight"),
-            down = checkpoint.tensor(prefix + "feed_forward.down_proj.weight")
+            attentionNorm = checkpoint.tensorView(prefix + "attention_norm.weight"),
+            q = checkpoint.tensorView(prefix + "attention.q_proj.weight"),
+            k = checkpoint.tensorView(prefix + "attention.k_proj.weight"),
+            v = checkpoint.tensorView(prefix + "attention.v_proj.weight"),
+            o = checkpoint.tensorView(prefix + "attention.o_proj.weight"),
+            ffnNorm = checkpoint.tensorView(prefix + "ffn_norm.weight"),
+            gate = checkpoint.tensorView(prefix + "feed_forward.gate_proj.weight"),
+            up = checkpoint.tensorView(prefix + "feed_forward.up_proj.weight"),
+            down = checkpoint.tensorView(prefix + "feed_forward.down_proj.weight")
         )
     }
 
