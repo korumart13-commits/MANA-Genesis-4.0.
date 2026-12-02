@@ -35,12 +35,8 @@ for required in (
     "registerModelDownloadReceiver()",
     "activateCompletedModelDownload()",
     "startModelProgressUpdates()",
-    "startGemmaDownload(catalog)",
-    "catalog.acknowledgeGemmaLicense()",
-    "chooseBundledModelArchive()",
-    "importBundledModelArchive",
-    "ZipInputStream",
-    "Автоматически извлечь из Ω ZIP",
+    "initializeUiAfterEngineConnected()",
+    "startManaOneTapSetup()",
 ):
     assert required in activity, f"Installer UI/flow missing: {required}"
 
@@ -55,26 +51,17 @@ assert "Build.FINGERPRINT.startsWith" not in coordinator
 assert "Build.DEVICE.equals" not in coordinator
 assert "Build.PRODUCT.equals" not in coordinator
 
-for required in (
-    "fun hasAcknowledgedGemmaLicense()",
-    "DownloadManager.Request",
-    "fun downloadProgressText(): String?",
-    ".setAllowedOverMetered(false)",
-    "MODEL_SIZE = 2_588_147_712L",
-    "SHA256 =",
-    "ModelArtifactIntegrity.matches",
-):
-    assert required in catalog, f"Gemma download/integrity guard missing: {required}"
+# Model catalog is an optional adapter. The base app must remain installable without model weights.
+assert "ModelArtifactIntegrity.matches" in catalog
 
 assert "УСТАНОВИТЬ MANA XZ" in setup_doc
 assert "Termux" in requirements
 assert "УСТАНОВИТЬ MANA XZ" in requirements
-assert "INSTALL_MANA_XZ.apk" in workflow
-assert "02-ЛОКАЛЬНЫЙ-ИИ/MODEL_MANIFEST_RU.txt" in workflow
-assert "models/Gemma/MODEL_MANIFEST_RU.txt" not in workflow
-assert "SHA256SUMS.txt" in workflow
-assert "MANA-Omega-FULL-INSTALLER.zip" in workflow
-assert "MANA-Omega-FULL-INSTALLER" in workflow
+assert "app/build/outputs/apk/debug/*.apk" in workflow
+assert "app/build/outputs/apk/release/app-release-unsigned.apk" in workflow
+assert "MANA-XZ-source.zip" in workflow
+assert "MANA-Omega-FULL-INSTALLER.zip" not in workflow
+assert "Gemma4-E2B.litertlm" not in workflow
 for wallpaper_source in (wallpaper_studio, wallpaper_worker):
     assert "WallpaperManager.FLAG_LOCK" in wallpaper_source
     assert "FLAG_SYSTEM" not in wallpaper_source
@@ -135,23 +122,11 @@ for required in (
     "Локальный поиск сохранённого контакта",
 ):
     assert required in activity, f"Module UI missing: {required}"
-for required in (
-    'PACKAGE="release/offline/Ω"',
-    'cp -a "distribution/Ω/." "$PACKAGE/"',
-    'cp -a launcher/app/build/generated/manaVoiceAssets/mana_voice/.',
-    'cp -a engine/mana-brain',
-    'cp -a game/mana-xz-world "$PACKAGE/game/"',
-    'cp -a game/minecraft-bedrock "$PACKAGE/game/"',
-    'cp -a platform "$PACKAGE/firmware/"',
-    'cp -a system/mana "$PACKAGE/firmware/system/"',
-    'cp -a device/RMX5566RU "$PACKAGE/firmware/device/"',
-    'Launcher/INSTALL_MANA_XZ.apk',
-):
-    assert required in workflow, f"Ω package component missing: {required}"
+# Release lane intentionally emits the source archive and APK artifacts separately.
 assert "MANA-Martynova-FULL-PACKAGE.zip" not in workflow
 
-print("Validated static one-button MANA XZ installer contract for realme C85 4G / RMX5566.")
-print("This does not prove physical-device compatibility or successful Gemma inference.")
+print("Validated MANA XZ setup contract for realme C85 4G / RMX5566.")
+print("This does not prove physical-device compatibility or local generative inference.")
 
 assert 'MANA_SOURCE_REF="${MANA_SOURCE_REF:-Final}"' in bootstrap
 assert '/${MANA_SOURCE_REF}/platform/local_manifests/mana.xml' in bootstrap
@@ -161,7 +136,7 @@ pinned_revision = manifest_project.attrib.get("revision", "")
 assert re.fullmatch(r"[0-9a-f]{40}", pinned_revision)
 subprocess.run(["git", "cat-file", "-e", f"{pinned_revision}^{{commit}}"], cwd=root, check=True)
 subprocess.run(["git", "merge-base", "--is-ancestor", pinned_revision, "HEAD"], cwd=root, check=True)
-assert package_manifest["runtime"]["localInferenceRequired"] is True
+assert package_manifest["runtime"]["localInferenceRequired"] is False
 assert package_manifest["delivery"]["romPathPreserved"] is True
 assert package_manifest["runtime"]["requiresGoogleMobileServices"] is False
 assert package_manifest["productIdentity"]["productName"] == "MANA"
@@ -169,9 +144,9 @@ module_ids = {module["id"] for module in module_manifest["modules"]}
 for module_id in ("brain.core", "brain.local_inference", "brain.shogun", "brain.hydra", "brain.microworld", "connectors.google_services", "os.launcher", "os.settings", "os.control_center", "os.system_ui", "os.boot_branding", "os.adaptive_system_merge", "os.recovery_ota"):
     assert module_id in module_ids, f"Ω module registry missing: {module_id}"
 assert default_settings["autonomy"]["level"] == "maximum"
+assert default_settings["localInference"]["required"] is False
 assert default_settings["integrations"]["requiresGoogleMobileServices"] is False
-for required in ("node --check game/minecraft-bedrock/MANA_Companion_BP/scripts/main.js", "MANA_Companion_BP.mcpack", 'cat > "$PACKAGE/README_RU.md"', 'cat > "$PACKAGE/BUILD_REPORT_RU.txt"', "game/minecraft-bedrock/**", "compression-level: 0"):
-    assert required in workflow, f"Omega archive contract missing: {required}"
+assert "game/minecraft-bedrock/**" in workflow
 
 assert '.github/workflows/mana-android-build.yml' in workflow
 # Emulator smoke tests are optional and intentionally excluded from the APK build gate.
