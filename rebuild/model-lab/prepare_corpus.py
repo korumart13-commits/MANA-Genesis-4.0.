@@ -15,6 +15,8 @@ from pathlib import Path
 from typing import Any
 
 MAX_RECORD_BYTES = 64 * 1024
+MAX_RECORDS_FILE_BYTES = 64 * 1024 * 1024
+MAX_MANIFEST_BYTES = 4 * 1024 * 1024
 MAX_CORPUS_BYTES = 32 * 1024 * 1024
 REQUIRED_SOURCE_FIELDS = ("source_id", "origin", "license", "license_url", "collected_at", "source_file", "sha256")
 SECRET_PATTERNS = (
@@ -37,6 +39,8 @@ def _sha256(data: bytes) -> str:
 
 def _load_json(path: Path) -> Any:
     try:
+        if path.stat().st_size > MAX_MANIFEST_BYTES:
+            raise DatasetError(f"manifest exceeds {MAX_MANIFEST_BYTES} bytes: {path}")
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise DatasetError(f"cannot read valid UTF-8 JSON from {path}: {exc}") from exc
@@ -102,6 +106,8 @@ def build_corpus(records_path: Path, sources_path: Path) -> tuple[bytes, dict[st
     duplicates = 0
     source_counts: dict[str, int] = {}
     try:
+        if records_path.stat().st_size > MAX_RECORDS_FILE_BYTES:
+            raise DatasetError(f"records file exceeds {MAX_RECORDS_FILE_BYTES} bytes")
         raw_lines = records_path.read_bytes().splitlines()
     except OSError as exc:
         raise DatasetError(f"cannot read records file: {exc}") from exc
@@ -205,6 +211,10 @@ def main() -> None:
         parser.error("--out and --report must be different files")
     if output_paths & input_paths:
         parser.error("output files must not overwrite records or source manifest")
+    if not args.force:
+        existing = [str(path) for path in (args.out, args.report) if path.exists()]
+        if existing:
+            parser.error("refusing to overwrite existing output(s): " + ", ".join(existing) + " (use --force)")
     try:
         corpus, report = build_corpus(args.records, args.sources)
         report_bytes = (json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8")
