@@ -2,14 +2,27 @@
 
 ## Статус
 
-- Собственный BPE tokenizer с byte fallback — реализован.
-- Python reference Transformer (RoPE, RMSNorm, GQA, SwiGLU, causal mask) — реализован.
-- Собственный MANAMDL2 checkpoint с tokenizer SHA-256 и строгой проверкой — реализован в Python.
-- Собственный v2 training loop — реализован; проверяется на маленьком синтетическом smoke-наборе.
-- Kotlin runtime v2 — не реализован.
+- Собственный BPE tokenizer с byte fallback — Python и Kotlin реализации добавлены.
+- Python reference Transformer (RoPE, RMSNorm, GQA, SwiGLU, causal mask) — реализован и протестирован.
+- Собственный MANAMDL2 checkpoint с tokenizer SHA-256 — Python exporter/loader и Kotlin strict loader реализованы.
+- Собственный v2 training loop — реализован; короткое синтетическое обучение прошло CI.
+- Kotlin Float32 CPU inference v2 — реализован; Python → Kotlin logits parity прошёл CI для checkpoint fixture.
+- Интеграция v2 в основной Brain Service, KV-cache и оптимизированные Android kernels — не реализованы.
 - Реальные веса и разрешённый обучающий корпус — отсутствуют.
 
-Это не готовая языковая модель и не Android runtime. V1 остаётся единственной архитектурой, которую текущий Kotlin runtime умеет загружать.
+Это вычислительный прототип, не готовая языковая модель. V1 остаётся единственной моделью, подключённой к текущему основному Brain Service.
+
+## Kotlin runtime v2
+
+Файлы: `ManaBPETokenizer.kt`, `ManaModelV2Checkpoint.kt`, `ManaModelV2.kt`.
+
+- Kotlin BPE tokenizer читает тот же версионированный JSON и вычисляет SHA-256 файла.
+- MANAMDL2 loader проверяет версию, схему header, конфигурацию, бюджеты весов/KV-cache, tokenizer hash, checksum, имена/порядок/формы тензоров, конечность значений и отсутствие trailing bytes.
+- Checkpoint загружается как отдельный кандидат; он не заменяет активную модель.
+- CPU runtime реализует RoPE, RMSNorm, GQA, causal attention и SwiGLU.
+- Python-generated checkpoint и reference logits сравниваются в CI; отдельный тест сравнивает BPE token IDs Python/Kotlin.
+
+Ограничения: только FP32; без KV-cache, streaming, оптимизированных kernels и service integration. Это reference runtime для проверки точности, а не доказанная производительность на RMX5566.
 
 ## V2 training loop
 
@@ -51,8 +64,8 @@
 
 ## Обязательные следующие этапы
 
-1. Kotlin CPU runtime v2 с точным чтением MANAMDL2.
-2. Независимые parity tests против Python logits.
+1. Завершить CI-проверку Python/Kotlin BPE и MANAMDL2 parity.
+2. Интегрировать tokenizer + v2 runtime в Brain Service с атомарной загрузкой/откатом.
 3. Отдельный v2 evaluator на неизменяемом test corpus.
 4. Optimizer-state resume, KV-cache, streaming, cancellation, ограничение RAM и контроль времени inference.
 5. Тесты на целевом Realme: скорость, пиковая память, температура и устойчивость.
