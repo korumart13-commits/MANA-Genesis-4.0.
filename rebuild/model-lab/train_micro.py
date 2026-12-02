@@ -154,7 +154,8 @@ def export_mana(model, path: Path, metrics: dict):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data", required=True, type=Path, help="UTF-8 text corpus you have permission to use")
+    parser.add_argument("--data", required=True, type=Path, help="UTF-8 TRAIN-only corpus; one record per line")
+    parser.add_argument("--validation-data", type=Path, help="separate UTF-8 validation corpus; when supplied, no automatic split is performed")
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--steps", type=int, default=2000)
     parser.add_argument("--batch-size", type=int, default=16)
@@ -175,8 +176,11 @@ def main():
     resolved_report = args.report.resolve() if args.report else None
     if resolved_report is not None and resolved_report == resolved_out:
         parser.error("--report and --out must be different files")
-    if resolved_out == resolved_data or resolved_report == resolved_data:
-        parser.error("input corpus, checkpoint and report must be three different files")
+    resolved_validation = args.validation_data.resolve() if args.validation_data else None
+    if resolved_out == resolved_data or resolved_report == resolved_data or resolved_validation == resolved_data:
+        parser.error("train corpus, validation corpus, checkpoint and report must be different files")
+    if resolved_validation is not None and (resolved_validation == resolved_out or resolved_validation == resolved_report):
+        parser.error("validation corpus, checkpoint and report must be different files")
     if not args.force:
         existing = [str(path) for path in (args.out, args.report) if path is not None and path.exists()]
         if existing:
@@ -194,10 +198,22 @@ def main():
 
     text = args.data.read_text(encoding="utf-8")
     lines = [line for line in text.splitlines() if line.strip()]
-    try:
-        train_records, validation_records = split_records(lines, seed=args.seed)
-    except ValueError as exc:
-        parser.error(str(exc))
+    if args.validation_data is not None:
+        train_records = lines
+        validation_text = args.validation_data.read_text(encoding="utf-8")
+        validation_records = [line for line in validation_text.splitlines() if line.strip()]
+        if not train_records or not validation_records:
+            parser.error("explicit train and validation files must both contain records")
+        if set(train_records) & set(validation_records):
+            parser.error("train and validation files contain duplicate records; split leakage detected")
+        split_strategy = "explicit_pre_split_train_validation"
+    else:
+        try:
+            train_records, validation_records = split_records(lines, seed=args.seed)
+        except ValueError as exc:
+            parser.error(str(exc))
+        validation_text = "\\n".join(validation_records)
+        split_strategy = "legacy_seeded_record_level_90_10"
     split_lines = len(train_records)
     train_ids = encode_corpus("\n".join(train_records))
     val_ids = encode_corpus("\n".join(validation_records))
@@ -281,14 +297,14 @@ def main():
         "training": {
             "steps": args.steps, "batch_size": args.batch_size,
             "learning_rate": args.learning_rate,
-            "split_strategy": "seeded_record_level_90_10",
+            "split_strategy": split_strategy,
             "train_records": split_lines, "validation_records": len(validation_records),
             "train_tokens": int(train_data.numel()), "validation_tokens": int(val_data.numel()),
             "train_loss": last_train, "validation_loss": last_val,
             "train_perplexity": math.exp(min(last_train, 80.0)),
             "validation_perplexity": math.exp(min(last_val, 80.0)),
         },
-        "corpus_sha256": hashlib.sha256(args.data.read_bytes()).hexdigest(),
+        "corpus_sha256": hashlib.sha256(args.data.read_bytes()).hexdigest(),\n        "validation_corpus_sha256": hashlib.sha256((args.validation_data.read_bytes() if args.validation_data else validation_text.encode("utf-8"))).hexdigest(),
         "checkpoint_sha256": checkpoint_hash,
         "checkpoint_bytes": args.out.stat().st_size,
     }
