@@ -5,6 +5,9 @@ import android.security.keystore.KeyProperties
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -14,7 +17,7 @@ import javax.crypto.spec.GCMParameterSpec
 /**
  * App-private encrypted memory store.
  *
- * AES-256-GCM key material stays in AndroidKeyStore. Files are replaced atomically;
+ * AES-256-GCM key material stays in AndroidKeyStore. Files are committed with an atomic rename;
  * authentication or format failures are reported and never silently reset.
  */
 class ManaEncryptedMemoryStore(private val directory: File) {
@@ -63,8 +66,7 @@ class ManaEncryptedMemoryStore(private val directory: File) {
                 stream.write(encrypted)
                 stream.fd.sync()
             }
-            if (file.exists() && !file.delete()) error("Cannot replace previous memory file")
-            if (!tempFile.renameTo(file)) error("Cannot commit memory file")
+            Files.move(tempFile.toPath(), file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
             committed = true
             return true
         } catch (_: Exception) {
