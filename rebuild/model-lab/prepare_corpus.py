@@ -17,6 +17,14 @@ from typing import Any
 MAX_RECORD_BYTES = 64 * 1024
 MAX_CORPUS_BYTES = 32 * 1024 * 1024
 REQUIRED_SOURCE_FIELDS = ("source_id", "origin", "license", "license_url", "collected_at")
+SECRET_PATTERNS = (
+    re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
+    re.compile(r"\\bAKIA[0-9A-Z]{16}\\b"),
+    re.compile(r"\\bgh[pousr]_[A-Za-z0-9]{20,}\\b"),
+    re.compile(r"\\bsk-[A-Za-z0-9_-]{20,}\\b"),
+    re.compile(r"(?i)\\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|passwd|client[_-]?secret)\\s*[:=]\\s*[^\\s,;]+"),
+    re.compile(r"(?i)\\bBearer\\s+[A-Za-z0-9._~+/-]+=*"),
+)
 
 
 class DatasetError(ValueError):
@@ -49,7 +57,7 @@ def load_sources(path: Path) -> dict[str, dict[str, Any]]:
         source_id = item["source_id"]
         if source_id in result:
             raise DatasetError(f"duplicate source_id: {source_id}")
-        uses = item["allowed_uses"]
+        uses = item.get("allowed_uses")
         if not isinstance(uses, list) or not all(isinstance(v, str) for v in uses):
             raise DatasetError(f"allowed_uses must be a string array for source: {source_id}")
         if "model_training" not in uses:
@@ -59,8 +67,19 @@ def load_sources(path: Path) -> dict[str, dict[str, Any]]:
         except ValueError as exc:
             raise DatasetError(f"invalid collected_at for source: {source_id}") from exc
         expected_hash = item.get("sha256")
-        if expected_hash is not None and not re.fullmatch(r"[0-9a-fA-F]{64}", str(expected_hash)):
-            raise DatasetError(f"invalid source sha256 for: {source_id}")
+        if expected_hash is not None:
+            if not isinstance(expected_hash, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", expected_hash):
+                raise DatasetError(f"invalid source sha256 for: {source_id}")
+            source_file = item.get("source_file")
+            if not isinstance(source_file, str) or not source_file.strip():
+                raise DatasetError(f"source_file is required when sha256 is supplied: {source_id}")
+            source_path = (path.parent / source_file).resolve()
+            try:
+                actual_hash = _sha256(source_path.read_bytes())
+            except OSError as exc:
+                raise DatasetError(f"cannot read source_file for {source_id}: {exc}") from exc
+            if actual_hash.lower() != expected_hash.lower():
+                raise DatasetError(f"source sha256 mismatch: {source_id}")
         result[source_id] = item
     return result
 
@@ -79,6 +98,7 @@ def build_corpus(records_path: Path, sources_path: Path) -> tuple[bytes, dict[st
     accepted: list[str] = []
     accepted_ids: list[str] = []
     excluded_no_consent = 0
+    excluded_secret_like = 0
     duplicates = 0
     source_counts: dict[str, int] = {}
     try:
@@ -117,6 +137,9 @@ def build_corpus(records_path: Path, sources_path: Path) -> tuple[bytes, dict[st
         normalized = normalize_text(text)
         if not normalized:
             continue
+        if any(pattern.search(normalized) for pattern in SECRET_PATTERNS):
+            excluded_secret_like += 1
+            continue
         encoded = normalized.encode("utf-8")
         if len(encoded) > MAX_RECORD_BYTES:
             raise DatasetError(f"normalized record {record_id} exceeds {MAX_RECORD_BYTES} bytes")
@@ -136,6 +159,7 @@ def build_corpus(records_path: Path, sources_path: Path) -> tuple[bytes, dict[st
         "format": "MANA-CORPUS-1",
         "record_count": len(accepted),
         "excluded_personal_without_consent": excluded_no_consent,
+        "excluded_secret_like": excluded_secret_like,
         "duplicate_count": duplicates,
         "source_record_counts": dict(sorted(source_counts.items())),
         "included_record_ids": accepted_ids,
@@ -174,8 +198,12 @@ def main() -> None:
     parser.add_argument("--report", required=True, type=Path, help="output JSON audit report")
     parser.add_argument("--force", action="store_true", help="allow replacing output files")
     args = parser.parse_args()
-    if args.out.resolve() == args.report.resolve():
+    output_paths = {args.out.resolve(), args.report.resolve()}
+    input_paths = {args.records.resolve(), args.sources.resolve()}
+    if len(output_paths) != 2:
         parser.error("--out and --report must be different files")
+    if output_paths & input_paths:
+        parser.error("output files must not overwrite records or source manifest")
     try:
         corpus, report = build_corpus(args.records, args.sources)
         report_bytes = (json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8")
@@ -183,7 +211,7 @@ def main() -> None:
         atomic_write(args.report, report_bytes, args.force)
     except DatasetError as exc:
         parser.error(str(exc))
-    print(f"records={report['record_count']} excluded_no_consent={report['excluded_personal_without_consent']} duplicates={report['duplicate_count']}")
+    print(f"records={report['record_count']} excluded_no_consent={report['excluded_personal_without_consent']} excluded_secret_like={report['excluded_secret_like']} duplicates={report['duplicate_count']}")
     print(f"corpus_bytes={report['corpus_bytes']} sha256={report['corpus_sha256']}")
 
 
