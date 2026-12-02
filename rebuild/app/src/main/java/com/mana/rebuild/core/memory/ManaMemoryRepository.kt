@@ -12,6 +12,10 @@ class ManaMemoryRepository(private val store: ManaMemoryStorage) {
     }
 
     data class SearchHit(val record: ManaMemoryRecord, val score: Int)
+    sealed class SearchResult {
+        data class Success(val hits: List<SearchHit>) : SearchResult()
+        data class Failure(val reason: String) : SearchResult()
+    }
 
     @Synchronized
     fun remember(record: ManaMemoryRecord): Result = safely {
@@ -22,13 +26,15 @@ class ManaMemoryRepository(private val store: ManaMemoryStorage) {
     }
 
     @Synchronized
-    fun search(query: String, nowEpochMs: Long, limit: Int = 20): List<SearchHit> {
+    fun search(query: String, nowEpochMs: Long, limit: Int = 20): SearchResult {
         require(query.isNotBlank()) { "Search query must not be blank" }
         require(limit in 1..100) { "Invalid search limit" }
-        val records = try { store.readRecords().orEmpty() } catch (_: Exception) { return emptyList() }
+        val records = try { store.readRecords().orEmpty() } catch (e: Exception) {
+            return SearchResult.Failure(e.message ?: "Unable to read memory")
+        }
         val queryTerms = terms(query)
-        if (queryTerms.isEmpty()) return emptyList()
-        return records.asSequence()
+        if (queryTerms.isEmpty()) return SearchResult.Success(emptyList())
+        val hits = records.asSequence()
             .filterNot { it.isExpired(nowEpochMs) }
             .map { record ->
                 val searchable = terms(record.content + " " + record.source + " " + record.kind.name)
@@ -40,6 +46,7 @@ class ManaMemoryRepository(private val store: ManaMemoryStorage) {
             .sortedWith(compareByDescending<SearchHit> { it.score }.thenByDescending { it.record.createdAtEpochMs })
             .take(limit)
             .toList()
+        return SearchResult.Success(hits)
     }
 
     @Synchronized
