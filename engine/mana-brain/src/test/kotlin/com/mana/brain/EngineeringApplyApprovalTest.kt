@@ -84,6 +84,23 @@ class EngineeringApplyApprovalTest {
         }
     }
 
+    @Test fun rejectsForgedChangedPathMetadata() {
+        val forged = proposal().copy(changedPaths = setOf("launcher/app/src/main/java/Injected.kt"))
+        assertFailsWith<IllegalArgumentException> {
+            EngineeringApplyApprovalGate().consume(
+                forged, approval(), baseSha, nowEpochMillis = 11_000L
+            )
+        }
+    }
+
+    @Test fun rejectsInvalidEpochTimestamps() {
+        assertFailsWith<IllegalArgumentException> {
+            EngineeringApplyApprovalGate().consume(
+                proposal(), approval(approvedAt = -1L), baseSha, nowEpochMillis = 11_000L
+            )
+        }
+    }
+
     @Test fun rejectsNonReviewableProposal() {
         val rejected = proposal().copy(status = EngineeringProposalStatus.REJECTED)
         assertFailsWith<IllegalArgumentException> {
