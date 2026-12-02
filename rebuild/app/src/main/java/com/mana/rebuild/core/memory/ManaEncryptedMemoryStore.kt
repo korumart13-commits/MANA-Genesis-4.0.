@@ -77,7 +77,8 @@ class ManaEncryptedMemoryStore(private val directory: File) : ManaMemoryStorage 
     @Synchronized
     fun readPreRestoreBackup(): ReadResult = readEncryptedFile(preRestoreFile)
 
-    private fun readEncryptedFile(source: File): ReadResult = try {
+    private fun readEncryptedFile(source: File): ReadResult {
+        return try {
         if (!source.isFile) return ReadResult.Missing
         require(source.length() in (HEADER_BYTES + NONCE_BYTES + TAG_BYTES).toLong()..MAX_FILE_BYTES.toLong()) {
             "Encrypted memory file size is invalid"
@@ -90,8 +91,9 @@ class ManaEncryptedMemoryStore(private val directory: File) : ManaMemoryStorage 
         cipher.init(Cipher.DECRYPT_MODE, getKey(), GCMParameterSpec(128, nonce))
         cipher.updateAAD(byteArrayOf(FORMAT_VERSION.toByte()))
         ReadResult.Success(ManaMemoryCodec.decode(cipher.doFinal(ciphertext)))
-    } catch (e: Exception) {
-        ReadResult.Failure(e.message ?: "Unable to read encrypted memory")
+        } catch (e: Exception) {
+            ReadResult.Failure(e.message ?: "Unable to read encrypted memory")
+        }
     }
 
     private fun copyAtomically(source: File, destination: File, temporary: File): WriteResult {
