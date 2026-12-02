@@ -1,3 +1,4 @@
+import hashlib
 import json
 import tempfile
 import unittest
@@ -92,6 +93,41 @@ class PrepareCorpusTest(unittest.TestCase):
         with self.assertRaisesRegex(DatasetError, "invalid UTF-8 JSON"):
             build_corpus(self.records, self.sources)
 
+
+    def test_excludes_secret_like_records(self):
+        self.write_inputs([
+            {"record_id": "secret", "source_id": "owned-notes", "text": "api_key=sk-abcdefghijklmnopqrstuvwxyz123456", "personal": False},
+            {"record_id": "safe", "source_id": "owned-notes", "text": "обычный текст", "personal": False},
+        ])
+        corpus, report = build_corpus(self.records, self.sources)
+        self.assertEqual(corpus, "обычный текст\n".encode())
+        self.assertEqual(report["excluded_secret_like"], 1)
+
+    def test_verifies_declared_source_file_hash(self):
+        self.write_inputs([
+            {"record_id": "ok", "source_id": "owned-notes", "text": "licensed text", "personal": False},
+        ])
+        source_file = self.root / "source.txt"
+        source_bytes = b"licensed source snapshot"
+        source_file.write_bytes(source_bytes)
+        manifest = json.loads(self.sources.read_text(encoding="utf-8"))
+        manifest["sources"][0]["source_file"] = source_file.name
+        manifest["sources"][0]["sha256"] = hashlib.sha256(source_bytes).hexdigest()
+        self.sources.write_text(json.dumps(manifest), encoding="utf-8")
+        corpus, _ = build_corpus(self.records, self.sources)
+        self.assertEqual(corpus, b"licensed text\n")
+        manifest["sources"][0]["sha256"] = "0" * 64
+        self.sources.write_text(json.dumps(manifest), encoding="utf-8")
+        with self.assertRaisesRegex(DatasetError, "source sha256 mismatch"):
+            build_corpus(self.records, self.sources)
+
+    def test_missing_allowed_uses_is_reported_as_dataset_error(self):
+        self.write_inputs([])
+        manifest = json.loads(self.sources.read_text(encoding="utf-8"))
+        del manifest["sources"][0]["allowed_uses"]
+        self.sources.write_text(json.dumps(manifest), encoding="utf-8")
+        with self.assertRaisesRegex(DatasetError, "allowed_uses must be a string array"):
+            build_corpus(self.records, self.sources)
 
 if __name__ == "__main__":
     unittest.main()
