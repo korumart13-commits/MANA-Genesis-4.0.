@@ -136,6 +136,37 @@ class ManaModelV2CheckpointTest {
         }
     }
 
+    @Test fun incrementalKvCacheMatchesFullSequenceLogits() {
+        val model = ManaModelV2(ManaModelV2Checkpoint.read(ByteArrayInputStream(fixture().bytes)))
+        val tokens = intArrayOf(1, 4, 5, 6, 7)
+        val cache = model.createKvCache()
+        for (end in tokens.indices) {
+            val incremental = model.nextTokenLogits(tokens[end], cache)
+            val reference = model.logits(tokens.copyOfRange(0, end + 1)).last()
+            assertEquals(reference.size, incremental.size)
+            for (index in reference.indices) {
+                assertEquals(reference[index], incremental[index], 1e-6f)
+            }
+        }
+        assertEquals(tokens.size, cache.nextPosition)
+    }
+
+    @Test fun kvCacheRejectsWrongModelAndContextOverflow() {
+        val first = ManaModelV2(ManaModelV2Checkpoint.read(ByteArrayInputStream(fixture().bytes)))
+        val second = ManaModelV2(ManaModelV2Checkpoint.read(ByteArrayInputStream(fixture().bytes)))
+        val foreignCache = first.createKvCache()
+        assertThrows(IllegalArgumentException::class.java) {
+            second.nextTokenLogits(1, foreignCache)
+        }
+        val cache = first.createKvCache()
+        repeat(firstContextLength()) { first.nextTokenLogits(1, cache) }
+        assertThrows(IllegalArgumentException::class.java) {
+            first.nextTokenLogits(1, cache)
+        }
+    }
+
+    private fun firstContextLength(): Int = 16
+
     @Test fun rejectsInvalidInputSequence() {
         val model = ManaModelV2(ManaModelV2Checkpoint.read(ByteArrayInputStream(fixture().bytes)))
         assertThrows(IllegalArgumentException::class.java) { model.logits(intArrayOf()) }
