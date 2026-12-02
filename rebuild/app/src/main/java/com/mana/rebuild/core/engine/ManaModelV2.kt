@@ -151,7 +151,6 @@ class ManaModelV2(private val checkpoint: ManaModelV2Checkpoint) {
     ) : AutoCloseable {
         @Volatile
         internal var closed: Boolean = false
-            private set
 
         override fun close() {
             owner.releaseKvCache(this)
