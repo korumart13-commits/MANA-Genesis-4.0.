@@ -206,6 +206,7 @@ class ManaModelV2(private val checkpoint: ManaModelV2Checkpoint) {
      * Incremental single-token forward pass. Position must equal cache.nextPosition;
      * callers must create a fresh cache for every independent prompt.
      */
+    @Synchronized
     fun nextTokenLogits(token: Int, cache: KvCache): FloatArray {
         require(cache.owner === this) { "KV cache belongs to a different MANA model" }
         check(!cache.closed) { "KV cache is already closed" }
