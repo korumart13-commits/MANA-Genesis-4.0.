@@ -10,8 +10,9 @@ PyTorch используется как вычислительная среда 
 - Собственный MANAMDL2 checkpoint: версия, конфигурация, tokenizer SHA-256, именованные тензоры, FP32 payload, SHA-256, строгие размеры и проверка trailing bytes; Python exporter/loader и Kotlin loader.
 - Kotlin Float32 CPU inference v2 без сетевых вызовов.
 - Собственный v2 training loop с train/validation separation, deterministic seed, gradient clipping, отчётом и экспортом MANAMDL2.
+- Формат единого установочного пакета MANAPKG2: tokenizer + checkpoint + контрольные суммы в одном файле.
 - Versioned installer v2: checkpoint/tokenizer валидируются как пара, сохраняются в отдельный каталог, переключение active pointer атомарное, предыдущая версия сохраняется для rollback.
-- MANA Brain Service умеет установить, загрузить и откатить v2; при старте приложение предпочитает установленную v2 и иначе пробует v1.
+- MANA Brain Service умеет установить пакет, загрузить и откатить v2; при старте приложение предпочитает установленную v2 и иначе пробует v1.
 - Python → Kotlin parity для MANAMDL2 и BPE token IDs прошёл CI на небольшом fixture.
 
 Это всё ещё не готовая языковая модель: реальный корпус и полезные обученные веса отсутствуют. Kotlin runtime пока reference-реализация без KV-cache и оптимизированных Android kernels; производительность на реальном телефоне не измерена.
@@ -24,14 +25,17 @@ python train_bpe_tokenizer.py --data ./train.txt --out ./mana-tokenizer-v2.json 
 
 ID 0..3 зарезервированы под PAD/BOS/EOS/UNK, ID 4..259 — все 256 байтов, новые BPE-токены начинаются с ID 260. Незнакомые строки обратимо кодируются байтовым fallback. Kotlin tokenizer загружает тот же JSON-файл и проверяет SHA-256 исходных байтов.
 
-## Обучение модели v2
+## Обучение и упаковка модели v2
 
 Сначала отдельно подготовь train/validation/test, обучи tokenizer только на train, затем запусти:
 
 ```bash
 python train_bpe_tokenizer.py --data ./train.txt --out ./mana-tokenizer-v2.json --vocab-size 8192
 python train_model_v2.py --train-data ./train.txt --validation-data ./validation.txt --tokenizer ./mana-tokenizer-v2.json --out ./mana-v2-candidate.manamdl2 --report ./mana-v2-training.json --steps 1000
+python package_model_v2.py --tokenizer ./mana-tokenizer-v2.json --checkpoint ./mana-v2-candidate.manamdl2 --out ./MANA-v2.manapack
 ```
+
+Один файл `.manapack` содержит и tokenizer, и веса. Android service принимает этот пакет одним InputStream, проверяет контрольные суммы и активирует версионированную пару. UI выбора файла и кнопка установки ещё не реализованы.
 
 Test-файл не принимается обучающим скриптом и должен использоваться только отдельным evaluator. Текущий trainer не сохраняет состояние optimizer для точного resume. Для smoke-теста можно уменьшить context/width/layers и vocabulary; конфигурация проверяется до выделения памяти.
 
