@@ -9,6 +9,7 @@ import android.widget.ScrollView
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mana.rebuild.core.engine.ManaBrainEngine
 import com.mana.rebuild.core.engine.ManaModelV2Installer
+import com.mana.rebuild.diagnostics.ManaDiagnostics
 import java.io.File
 import java.io.FileInputStream
 import androidx.test.core.app.ActivityScenario
@@ -52,6 +53,20 @@ class MainActivityInstallerSmokeTest {
                 assertEquals("Диагностика телефона (только чтение)", diagnosticsButton.text.toString())
             }
         }
+    }
+
+    @Test
+    fun readOnlyDiagnosticsReportContainsDeviceHealthSectionsWithoutSensitiveIdentifiers() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val report = ManaDiagnostics.createReport(context)
+        assertTrue(report.contains("УСТРОЙСТВО"))
+        assertTrue(report.contains("SDK:"))
+        assertTrue(report.contains("ОЗУ доступно:"))
+        assertTrue(report.contains("Внутреннее хранилище свободно:"))
+        assertTrue(report.contains("БАТАРЕЯ"))
+        assertTrue(report.contains("ГРАНИЦЫ ДОСТУПА"))
+        assertFalse(report.contains("IMEI:"))
+        assertFalse(report.contains("Android ID:"))
     }
 
     @Test
