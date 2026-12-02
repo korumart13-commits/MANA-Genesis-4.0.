@@ -266,7 +266,7 @@ PR: [#22](https://github.com/korumart13-commits/MANA-Genesis-4.0./pull/22)
 - Добавлены unit tests для статусов DownloadManager и политики показа consent prompt. Gradle unit tests и launcher build прошли в run `46603327691`; unit-test/debug-APK steps для API 29/33/36 прошли в runs `46603327687` и `46603327600`. Emulator install/launch steps оставались в работе.
 
 ### Реальная полнота и блокеры
-- LiteRT-LM runtime в PR содержит реальный `Engine`/`Conversation` и вызывает синхронный `Conversation.sendMessage()` на выделенном worker thread. В текущем коде async Flow API не используется из-за зафиксированного риска зависания callback/Flow completion в LiteRT-LM 0.16.x. Это SOURCE evidence, но не доказательство успешного Gemma inference на физическом RMX5566. Модельный файл закреплён по размеру/SHA и требует явного согласия владельца.
+- LiteRT-LM runtime в PR содержит реальный `Engine`/`Conversation`; `LocalModelRuntime.generate()` вызывает `Conversation.sendMessageAsync(prompt).collect` на выделенном single-thread executor через `runBlocking`. Launcher Gradle подтвердил компиляцию этого API на code snapshot `49556e73...`; Gemma inference не подтверждён, поскольку model-download/consent steps были skipped и модель не загружалась.
 - One-action bootstrap запускает базовый профиль устройства, зашифрованный first-boot checkpoint, WorkManager и подключение Engine; разрешения/роль/условия Gemma остаются отдельными системными/владельческими подтверждениями. Полная автоматическая активация каждого модуля ещё не доказана.
 - Engineering Lab требует явного подтверждения перед отправкой исходников/облачным резервом и выдаёт проверяемый diff; in-app цикл пока не делает commit/merge и зависит от GitHub token. Его workflow отсутствует в default branch, поэтому реальный dispatch из APK остаётся BLOCKED.
 - GPT/Claude/Gemini/Grok и Yandex/VK: адаптеры/настройки есть, но реальные пользовательские ключи и запросы не проверены. Diary, memory, voice/avatar, Future Updates, Adaptive Learning, Contact Intelligence, Life Manager и Smart Receptionist — различная степень частичной реализации; полноценные end-to-end проверки отсутствуют. Minecraft, wearables, earbuds и vehicle integrations не завершены.
@@ -321,7 +321,7 @@ PR: [#22](https://github.com/korumart13-commits/MANA-Genesis-4.0./pull/22)
 - Добавлен `ManaEngineeringTargetFactory`; инженерная задача теперь получает manufacturer/model/device/product/fingerprint/API/release из текущих `Build.*` значений. Добавлен unit test, проверяющий, что Samsung API 29 не маркируется как RMX5566.
 - Commits: helper `6b49eda3924c1bfa611d9ff259ea059f33f8d88f`; test `3302c7c249118eaed78071aeadeb58036f01c057`; Activity wiring `49556e73bffea53461076642b1d945759a1293e3`.
 - Исправлена устаревшая документация Engineering Pipeline: Android-клиент уже умеет отправлять workflow_dispatch, отслеживать run и получать ограниченные логи ошибок; он не скачивает автоматически candidate artifacts и не делает commit/merge. Реальный dispatch всё ещё BLOCKED, поскольку workflow находится только в feature branch, а не в default branch; дополнительно нужен owner fine-grained token.
-- Уточнено фактическое LiteRT-LM API: текущая PR-реализация использует синхронный `Conversation.sendMessage()` на выделенном worker thread, а не `sendMessageAsync`.
+- Проверен фактический LiteRT-LM API: текущая PR-реализация использует `Conversation.sendMessageAsync(prompt).collect` на выделенном worker thread; API успешно скомпилирован в Launcher Gradle run `46605881897` для code SHA `49556e73...`. Реальный inference остаётся не проверен без модели.
 
 ### CI evidence и ограничения
 - Последние подтверждённые Launcher Gradle/build artifacts: run `46603327691`, head `ac217a1356c4d0eb83cf9de996325994788e736d` — success. Это предшествует трём новым кодовым commits; не считать проверкой текущего HEAD.
@@ -339,3 +339,50 @@ PR: [#22](https://github.com/korumart13-commits/MANA-Genesis-4.0./pull/22)
 - Commit `9b85192df6a242eac05a1827b25f15f2b2296eb4` исправил описание работающего Android dispatch/poll/log flow и отдельно отметил отсутствие автоматического скачивания candidate artifacts.
 - Последний проверенный PR metadata snapshot до этого audit-log append: head `e02d153c6f67367104d522fa7e7b2b3f27e8d171`; branch остаётся open/draft/diverged. Для этого SHA GitHub connector не вернул workflow-run или combined-status records.
 - Попытка локального clone для независимого Gradle запуска не удалась из-за отсутствия DNS/network доступа к github.com в рабочей среде. Поэтому новые unit tests и Android build после runtime-identity fix остаются **NOT VERIFIED** до CI evidence.
+
+## 2026-12-02 — аудит #5: завершение Android API 29/33/36 и проверка Gemma consent gate
+
+### Обязательная проверка требований и состояние ветки
+- Перед аудитом перечитаны `MANA_GENESIS_4.0_MASTER_FILE_RU.md` (blob `3e53355468dec2b99b6be4aa93aa602dc375780d`) и `docs/MANA_COMPLETENESS_GUARD_RU.md` (blob `a89190b0486d8bb960dd95ff6c6cedf894144d07`).
+- PR #22 на момент начала аудита: HEAD `fc1e3cf596f7e44747ba5026ca06022b1f5e2a68`, open/draft, `mergeable=false`.
+- Сравнение с `main`: 216 commits ahead / 53 behind, статус diverged. Изменения в `main`, merge и rebase не выполнялись.
+- Сравнение code commit `49556e73bffea53461076642b1d945759a1293e3` с HEAD `fc1e3cf...` показало только три последующих документальных commit; затронуты исключительно `docs/MANA_AUTONOMOUS_AUDIT_LOG.md` и `docs/MANA_AUTONOMOUS_ENGINEERING_PIPELINE_2026-11-27.md`. Поэтому CI на `49556e73...` подтверждает текущий кодовый снимок, но не является новым CI run для документального HEAD `fc1e3cf...`.
+- Для `fc1e3cf...` GitHub combined status остался pending без status records; check-runs = 0, PR-filtered workflow-run query не вернул runs. Не приписывать документальному HEAD отдельный CI PASS.
+
+### Подтверждённые GitHub Actions результаты для code SHA `49556e73...`
+- [Launcher Gradle run 46605881897](https://github.com/korumart13-commits/MANA-Genesis-4.0./actions/runs/46605881897) — **success**. Прошли проверки Brain/OS/AOSP contract, Kotlin/JVM tests, Android launcher compile и сборка unsigned release APK для последующей AOSP platform signing. Артефакты: source project ZIP 17,710,655 bytes; debug prototype 48,958,272 bytes; unsigned release APK 46,261,832 bytes.
+- [Compatibility smoke run 46605882123](https://github.com/korumart13-commits/MANA-Genesis-4.0./actions/runs/46605882123) — **success**: API 33 unit tests, APK build, emulator install/launch и artifact upload завершились успешно.
+- [Universal emulator matrix run 46605882107](https://github.com/korumart13-commits/MANA-Genesis-4.0./actions/runs/46605882107) — **success**: API 29, 33 и 36 прошли unit tests, debug APK build, emulator boot, install/launch и artifact upload.
+- Gemma weights download и consent-approved full offline bundle в Launcher workflow были **skipped**. В артефактах нет Gemma-модели и нет единого APK+Gemma bundle. Unsigned release APK не является обычным installable release APK; debug prototype — тестовый артефакт.
+- Это эмуляторное CI evidence, не физический тест RMX5566RU/RE645F и не доказательство производительности Gemma.
+
+### Уточнение runtime и one-action flow
+- Фактический `LocalModelRuntime.generate()` использует `Conversation.sendMessageAsync(prompt).collect` на выделенном single-thread executor; это подтверждено исходником и компиляцией в Launcher run выше. Предыдущие записи журнала, утверждавшие использование синхронного `sendMessage()`, исправлены как устаревшие.
+- One-action path вызывает `ManaOneTapSetupCoordinator`, затем запускает app-level foreground `ManaEngineService`. После подключения Activity проверяет сохранённую модель; если verified model отсутствует и DownloadManager не выполняет загрузку, `continueLocalModelSetupAfterEngineConnection()` показывает отдельный Gemma terms dialog. После явного согласия загрузка идёт через Android DownloadManager и проверяется по размеру/SHA-256.
+- Это подтверждает базовую цепочку bootstrap → Engine → owner consent prompt, но не полную активацию всех модулей. One-action setup остаётся **PARTIAL**.
+
+### Новый compliance blocker на default branch
+- Текущий `main` workflow `.github/workflows/mana-complete-bundle.yml` содержит `workflow_dispatch` и напрямую скачивает Gemma по Hugging Face URL, но не имеет input `accept_gemma_terms` и не требует отдельного согласия владельца.
+- Версия того же workflow в feature branch уже требует `accept_gemma_terms == true` перед сборкой полного комплекта. Однако PR не объединён, поэтому default branch по-прежнему содержит старый consent-less workflow.
+- **BLOCKED / DO NOT DISPATCH:** не запускать bundle workflow с `main`, пока default-branch workflow не будет заменён на consent-gated вариант после отдельного разрешения владельца. В этом аудите `main` не изменялся.
+- `.github/workflows/mana-engineering-pipeline.yml` также отсутствует на `main` (GitHub Contents API HTTP 404). In-app `workflow_dispatch` остаётся заблокированным до появления workflow на default branch и настройки владельцем repository-scoped GitHub token.
+
+### Актуальная полнота модулей
+- **API 29/33/36 Android emulator install/launch:** CI PASS на code SHA `49556e73...`; физические устройства других производителей и RMX5566RU ещё не тестировались.
+- **MANA Brain / LiteRT-LM:** реальный Engine/Conversation source и Gradle compile есть; Gemma не была скачана в этом run, inference и resource/thermal measurements не подтверждены.
+- **OpenAI GPT / Claude / Gemini / Grok:** адаптеры присутствуют; owner API keys и live requests не проверены.
+- **Memory / Diary / Future Updates / Life Manager:** зашифрованные source implementations присутствуют; device-level persistence, migration и recovery не проверены.
+- **Adaptive Learning:** частичный Yandex Search → локальная knowledge base; это не fine-tuning модели и не доказательство широкого автономного обучения.
+- **Smart Receptionist:** call screening/answering не реализованы; есть только policy/config scaffolding.
+- **Contact Intelligence:** локальный contact lookup частичный; полноценный telephony/call context отсутствует.
+- **Yandex:** AI Studio/Search adapters в исходниках; credentials/live account calls не проверены. **VK:** read-only API paths; owner token и реальные ответы не проверены.
+- **Google Calendar / Maps / Search / Drive:** connectors не реализованы.
+- **Minecraft / Game Intelligence:** session/game detection и контракт есть; рабочего Minecraft adapter/world control нет.
+- **Wearables / earbuds / vehicle:** обнаружение сопряжённых Bluetooth-устройств не равно управлению; device-specific APIs/control не реализованы.
+- **One-action setup / secure self-development:** базовый bootstrap, Engine start, consent flow и CI patch candidate path частично есть; app-originated dispatch заблокирован default-branch gate и отсутствием owner token; app не делает commit/merge.
+- **AOSP / firmware / OTA / Recovery:** отдельный трек; есть preflight gate/source scaffolding, но нет подтверждённой полной Soong ROM build, target device tree/kernel/vendor/VINTF/HAL, platform-signed image, physical boot или OTA rollback.
+
+### Итог этого аудита
+- Кодовых изменений не вносилось: новых code commits после `49556e73...` нет. Зафиксированы только документальные исправления и подтверждённые CI результаты.
+- Новая критичная находка — default-branch Gemma bundle workflow пока не требует consent; не запускать его до безопасного обновления default branch с разрешения владельца.
+- Следующий инженерный шаг: после owner-authorized default-branch workflow update обеспечить consent gate для bundle и pipeline dispatch; отдельно получить Gemma terms consent, model artifact и физический RMX5566 inference test. PR #22 остаётся open/draft и не готов к merge из-за 53-commit divergence и `mergeable=false`.
