@@ -45,9 +45,10 @@ class MainActivityInstallerSmokeTest {
 
     @Test
     fun installsBootstrapManapackAndRunsLocalInferenceWhenFixtureIsProvided() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
         val fixture = try {
-            context.assets.open("MANA-Experimental-Bootstrap.manapack")
+            instrumentation.context.assets.open("MANA-Experimental-Bootstrap.manapack")
         } catch (_: Exception) {
             org.junit.Assume.assumeTrue(
                 "Experimental .manapack fixture is supplied by the dedicated Android CI job", false
