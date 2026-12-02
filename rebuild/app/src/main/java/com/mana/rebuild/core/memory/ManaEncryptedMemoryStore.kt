@@ -35,14 +35,54 @@ class ManaEncryptedMemoryStore(private val directory: File) : ManaMemoryStorage 
     private val file = File(directory, "memory-v1.enc")
     private val tempFile = File(directory, "memory-v1.enc.tmp")
 
+    private val backupFile = File(directory, "memory-v1.backup.enc")
+    private val backupTempFile = File(directory, "memory-v1.backup.enc.tmp")
+    private val restoreTempFile = File(directory, "memory-v1.restore.enc.tmp")
+    private val preRestoreFile = File(directory, "memory-v1.pre-restore.enc")
+
     @Synchronized
-    fun read(): ReadResult {
-        return try {
-        if (!file.isFile) return ReadResult.Missing
-        require(file.length() in (HEADER_BYTES + NONCE_BYTES + TAG_BYTES).toLong()..MAX_FILE_BYTES.toLong()) {
+    fun read(): ReadResult = readEncryptedFile(file)
+
+    /**
+     * Copies the already-encrypted memory blob into an app-private backup slot.
+     * The backup is useful on this installation only: its AES key remains in AndroidKeyStore.
+     */
+    @Synchronized
+    fun backup(): WriteResult {
+        if (read() !is ReadResult.Success) {
+            return WriteResult.Failure("Current memory is missing or cannot be authenticated")
+        }
+        return copyAtomically(file, backupFile, backupTempFile)
+    }
+
+    /**
+     * Restores only after authenticating and decoding the backup. The current encrypted
+     * file is preserved as a pre-restore safety copy before the atomic replacement.
+     */
+    @Synchronized
+    fun restoreBackup(): WriteResult {
+        if (readEncryptedFile(backupFile) !is ReadResult.Success) {
+            return WriteResult.Failure("Memory backup is missing, corrupt, or cannot be authenticated")
+        }
+        if (file.exists()) {
+            if (read() !is ReadResult.Success) {
+                return WriteResult.Failure("Current memory is corrupt; refusing to overwrite it")
+            }
+            val saved = copyAtomically(file, preRestoreFile, restoreTempFile)
+            if (saved !is WriteResult.Success) return saved
+        }
+        return copyAtomically(backupFile, file, tempFile)
+    }
+
+    @Synchronized
+    fun readPreRestoreBackup(): ReadResult = readEncryptedFile(preRestoreFile)
+
+    private fun readEncryptedFile(source: File): ReadResult = try {
+        if (!source.isFile) return ReadResult.Missing
+        require(source.length() in (HEADER_BYTES + NONCE_BYTES + TAG_BYTES).toLong()..MAX_FILE_BYTES.toLong()) {
             "Encrypted memory file size is invalid"
         }
-        val all = FileInputStream(file).use { it.readBytes() }
+        val all = FileInputStream(source).use { it.readBytes() }
         require(all[0] == FORMAT_VERSION.toByte()) { "Unsupported encrypted memory format" }
         val nonce = all.copyOfRange(1, 1 + NONCE_BYTES)
         val ciphertext = all.copyOfRange(1 + NONCE_BYTES, all.size)
@@ -50,8 +90,28 @@ class ManaEncryptedMemoryStore(private val directory: File) : ManaMemoryStorage 
         cipher.init(Cipher.DECRYPT_MODE, getKey(), GCMParameterSpec(128, nonce))
         cipher.updateAAD(byteArrayOf(FORMAT_VERSION.toByte()))
         ReadResult.Success(ManaMemoryCodec.decode(cipher.doFinal(ciphertext)))
-        } catch (e: Exception) {
-            ReadResult.Failure(e.message ?: "Unable to read encrypted memory")
+    } catch (e: Exception) {
+        ReadResult.Failure(e.message ?: "Unable to read encrypted memory")
+    }
+
+    private fun copyAtomically(source: File, destination: File, temporary: File): WriteResult {
+        var committed = false
+        return try {
+            directory.mkdirs()
+            require(directory.isDirectory) { "Memory directory is unavailable" }
+            FileInputStream(source).use { input ->
+                FileOutputStream(temporary).use { output ->
+                    input.copyTo(output)
+                    output.fd.sync()
+                }
+            }
+            Files.move(temporary.toPath(), destination.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+            committed = true
+            WriteResult.Success
+        } catch (error: Exception) {
+            WriteResult.Failure(error.javaClass.simpleName + ": " + (error.message ?: "copy failed"))
+        } finally {
+            if (!committed) temporary.delete()
         }
     }
 
