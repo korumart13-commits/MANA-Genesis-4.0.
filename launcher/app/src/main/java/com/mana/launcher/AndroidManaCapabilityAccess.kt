@@ -65,6 +65,10 @@ class AndroidManaCapabilityAccess(
         ownerConfirmationAvailable(capabilityId)
 
     private fun isGrantPresent(token: String): Boolean = when {
+        // These permissions did not exist on earlier Android releases; the
+        // corresponding capability is not gated by them on those releases.
+        token == "android.permission.POST_NOTIFICATIONS" && Build.VERSION.SDK_INT < 33 -> true
+        token == "android.permission.BLUETOOTH_CONNECT" && Build.VERSION.SDK_INT < 31 -> true
         token.startsWith("permission:") ->
             app.checkSelfPermission(token.removePrefix("permission:")) == PackageManager.PERMISSION_GRANTED
         token.startsWith("android.permission.") ->
@@ -106,6 +110,9 @@ class AndroidManaCapabilityAccess(
         val enabled = Settings.Secure.getString(app.contentResolver, setting).orEmpty()
         val splitter = TextUtils.SimpleStringSplitter(':')
         splitter.setString(enabled)
-        return splitter.any { it.equals(expectedComponent, ignoreCase = true) }
+        while (splitter.hasNext()) {
+            if (splitter.next().equals(expectedComponent, ignoreCase = true)) return true
+        }
+        return false
     }
 }
