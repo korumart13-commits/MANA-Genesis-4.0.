@@ -42,6 +42,8 @@ def split_train_validation_test(
     cleaned = [record for record in records if record and record.strip()]
     if len(cleaned) < 3:
         raise ValueError("corpus must contain at least three non-empty records for train/validation/test split")
+    if len(set(cleaned)) != len(cleaned):
+        raise ValueError("corpus contains exact duplicate records; deduplicate before splitting to prevent leakage")
 
     shuffled = list(cleaned)
     random.Random(seed).shuffle(shuffled)
