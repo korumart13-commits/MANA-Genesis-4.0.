@@ -154,7 +154,7 @@ class ManaModelV2Installer(private val modelDirectory: File) {
 
             // Validate both files and their binding before creating or switching versions.
             val tokenizer = ManaBPETokenizer.read(ByteArrayInputStream(tokenizerBytes))
-            val checkpoint = ManaModelV2Checkpoint.read(
+            ManaModelV2Checkpoint.read(
                 ByteArrayInputStream(checkpointBytes), tokenizer.sha256
             )
 
@@ -205,7 +205,7 @@ class ManaModelV2Installer(private val modelDirectory: File) {
             val tokenizerBytes = File(previousDirectory, TOKENIZER_FILE).readBytes()
             val checkpointBytes = File(previousDirectory, CHECKPOINT_FILE).readBytes()
             val tokenizer = ManaBPETokenizer.read(ByteArrayInputStream(tokenizerBytes))
-            val checkpoint = ManaModelV2Checkpoint.read(
+            ManaModelV2Checkpoint.read(
                 ByteArrayInputStream(checkpointBytes), tokenizer.sha256
             )
             writePointer(modelDirectory, PREVIOUS_POINTER, current)
