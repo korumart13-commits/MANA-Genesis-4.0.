@@ -59,7 +59,7 @@ def main():
             reference_logits = model(torch.tensor([[1, 4 + 65, 4 + 66, 4 + 67]], dtype=torch.long))[0][0, -1]
         reference_file = root / "reference-logits.txt"
         reference_file.write_text(
-            "\\n".join(f"{float(value):.9g}" for value in reference_logits.tolist()) + "\\n",
+            "\n".join(f"{float(value):.9g}" for value in reference_logits.tolist()) + "\n",
             encoding="utf-8",
         )
         first = evaluate_micro.generate(
