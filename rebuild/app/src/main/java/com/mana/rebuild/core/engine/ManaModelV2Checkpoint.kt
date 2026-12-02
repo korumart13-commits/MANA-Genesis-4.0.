@@ -215,8 +215,8 @@ class ManaModelV2Checkpoint private constructor(
                 var remainingBytes = expectedBytes
                 while (remainingBytes > 0) {
                     val count = minOf(chunk.size.toLong(), remainingBytes).toInt()
-                    readExact(if (count == chunk.size) chunk else ByteArray(count))
-                    val source = if (count == chunk.size) chunk else chunk.copyOf(count)
+                    val source = if (count == chunk.size) chunk else ByteArray(count)
+                    readExact(source)
                     payloadDigest.update(source, 0, count)
                     val view = ByteBuffer.wrap(source, 0, count).order(ByteOrder.LITTLE_ENDIAN)
                     while (view.remaining() >= 4) {
