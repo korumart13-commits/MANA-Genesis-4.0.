@@ -33,9 +33,9 @@ class PrepareCorpusTest(unittest.TestCase):
 
     def test_normalizes_and_builds_deterministic_corpus(self):
         self.write_inputs([
-            {"record_id": "a", "source_id": "owned-notes", "text": "  Привет   мир  "},
-            {"record_id": "b", "source_id": "owned-notes", "text": "Привет мир"},
-            {"record_id": "c", "source_id": "owned-notes", "text": "Вторая строка"},
+            {"record_id": "a", "source_id": "owned-notes", "text": "  Привет   мир  ", "personal": False},
+            {"record_id": "b", "source_id": "owned-notes", "text": "Привет мир", "personal": False},
+            {"record_id": "c", "source_id": "owned-notes", "text": "Вторая строка", "personal": False},
         ])
         first, report1 = build_corpus(self.records, self.sources)
         second, report2 = build_corpus(self.records, self.sources)
@@ -61,13 +61,13 @@ class PrepareCorpusTest(unittest.TestCase):
 
     def test_rejects_unknown_source_and_duplicate_ids(self):
         self.write_inputs([
-            {"record_id": "x", "source_id": "missing", "text": "x"},
+            {"record_id": "x", "source_id": "missing", "text": "x", "personal": False},
         ])
         with self.assertRaisesRegex(DatasetError, "unknown source"):
             build_corpus(self.records, self.sources)
         self.write_inputs([
-            {"record_id": "x", "source_id": "owned-notes", "text": "one"},
-            {"record_id": "x", "source_id": "owned-notes", "text": "two"},
+            {"record_id": "x", "source_id": "owned-notes", "text": "one", "personal": False},
+            {"record_id": "x", "source_id": "owned-notes", "text": "two", "personal": False},
         ])
         with self.assertRaisesRegex(DatasetError, "duplicate record_id"):
             build_corpus(self.records, self.sources)
