@@ -107,7 +107,7 @@ def build_corpus(records_path: Path, sources_path: Path) -> tuple[bytes, dict[st
             raise DatasetError(f"record {record_id} references an unknown source")
         if not isinstance(text, str):
             raise DatasetError(f"record {record_id} text must be a string")
-        personal = record.get("personal", False)
+        personal = record.get("personal", True)
         consent = record.get("training_consent", False)
         if not isinstance(personal, bool) or not isinstance(consent, bool):
             raise DatasetError(f"record {record_id} consent flags must be booleans")
