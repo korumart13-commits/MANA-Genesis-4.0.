@@ -84,6 +84,9 @@ def read_package(raw: bytes) -> tuple[bytes, bytes]:
 
 def create_package(tokenizer_path: Path, checkpoint_path: Path,
                    output_path: Path, force: bool = False) -> dict:
+    input_paths = {tokenizer_path.resolve(), checkpoint_path.resolve()}
+    if len(input_paths) != 2 or output_path.resolve() in input_paths:
+        raise ValueError("tokenizer, checkpoint and output paths must be different")
     tokenizer_bytes = tokenizer_path.read_bytes()
     checkpoint_bytes = checkpoint_path.read_bytes()
     if len(tokenizer_bytes) > MAX_TOKENIZER_BYTES:
