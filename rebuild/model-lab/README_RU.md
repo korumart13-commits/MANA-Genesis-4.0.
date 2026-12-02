@@ -10,9 +10,11 @@ PyTorch используется как вычислительная среда 
 - Собственный MANAMDL2 checkpoint: версия, конфигурация, tokenizer SHA-256, именованные тензоры, FP32 payload, SHA-256, строгие размеры и проверка trailing bytes; Python exporter/loader и Kotlin loader.
 - Kotlin Float32 CPU inference v2 без сетевых вызовов.
 - Собственный v2 training loop с train/validation separation, deterministic seed, gradient clipping, отчётом и экспортом MANAMDL2.
-- CI parity-тест Python → Kotlin для MANAMDL2; отдельная проверка BPE tokenizer и её hash добавлена в текущий CI.
+- Versioned installer v2: checkpoint/tokenizer валидируются как пара, сохраняются в отдельный каталог, переключение active pointer атомарное, предыдущая версия сохраняется для rollback.
+- MANA Brain Service умеет установить, загрузить и откатить v2; при старте приложение предпочитает установленную v2 и иначе пробует v1.
+- Python → Kotlin parity для MANAMDL2 и BPE token IDs прошёл CI на небольшом fixture.
 
-Это всё ещё не готовая языковая модель: реальный корпус и полезные обученные веса отсутствуют. Kotlin runtime пока reference-реализация без KV-cache и оптимизированных Android kernels; интеграция v2 в основной Brain Service и измерения на реальном телефоне впереди.
+Это всё ещё не готовая языковая модель: реальный корпус и полезные обученные веса отсутствуют. Kotlin runtime пока reference-реализация без KV-cache и оптимизированных Android kernels; производительность на реальном телефоне не измерена.
 
 ## BPE tokenizer v2
 
