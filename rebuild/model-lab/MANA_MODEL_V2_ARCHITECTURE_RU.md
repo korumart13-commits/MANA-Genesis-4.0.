@@ -7,7 +7,7 @@
 - Собственный MANAMDL2 checkpoint с tokenizer SHA-256 — Python exporter/loader и Kotlin strict loader реализованы.
 - Собственный v2 training loop — реализован; короткое синтетическое обучение прошло CI.
 - Kotlin Float32 CPU inference v2 — реализован; Python → Kotlin logits parity прошёл CI для checkpoint fixture.
-- Формат единого пакета MANAPKG2 — Python packager и Kotlin package installer реализованы. Android installer читает header и payload потоково во временные файлы, сверяет отдельные и общий SHA-256, отклоняет усечение/лишние байты и не держит целый пакет в RAM.
+- Формат единого пакета MANAPKG2 — Python packager и Kotlin package installer реализованы. Android installer читает header и payload потоково во временные файлы, сверяет отдельные и общий SHA-256, отклоняет усечение/лишние байты и не держит целый пакет в RAM. После staging MANAMDL2 также разбирается потоково: в памяти остаются header, один небольшой буфер и итоговые массивы весов, без дополнительной копии всего checkpoint/payload.
 - Versioned v2 installer с атомарным active pointer и rollback — реализован.
 - Brain Service поддерживает v2 package install/load/rollback; MainActivity сначала проверяет v2, затем fallback на v1.
 - Реальные веса и разрешённый обучающий корпус — отсутствуют; target-device performance не измерена.
@@ -19,7 +19,7 @@
 Файлы: `ManaBPETokenizer.kt`, `ManaModelV2Checkpoint.kt`, `ManaModelV2.kt`, `ManaModelV2Installer.kt`, `ManaBrainEngine.kt`, `ManaBrainService.kt`.
 
 - Kotlin BPE tokenizer читает тот же версионированный JSON и вычисляет SHA-256 файла.
-- MANAMDL2 loader проверяет версию, схему header, конфигурацию, бюджеты весов/KV-cache, tokenizer hash, checksum, имена/порядок/формы тензоров, конечность значений и отсутствие trailing bytes.
+- MANAMDL2 loader проверяет версию, схему header, конфигурацию, бюджеты весов/KV-cache, tokenizer hash, checksum, имена/порядок/формы тензоров, конечность значений и отсутствие trailing bytes. Payload читается небольшими блоками непосредственно в массивы FP32; весь файл и отдельная копия payload не материализуются в RAM.
 - CPU runtime реализует RoPE, RMSNorm, GQA, causal attention и SwiGLU; генерация локальная и BPE-tokenized.
 - MANAPKG2 содержит оба файла и хеши в одном install-файле; package loader проверяет длины, payload hash, tokenizer hash и checkpoint hash до установки.
 - Versioned installer валидирует tokenizer/checkpoint как пару, записывает их в immutable каталог и переключает один active pointer атомарно. Предыдущая версия сохраняется, rollback проверяет её файлы перед переключением.
@@ -27,7 +27,7 @@
 - Brain Service использует сериализованный worker для install/load/rollback/inference. Memory context builder ограничивает контекст UTF-8-байтами, что консервативно ограничивает число BPE tokens.
 - Python-generated checkpoint/logits и BPE token IDs сравниваются с Kotlin в CI.
 
-Ограничения: только FP32; без KV-cache, streaming и оптимизированных kernels. MainActivity пока только обнаруживает/загружает локальную модель; экран установки с системным file-picker и кнопкой для одного .manapack файла добавлен; после выбора выполняются проверка, установка и загрузка v2. Это не установка всей MANA OS и не firmware/OTA installer. Производительность на RMX5566 не измерена.
+Ограничения: только FP32; inference пока без KV-cache, streaming-генерации и оптимизированных kernels. Потоковое чтение checkpoint при установке не означает потоковую генерацию токенов. MainActivity содержит системный file-picker и кнопку для одного .manapack файла; после выбора выполняются проверка, установка и загрузка v2. Это не установка всей MANA OS и не firmware/OTA installer. Пиковая память и производительность на RMX5566 не измерены.
 
 ## V2 training loop
 
@@ -69,12 +69,11 @@
 
 ## Обязательные следующие этапы
 
-1. Довести CI после последних изменений и проверить Android instrumentation/build на API 29, 33 и 36.
-2. Добавить пользовательский file-picker и понятный экран установки единого .manapack файла.
-3. Отдельный v2 evaluator на неизменяемом test corpus.
-4. Optimizer-state resume, KV-cache, streaming, cancellation, ограничение RAM и контроль времени inference.
-5. Тесты на целевом Realme: скорость, пиковая память, температура и устойчивость.
-6. Получение лицензированного корпуса и обучение реальных весов.
+1. Довести CI для потокового MANAMDL2 parser/installer, включая API 29, 33 и 36; проверить сборку APK.
+2. Добавить тесты отказа/восстановления при обрыве потока и нехватке места на диске.
+3. Optimizer-state resume, KV-cache, потоковую генерацию, отмену inference и измерение временных буферов.
+4. Измерить скорость, пиковую память, температуру и устойчивость на целевом Realme.
+5. Получить лицензированный корпус, обучить реальные веса и проверить их на независимом test corpus.
 
 ## Совместимость и безопасность
 
