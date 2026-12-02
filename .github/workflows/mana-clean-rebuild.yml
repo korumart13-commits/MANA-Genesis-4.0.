@@ -128,7 +128,7 @@ jobs:
         run: |
           test -s dist/MANA-Genesis-Installer/MANA-Genesis-Installer.apk
           test -s dist/MANA-Genesis-Installer/SHA256SUMS.txt
-          sha256sum --check dist/MANA-Genesis-Installer/SHA256SUMS.txt
+          cd dist/MANA-Genesis-Installer && sha256sum --check SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: MANA-Genesis-Android-Installer
