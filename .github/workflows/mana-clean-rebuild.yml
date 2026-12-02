@@ -1,6 +1,12 @@
 name: MANA clean rebuild
 
 on:
+  push:
+    branches:
+      - mana-android-installer-ci-20261202
+    paths:
+      - "rebuild/**"
+      - ".github/workflows/mana-clean-rebuild.yml"
   pull_request:
     paths:
       - "rebuild/**"
