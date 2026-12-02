@@ -2,35 +2,35 @@ package com.mana.launcher
 
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
-import kotlinx.coroutines.Job
 import org.junit.Test
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 class ManaBrainBridgeTest {
     @Test
-    fun cancellationHandleCancelsOnlyItsOwnInferenceJob() {
-        val firstJob = Job()
-        val secondJob = Job()
+    fun cancellationHandleCancelsOnlyItsOwnInferenceAction() {
+        val firstCancelled = AtomicBoolean(false)
+        val secondCancelled = AtomicBoolean(false)
         val first = LocalInferenceCancellation()
         val second = LocalInferenceCancellation()
-        first.attach(firstJob)
-        second.attach(secondJob)
+        first.attach { firstCancelled.set(true) }
+        second.attach { secondCancelled.set(true) }
 
         first.cancel()
 
-        assertTrue(firstJob.isCancelled)
-        assertFalse(secondJob.isCancelled)
+        assertTrue(firstCancelled.get())
+        assertFalse(secondCancelled.get())
     }
 
     @Test
-    fun cancellationBeforeQueuedWorkStartsCancelsJobWhenAttached() {
+    fun cancellationBeforeQueuedWorkStartsRunsActionWhenAttached() {
         val handle = LocalInferenceCancellation()
+        val cancelled = AtomicBoolean(false)
         handle.cancel()
-        val queuedJob = Job()
-        handle.attach(queuedJob)
-        assertTrue(queuedJob.isCancelled)
+        handle.attach { cancelled.set(true) }
+        assertTrue(cancelled.get())
     }
 
     @Test
