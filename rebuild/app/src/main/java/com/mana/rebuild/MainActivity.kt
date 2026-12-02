@@ -31,6 +31,7 @@ class MainActivity : Activity() {
     private lateinit var sendButton: Button
     private lateinit var rememberButton: Button
     private lateinit var memoryButton: Button
+    private lateinit var diaryButton: Button
     private lateinit var responseView: TextView
     private var brainService: ManaBrainService? = null
     private var bound = false
@@ -110,6 +111,7 @@ class MainActivity : Activity() {
         promptInput.isEnabled = modelReady && !installing && brainService != null
         rememberButton.isEnabled = modelReady && !installing && !generating && brainService != null && !lastUserPrompt.isNullOrBlank()
         memoryButton.isEnabled = !installing && !generating && brainService != null
+        diaryButton.isEnabled = !installing && !generating && brainService != null
     }
 
     private fun sendPrompt() {
@@ -169,6 +171,54 @@ class MainActivity : Activity() {
         }
     }
 
+
+
+    /** Adds a diary event only after the user explicitly writes and confirms it. */
+    private fun openDiaryEntry() {
+        val service = brainService ?: return
+        if (installing || generating) return
+        val entryInput = EditText(this).apply {
+            hint = "Что произошло сегодня?"
+            setSingleLine(false)
+            minLines = 4
+            maxLines = 8
+            setPadding(32, 20, 32, 20)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Новая запись в дневник MANA")
+            .setView(entryInput)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Сохранить локально") { _, _ ->
+                val content = entryInput.text.toString().trim()
+                if (content.isEmpty()) {
+                    statusView.text = "Дневник: пустая запись не сохранена"
+                    return@setPositiveButton
+                }
+                val now = System.currentTimeMillis()
+                val record = ManaMemoryRecord(
+                    id = UUID.randomUUID().toString(),
+                    kind = ManaMemoryRecord.Kind.EVENT,
+                    content = content,
+                    source = "user_diary",
+                    createdAtEpochMs = now,
+                    confidence = 1.0f,
+                    explicitlyApprovedForTraining = false
+                )
+                service.remember(record).whenComplete { result, error ->
+                    runOnUiThread {
+                        statusView.text = when {
+                            error != null -> "Дневник: ошибка сохранения"
+                            result is com.mana.rebuild.core.memory.ManaMemoryRepository.Result.Success ->
+                                "Дневник: запись сохранена в зашифрованной памяти устройства"
+                            result is com.mana.rebuild.core.memory.ManaMemoryRepository.Result.Failure ->
+                                "Дневник: ${result.reason}"
+                            else -> "Дневник: запись не сохранена"
+                        }
+                    }
+                }
+            }
+            .show()
+    }
 
     /** Shows locally encrypted memories and requires confirmation before deleting one. */
     private fun showLocalMemory() {
@@ -382,6 +432,10 @@ class MainActivity : Activity() {
             text = "Моя локальная память"; isEnabled = false
             setOnClickListener { showLocalMemory() }
         }
+        diaryButton = Button(this).apply {
+            text = "Запись в дневник"; isEnabled = false
+            setOnClickListener { openDiaryEntry() }
+        }
         responseView = TextView(this).apply {
             text = "История этого экрана хранится только до закрытия приложения."
             textSize = 15f
@@ -401,6 +455,7 @@ class MainActivity : Activity() {
         root.addView(sendButton, LinearLayout.LayoutParams(-1, -2))
         root.addView(rememberButton, LinearLayout.LayoutParams(-1, -2))
         root.addView(memoryButton, LinearLayout.LayoutParams(-1, -2))
+        root.addView(diaryButton, LinearLayout.LayoutParams(-1, -2))
         root.addView(responseView, LinearLayout.LayoutParams(-1, -2))
         root.addView(note, LinearLayout.LayoutParams(-1, -2))
         val scroll = ScrollView(this).apply {
