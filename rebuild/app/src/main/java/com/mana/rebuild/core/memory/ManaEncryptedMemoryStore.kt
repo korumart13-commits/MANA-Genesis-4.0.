@@ -20,7 +20,7 @@ import javax.crypto.spec.GCMParameterSpec
  * AES-256-GCM key material stays in AndroidKeyStore. Files are committed with an atomic rename;
  * authentication or format failures are reported and never silently reset.
  */
-class ManaEncryptedMemoryStore(private val directory: File) {
+class ManaEncryptedMemoryStore(private val directory: File) : ManaMemoryStorage {
     sealed class ReadResult {
         data object Missing : ReadResult()
         data class Success(val records: List<ManaMemoryRecord>) : ReadResult()
@@ -48,6 +48,16 @@ class ManaEncryptedMemoryStore(private val directory: File) {
         } catch (e: Exception) {
             ReadResult.Failure(e.message ?: "Unable to read encrypted memory")
         }
+    }
+
+    @Synchronized
+    override fun writeRecords(records: List<ManaMemoryRecord>): Boolean = write(records)
+
+    @Synchronized
+    override fun readRecords(): List<ManaMemoryRecord>? = when (val result = read()) {
+        ReadResult.Missing -> null
+        is ReadResult.Success -> result.records
+        is ReadResult.Failure -> throw IllegalStateException(result.reason)
     }
 
     @Synchronized
