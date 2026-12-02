@@ -212,7 +212,7 @@ def main():
             train_records, validation_records = split_records(lines, seed=args.seed)
         except ValueError as exc:
             parser.error(str(exc))
-        validation_text = "\\n".join(validation_records)
+        validation_text = "\n".join(validation_records)
         split_strategy = "legacy_seeded_record_level_90_10"
     split_lines = len(train_records)
     train_ids = encode_corpus("\n".join(train_records))
