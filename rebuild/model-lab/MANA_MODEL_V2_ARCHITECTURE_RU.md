@@ -7,8 +7,9 @@
 - Собственный MANAMDL2 checkpoint с tokenizer SHA-256 — Python exporter/loader и Kotlin strict loader реализованы.
 - Собственный v2 training loop — реализован; короткое синтетическое обучение прошло CI.
 - Kotlin Float32 CPU inference v2 — реализован; Python → Kotlin logits parity прошёл CI для checkpoint fixture.
+- Формат единого пакета MANAPKG2 — Python packager и Kotlin package installer реализованы.
 - Versioned v2 installer с атомарным active pointer и rollback — реализован.
-- Brain Service поддерживает v2 install/load/rollback; MainActivity сначала проверяет v2, затем fallback на v1.
+- Brain Service поддерживает v2 package install/load/rollback; MainActivity сначала проверяет v2, затем fallback на v1.
 - Реальные веса и разрешённый обучающий корпус — отсутствуют; target-device performance не измерена.
 
 Это вычислительный прототип, не готовая языковая модель. Ни одна реальная MANA v2 модель ещё не обучена.
@@ -20,6 +21,7 @@
 - Kotlin BPE tokenizer читает тот же версионированный JSON и вычисляет SHA-256 файла.
 - MANAMDL2 loader проверяет версию, схему header, конфигурацию, бюджеты весов/KV-cache, tokenizer hash, checksum, имена/порядок/формы тензоров, конечность значений и отсутствие trailing bytes.
 - CPU runtime реализует RoPE, RMSNorm, GQA, causal attention и SwiGLU; генерация локальная и BPE-tokenized.
+- MANAPKG2 содержит оба файла и хеши в одном install-файле; package loader проверяет длины, payload hash, tokenizer hash и checkpoint hash до установки.
 - Versioned installer валидирует tokenizer/checkpoint как пару, записывает их в immutable каталог и переключает один active pointer атомарно. Предыдущая версия сохраняется, rollback проверяет её файлы перед переключением.
 - Brain Engine загружает v1/v2 как изолированные candidate runtimes; неудачная загрузка не заменяет активную модель.
 - Brain Service использует сериализованный worker для install/load/rollback/inference. Memory context builder ограничивает контекст UTF-8-байтами, что консервативно ограничивает число BPE tokens.
@@ -67,8 +69,8 @@
 
 ## Обязательные следующие этапы
 
-1. Довести текущий CI после последних изменений и проверить Android instrumentation/build.
-2. Добавить пользовательский file-picker и понятный экран установки v2 пары.
+1. Довести CI после последних изменений и проверить Android instrumentation/build на API 29, 33 и 36.
+2. Добавить пользовательский file-picker и понятный экран установки единого .manapack файла.
 3. Отдельный v2 evaluator на неизменяемом test corpus.
 4. Optimizer-state resume, KV-cache, streaming, cancellation, ограничение RAM и контроль времени inference.
 5. Тесты на целевом Realme: скорость, пиковая память, температура и устойчивость.
