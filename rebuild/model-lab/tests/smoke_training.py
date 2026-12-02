@@ -55,6 +55,13 @@ def main():
 
         model, metadata = evaluate_micro.load_checkpoint(checkpoint)
         assert metadata["checkpoint_sha256"] == train_metrics["checkpoint_sha256"]
+        with torch.no_grad():
+            reference_logits = model(torch.tensor([[1, 4 + 65, 4 + 66, 4 + 67]], dtype=torch.long))[0][0, -1]
+        reference_file = root / "reference-logits.txt"
+        reference_file.write_text(
+            "\\n".join(f"{float(value):.9g}" for value in reference_logits.tolist()) + "\\n",
+            encoding="utf-8",
+        )
         first = evaluate_micro.generate(
             model, "Привет", seed=77, max_new_tokens=8, temperature=0.8, top_k=5
         )
@@ -87,6 +94,7 @@ def main():
             destination = Path(artifact_dir)
             destination.mkdir(parents=True, exist_ok=True)
             shutil.copy2(checkpoint, destination / "mana-smoke.mana")
+            shutil.copy2(reference_file, destination / "reference-logits.txt")
 
         print(f"PASS torch={torch.__version__} checkpoint_bytes={checkpoint.stat().st_size}")
         print(f"PASS train_sha256={train_metrics['checkpoint_sha256']}")
