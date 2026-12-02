@@ -303,6 +303,10 @@ jobs:
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - name: Verify package fixture
         run: test -s rebuild/bootstrap-artifact/MANA-Experimental-Bootstrap.manapack
+      - name: Stage experimental model fixture
+        run: |
+          mkdir -p rebuild/app/src/androidTest/assets
+          cp rebuild/bootstrap-artifact/MANA-Experimental-Bootstrap.manapack rebuild/app/src/androidTest/assets/
       - name: Install package and execute local model on API 36 emulator
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -313,8 +317,4 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 1200
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
-          script: |
-            mkdir -p rebuild/app/src/androidTest/assets
-            cp rebuild/bootstrap-artifact/MANA-Experimental-Bootstrap.manapack rebuild/app/src/androidTest/assets/
-            cd rebuild
-            gradle connectedDebugAndroidTest
+          script: cd rebuild && gradle connectedDebugAndroidTest
