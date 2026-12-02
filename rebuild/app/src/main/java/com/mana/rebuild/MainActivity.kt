@@ -33,6 +33,8 @@ class MainActivity : Activity() {
     private lateinit var memoryButton: Button
     private lateinit var diaryButton: Button
     private lateinit var memorySearchButton: Button
+    private lateinit var backupMemoryButton: Button
+    private lateinit var restoreMemoryButton: Button
     private lateinit var responseView: TextView
     private var brainService: ManaBrainService? = null
     private var bound = false
@@ -114,6 +116,8 @@ class MainActivity : Activity() {
         memoryButton.isEnabled = !installing && !generating && brainService != null
         diaryButton.isEnabled = !installing && !generating && brainService != null
         memorySearchButton.isEnabled = !installing && !generating && brainService != null
+        backupMemoryButton.isEnabled = !installing && !generating && brainService != null
+        restoreMemoryButton.isEnabled = !installing && !generating && brainService != null
     }
 
     private fun sendPrompt() {
@@ -396,6 +400,51 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Creates an authenticated encrypted backup without exporting plaintext. */
+    private fun backupLocalMemory() {
+        val service = brainService ?: return
+        backupMemoryButton.isEnabled = false
+        service.backupMemory().whenComplete { result, error ->
+            runOnUiThread {
+                statusView.text = when {
+                    error != null -> "Резервная копия памяти: ошибка"
+                    result is com.mana.rebuild.core.memory.ManaEncryptedMemoryStore.WriteResult.Success ->
+                        "Зашифрованная резервная копия памяти создана на устройстве"
+                    result is com.mana.rebuild.core.memory.ManaEncryptedMemoryStore.WriteResult.Failure ->
+                        "Резервная копия памяти: ${result.reason}"
+                    else -> "Резервная копия памяти не создана"
+                }
+                updateChatControls()
+            }
+        }
+    }
+
+    /** Restore requires confirmation and keeps a pre-restore encrypted safety copy. */
+    private fun restoreLocalMemory() {
+        AlertDialog.Builder(this)
+            .setTitle("Восстановить память MANA?")
+            .setMessage("Текущая память будет заменена зашифрованной резервной копией. Перед заменой MANA сохранит текущую версию как резервную копию восстановления. Продолжить?")
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Восстановить") { _, _ ->
+                val service = brainService ?: return@setPositiveButton
+                restoreMemoryButton.isEnabled = false
+                service.restoreMemoryBackup().whenComplete { result, error ->
+                    runOnUiThread {
+                        statusView.text = when {
+                            error != null -> "Восстановление памяти: ошибка"
+                            result is com.mana.rebuild.core.memory.ManaEncryptedMemoryStore.WriteResult.Success ->
+                                "Память восстановлена. Предыдущая версия сохранена отдельно."
+                            result is com.mana.rebuild.core.memory.ManaEncryptedMemoryStore.WriteResult.Failure ->
+                                "Восстановление памяти: ${result.reason}"
+                            else -> "Резервная копия не восстановлена"
+                        }
+                        updateChatControls()
+                    }
+                }
+            }
+            .show()
+    }
+
     /** Keeps a bounded in-memory transcript for the current screen; it is not persisted. */
     private fun appendChat(text: String) {
         chatTranscript.append(text)
@@ -549,6 +598,14 @@ class MainActivity : Activity() {
             text = "Найти в памяти"; isEnabled = false
             setOnClickListener { searchLocalMemory() }
         }
+        backupMemoryButton = Button(this).apply {
+            text = "Создать резервную копию памяти"; isEnabled = false
+            setOnClickListener { backupLocalMemory() }
+        }
+        restoreMemoryButton = Button(this).apply {
+            text = "Восстановить память"; isEnabled = false
+            setOnClickListener { restoreLocalMemory() }
+        }
         responseView = TextView(this).apply {
             text = "История этого экрана хранится только до закрытия приложения."
             textSize = 15f
@@ -570,6 +627,8 @@ class MainActivity : Activity() {
         root.addView(memoryButton, LinearLayout.LayoutParams(-1, -2))
         root.addView(diaryButton, LinearLayout.LayoutParams(-1, -2))
         root.addView(memorySearchButton, LinearLayout.LayoutParams(-1, -2))
+        root.addView(backupMemoryButton, LinearLayout.LayoutParams(-1, -2))
+        root.addView(restoreMemoryButton, LinearLayout.LayoutParams(-1, -2))
         root.addView(responseView, LinearLayout.LayoutParams(-1, -2))
         root.addView(note, LinearLayout.LayoutParams(-1, -2))
         val scroll = ScrollView(this).apply {
