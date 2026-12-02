@@ -153,8 +153,10 @@ class MainActivity : Activity() {
             runOnUiThread {
                 statusView.text = when {
                     error != null -> "Память: не удалось сохранить запись"
-                    result is com.mana.rebuild.core.memory.ManaMemoryRepository.Result.Success ->
+                    result is com.mana.rebuild.core.memory.ManaMemoryRepository.Result.Success -> {
+                        lastUserPrompt = null
                         "Память: выбранное сообщение сохранено локально. Для обучения не используется."
+                    }
                     result is com.mana.rebuild.core.memory.ManaMemoryRepository.Result.Failure ->
                         "Память: ${result.reason}"
                     else -> "Память: запись не сохранена"
