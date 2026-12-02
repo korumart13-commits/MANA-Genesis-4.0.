@@ -1,0 +1,68 @@
+package com.mana.rebuild.core.engine
+
+import android.app.Service
+import android.content.Intent
+import android.os.Binder
+import android.os.IBinder
+import java.io.File
+import java.io.FileInputStream
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+
+/**
+ * Bound Android host for the local MANA Brain.
+ *
+ * Model I/O and inference are serialized on a private worker. The service never
+ * downloads a model and only reads the app-private filesDir/mana/models/active.manamdl.
+ * Clients must bind explicitly; the service is not exported.
+ */
+class ManaBrainService : Service() {
+    inner class LocalBinder : Binder() {
+        fun service(): ManaBrainService = this@ManaBrainService
+    }
+
+    private val binder = LocalBinder()
+    private val worker: ExecutorService = Executors.newSingleThreadExecutor()
+    private val engine = ManaBrainEngine()
+
+    private val modelFile: File
+        get() = File(File(File(filesDir, "mana"), "models"), "active.manamdl")
+
+    override fun onBind(intent: Intent?): IBinder = binder
+
+    fun isReady(): Boolean = engine.isReady
+
+    /** Loads a previously installed checkpoint; never performs network access. */
+    fun loadModel(): CompletableFuture<ManaBrainEngine.LoadResult> =
+        CompletableFuture.supplyAsync({
+            val file = modelFile
+            if (!file.isFile) {
+                ManaBrainEngine.LoadResult.Rejected("Local MANA model file is missing")
+            } else {
+                FileInputStream(file).use(engine::load)
+            }
+        }, worker)
+
+    /** Runs inference away from the Android main thread. */
+    fun generateText(
+        prompt: String,
+        maxNewTokens: Int = 64,
+        temperature: Float = 0.8f,
+        topK: Int = 20,
+        seed: Long = 1L
+    ): CompletableFuture<String> = CompletableFuture.supplyAsync({
+        engine.generateText(prompt, maxNewTokens, temperature, topK, seed)
+    }, worker)
+
+    fun unloadModel(): CompletableFuture<Unit> = CompletableFuture.supplyAsync({
+        engine.unload()
+        Unit
+    }, worker)
+
+    override fun onDestroy() {
+        worker.shutdownNow()
+        engine.unload()
+        super.onDestroy()
+    }
+}
