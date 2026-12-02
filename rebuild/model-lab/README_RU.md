@@ -35,7 +35,7 @@ python train_model_v2.py --train-data ./train.txt --validation-data ./validation
 python package_model_v2.py --tokenizer ./mana-tokenizer-v2.json --checkpoint ./mana-v2-candidate.manamdl2 --out ./MANA-v2.manapack
 ```
 
-Один файл `.manapack` содержит и tokenizer, и веса. Android service принимает этот пакет одним InputStream, проверяет контрольные суммы и активирует версионированную пару. UI выбора файла и кнопка установки ещё не реализованы.
+Один файл `.manapack` содержит и tokenizer, и веса. Android service принимает этот пакет одним InputStream, проверяет контрольные суммы и активирует версионированную пару. В приложении добавлен экран выбора одного файла .manapack через системный Android document picker. После выбора сервис проверяет пакет, устанавливает пару в app-private каталог и загружает v2; статус и ошибки показываются на экране.
 
 Test-файл не принимается обучающим скриптом и должен использоваться только отдельным evaluator. Текущий trainer не сохраняет состояние optimizer для точного resume. Для smoke-теста можно уменьшить context/width/layers и vocabulary; конфигурация проверяется до выделения памяти.
 
