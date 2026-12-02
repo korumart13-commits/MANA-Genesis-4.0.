@@ -1,7 +1,7 @@
 package com.mana.rebuild.core.engine
 
 import java.io.ByteArrayInputStream
-import java.io.File
+import java.io.File\nimport java.nio.file.Files
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -9,7 +9,7 @@ import org.junit.Test
 class ManaModelInstallerTest {
     @Test
     fun rejectsInvalidCheckpointWithoutReplacingExistingModel() {
-        val directory = createTempDirectory("mana-installer-invalid").toFile()
+        val directory = Files.createTempDirectory("mana-installer-invalid").toFile()
         try {
             val active = File(directory, ManaModelInstaller.ACTIVE_MODEL_NAME)
             val previous = byteArrayOf(1, 2, 3, 4)
@@ -29,7 +29,7 @@ class ManaModelInstallerTest {
 
     @Test
     fun rejectsOversizedInputWithoutCreatingActiveModel() {
-        val directory = createTempDirectory("mana-installer-large").toFile()
+        val directory = Files.createTempDirectory("mana-installer-large").toFile()
         try {
             val oversized = ByteArray(16 * 1024 * 1024 + 1)
             val result = ManaModelInstaller(directory).install(ByteArrayInputStream(oversized))
