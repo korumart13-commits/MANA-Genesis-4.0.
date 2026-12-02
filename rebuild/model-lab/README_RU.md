@@ -37,7 +37,7 @@ python package_model_v2.py --tokenizer ./mana-tokenizer-v2.json --checkpoint ./m
 
 Один файл `.manapack` содержит и tokenizer, и веса. Android service принимает этот пакет одним InputStream, проверяет контрольные суммы и активирует версионированную пару. В приложении добавлен экран выбора одного файла .manapack через системный Android document picker. После выбора сервис проверяет пакет, устанавливает пару в app-private каталог и загружает v2; статус и ошибки показываются на экране.
 
-Test-файл не принимается обучающим скриптом и должен использоваться только отдельным evaluator. Текущий trainer не сохраняет состояние optimizer для точного resume. Для smoke-теста можно уменьшить context/width/layers и vocabulary; конфигурация проверяется до выделения памяти.
+Test-файл не принимается обучающим скриптом. Для отдельной оценки используй evaluator: он сверяет SHA-256 train/validation с training report, запрещает пересечение test-записей с train/validation, считает next-token cross-entropy и perplexity и сохраняет отдельный отчёт. Пример: `python model-lab/evaluate_model_v2.py --checkpoint ./mana-v2-candidate.manamdl2 --tokenizer ./mana-tokenizer-v2.json --train-data ./train.txt --validation-data ./validation.txt --test-data ./held-out-test.txt --training-report ./mana-v2-training.json --out ./mana-v2-test-report.json`. Evaluator не обучает модель и не меняет checkpoint. Текущий trainer не сохраняет состояние optimizer для точного resume. Для smoke-теста можно уменьшить context/width/layers и vocabulary; конфигурация проверяется до выделения памяти.
 
 ## Python reference модель и checkpoint
 
