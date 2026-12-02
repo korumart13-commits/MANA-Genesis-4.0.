@@ -10,20 +10,27 @@ import android.os.Bundle
 import android.os.IBinder
 import android.provider.OpenableColumns
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.mana.rebuild.core.engine.ManaBrainEngine
 import com.mana.rebuild.core.engine.ManaBrainService
 import com.mana.rebuild.core.engine.ManaModelV2Installer
 
-/** Local-first host screen and one-file MANA model installer. */
+/** Local-first host screen, one-file model installer, and on-device chat. */
 class MainActivity : Activity() {
     private lateinit var statusView: TextView
     private lateinit var installButton: Button
+    private lateinit var promptInput: EditText
+    private lateinit var sendButton: Button
+    private lateinit var responseView: TextView
     private var brainService: ManaBrainService? = null
     private var bound = false
     private var installing = false
+    private var generating = false
+    private var modelReady = false
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -37,12 +44,18 @@ class MainActivity : Activity() {
             statusView.text = "MANA Brain: проверка установленной локальной модели…"
             connectedService.loadModelV2().whenComplete { v2Result, v2Error ->
                 if (v2Error == null && v2Result is ManaBrainEngine.V2LoadResult.Loaded) {
-                    runOnUiThread { statusView.text = "MANA Brain v2: локальная модель загружена" }
+                    runOnUiThread {
+                        modelReady = true
+                        updateChatControls()
+                        statusView.text = "MANA Brain v2: локальная модель загружена"
+                    }
                 } else loadV1Fallback(connectedService)
             }
         }
         override fun onServiceDisconnected(name: ComponentName?) {
             brainService = null
+            modelReady = false
+            updateChatControls()
             installButton.isEnabled = false
             statusView.text = "MANA Brain: служба отключена"
         }
@@ -52,12 +65,39 @@ class MainActivity : Activity() {
         runOnUiThread { statusView.text = "MANA Brain: проверка локальной модели v1…" }
         service.loadModel().whenComplete { result, error ->
             runOnUiThread {
+                modelReady = error == null && result is ManaBrainEngine.LoadResult.Loaded
+                updateChatControls()
                 statusView.text = when {
                     error != null -> "MANA Brain: ошибка загрузки модели"
-                    result is ManaBrainEngine.LoadResult.Loaded -> "MANA Brain v1: локальная модель загружена"
+                    modelReady -> "MANA Brain v1: локальная модель загружена"
                     result is ManaBrainEngine.LoadResult.Rejected -> "MANA Brain: модель не установлена. Выберите .manapack."
                     else -> "MANA Brain: неизвестное состояние"
                 }
+            }
+        }
+    }
+
+    private fun updateChatControls() {
+        sendButton.isEnabled = modelReady && !generating && !installing && brainService != null
+        promptInput.isEnabled = modelReady && !installing && brainService != null
+    }
+
+    private fun sendPrompt() {
+        val service = brainService ?: return
+        val prompt = promptInput.text.toString().trim()
+        if (!modelReady || generating || prompt.isEmpty()) return
+        generating = true
+        updateChatControls()
+        responseView.text = "MANA думает локально…"
+        service.generateWithMemory(prompt, System.currentTimeMillis()).whenComplete { reply, error ->
+            runOnUiThread {
+                generating = false
+                responseView.text = when {
+                    error != null -> "Ошибка генерации: ${error.message ?: "неизвестная ошибка"}"
+                    reply == null -> "MANA не вернула ответ."
+                    else -> reply.text.ifBlank { "Модель вернула пустой ответ." }
+                }
+                updateChatControls()
             }
         }
     }
@@ -92,34 +132,39 @@ class MainActivity : Activity() {
         val input = try { contentResolver.openInputStream(uri) } catch (_: Exception) { null }
         if (input == null) { statusView.text = "Не удалось прочитать выбранный файл"; return }
         installing = true
+        modelReady = false
         installButton.isEnabled = false
+        updateChatControls()
         statusView.text = "Проверка пакета MANA…\nПожалуйста, не закрывайте приложение."
         service.installModelV2Package(input).whenComplete { result, error ->
-            if (error != null) finishInstall("Ошибка установки: ${error.message ?: "неизвестная ошибка"}")
+            if (error != null) finishInstall("Ошибка установки: ${error.message ?: "неизвестная ошибка"}", false)
             else when (result) {
                 is ManaModelV2Installer.InstallResult.Installed -> {
                     statusView.post { statusView.text = "Пакет проверен. Загрузка MANA Brain v2…" }
                     service.loadModelV2().whenComplete { loadResult, loadError ->
+                        val ready = loadError == null && loadResult is ManaBrainEngine.V2LoadResult.Loaded
                         val message = when {
                             loadError != null -> "Пакет установлен, но загрузка завершилась ошибкой: ${loadError.message ?: "неизвестная ошибка"}"
-                            loadResult is ManaBrainEngine.V2LoadResult.Loaded -> "MANA Brain v2: модель установлена и загружена"
+                            ready -> "MANA Brain v2: модель установлена и загружена"
                             loadResult is ManaBrainEngine.V2LoadResult.Rejected -> "Пакет установлен, но модель не загрузилась: ${loadResult.reason}"
                             else -> "Пакет установлен, состояние модели неизвестно"
                         }
-                        finishInstall(message)
+                        finishInstall(message, ready)
                     }
                 }
-                is ManaModelV2Installer.InstallResult.Rejected -> finishInstall("Пакет отклонён: ${result.reason}")
-                null -> finishInstall("Установщик не вернул результат")
+                is ManaModelV2Installer.InstallResult.Rejected -> finishInstall("Пакет отклонён: ${result.reason}", false)
+                null -> finishInstall("Установщик не вернул результат", false)
             }
         }
     }
 
-    private fun finishInstall(message: String) {
+    private fun finishInstall(message: String, ready: Boolean) {
         runOnUiThread {
             installing = false
+            modelReady = ready
             installButton.isEnabled = brainService != null
             statusView.text = message
+            updateChatControls()
         }
     }
 
@@ -146,20 +191,44 @@ class MainActivity : Activity() {
         }
         statusView = TextView(this).apply {
             text = "Подключение локального Brain…"; textSize = 16f; gravity = Gravity.CENTER
-            setTextColor(0xFFEAF4FF.toInt()); setPadding(0, 28, 0, 28)
+            setTextColor(0xFFEAF4FF.toInt()); setPadding(0, 20, 0, 20)
         }
         installButton = Button(this).apply {
             text = "Установить модель (.manapack)"; isEnabled = false
             setOnClickListener { openModelPicker() }
         }
+        promptInput = EditText(this).apply {
+            hint = "Напиши сообщение MANA"
+            textSize = 16f
+            setTextColor(0xFFEAF4FF.toInt())
+            setHintTextColor(0xFF9FC7E8.toInt())
+            setSingleLine(false)
+            minLines = 2
+            maxLines = 4
+            isEnabled = false
+        }
+        sendButton = Button(this).apply {
+            text = "Отправить в MANA"; isEnabled = false
+            setOnClickListener { sendPrompt() }
+        }
+        responseView = TextView(this).apply {
+            text = "Ответы будут генерироваться локальной моделью на устройстве."
+            textSize = 15f
+            setTextColor(0xFFEAF4FF.toInt())
+            setPadding(0, 16, 0, 16)
+            gravity = Gravity.START
+        }
         val note = TextView(this).apply {
-            text = "Пакет проверяется до активации. Установка выполняется локально; интернет не требуется."
+            text = "Модель и память работают локально. Интернет для чата не требуется."
             textSize = 13f; gravity = Gravity.CENTER; setTextColor(0xFF9FC7E8.toInt())
-            setPadding(0, 20, 0, 0)
+            setPadding(0, 12, 0, 0)
         }
         root.addView(title, LinearLayout.LayoutParams(-1, -2))
         root.addView(statusView, LinearLayout.LayoutParams(-1, -2))
         root.addView(installButton, LinearLayout.LayoutParams(-1, -2))
+        root.addView(promptInput, LinearLayout.LayoutParams(-1, -2))
+        root.addView(sendButton, LinearLayout.LayoutParams(-1, -2))
+        root.addView(responseView, LinearLayout.LayoutParams(-1, -2))
         root.addView(note, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
     }
