@@ -21,7 +21,7 @@
 
 ```bash
 python -m pip install -r requirements.txt
-python train_micro.py --data ./corpus.txt --out ./mana-micro-v1.mana --steps 2000 --report ./training-report.json
+python train_micro.py --data ./train.txt --validation-data ./validation.txt --out ./mana-micro-v1.mana --steps 2000 --report ./training-report.json
 ```
 
 Скрипт выбирает CUDA, затем Apple MPS, затем CPU. Для первой проверки достаточно короткого собственного корпуса, но он должен содержать не менее нескольких тысяч UTF-8 байтов. Веса экспортируются в собственном формате MANA, не в pickle и не в PyTorch checkpoint.
@@ -54,7 +54,7 @@ Evaluator строго проверяет MANAMDL1 (заголовок, архи
 python model-lab/make_dataset_splits.py --input ./corpus.txt --train-out ./train.txt --validation-out ./validation.txt --test-out ./held-out-test.txt --report ./split-report.json --seed 20261202
 ```
 
-Команда сохраняет SHA-256 исходника и каждой выборки, число записей и seed. По умолчанию файлы не перезаписываются. Обучайте модель только на train-наборе; validation используйте для контроля обучения; test передавайте только в `evaluate_micro.py`. Разделение выполняется по целым строкам/записям, поэтому входной файл должен содержать одну самостоятельную запись на строку.
+Команда сохраняет SHA-256 исходника и каждой выборки, число записей и seed. По умолчанию файлы не перезаписываются. Обучайте модель только на train-наборе; передавайте `--data ./train.txt --validation-data ./validation.txt`, чтобы обучение не делило данные повторно. Validation используется только для контроля обучения; test передавайте исключительно в `evaluate_micro.py`. Разделение выполняется по целым строкам/записям, поэтому входной файл должен содержать одну самостоятельную запись на строку.
 
 ## Следующий этап
 
