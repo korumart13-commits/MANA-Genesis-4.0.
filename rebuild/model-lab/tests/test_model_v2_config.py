@@ -15,6 +15,10 @@ class ModelV2ConfigTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "query_heads"):
             ModelV2Config(query_heads=8, key_value_heads=3).resource_report()
 
+    def test_rope_head_width_must_be_even(self):
+        with self.assertRaisesRegex(ValueError, "head_width"):
+            ModelV2Config(model_width=30, query_heads=5, key_value_heads=1).resource_report()
+
     def test_width_must_divide_query_heads(self):
         with self.assertRaisesRegex(ValueError, "model_width"):
             ModelV2Config(model_width=510).resource_report()
