@@ -318,3 +318,77 @@ jobs:
           emulator-boot-timeout: 1200
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
           script: cd rebuild && gradle connectedDebugAndroidTest
+
+  package-single-file-mana-xz:
+    name: Package one-file MANA XZ bundle
+    needs:
+      - build-installable-apk-candidate
+      - build-experimental-manapack
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: MANA-Genesis-Android-Installer-CANDIDATE
+          path: staging/app
+      - uses: actions/download-artifact@v4
+        with:
+          name: MANA-Experimental-Bootstrap-Manapack
+          path: staging/model
+      - name: Assemble single-file MANA XZ bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/MANA-XZ
+          cp staging/app/MANA-Genesis-Installer-CANDIDATE.apk dist/MANA-XZ/MANA-Genesis-Installer.apk
+          cp staging/model/MANA-Experimental-Bootstrap.manapack dist/MANA-XZ/MANA-Experimental-Bootstrap.manapack
+          cp staging/model/TRAINING-REPORT.json dist/MANA-XZ/TRAINING-REPORT.json
+          cp staging/model/STATUS-RU.txt dist/MANA-XZ/MODEL-LIMITATIONS-RU.txt
+          cp staging/app/SHA256SUMS.txt dist/MANA-XZ/APK-SHA256SUMS.txt
+          cp staging/model/SHA256SUMS.txt dist/MANA-XZ/MODEL-SHA256SUMS.txt
+          git archive --format=zip --output=dist/MANA-XZ/MANA-Genesis-4.0-SOURCE.zip HEAD
+          cat > dist/MANA-XZ/УСТАНОВКА-RU.txt <<'EOF'
+          MANA XZ — единый комплект проекта MANA Genesis 4.0
+
+          ВНУТРИ:
+          - MANA-Genesis-Installer.apk — Android-приложение MANA.
+          - MANA-Experimental-Bootstrap.manapack — экспериментальная микромодель.
+          - MANA-Genesis-4.0-SOURCE.zip — исходный код текущего commit.
+          - TRAINING-REPORT.json — отчёт обучения микромодели.
+          - MODEL-LIMITATIONS-RU.txt — ограничения модели.
+          - *SHA256SUMS.txt — контрольные суммы APK и модели.
+
+          УСТАНОВКА:
+          1. Распакуйте этот единый ZIP-файл.
+          2. Установите MANA-Genesis-Installer.apk обычным способом Android.
+          3. Откройте MANA Genesis и нажмите «Установить модель».
+          4. Выберите MANA-Experimental-Bootstrap.manapack из этой папки.
+          5. Android может запросить системное подтверждение установки APK.
+
+          ВАЖНО:
+          Это единый архив материалов, а не бесшовная прошивка и не системная MANA OS.
+          Android не разрешает обычному приложению незаметно устанавливать APK или
+          изменять системные разделы. Установка приложения и импорт модели требуют
+          действий пользователя.
+
+          Встроенная модель — крайне маленькая экспериментальная микромодель,
+          обученная с нуля на ограниченном корпусе. Она предназначена только для
+          проверки импорта и локального запуска, а не для полноценного общения.
+          Она не является законченной MANA Brain. Полноценная обученная модель
+          пока не создана. Не считайте этот архив завершённой ОС.
+          EOF
+          (
+            cd dist/MANA-XZ
+            sha256sum MANA-Genesis-Installer.apk MANA-Experimental-Bootstrap.manapack MANA-Genesis-4.0-SOURCE.zip > SHA256SUMS-ALL.txt
+            sha256sum --check SHA256SUMS-ALL.txt
+          )
+          cd dist
+          zip -qr MANA-XZ-Genesis-4.0-ALL-IN-ONE.zip MANA-XZ
+          unzip -t MANA-XZ-Genesis-4.0-ALL-IN-ONE.zip
+          test -s MANA-XZ-Genesis-4.0-ALL-IN-ONE.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANA-XZ-Genesis-4.0-ALL-IN-ONE
+          path: dist/MANA-XZ-Genesis-4.0-ALL-IN-ONE.zip
+          if-no-files-found: error
+          retention-days: 30
