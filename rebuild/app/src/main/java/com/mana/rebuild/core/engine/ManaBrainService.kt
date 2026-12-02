@@ -78,6 +78,14 @@ class ManaBrainService : Service() {
     fun pruneExpiredMemory(nowEpochMs: Long): CompletableFuture<com.mana.rebuild.core.memory.ManaMemoryRepository.Result> =
         CompletableFuture.supplyAsync({ memoryRepository.pruneExpired(nowEpochMs) }, worker)
 
+    fun collectApprovedTrainingData(
+        nowEpochMs: Long,
+        limit: Int = 100
+    ): CompletableFuture<com.mana.rebuild.core.memory.ManaMemoryRepository.TrainingCorpus> =
+        CompletableFuture.supplyAsync({
+            memoryRepository.collectApprovedTrainingData(nowEpochMs, limit)
+        }, worker)
+
     fun setMemoryTrainingConsent(
         id: String,
         approved: Boolean
