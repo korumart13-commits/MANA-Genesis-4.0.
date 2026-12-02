@@ -54,7 +54,7 @@ class Block(nn.Module):
 
     def forward(self, x):
         x = x + self.attn(self.ln1(x))
-        x = x + self.fc2(F.gelu(self.fc1(self.ln2(x)), approximate="none"))
+        x = x + self.fc2(F.gelu(self.fc1(self.ln2(x)), approximate="tanh"))
         return x
 
 class ManaMicroTransformer(nn.Module):
@@ -157,6 +157,8 @@ def main():
     args = parser.parse_args()
     if args.steps < 1 or args.batch_size < 1 or args.eval_interval < 1:
         parser.error("steps, batch-size and eval-interval must be positive")
+    if not (0 <= args.seed <= 0xFFFFFFFF):
+        parser.error("seed must fit an unsigned 32-bit integer")
 
     random.seed(args.seed)
     torch.manual_seed(args.seed)
