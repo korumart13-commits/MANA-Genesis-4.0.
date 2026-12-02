@@ -15,23 +15,24 @@ class ManaBrainEngine {
         data class Rejected(val reason: String) : LoadResult
     }
 
-    @Volatile
-    private var activeModel: ManaMicroModel? = null
+    private data class ActiveModel(
+        val model: ManaMicroModel,
+        val config: ManaModelCheckpoint.Config
+    )
 
     @Volatile
-    private var activeConfig: ManaModelCheckpoint.Config? = null
+    private var active: ActiveModel? = null
 
-    val isReady: Boolean get() = activeModel != null
-    val config: ManaModelCheckpoint.Config? get() = activeConfig
+    val isReady: Boolean get() = active != null
+    val config: ManaModelCheckpoint.Config? get() = active?.config
 
     @Synchronized
     fun load(checkpointStream: InputStream): LoadResult {
         return try {
             val checkpoint = ManaModelCheckpoint.read(checkpointStream)
-            val candidate = ManaMicroModel(checkpoint)
-            activeModel = candidate
-            activeConfig = checkpoint.config
-            LoadResult.Loaded(checkpoint.config)
+            val candidate = ActiveModel(ManaMicroModel(checkpoint), checkpoint.config)
+            active = candidate
+            LoadResult.Loaded(candidate.config)
         } catch (error: Exception) {
             LoadResult.Rejected(error.message ?: "Checkpoint rejected")
         }
@@ -45,13 +46,12 @@ class ManaBrainEngine {
         topK: Int = 20,
         seed: Long = 1L
     ): String {
-        val model = activeModel ?: throw IllegalStateException("MANA Brain model is not loaded")
-        return model.generateText(prompt, maxNewTokens, temperature, topK, seed)
+        val snapshot = active ?: throw IllegalStateException("MANA Brain model is not loaded")
+        return snapshot.model.generateText(prompt, maxNewTokens, temperature, topK, seed)
     }
 
     @Synchronized
     fun unload() {
-        activeModel = null
-        activeConfig = null
+        active = null
     }
 }
