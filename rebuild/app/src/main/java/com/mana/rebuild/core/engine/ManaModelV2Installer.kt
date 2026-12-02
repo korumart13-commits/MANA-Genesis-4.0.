@@ -89,8 +89,8 @@ class ManaModelV2Installer(private val modelDirectory: File) {
                 ByteArrayInputStream(checkpointBytes), tokenizer.sha256
             )
             ManaModelV2(checkpoint)
-            writePointer(modelDirectory, ACTIVE_POINTER, previous)
             writePointer(modelDirectory, PREVIOUS_POINTER, current)
+            writePointer(modelDirectory, ACTIVE_POINTER, previous)
             true
         } catch (_: Exception) {
             false
