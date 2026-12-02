@@ -10,11 +10,11 @@ import android.os.Bundle
 import android.os.IBinder
 import android.provider.OpenableColumns
 import android.view.Gravity
-import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.ScrollView
 import com.mana.rebuild.core.engine.ManaBrainEngine
 import com.mana.rebuild.core.engine.ManaBrainService
 import com.mana.rebuild.core.engine.ManaModelV2Installer
@@ -230,7 +230,12 @@ class MainActivity : Activity() {
         root.addView(sendButton, LinearLayout.LayoutParams(-1, -2))
         root.addView(responseView, LinearLayout.LayoutParams(-1, -2))
         root.addView(note, LinearLayout.LayoutParams(-1, -2))
-        setContentView(root)
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            setBackgroundColor(0xFF071426.toInt())
+            addView(root, ScrollView.LayoutParams(-1, -2))
+        }
+        setContentView(scroll)
     }
 
     override fun onStart() {
