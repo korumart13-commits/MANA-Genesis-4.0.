@@ -198,3 +198,77 @@ jobs:
           path: rebuild/dist/MANA-Genesis-Installer-CANDIDATE/
           if-no-files-found: error
           retention-days: 30
+
+  build-experimental-manapack:
+    name: Train and package experimental MANA bootstrap model
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rebuild
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install CPU training runtime
+        run: python -m pip install --disable-pip-version-check torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+      - name: Train tokenizer from original bootstrap corpus
+        env:
+          PYTHONPATH: model-lab
+        run: |
+          mkdir -p dist/MANA-Experimental-Bootstrap
+          python model-lab/train_bpe_tokenizer.py \
+            --data model-lab/bootstrap-corpus/train.ru.txt \
+            --out dist/MANA-Experimental-Bootstrap/tokenizer.json \
+            --vocab-size 300
+      - name: Train small local model from scratch
+        env:
+          PYTHONPATH: model-lab
+        run: |
+          python model-lab/train_model_v2.py \
+            --train-data model-lab/bootstrap-corpus/train.ru.txt \
+            --validation-data model-lab/bootstrap-corpus/validation.ru.txt \
+            --tokenizer dist/MANA-Experimental-Bootstrap/tokenizer.json \
+            --out dist/MANA-Experimental-Bootstrap/bootstrap.manamdl2 \
+            --report dist/MANA-Experimental-Bootstrap/TRAINING-REPORT.json \
+            --steps 50 --batch-size 2 --learning-rate 0.001 \
+            --seed 20261202 --eval-interval 10 --context 64 \
+            --width 32 --layers 1 --query-heads 4 --kv-heads 2 \
+            --ffn-width 64 --max-weight-mib 16 --device cpu
+      - name: Build and verify installable MANAPKG2
+        env:
+          PYTHONPATH: model-lab
+        run: |
+          python model-lab/package_model_v2.py \
+            --tokenizer dist/MANA-Experimental-Bootstrap/tokenizer.json \
+            --checkpoint dist/MANA-Experimental-Bootstrap/bootstrap.manamdl2 \
+            --out dist/MANA-Experimental-Bootstrap/MANA-Experimental-Bootstrap.manapack
+          cd dist/MANA-Experimental-Bootstrap
+          sha256sum MANA-Experimental-Bootstrap.manapack > SHA256SUMS.txt
+          cat > STATUS-RU.txt <<'EOF'
+          ЭКСПЕРИМЕНТАЛЬНЫЙ ПАКЕТ MANA — НЕ ПОЛНОЦЕННЫЙ ИИ
+          
+          Этот .manapack создан обучением собственной маленькой модели с нуля
+          на ограниченном оригинальном техническом корпусе из репозитория.
+          
+          Назначение: проверить формат MANAPKG2, импорт в Android-приложение,
+          совместимость токенизатора/весов и запуск локального runtime.
+          
+          Ограничения:
+          - это микромодель с 1 слоем и шириной 32, не разговорный ассистент;
+          - качество ответов крайне низкое и не предназначено для реальных задач;
+          - модель не имеет знаний за пределами маленького обучающего корпуса;
+          - успешная упаковка не доказывает работу на целевом realme RMX5566;
+          - это не MANA OS и не системная прошивка.
+          
+          Не используйте как основную модель. Устанавливайте только для теста
+          цепочки импорта; перед тестом сохраните возможность вернуться к старой модели.
+          EOF
+          sha256sum --check SHA256SUMS.txt
+          test -s MANA-Experimental-Bootstrap.manapack
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANA-Experimental-Bootstrap-Manapack
+          path: rebuild/dist/MANA-Experimental-Bootstrap/
+          if-no-files-found: error
+          retention-days: 30
