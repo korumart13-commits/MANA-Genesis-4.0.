@@ -1,6 +1,7 @@
 package com.mana.rebuild
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Intent
 import android.content.ServiceConnection
@@ -29,6 +30,7 @@ class MainActivity : Activity() {
     private lateinit var promptInput: EditText
     private lateinit var sendButton: Button
     private lateinit var rememberButton: Button
+    private lateinit var memoryButton: Button
     private lateinit var responseView: TextView
     private var brainService: ManaBrainService? = null
     private var bound = false
@@ -107,6 +109,7 @@ class MainActivity : Activity() {
         sendButton.isEnabled = modelReady && !generating && !installing && brainService != null
         promptInput.isEnabled = modelReady && !installing && brainService != null
         rememberButton.isEnabled = modelReady && !installing && !generating && brainService != null && !lastUserPrompt.isNullOrBlank()
+        memoryButton.isEnabled = !installing && !generating && brainService != null
     }
 
     private fun sendPrompt() {
@@ -162,6 +165,74 @@ class MainActivity : Activity() {
                     else -> "Память: запись не сохранена"
                 }
                 updateChatControls()
+            }
+        }
+    }
+
+
+    /** Shows locally encrypted memories and requires confirmation before deleting one. */
+    private fun showLocalMemory() {
+        val service = brainService ?: return
+        memoryButton.isEnabled = false
+        service.loadMemory().whenComplete { result, error ->
+            runOnUiThread {
+                memoryButton.isEnabled = brainService != null && !installing && !generating
+                if (error != null) {
+                    statusView.text = "Память: ошибка чтения"
+                    return@runOnUiThread
+                }
+                when (result) {
+                    is com.mana.rebuild.core.memory.ManaEncryptedMemoryStore.ReadResult.Success -> {
+                        val records = result.records.sortedByDescending { it.createdAtEpochMs }.take(30)
+                        if (records.isEmpty()) {
+                            AlertDialog.Builder(this)
+                                .setTitle("Память MANA")
+                                .setMessage("Сохранённых записей пока нет.")
+                                .setPositiveButton("Закрыть", null)
+                                .show()
+                        } else {
+                            val labels = records.map { record ->
+                                val preview = record.content.replace(Regex("\\s+"), " ").take(90)
+                                "${record.kind.name}: $preview"
+                            }.toTypedArray()
+                            AlertDialog.Builder(this)
+                                .setTitle("Локальная память MANA — выберите запись")
+                                .setItems(labels) { _, index ->
+                                    val selected = records[index]
+                                    AlertDialog.Builder(this)
+                                        .setTitle("Удалить запись?")
+                                        .setMessage(selected.content.take(500))
+                                        .setNegativeButton("Отмена", null)
+                                        .setPositiveButton("Удалить") { _, _ ->
+                                            service.forgetMemory(selected.id).whenComplete { deletion, deleteError ->
+                                                runOnUiThread {
+                                                    statusView.text = when {
+                                                        deleteError != null -> "Память: ошибка удаления"
+                                                        deletion is com.mana.rebuild.core.memory.ManaMemoryRepository.Result.Success ->
+                                                            "Память: запись удалена"
+                                                        else -> "Память: запись не удалена"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        .show()
+                                }
+                                .setPositiveButton("Закрыть", null)
+                                .show()
+                        }
+                    }
+                    com.mana.rebuild.core.memory.ManaEncryptedMemoryStore.ReadResult.Missing -> {
+                        AlertDialog.Builder(this)
+                            .setTitle("Память MANA")
+                            .setMessage("Сохранённых записей пока нет.")
+                            .setPositiveButton("Закрыть", null)
+                            .show()
+                    }
+                    is com.mana.rebuild.core.memory.ManaEncryptedMemoryStore.ReadResult.Failure -> {
+                        statusView.text = "Память: ${result.reason}"
+                    }
+                    null -> statusView.text = "Память: результат чтения отсутствует"
+                }
             }
         }
     }
@@ -307,6 +378,10 @@ class MainActivity : Activity() {
             text = "Запомнить моё последнее сообщение"; isEnabled = false
             setOnClickListener { rememberLastPrompt() }
         }
+        memoryButton = Button(this).apply {
+            text = "Моя локальная память"; isEnabled = false
+            setOnClickListener { showLocalMemory() }
+        }
         responseView = TextView(this).apply {
             text = "История этого экрана хранится только до закрытия приложения."
             textSize = 15f
@@ -325,6 +400,7 @@ class MainActivity : Activity() {
         root.addView(promptInput, LinearLayout.LayoutParams(-1, -2))
         root.addView(sendButton, LinearLayout.LayoutParams(-1, -2))
         root.addView(rememberButton, LinearLayout.LayoutParams(-1, -2))
+        root.addView(memoryButton, LinearLayout.LayoutParams(-1, -2))
         root.addView(responseView, LinearLayout.LayoutParams(-1, -2))
         root.addView(note, LinearLayout.LayoutParams(-1, -2))
         val scroll = ScrollView(this).apply {
