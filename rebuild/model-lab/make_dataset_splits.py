@@ -74,7 +74,7 @@ def main() -> None:
 
     groups = {"train": train, "validation": validation, "test": test}
     output_map = {"train": args.train_out, "validation": args.validation_out, "test": args.test_out}
-    encoded = {name: ("\\n".join(items) + "\\n").encode("utf-8") for name, items in groups.items()}
+    encoded = {name: ("\n".join(items) + "\n").encode("utf-8") for name, items in groups.items()}
     report = {
         "format": "MANA-DATASET-SPLIT-1",
         "seed": args.seed,
@@ -103,7 +103,7 @@ def main() -> None:
             parser.error("refusing to overwrite existing output(s): " + ", ".join(existing) + " (use --force)")
     for name, path in output_map.items():
         atomic_write(path, encoded[name], force=args.force)
-    atomic_write(args.report, (json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\\n").encode("utf-8"), force=args.force)
+    atomic_write(args.report, (json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8"), force=args.force)
     print(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True))
 
 
