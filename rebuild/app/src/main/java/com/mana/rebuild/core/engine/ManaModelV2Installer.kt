@@ -1,6 +1,7 @@
 package com.mana.rebuild.core.engine
 
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -80,7 +81,14 @@ class ManaModelV2Installer(private val modelDirectory: File) {
         return try {
             val current = readPointer(modelDirectory, ACTIVE_POINTER) ?: return false
             val previous = readPointer(modelDirectory, PREVIOUS_POINTER) ?: return false
-            validateVersionDirectory(modelDirectory, previous)
+            val previousDirectory = validateVersionDirectory(modelDirectory, previous)
+            val tokenizerBytes = File(previousDirectory, TOKENIZER_FILE).readBytes()
+            val checkpointBytes = File(previousDirectory, CHECKPOINT_FILE).readBytes()
+            val tokenizer = ManaBPETokenizer.read(ByteArrayInputStream(tokenizerBytes))
+            val checkpoint = ManaModelV2Checkpoint.read(
+                ByteArrayInputStream(checkpointBytes), tokenizer.sha256
+            )
+            ManaModelV2(checkpoint)
             writePointer(modelDirectory, ACTIVE_POINTER, previous)
             writePointer(modelDirectory, PREVIOUS_POINTER, current)
             true
