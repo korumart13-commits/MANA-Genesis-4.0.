@@ -1121,7 +1121,7 @@ class MainActivity : Activity() {
                     val current = activePlan ?: return@setOnCheckedChangeListener
                     val updated = current.copy(steps = current.steps.map { if (it.id == step.id) it.copy(completed = checked) else it })
                     activePlan = updated
-                    preferences.edit().putString("last_plan", com.google.gson.Gson().toJson(updated)).apply()
+                    if (!sensitive.isChecked) preferences.edit().putString("last_plan", com.google.gson.Gson().toJson(updated)).apply()
                     progress.text = "Выполнено: " + updated.completedSteps + "/" + updated.steps.size + " • " + updated.progressPercent + "%"
                 }
                 card.addView(check)
@@ -1161,7 +1161,7 @@ class MainActivity : Activity() {
                 }
                 startActivity(Intent.createChooser(share, "Экспорт плана MANA"))
             }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(12) })
-            preferences.edit().putString("last_plan", com.google.gson.Gson().toJson(plan)).apply()
+            if (!sensitive.isChecked) preferences.edit().putString("last_plan", com.google.gson.Gson().toJson(plan)).apply()
         }
 
         lateinit var createButton: TextView
