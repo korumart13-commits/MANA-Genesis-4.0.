@@ -32,6 +32,10 @@ class ModelV2Config:
         )
         if any(value <= 0 for value in positive):
             raise ValueError("all model dimensions and resource limits must be positive")
+        if self.max_kv_cache_bytes > 256 * 1024 * 1024:
+            raise ValueError("max_kv_cache_bytes exceeds the 256 MiB safety ceiling")
+        if self.max_weight_bytes > 512 * 1024 * 1024:
+            raise ValueError("max_weight_bytes exceeds the 512 MiB safety ceiling")
         if self.model_width % self.query_heads:
             raise ValueError("model_width must be divisible by query_heads")
         if (self.model_width // self.query_heads) % 2:

@@ -32,6 +32,14 @@ class ModelV2ConfigTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "exceed budget"):
             config.resource_report()
 
+    def test_rejects_kv_cache_budget_above_safety_ceiling(self):
+        with self.assertRaisesRegex(ValueError, "256 MiB safety ceiling"):
+            ModelV2Config(max_kv_cache_bytes=256 * 1024 * 1024 + 1).resource_report()
+
+    def test_rejects_weight_budget_above_safety_ceiling(self):
+        with self.assertRaisesRegex(ValueError, "512 MiB safety ceiling"):
+            ModelV2Config(max_weight_bytes=512 * 1024 * 1024 + 1).resource_report()
+
     def test_fp16_reduces_weight_estimate_not_kv_precision(self):
         fp32 = ModelV2Config().resource_report()
         fp16 = ModelV2Config(bytes_per_weight=2).resource_report()
