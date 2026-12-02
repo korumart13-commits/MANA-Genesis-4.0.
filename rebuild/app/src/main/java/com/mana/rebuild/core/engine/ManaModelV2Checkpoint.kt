@@ -43,7 +43,7 @@ class ManaModelV2Checkpoint private constructor(
 
         fun validate() {
             require(vocabularySize >= 260) { "Vocabulary must include byte fallback tokens" }
-            require(contextLength in 2..32768) { "Context length must leave room for prompt and next token" }
+            require(contextLength in 16..32768) { "Context length must fit the MANA prompt prefix" }
             require(modelWidth in 1..4096 && layerCount in 1..64) {
                 "Model dimensions exceed safety limits"
             }
