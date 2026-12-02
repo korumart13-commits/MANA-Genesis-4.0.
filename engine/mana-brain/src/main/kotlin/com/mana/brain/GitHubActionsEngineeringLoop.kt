@@ -101,7 +101,11 @@ class GitHubActionsRestClient(
         val dispatchedAt = Instant.now()
         val payload = JsonObject().apply {
             addProperty("ref", branch)
-            add("inputs", JsonObject().apply { addProperty("patch", patch); addProperty("client_run_id", clientRunId) })
+            add("inputs", JsonObject().apply {
+                addProperty("patch", patch)
+                addProperty("client_run_id", clientRunId)
+                addProperty("expected_head_sha", expectedHeadSha.lowercase())
+            })
         }
         request("POST", "actions/workflows/$workflowFile/dispatches", payload.toString(), expected = setOf(204))
         val deadline = System.currentTimeMillis() + dispatchTimeoutMs
