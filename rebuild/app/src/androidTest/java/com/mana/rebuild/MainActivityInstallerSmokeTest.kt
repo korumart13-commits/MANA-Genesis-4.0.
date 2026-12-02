@@ -46,6 +46,8 @@ class MainActivityInstallerSmokeTest {
                 assertEquals("Моя локальная память", memoryButton.text.toString())
                 val diaryButton = root.getChildAt(7) as Button
                 assertEquals("Запись в дневник", diaryButton.text.toString())
+                val searchButton = root.getChildAt(8) as Button
+                assertEquals("Найти в памяти", searchButton.text.toString())
             }
         }
     }
