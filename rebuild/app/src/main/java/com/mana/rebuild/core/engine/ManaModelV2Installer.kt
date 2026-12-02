@@ -195,7 +195,6 @@ class ManaModelV2Installer(private val modelDirectory: File) {
         private const val VERSION_PREFIX = "v2-"
         private const val MAX_CHECKPOINT_BYTES = 512 * 1024 * 1024 + 1024 * 1024 + 12
         private const val MAX_TOKENIZER_BYTES = 16 * 1024 * 1024
-        private const val MAX_CHECKPOINT_BYTES = 512 * 1024 * 1024 + 1024 * 1024 + 12
         private const val MAX_PACKAGE_HEADER_BYTES = 64 * 1024
         private const val MAX_PACKAGE_BYTES = MAX_CHECKPOINT_BYTES + MAX_TOKENIZER_BYTES + MAX_PACKAGE_HEADER_BYTES + 12
         private val PACKAGE_MAGIC = "MANAPKG2".toByteArray(Charsets.US_ASCII)
