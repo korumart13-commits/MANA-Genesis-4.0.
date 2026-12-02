@@ -5,13 +5,14 @@ PyTorch используется как вычислительная среда 
 ## Реализовано
 
 - v1 byte-level decoder Transformer и MANAMDL1 pipeline для первого тестового цикла.
-- Собственный BPE tokenizer v2 с UTF-8 byte fallback и детерминированным словарём.
+- Собственный BPE tokenizer v2 с UTF-8 byte fallback и детерминированным словарём; Python и Kotlin реализации.
 - Python reference Transformer v2: RoPE, RMSNorm, GQA, SwiGLU и causal mask.
-- Собственный MANAMDL2 checkpoint: версия, конфигурация, tokenizer SHA-256, именованные тензоры, FP32 payload, SHA-256, строгие размеры и проверка trailing bytes.
+- Собственный MANAMDL2 checkpoint: версия, конфигурация, tokenizer SHA-256, именованные тензоры, FP32 payload, SHA-256, строгие размеры и проверка trailing bytes; Python exporter/loader и Kotlin loader.
+- Kotlin Float32 CPU inference v2 без сетевых вызовов.
 - Собственный v2 training loop с train/validation separation, deterministic seed, gradient clipping, отчётом и экспортом MANAMDL2.
-- Тесты round-trip токенизатора, causal attention, loss/градиентов, checkpoint round-trip, tokenizer mismatch, повреждения payload и короткого обучения.
+- CI parity-тест Python → Kotlin для MANAMDL2; отдельная проверка BPE tokenizer и её hash добавлена в текущий CI.
 
-Это всё ещё не готовая языковая модель: реальный корпус, Kotlin runtime и полезные обученные веса отсутствуют.
+Это всё ещё не готовая языковая модель: реальный корпус и полезные обученные веса отсутствуют. Kotlin runtime пока reference-реализация без KV-cache и оптимизированных Android kernels; интеграция v2 в основной Brain Service и измерения на реальном телефоне впереди.
 
 ## BPE tokenizer v2
 
@@ -19,7 +20,7 @@ PyTorch используется как вычислительная среда 
 python train_bpe_tokenizer.py --data ./train.txt --out ./mana-tokenizer-v2.json --vocab-size 8192 --report ./tokenizer-report.json
 ```
 
-ID 0..3 зарезервированы под PAD/BOS/EOS/UNK, ID 4..259 — все 256 байтов, новые BPE-токены начинаются с ID 260. Незнакомые строки обратимо кодируются байтовым fallback.
+ID 0..3 зарезервированы под PAD/BOS/EOS/UNK, ID 4..259 — все 256 байтов, новые BPE-токены начинаются с ID 260. Незнакомые строки обратимо кодируются байтовым fallback. Kotlin tokenizer загружает тот же JSON-файл и проверяет SHA-256 исходных байтов.
 
 ## Обучение модели v2
 
