@@ -77,7 +77,11 @@ def export_checkpoint(model: ManaModelV2, tokenizer_sha256: str,
         value = tensor.detach().to(device="cpu", dtype=torch.float32).contiguous()
         if not torch.isfinite(value).all().item():
             raise ValueError(f"tensor {name} contains non-finite values")
-        raw = value.numpy().astype("<f4", copy=False).tobytes(order="C")
+        # Tensor storage exposes the raw contiguous CPU bytes without NumPy.
+        raw = bytes(value.untyped_storage())
+        expected_raw_bytes = value.numel() * 4
+        if len(raw) != expected_raw_bytes:
+            raise ValueError(f"unexpected storage length for tensor {name}")
         shape = list(value.shape)
         tensor_meta.append({
             "name": name, "shape": shape, "offset": offset, "nbytes": len(raw)
