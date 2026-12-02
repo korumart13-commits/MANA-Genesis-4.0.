@@ -2,16 +2,36 @@
 
 ## Статус
 
-`DESIGN + CONFIG VALIDATOR IMPLEMENTED`. Это не обученная модель, не checkpoint и не Android runtime. V1 остаётся единственной архитектурой, которую текущий Kotlin runtime умеет загружать.
+`TOKENIZER IMPLEMENTED; MODEL V2 DESIGN + CONFIG VALIDATOR IMPLEMENTED`. Собственный BPE tokenizer v2 с байтовым fallback и тестами добавлен. Это ещё не обученная языковая модель v2, не MANAMDL2 checkpoint и не Android runtime. V1 остаётся единственной архитектурой, которую текущий Kotlin runtime умеет загружать.
 
 ## Цели v2
 
 - Сохранить полностью собственные веса, tokenizer, checkpoint и runtime MANA; PyTorch — только вычислительный framework для обучения.
 - Увеличить контекст с 128 byte tokens до конфигурируемого контекста, начальная цель — 2048 токенов.
-- Уйти от byte-only токенизации к собственному subword tokenizer с byte fallback, чтобы русский и английский текст не занимали по одному токену на каждый UTF-8 байт.
+- Использовать собственный BPE subword tokenizer с byte fallback, чтобы частые фрагменты русского и английского текста занимали меньше токенов, а незнакомый текст кодировался без потерь.
 - Использовать decoder-only Transformer с RoPE, RMSNorm, SwiGLU и Grouped-Query Attention (GQA).
 - Сделать размеры слоёв и головы конфигурируемыми, но ограничить их валидатором ресурсов до выделения памяти.
 - Сохранить строгую проверку формата, контрольные суммы, staging, атомарную активацию и откат.
+
+## Собственный tokenizer v2
+
+Файлы: `mana_bpe_tokenizer.py`, `train_bpe_tokenizer.py`.
+
+- ID 0..3 зарезервированы: PAD, BOS, EOS, UNK.
+- ID 4..259 представляют все 256 возможных байтов.
+- Обученные BPE-слияния добавляются с ID начиная с 260.
+- Обучение детерминировано: на каждом шаге выбирается самая частая пара; при равной частоте — лексикографически меньшая пара ID.
+- Слияния применяются в зафиксированном порядке; кодирование и декодирование не требуют сети или внешнего словаря.
+- Файл токенизатора имеет собственную версию, проверяемую схему, размер словаря и SHA-256.
+- Byte fallback сохраняет round-trip для незнакомого русского/английского текста и emoji.
+
+Команда:
+
+```bash
+python model-lab/train_bpe_tokenizer.py --data ./train.txt --out ./mana-tokenizer-v2.json --vocab-size 8192 --report ./tokenizer-report.json
+```
+
+Токенизатор обучает словарь, а не нейронные веса. Он пока не подключён к v1 runtime и не является частью checkpoint; будущий MANAMDL2 обязан включать SHA-256 токенизатора, чтобы несовместимый словарь нельзя было незаметно подменить.
 
 ## Начальная конфигурация-кандидат
 
@@ -52,7 +72,7 @@ python model-lab/model_v2_config.py --fp16
 
 ## Обязательные этапы до v2 checkpoint
 
-1. Собственный tokenizer: версия словаря, byte fallback, deterministic encode/decode, тесты round-trip и Unicode.
+1. Собственный tokenizer с byte fallback и round-trip Unicode — реализован; интеграция в модель и checkpoint ещё впереди.
 2. Python reference implementation RoPE + RMSNorm + GQA + SwiGLU с causal mask и тестами форм/численной стабильности.
 3. Собственный MANAMDL2 формат: архитектурная конфигурация, tokenizer hash, dtype, именованные тензоры, строгие лимиты, checksum и отказ от trailing bytes.
 4. Kotlin CPU runtime v2 и независимые parity tests против Python logits на фиксированных входах.
@@ -70,6 +90,6 @@ python model-lab/model_v2_config.py --fp16
 ## Известные ограничения
 
 - Реальный разрешённый обучающий корпус отсутствует.
-- V2 training graph, tokenizer, MANAMDL2 и Kotlin runtime ещё не реализованы.
+- V2 neural training graph, MANAMDL2 и Kotlin runtime ещё не реализованы.
 - 30.5 млн параметров — инженерный стартовый кандидат, не подтверждённая оптимальная модель для телефона.
 - Качественный ассистент требует крупного, законно используемого корпуса, нескольких этапов обучения и независимой оценки; архитектура сама по себе не создаёт знания.
