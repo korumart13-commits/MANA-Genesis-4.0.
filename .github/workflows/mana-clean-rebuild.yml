@@ -13,6 +13,10 @@ permissions:
 jobs:
   verify-clean-app:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [29, 33, 36]
     defaults:
       run:
         working-directory: rebuild
@@ -36,13 +40,13 @@ jobs:
         run: PYTHONPATH=model-lab python -m unittest discover -s model-lab/tests -v
       - name: Run unit tests
         run: gradle testDebugUnitTest
-      - name: Run Android Keystore instrumentation tests (API 35 emulator)
+      - name: Run Android Keystore instrumentation tests (API ${{ matrix.api-level }} emulator)
         uses: reactivecircus/android-emulator-runner@v2
         env:
           # GitHub Linux hosted runners may not expose KVM; opt in to emulator TCG.
           ANDROID_I_WANT_MY_TCG: "yes"
         with:
-          api-level: 35
+          api-level: ${{ matrix.api-level }}
           arch: x86_64
           disable-animations: true
           emulator-boot-timeout: 900
