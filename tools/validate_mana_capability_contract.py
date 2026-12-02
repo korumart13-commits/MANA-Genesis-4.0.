@@ -24,7 +24,7 @@ required_ids = {
     "system.owner.adb",
     "system.platform.signed",
 }
-registered = set(re.findall(r'id = "([a-z][a-z0-9]*(?:\\.[a-z][a-z0-9_-]*)+)"', runtime))
+registered = set(re.findall(r'id = "([a-z][a-z0-9]*(?:\.[a-z][a-z0-9_-]*)+)"', runtime))
 missing = required_ids - registered
 assert not missing, f"Missing capability probes: {sorted(missing)}"
 
