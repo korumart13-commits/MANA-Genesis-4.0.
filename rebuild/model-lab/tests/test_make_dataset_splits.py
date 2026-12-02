@@ -11,7 +11,7 @@ class DatasetSplitCliTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / "records.txt"
-            source.write_text("\\n".join(f"record-{i}" for i in range(20)) + "\\n", encoding="utf-8")
+            source.write_text("\n".join(f"record-{i}" for i in range(20)) + "\n", encoding="utf-8")
             outputs = [root / name for name in ("train.txt", "validation.txt", "test.txt", "report.json")]
             import sys
             from unittest.mock import patch
@@ -33,7 +33,7 @@ class DatasetSplitCliTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / "records.txt"
-            source.write_text("a\\nb\\nc\\n", encoding="utf-8")
+            source.write_text("a\nb\nc\n", encoding="utf-8")
             train = root / "train.txt"
             train.write_text("keep", encoding="utf-8")
             import sys
