@@ -48,6 +48,10 @@ class MainActivityInstallerSmokeTest {
                 assertEquals("Запись в дневник", diaryButton.text.toString())
                 val searchButton = root.getChildAt(8) as Button
                 assertEquals("Найти в памяти", searchButton.text.toString())
+                val backupButton = root.getChildAt(9) as Button
+                assertEquals("Создать резервную копию памяти", backupButton.text.toString())
+                val restoreButton = root.getChildAt(10) as Button
+                assertEquals("Восстановить память", restoreButton.text.toString())
             }
         }
     }
