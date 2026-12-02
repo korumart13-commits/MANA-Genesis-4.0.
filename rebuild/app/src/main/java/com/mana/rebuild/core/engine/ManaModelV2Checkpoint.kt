@@ -69,8 +69,14 @@ class ManaModelV2Checkpoint private constructor(
         }
     }
 
+    /** Public callers receive a copy so model weights cannot be mutated externally. */
     fun tensor(name: String): FloatArray =
         parameters[name]?.copyOf()
+            ?: throw IllegalArgumentException("Unknown MANA v2 tensor: " + name)
+
+    /** Runtime-only immutable view; inference never mutates checkpoint weight arrays. */
+    internal fun tensorView(name: String): FloatArray =
+        parameters[name]
             ?: throw IllegalArgumentException("Unknown MANA v2 tensor: " + name)
 
     fun tensorNames(): Set<String> = parameters.keys.toSet()
