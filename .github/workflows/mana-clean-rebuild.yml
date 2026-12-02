@@ -1,12 +1,6 @@
 name: MANA clean rebuild
 
 on:
-  push:
-    branches:
-      - mana-clean-rebuild-20261202
-    paths:
-      - "rebuild/**"
-      - ".github/workflows/mana-clean-rebuild.yml"
   pull_request:
     paths:
       - "rebuild/**"
