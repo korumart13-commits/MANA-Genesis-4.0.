@@ -76,9 +76,12 @@ class ManaEncryptedMemoryStore(private val directory: File) : ManaMemoryStorage 
             val plaintext = ManaMemoryCodec.encode(records)
             directory.mkdirs()
             require(directory.isDirectory) { "Memory directory is unavailable" }
-            val nonce = ByteArray(NONCE_BYTES).also(java.security.SecureRandom()::nextBytes)
+            // AndroidKeyStore with randomizedEncryptionRequired=true must generate the IV.
+            // Supplying our own GCMParameterSpec for ENCRYPT_MODE is rejected by Keystore.
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE, getKey(), GCMParameterSpec(128, nonce))
+            cipher.init(Cipher.ENCRYPT_MODE, getKey())
+            val nonce = requireNotNull(cipher.iv) { "AndroidKeyStore did not return a GCM IV" }
+            require(nonce.size == NONCE_BYTES) { "AndroidKeyStore returned an invalid GCM IV" }
             cipher.updateAAD(byteArrayOf(FORMAT_VERSION.toByte()))
             val encrypted = cipher.doFinal(plaintext)
             FileOutputStream(tempFile).use { stream ->
