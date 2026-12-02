@@ -17,7 +17,7 @@ class ManaBPETokenizerTest {
             .put("format", "MANA-BPE-TOKENIZER-1")
             .put("base_vocab_size", 260)
             .put("vocab_size", 261)
-            .put("merges", org.json.JSONArray().put(org.json.JSONArray().put(108).put(108)))
+            .put("merges", org.json.JSONArray().put(org.json.JSONArray().put(112).put(112)))
         return (root.toString() + "\n").toByteArray(StandardCharsets.UTF_8)
     }
 
