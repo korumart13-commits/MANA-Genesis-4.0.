@@ -68,7 +68,7 @@ class ManaBrainService : Service() {
         query: String,
         nowEpochMs: Long,
         limit: Int = 20
-    ): CompletableFuture<List<com.mana.rebuild.core.memory.ManaMemoryRepository.SearchHit>> =
+    ): CompletableFuture<com.mana.rebuild.core.memory.ManaMemoryRepository.SearchResult> =
         CompletableFuture.supplyAsync({ memoryRepository.search(query, nowEpochMs, limit) }, worker)
 
     fun forgetMemory(id: String): CompletableFuture<com.mana.rebuild.core.memory.ManaMemoryRepository.Result> =
