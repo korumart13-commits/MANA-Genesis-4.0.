@@ -31,6 +31,7 @@ class MainActivity : Activity() {
     private var installing = false
     private var generating = false
     private var modelReady = false
+    private val chatTranscript = StringBuilder()
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -107,19 +108,30 @@ class MainActivity : Activity() {
         val prompt = promptInput.text.toString().trim()
         if (!modelReady || generating || prompt.isEmpty()) return
         generating = true
+        promptInput.setText("")
+        appendChat("Ты: $prompt\nMANA: думаю локально…\n\n")
         updateChatControls()
-        responseView.text = "MANA думает локально…"
         service.generateWithMemory(prompt, System.currentTimeMillis()).whenComplete { reply, error ->
             runOnUiThread {
                 generating = false
-                responseView.text = when {
+                val answer = when {
                     error != null -> "Ошибка генерации: ${error.message ?: "неизвестная ошибка"}"
                     reply == null -> "MANA не вернула ответ."
                     else -> reply.text.ifBlank { "Модель вернула пустой ответ." }
                 }
+                appendChat("MANA: $answer\n\n")
                 updateChatControls()
             }
         }
+    }
+
+    /** Keeps a bounded in-memory transcript for the current screen; it is not persisted. */
+    private fun appendChat(text: String) {
+        chatTranscript.append(text)
+        if (chatTranscript.length > MAX_TRANSCRIPT_CHARS) {
+            chatTranscript.delete(0, chatTranscript.length - MAX_TRANSCRIPT_CHARS)
+        }
+        responseView.text = chatTranscript.toString()
     }
 
     private fun openModelPicker() {
@@ -251,7 +263,7 @@ class MainActivity : Activity() {
             setOnClickListener { sendPrompt() }
         }
         responseView = TextView(this).apply {
-            text = "Ответы будут генерироваться локальной моделью на устройстве."
+            text = "История этого экрана хранится только до закрытия приложения."
             textSize = 15f
             setTextColor(0xFFEAF4FF.toInt())
             setPadding(0, 16, 0, 16)
@@ -287,5 +299,5 @@ class MainActivity : Activity() {
         super.onStop()
     }
 
-    companion object { private const val REQUEST_MODEL_PACKAGE = 4102 }
+    companion object { private const val REQUEST_MODEL_PACKAGE = 4102; private const val MAX_TRANSCRIPT_CHARS = 12000 }
 }
