@@ -21,6 +21,7 @@ import com.mana.rebuild.core.engine.ManaBrainEngine
 import com.mana.rebuild.core.engine.ManaBrainService
 import com.mana.rebuild.core.engine.ManaModelV2Installer
 import com.mana.rebuild.core.memory.ManaMemoryRecord
+import com.mana.rebuild.diagnostics.ManaDiagnostics
 import java.util.UUID
 
 /** Local-first host screen, one-file model installer, and on-device chat. */
@@ -33,6 +34,8 @@ class MainActivity : Activity() {
     private lateinit var memoryButton: Button
     private lateinit var diaryButton: Button
     private lateinit var memorySearchButton: Button
+    private lateinit var diagnosticsButton: Button
+    private var pendingDiagnosticReport: String? = null
     private lateinit var responseView: TextView
     private var brainService: ManaBrainService? = null
     private var bound = false
@@ -405,6 +408,25 @@ class MainActivity : Activity() {
         responseView.text = chatTranscript.toString()
     }
 
+    /** Shows a read-only device report; exporting requires the Android document picker. */
+    private fun showDiagnostics() {
+        val report = ManaDiagnostics.createReport(this)
+        AlertDialog.Builder(this)
+            .setTitle("Диагностика телефона")
+            .setMessage(report)
+            .setNegativeButton("Закрыть", null)
+            .setPositiveButton("Экспорт отчёта") { _, _ ->
+                pendingDiagnosticReport = report
+                try {
+                    startActivityForResult(ManaDiagnostics.createExportIntent(), REQUEST_DIAGNOSTIC_EXPORT)
+                } catch (_: Exception) {
+                    pendingDiagnosticReport = null
+                    statusView.text = "Диагностика: не удалось открыть сохранение файла"
+                }
+            }
+            .show()
+    }
+
     private fun openModelPicker() {
         if (brainService == null || installing) return
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -420,6 +442,27 @@ class MainActivity : Activity() {
     @Deprecated("Uses the platform document picker for compatibility with the current minSdk.")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_DIAGNOSTIC_EXPORT) {
+            if (resultCode != RESULT_OK) {
+                pendingDiagnosticReport = null
+                return
+            }
+            val uri = data?.data
+            val report = pendingDiagnosticReport
+            pendingDiagnosticReport = null
+            if (uri == null || report == null) {
+                statusView.text = "Диагностика: файл не сохранён"
+                return
+            }
+            try {
+                contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(report) }
+                    ?: throw IllegalStateException("Не удалось открыть файл для записи")
+                statusView.text = "Диагностика: отчёт сохранён"
+            } catch (error: Exception) {
+                statusView.text = "Диагностика: ошибка сохранения — ${error.message ?: "неизвестная ошибка"}"
+            }
+            return
+        }
         if (requestCode != REQUEST_MODEL_PACKAGE || resultCode != RESULT_OK) return
         val uri = data?.data ?: run { statusView.text = "Файл не выбран"; return }
         installPackage(uri)
@@ -549,6 +592,10 @@ class MainActivity : Activity() {
             text = "Найти в памяти"; isEnabled = false
             setOnClickListener { searchLocalMemory() }
         }
+        diagnosticsButton = Button(this).apply {
+            text = "Диагностика телефона (только чтение)"
+            setOnClickListener { showDiagnostics() }
+        }
         responseView = TextView(this).apply {
             text = "История этого экрана хранится только до закрытия приложения."
             textSize = 15f
@@ -570,6 +617,7 @@ class MainActivity : Activity() {
         root.addView(memoryButton, LinearLayout.LayoutParams(-1, -2))
         root.addView(diaryButton, LinearLayout.LayoutParams(-1, -2))
         root.addView(memorySearchButton, LinearLayout.LayoutParams(-1, -2))
+        root.addView(diagnosticsButton, LinearLayout.LayoutParams(-1, -2))
         root.addView(responseView, LinearLayout.LayoutParams(-1, -2))
         root.addView(note, LinearLayout.LayoutParams(-1, -2))
         val scroll = ScrollView(this).apply {
@@ -590,5 +638,5 @@ class MainActivity : Activity() {
         super.onStop()
     }
 
-    companion object { private const val REQUEST_MODEL_PACKAGE = 4102; private const val MAX_TRANSCRIPT_CHARS = 12000 }
+    companion object { private const val REQUEST_MODEL_PACKAGE = 4102; private const val REQUEST_DIAGNOSTIC_EXPORT = 4103; private const val MAX_TRANSCRIPT_CHARS = 12000 }
 }
