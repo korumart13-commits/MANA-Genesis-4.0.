@@ -304,7 +304,8 @@ def main():
             "train_perplexity": math.exp(min(last_train, 80.0)),
             "validation_perplexity": math.exp(min(last_val, 80.0)),
         },
-        "corpus_sha256": hashlib.sha256(args.data.read_bytes()).hexdigest(),\n        "validation_corpus_sha256": hashlib.sha256((args.validation_data.read_bytes() if args.validation_data else validation_text.encode("utf-8"))).hexdigest(),
+        "corpus_sha256": hashlib.sha256(args.data.read_bytes()).hexdigest(),
+        "validation_corpus_sha256": hashlib.sha256((args.validation_data.read_bytes() if args.validation_data else validation_text.encode("utf-8"))).hexdigest(),
         "checkpoint_sha256": checkpoint_hash,
         "checkpoint_bytes": args.out.stat().st_size,
     }
