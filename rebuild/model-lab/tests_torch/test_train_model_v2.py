@@ -70,7 +70,7 @@ class TrainModelV2Test(unittest.TestCase):
             tokenizer = ManaBPETokenizer.train([train.read_text(encoding="utf-8")], vocab_size=300)
             tokenizer.save(tokenizer_path)
             config = ModelV2Config(
-                vocab_size=tokenizer.vocab_size, context_length=8,
+                vocab_size=tokenizer.vocab_size, context_length=16,
                 model_width=32, layer_count=1, query_heads=4,
                 key_value_heads=2, feed_forward_width=64,
                 max_weight_bytes=10 * 1024 * 1024,
