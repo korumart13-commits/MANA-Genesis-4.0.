@@ -170,6 +170,8 @@ def main() -> None:
     parser.add_argument("--report", type=Path)
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args()
+    if not (0 <= args.seed <= 0xFFFFFFFF):
+        parser.error("seed must fit an unsigned 32-bit integer")
     if args.report and args.report.resolve() in {args.checkpoint.resolve(), args.test.resolve()}:
         parser.error("report must not overwrite checkpoint or test corpus")
     if args.report and args.report.exists() and not args.force:
