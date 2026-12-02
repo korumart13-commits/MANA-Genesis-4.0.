@@ -37,7 +37,7 @@ class ManaMicroModelParityTest {
 
     private fun deterministicCheckpoint(): ManaModelCheckpoint {
         val shapes = ManaModelCheckpoint.expectedTensorShapes()
-        val parameterCount = shapes.values.sumOf { it.fold(1) { a, b -> a * b } }
+        val parameterCount = shapes.values.sumOf { shape -> shape.fold(1L) { acc, dim -> acc * dim.toLong() } }.toInt()
         val out = ByteArrayOutputStream()
         out.write("MANAMDL1".toByteArray(Charsets.US_ASCII))
         val header = ByteBuffer.allocate(52).order(ByteOrder.LITTLE_ENDIAN)
