@@ -41,4 +41,43 @@ class MainActivityInstallerSmokeTest {
             }
         }
     }
+
+    @Test
+    fun installsBootstrapManapackAndRunsLocalInferenceWhenFixtureIsProvided() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val fixture = try {
+            context.assets.open("MANA-Experimental-Bootstrap.manapack")
+        } catch (_: Exception) {
+            org.junit.Assume.assumeTrue(
+                "Experimental .manapack fixture is supplied by the dedicated Android CI job", false
+            )
+            return
+        }
+        val modelDirectory = File(context.cacheDir, "mana-manapack-instrumentation")
+        modelDirectory.deleteRecursively()
+        try {
+            val install = ManaModelV2Installer(modelDirectory).installPackage(fixture)
+            assertTrue("MANAPKG2 import failed: $install",
+                install is ManaModelV2Installer.InstallResult.Installed)
+            val active = ManaModelV2Installer.activeVersionDirectory(modelDirectory)
+            assertNotNull("Active model pointer was not created", active)
+            val engine = ManaBrainEngine()
+            val checkpoint = File(active!!, ManaModelV2Installer.CHECKPOINT_FILE)
+            val tokenizer = File(active, ManaModelV2Installer.TOKENIZER_FILE)
+            val load = FileInputStream(checkpoint).use { checkpointInput ->
+                FileInputStream(tokenizer).use { tokenizerInput ->
+                    engine.loadV2(checkpointInput, tokenizerInput)
+                }
+            }
+            assertTrue("MANAMDL2 runtime load failed: $load",
+                load is ManaBrainEngine.V2LoadResult.Loaded)
+            val response = engine.generateText(
+                "Привет, MANA", maxNewTokens = 2, temperature = 0f, topK = 1, seed = 7L
+            )
+            assertNotNull("Local inference returned null", response)
+        } finally {
+            modelDirectory.deleteRecursively()
+        }
+    }
+
 }
