@@ -21,7 +21,8 @@ class ManaBrainEngineTest {
 
         assertTrue(engine.load(validCheckpoint().inputStream()) is ManaBrainEngine.LoadResult.Loaded)
         assertTrue(engine.isReady)
-        assertEquals(37_888, engine.config?.let { 37_888 })
+        assertEquals(260, engine.config?.vocabularySize)
+        assertEquals(128, engine.config?.contextLength)
         engine.unload()
         assertFalse(engine.isReady)
         assertEquals(null, engine.config)
