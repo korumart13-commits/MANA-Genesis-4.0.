@@ -323,7 +323,7 @@ class MainActivity : Activity() {
                                         .setTitle("Запись памяти · ${selected.kind.name}")
                                         .setMessage(
                                             selected.content.take(500) +
-                                                "\\n\\nИспользование для обучения: " +
+                                                "\n\nИспользование для обучения: " +
                                                 if (selected.explicitlyApprovedForTraining) "разрешено" else "запрещено"
                                         )
                                         .setNeutralButton(consentLabel) { _, _ ->
