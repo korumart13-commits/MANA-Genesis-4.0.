@@ -87,7 +87,7 @@ class PrepareCorpusTest(unittest.TestCase):
             build_corpus(self.records, self.sources)
 
     def test_rejects_invalid_json(self):
-        self.sources.write_text('{"sources":[]}', encoding="utf-8")
+        self.write_inputs([])
         self.records.write_text("{bad json}\n", encoding="utf-8")
         with self.assertRaisesRegex(DatasetError, "invalid UTF-8 JSON"):
             build_corpus(self.records, self.sources)
