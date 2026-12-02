@@ -3,7 +3,7 @@ package com.mana.rebuild.core.memory
 import java.nio.charset.StandardCharsets
 
 /**
- * Deterministic offline context assembly for the byte-tokenized micro model.
+ * Deterministic offline context assembly. UTF-8 byte budget conservatively bounds BPE tokens.
  * The user's current query is kept at the end; memory is bounded and treated as reference data.
  */
 class ManaContextBuilder {
@@ -20,7 +20,7 @@ class ManaContextBuilder {
         maxMemoryRecords: Int = 3
     ): Context {
         require(query.isNotBlank()) { "Query must not be blank" }
-        require(maxPromptTokens in 2..127) { "Prompt budget must leave room for BOS and generation" }
+        require(maxPromptTokens in 2..32768) { "Prompt budget must leave room for BOS and generation" }
         require(maxMemoryRecords in 0..10) { "Invalid memory record limit" }
 
         val budgetBytes = maxPromptTokens - 1 // one BOS token is added by ManaTokenizer
