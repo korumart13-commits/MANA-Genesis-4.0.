@@ -163,13 +163,13 @@ class MainActivity : Activity() {
         }
         val input = try { contentResolver.openInputStream(uri) } catch (_: Exception) { null }
         if (input == null) { statusView.text = "Не удалось прочитать выбранный файл"; return }
+        val previousModelReady = modelReady
         installing = true
-        modelReady = false
         installButton.isEnabled = false
         updateChatControls()
         statusView.text = "Проверка пакета MANA…\nПожалуйста, не закрывайте приложение."
         service.installModelV2Package(input).whenComplete { result, error ->
-            if (error != null) finishInstall("Ошибка установки: ${error.message ?: "неизвестная ошибка"}", false)
+            if (error != null) finishInstall("Ошибка установки: ${error.message ?: "неизвестная ошибка"}", previousModelReady)
             else when (result) {
                 is ManaModelV2Installer.InstallResult.Installed -> {
                     statusView.post { statusView.text = "Пакет проверен. Загрузка MANA Brain v2…" }
@@ -197,14 +197,14 @@ class MainActivity : Activity() {
                                         loadResult is ManaBrainEngine.V2LoadResult.Rejected -> loadResult.reason
                                         else -> "неизвестная ошибка"
                                     }
-                                    finishInstall("Пакет установлен, но модель не загрузилась: $detail", false)
+                                    finishInstall("Пакет установлен, но модель не загрузилась: $detail", previousModelReady)
                                 }
                             }
                         }
                     }
                 }
-                is ManaModelV2Installer.InstallResult.Rejected -> finishInstall("Пакет отклонён: ${result.reason}", false)
-                null -> finishInstall("Установщик не вернул результат", false)
+                is ManaModelV2Installer.InstallResult.Rejected -> finishInstall("Пакет отклонён: ${result.reason}", previousModelReady)
+                null -> finishInstall("Установщик не вернул результат", previousModelReady)
             }
         }
     }
