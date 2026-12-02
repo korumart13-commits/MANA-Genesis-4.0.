@@ -23,8 +23,9 @@ class ManaMemoryRepositoryTest {
         val store = FakeStore().apply {
             records = listOf(record("1", "Любит синий цвет"), record("2", "Любит синий интерфейс и тёмную тему"))
         }
-        val hits = ManaMemoryRepository(store).search("синий интерфейс", now)
-        assertEquals("2", hits.first().record.id)
+        val result = ManaMemoryRepository(store).search("синий интерфейс", now)
+        assertTrue(result is ManaMemoryRepository.SearchResult.Success)
+        assertEquals("2", (result as ManaMemoryRepository.SearchResult.Success).hits.first().record.id)
     }
 
     @Test fun forgetRemovesOnlySelectedRecord() {
@@ -37,9 +38,20 @@ class ManaMemoryRepositoryTest {
     @Test fun expiredRecordsAreExcludedAndCanBePruned() {
         val store = FakeStore().apply { records = listOf(record("1", "old", 500L), record("2", "new")) }
         val repository = ManaMemoryRepository(store)
-        assertTrue(repository.search("old", now).isEmpty())
+        val search = repository.search("old", now)
+        assertTrue(search is ManaMemoryRepository.SearchResult.Success)
+        assertTrue((search as ManaMemoryRepository.SearchResult.Success).hits.isEmpty())
         assertTrue(repository.pruneExpired(now) is ManaMemoryRepository.Result.Success)
         assertEquals(listOf("2"), store.records!!.map { it.id })
+    }
+
+    @Test fun corruptStorageIsReportedInsteadOfAppearingEmpty() {
+        val store = object : ManaMemoryStorage {
+            override fun readRecords(): List<ManaMemoryRecord>? = error("authentication failed")
+            override fun writeRecords(records: List<ManaMemoryRecord>) = false
+        }
+        val result = ManaMemoryRepository(store).search("query", now)
+        assertTrue(result is ManaMemoryRepository.SearchResult.Failure)
     }
 
     @Test fun trainingConsentMustBeExplicitAndCanBeRevoked() {
