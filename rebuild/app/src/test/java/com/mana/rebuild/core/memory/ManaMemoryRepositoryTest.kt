@@ -54,6 +54,19 @@ class ManaMemoryRepositoryTest {
         assertTrue(result is ManaMemoryRepository.SearchResult.Failure)
     }
 
+    @Test fun trainingCorpusIncludesOnlyExplicitlyApprovedNonExpiredRecords() {
+        val store = FakeStore().apply {
+            records = listOf(
+                record("private", "private fact"),
+                record("approved", "approved fact").copy(explicitlyApprovedForTraining = true),
+                record("expired", "expired approved fact", 500L).copy(explicitlyApprovedForTraining = true)
+            )
+        }
+        val corpus = ManaMemoryRepository(store).collectApprovedTrainingData(now)
+        assertEquals(listOf("approved"), corpus.recordIds)
+        assertEquals(listOf("approved fact"), corpus.texts)
+    }
+
     @Test fun trainingConsentMustBeExplicitAndCanBeRevoked() {
         val store = FakeStore().apply { records = listOf(record("1", "private fact")) }
         val repository = ManaMemoryRepository(store)
