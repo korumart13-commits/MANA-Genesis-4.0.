@@ -8,11 +8,12 @@ import android.os.Bundle
 import android.os.IBinder
 import android.view.Gravity
 import android.widget.TextView
+import com.mana.rebuild.core.engine.ManaBrainEngine
 import com.mana.rebuild.core.engine.ManaBrainService
 
 /**
  * Minimal host screen for the clean rebuild.
- * It binds to the private Brain service and reports the actual local model state.
+ * It prefers an installed local v2 pair and falls back to the existing v1 checkpoint.
  */
 class MainActivity : Activity() {
     private lateinit var statusView: TextView
@@ -25,22 +26,17 @@ class MainActivity : Activity() {
                 statusView.text = "MANA Brain: ошибка подключения службы"
                 return
             }
-            brainService = binder.service()
-            statusView.text = "MANA Brain: проверка локальной модели…"
+            val connectedService = binder.service()
+            brainService = connectedService
+            statusView.text = "MANA Brain: поиск локальной модели v2…"
 
-            brainService?.loadModel()?.whenComplete { result, error ->
-                runOnUiThread {
-                    if (error != null) {
-                        statusView.text = "MANA Brain: ошибка загрузки модели"
-                    } else {
-                        statusView.text = when (result) {
-                            is com.mana.rebuild.core.engine.ManaBrainEngine.LoadResult.Loaded ->
-                                "MANA Brain: локальная модель загружена"
-                            is com.mana.rebuild.core.engine.ManaBrainEngine.LoadResult.Rejected ->
-                                "MANA Brain: модель пока не установлена"
-                            null -> "MANA Brain: неизвестное состояние"
-                        }
+            connectedService.loadModelV2().whenComplete { v2Result, v2Error ->
+                if (v2Error == null && v2Result is ManaBrainEngine.V2LoadResult.Loaded) {
+                    runOnUiThread {
+                        statusView.text = "MANA Brain v2: локальная модель загружена"
                     }
+                } else {
+                    loadV1Fallback(connectedService)
                 }
             }
         }
@@ -48,6 +44,27 @@ class MainActivity : Activity() {
         override fun onServiceDisconnected(name: ComponentName?) {
             brainService = null
             statusView.text = "MANA Brain: служба отключена"
+        }
+    }
+
+    private fun loadV1Fallback(service: ManaBrainService) {
+        runOnUiThread {
+            statusView.text = "MANA Brain: проверка локальной модели v1…"
+        }
+        service.loadModel().whenComplete { result, error ->
+            runOnUiThread {
+                if (error != null) {
+                    statusView.text = "MANA Brain: ошибка загрузки модели"
+                } else {
+                    statusView.text = when (result) {
+                        is ManaBrainEngine.LoadResult.Loaded ->
+                            "MANA Brain v1: локальная модель загружена"
+                        is ManaBrainEngine.LoadResult.Rejected ->
+                            "MANA Brain: локальная модель пока не установлена"
+                        null -> "MANA Brain: неизвестное состояние"
+                    }
+                }
+            }
         }
     }
 
