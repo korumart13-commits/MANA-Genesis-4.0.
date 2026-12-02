@@ -121,6 +121,22 @@ class ManaCapabilityRegistryTest {
         assertEquals(ManaCapabilityAvailability.BLOCKED, error.availability)
     }
     @Test
+    fun statusOnlyProbeNeverPretendsToExecuteTheProductAction() = runBlocking {
+        val descriptor = ManaCapabilityDescriptor(
+            "android.contacts.read",
+            "Probe contacts permission",
+            ManaAccessMechanism.RUNTIME_PERMISSION
+        )
+        val registry = ManaCapabilityRegistry(FakeAccess())
+        registry.register(ManaCapabilityProbe(descriptor))
+
+        assertEquals(ManaCapabilityAvailability.AVAILABLE, registry.status(descriptor.id).availability)
+        assertThrows(UnsupportedOperationException::class.java) {
+            runBlocking { registry.execute(descriptor.id, "") }
+        }
+    }
+
+    @Test
     fun inputAboveConfiguredLimitIsRejectedBeforeDispatch() = runBlocking {
         val executor = FakeExecutor(
             ManaCapabilityDescriptor(
