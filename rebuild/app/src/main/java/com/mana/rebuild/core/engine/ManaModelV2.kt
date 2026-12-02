@@ -2,6 +2,7 @@ package com.mana.rebuild.core.engine
 
 import kotlin.math.exp
 import kotlin.math.sqrt
+import java.util.Random
 
 /**
  * Straightforward Float32 CPU inference for MANAMDL2.
@@ -136,6 +137,63 @@ class ManaModelV2(private val checkpoint: ManaModelV2Checkpoint) {
 
     /** Logits for the last position, suitable for next-token sampling. */
     fun nextTokenLogits(tokens: IntArray): FloatArray = logits(tokens).last()
+
+    /** Local BPE-tokenized generation. No network or external model is used. */
+    fun generateText(
+        prompt: String,
+        tokenizer: ManaBPETokenizer,
+        maxNewTokens: Int = 64,
+        temperature: Float = 0.8f,
+        topK: Int = 20,
+        seed: Long = 1L
+    ): String {
+        require(tokenizer.vocabularySize == vocab) {
+            "Tokenizer vocabulary does not match model vocabulary"
+        }
+        require(maxNewTokens in 0..4096) { "Invalid generation length" }
+        require(temperature.isFinite() && temperature > 0f) {
+            "Temperature must be finite and positive"
+        }
+        require(topK in 0..vocab) { "topK is outside the vocabulary" }
+        val encoded = tokenizer.encode(prompt, addBos = true)
+        val promptTokens = if (encoded.size > config.contextLength) {
+            encoded.takeLast(config.contextLength).toIntArray()
+        } else {
+            encoded
+        }
+        val sequence = promptTokens.toMutableList()
+        val generated = ArrayList<Int>()
+        val random = Random(seed)
+        repeat(maxNewTokens) {
+            val window = sequence.takeLast(config.contextLength).toIntArray()
+            val scores = nextTokenLogits(window)
+            scores[ManaBPETokenizer.PAD] = Float.NEGATIVE_INFINITY
+            scores[ManaBPETokenizer.BOS] = Float.NEGATIVE_INFINITY
+            scores[ManaBPETokenizer.UNK] = Float.NEGATIVE_INFINITY
+            val candidates = scores.indices.filter { scores[it].isFinite() }
+                .sortedByDescending { scores[it] }
+                .let { sorted -> if (topK > 0) sorted.take(topK) else sorted }
+            require(candidates.isNotEmpty()) { "No valid token candidates" }
+            val maxScore = scores[candidates.first()] / temperature
+            val weights = DoubleArray(candidates.size) { index ->
+                exp((scores[candidates[index]] / temperature - maxScore).toDouble())
+            }
+            val total = weights.sum()
+            var choice = random.nextDouble() * total
+            var selected = candidates.last()
+            for (index in candidates.indices) {
+                choice -= weights[index]
+                if (choice <= 0.0) {
+                    selected = candidates[index]
+                    break
+                }
+            }
+            if (selected == ManaBPETokenizer.EOS) return tokenizer.decode(generated.toIntArray())
+            sequence.add(selected)
+            generated.add(selected)
+        }
+        return tokenizer.decode(generated.toIntArray())
+    }
 
     private fun rmsNorm(input: FloatArray, weight: FloatArray): FloatArray {
         var sumSquares = 0.0
