@@ -314,21 +314,65 @@ class MainActivity : Activity() {
                                 .setTitle("Локальная память MANA — выберите запись")
                                 .setItems(labels) { _, index ->
                                     val selected = records[index]
+                                    val consentLabel = if (selected.explicitlyApprovedForTraining) {
+                                        "Отозвать согласие на локальное обучение"
+                                    } else {
+                                        "Разрешить локальное обучение этой записью"
+                                    }
                                     AlertDialog.Builder(this)
-                                        .setTitle("Удалить запись?")
-                                        .setMessage(selected.content.take(500))
-                                        .setNegativeButton("Отмена", null)
+                                        .setTitle("Запись памяти · ${selected.kind.name}")
+                                        .setMessage(
+                                            selected.content.take(500) +
+                                                "\\n\\nИспользование для обучения: " +
+                                                if (selected.explicitlyApprovedForTraining) "разрешено" else "запрещено"
+                                        )
+                                        .setNeutralButton(consentLabel) { _, _ ->
+                                            val approve = !selected.explicitlyApprovedForTraining
+                                            val confirmation = if (approve) {
+                                                "Разрешить включать эту запись в будущие локальные обучающие наборы MANA? Запись останется на устройстве; отправки в интернет не будет."
+                                            } else {
+                                                "Отозвать согласие? Эта запись больше не будет включаться в будущие локальные обучающие наборы."
+                                            }
+                                            AlertDialog.Builder(this)
+                                                .setTitle("Согласие на обучение")
+                                                .setMessage(confirmation)
+                                                .setNegativeButton("Отмена", null)
+                                                .setPositiveButton(if (approve) "Разрешить" else "Отозвать") { _, _ ->
+                                                    service.setMemoryTrainingConsent(selected.id, approve)
+                                                        .whenComplete { consentResult, consentError ->
+                                                            runOnUiThread {
+                                                                statusView.text = when {
+                                                                    consentError != null -> "Память: не удалось изменить согласие"
+                                                                    consentResult is com.mana.rebuild.core.memory.ManaMemoryRepository.Result.Success ->
+                                                                        if (approve) "Память: согласие на локальное обучение сохранено" else "Память: согласие отозвано"
+                                                                    consentResult is com.mana.rebuild.core.memory.ManaMemoryRepository.Result.Failure ->
+                                                                        "Память: ${consentResult.reason}"
+                                                                    else -> "Память: запись не найдена"
+                                                                }
+                                                            }
+                                                        }
+                                                }
+                                                .show()
+                                        }
+                                        .setNegativeButton("Закрыть", null)
                                         .setPositiveButton("Удалить") { _, _ ->
-                                            service.forgetMemory(selected.id).whenComplete { deletion, deleteError ->
-                                                runOnUiThread {
-                                                    statusView.text = when {
-                                                        deleteError != null -> "Память: ошибка удаления"
-                                                        deletion is com.mana.rebuild.core.memory.ManaMemoryRepository.Result.Success ->
-                                                            "Память: запись удалена"
-                                                        else -> "Память: запись не удалена"
+                                            AlertDialog.Builder(this)
+                                                .setTitle("Удалить запись?")
+                                                .setMessage("Запись будет удалена из локальной памяти без возможности отмены.")
+                                                .setNegativeButton("Отмена", null)
+                                                .setPositiveButton("Удалить") { _, _ ->
+                                                    service.forgetMemory(selected.id).whenComplete { deletion, deleteError ->
+                                                        runOnUiThread {
+                                                            statusView.text = when {
+                                                                deleteError != null -> "Память: ошибка удаления"
+                                                                deletion is com.mana.rebuild.core.memory.ManaMemoryRepository.Result.Success ->
+                                                                    "Память: запись удалена"
+                                                                else -> "Память: запись не удалена"
+                                                            }
+                                                        }
                                                     }
                                                 }
-                                            }
+                                                .show()
                                         }
                                         .show()
                                 }
