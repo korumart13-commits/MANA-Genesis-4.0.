@@ -1,7 +1,8 @@
 package com.mana.rebuild.core.engine
 
 import java.io.ByteArrayInputStream
-import java.io.File\nimport java.nio.file.Files
+import java.io.File
+import java.nio.file.Files
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
