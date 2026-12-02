@@ -104,10 +104,12 @@ def train_model_v2(
         raise ValueError("learning_rate must be finite and positive")
     if not 0 <= seed <= 0xFFFFFFFF:
         raise ValueError("seed must fit uint32")
-    config.validate()
+    config.resource_report()
     resolved_inputs = {
         train_path.resolve(), validation_path.resolve(), tokenizer_path.resolve()
     }
+    if len(resolved_inputs) != 3:
+        raise ValueError("train, validation and tokenizer inputs must be different files")
     resolved_outputs = {output_path.resolve()}
     if report_path is not None:
         resolved_outputs.add(report_path.resolve())
