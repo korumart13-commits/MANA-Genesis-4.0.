@@ -5,7 +5,8 @@ import android.content.Intent
 import android.os.Binder
 import android.os.IBinder
 import java.io.File
-import java.io.FileInputStream\nimport java.io.InputStream
+import java.io.FileInputStream
+import java.io.InputStream
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -40,7 +41,13 @@ class ManaBrainService : Service() {
 
     fun isReady(): Boolean = engine.isReady
 
-    /** Validates and atomically installs a checkpoint supplied by the app/user. */\n    fun installModel(input: InputStream): CompletableFuture<ManaModelInstaller.InstallResult> =\n        CompletableFuture.supplyAsync({\n            input.use { ManaModelInstaller(File(File(filesDir, "mana"), "models")).install(it) }\n        }, worker)\n\n    /** Loads a previously installed checkpoint; never performs network access. */
+    /** Validates and atomically installs a checkpoint supplied by the app/user. */
+    fun installModel(input: InputStream): CompletableFuture<ManaModelInstaller.InstallResult> =
+        CompletableFuture.supplyAsync({
+            input.use { ManaModelInstaller(File(File(filesDir, "mana"), "models")).install(it) }
+        }, worker)
+
+    /** Loads a previously installed checkpoint; never performs network access. */
     fun loadModel(): CompletableFuture<ManaBrainEngine.LoadResult> =
         CompletableFuture.supplyAsync({
             val file = modelFile
