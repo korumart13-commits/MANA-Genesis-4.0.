@@ -34,7 +34,7 @@ API модуля `mana_model_v2_checkpoint.py`:
 
 ```python
 from mana_bpe_tokenizer import ManaBPETokenizer
-from mana_model_v2 import export_checkpoint, load_checkpoint
+from mana_model_v2_checkpoint import export_checkpoint, load_checkpoint
 ```
 
 Сохранение требует SHA-256 файла tokenizer; загрузка может проверить ожидаемый хеш. Формат не использует pickle. На текущем этапе поддерживаются только FP32 веса; FP16 — лишь отдельная оценка размера в конфигураторе, не поддержка checkpoint/runtime.
