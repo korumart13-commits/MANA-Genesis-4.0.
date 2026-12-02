@@ -28,6 +28,9 @@ class ManaBrainService : Service() {
     private val memoryStore by lazy {
         com.mana.rebuild.core.memory.ManaEncryptedMemoryStore(File(filesDir, "mana/memory"))
     }
+    private val memoryRepository by lazy {
+        com.mana.rebuild.core.memory.ManaMemoryRepository(memoryStore)
+    }
 
     private val modelFile: File
         get() = File(File(File(filesDir, "mana"), "models"), "active.manamdl")
@@ -57,6 +60,28 @@ class ManaBrainService : Service() {
     ): CompletableFuture<Boolean> = CompletableFuture.supplyAsync({
         memoryStore.write(records)
     }, worker)
+
+    fun remember(record: com.mana.rebuild.core.memory.ManaMemoryRecord): CompletableFuture<com.mana.rebuild.core.memory.ManaMemoryRepository.Result> =
+        CompletableFuture.supplyAsync({ memoryRepository.remember(record) }, worker)
+
+    fun searchMemory(
+        query: String,
+        nowEpochMs: Long,
+        limit: Int = 20
+    ): CompletableFuture<List<com.mana.rebuild.core.memory.ManaMemoryRepository.SearchHit>> =
+        CompletableFuture.supplyAsync({ memoryRepository.search(query, nowEpochMs, limit) }, worker)
+
+    fun forgetMemory(id: String): CompletableFuture<com.mana.rebuild.core.memory.ManaMemoryRepository.Result> =
+        CompletableFuture.supplyAsync({ memoryRepository.forget(id) }, worker)
+
+    fun pruneExpiredMemory(nowEpochMs: Long): CompletableFuture<com.mana.rebuild.core.memory.ManaMemoryRepository.Result> =
+        CompletableFuture.supplyAsync({ memoryRepository.pruneExpired(nowEpochMs) }, worker)
+
+    fun setMemoryTrainingConsent(
+        id: String,
+        approved: Boolean
+    ): CompletableFuture<com.mana.rebuild.core.memory.ManaMemoryRepository.Result> =
+        CompletableFuture.supplyAsync({ memoryRepository.setTrainingConsent(id, approved) }, worker)
 
     /** Runs inference away from the Android main thread. */
     fun generateText(
