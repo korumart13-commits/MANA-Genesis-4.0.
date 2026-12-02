@@ -25,12 +25,14 @@
 4. Экспортирует веса в бинарный MANAMDL1; optimizer state и корпус не попадают в checkpoint.
 5. Kotlin loader проверяет заголовок, конфигурацию, имена/порядок/формы тензоров, конечность значений, размер и отсутствие лишних байтов.
 6. ManaMicroModel выполняет локальную CPU генерацию: embedding, causal attention, residual blocks, LayerNorm, GELU и sampling.
+7. ManaBrainEngine атомарно заменяет активную модель только после полной проверки нового checkpoint; неудачная загрузка не сбрасывает предыдущую модель. Движок не обращается к сети и получает InputStream от Android-хоста.
 
 ## Статус
 
 - Архитектура и обучающий код: IN_PROGRESS.
 - Формат checkpoint и строгий loader: IN_PROGRESS до CI.
-- Kotlin inference: IN_PROGRESS до unit tests и parity проверки.
+- Kotlin inference: unit tests и первый golden-logit parity test добавлены; полный CI на коммите `648916d` прошёл, включая сборку debug APK.
+- Локальная оболочка Brain Engine: добавлена; её новые тесты ожидают отдельного CI подтверждения.
 - Реальное обучение checkpoint: НЕ ВЫПОЛНЕНО в этом этапе.
 - Проверка на realme RMX5566: НЕ ВЫПОЛНЕНА.
 - Сопоставление logits с PyTorch: добавлен golden-logit тест для одного детерминированного набора весов; результат ожидает CI.
