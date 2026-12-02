@@ -125,6 +125,14 @@ class ManaBrainService : Service() {
     fun loadMemory(): CompletableFuture<com.mana.rebuild.core.memory.ManaEncryptedMemoryStore.ReadResult> =
         CompletableFuture.supplyAsync({ memoryStore.read() }, worker)
 
+    /** Creates an authenticated encrypted backup in app-private storage. */
+    fun backupMemory(): CompletableFuture<com.mana.rebuild.core.memory.ManaEncryptedMemoryStore.WriteResult> =
+        CompletableFuture.supplyAsync({ memoryStore.backup() }, worker)
+
+    /** Restores the authenticated backup and preserves the previous encrypted state. */
+    fun restoreMemoryBackup(): CompletableFuture<com.mana.rebuild.core.memory.ManaEncryptedMemoryStore.WriteResult> =
+        CompletableFuture.supplyAsync({ memoryStore.restoreBackup() }, worker)
+
     /** Persists only records explicitly supplied by the app/user; no network access. */
     fun saveMemory(
         records: List<com.mana.rebuild.core.memory.ManaMemoryRecord>
