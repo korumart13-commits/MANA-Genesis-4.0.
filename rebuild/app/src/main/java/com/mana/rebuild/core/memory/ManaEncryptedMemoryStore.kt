@@ -31,7 +31,8 @@ class ManaEncryptedMemoryStore(private val directory: File) {
     private val tempFile = File(directory, "memory-v1.enc.tmp")
 
     @Synchronized
-    fun read(): ReadResult = try {
+    fun read(): ReadResult {
+        return try {
         if (!file.isFile) return ReadResult.Missing
         require(file.length() in (HEADER_BYTES + NONCE_BYTES + TAG_BYTES).toLong()..MAX_FILE_BYTES.toLong()) {
             "Encrypted memory file size is invalid"
@@ -44,8 +45,9 @@ class ManaEncryptedMemoryStore(private val directory: File) {
         cipher.init(Cipher.DECRYPT_MODE, getKey(), GCMParameterSpec(128, nonce))
         cipher.updateAAD(byteArrayOf(FORMAT_VERSION.toByte()))
         ReadResult.Success(ManaMemoryCodec.decode(cipher.doFinal(ciphertext)))
-    } catch (e: Exception) {
-        ReadResult.Failure(e.message ?: "Unable to read encrypted memory")
+        } catch (e: Exception) {
+            ReadResult.Failure(e.message ?: "Unable to read encrypted memory")
+        }
     }
 
     @Synchronized
