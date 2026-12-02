@@ -7,26 +7,23 @@ import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.SamplerConfig
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.CancellationException
-import kotlin.coroutines.coroutineContext
-import kotlinx.coroutines.flow.collect
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Owns LiteRT-LM Engine and Conversation on one dedicated background thread. */
-class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntime {
+class LocalModelRuntime(
+    private val cacheDirectory: File,
+    private val preferGpu: Boolean = true,
+    private val maxOutputTokens: Int = DEFAULT_MAX_OUTPUT_TOKENS
+) : LocalInferenceRuntime {
     private val executor = Executors.newSingleThreadExecutor { task -> Thread(task, "MANA-LiteRT-LM") }
     private val closed = AtomicBoolean(false)
     @Volatile private var engine: Engine? = null
     @Volatile private var conversation: Conversation? = null
     @Volatile private var loadedModel: File? = null
     @Volatile private var loadedBackend: String? = null
-    private val activeJobs = java.util.concurrent.ConcurrentHashMap.newKeySet<Job>()
-
 
     override fun isReady(): Boolean = conversation != null && loadedModel?.isFile == true
     override fun modelName(): String? = loadedModel?.let { "${it.name} · ${loadedBackend ?: "unknown"}" }
@@ -40,12 +37,16 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
             complete(Result.failure(IllegalStateException("MANA local inference runtime is shut down")))
             return
         }
-        try {
-            require(modelFile.isFile && modelFile.canRead()) { "Файл модели недоступен для чтения." }
-            require(modelFile.extension.equals("litertlm", ignoreCase = true)) { "Выбери файл с расширением .litertlm." }
-            require(modelFile.length() > 0L) { "Файл модели пуст." }
-        } catch (error: Exception) {
-            complete(Result.failure(error))
+        if (!modelFile.isFile || !modelFile.canRead()) {
+            complete(Result.failure(IllegalArgumentException("Файл модели недоступен для чтения.")))
+            return
+        }
+        if (!modelFile.extension.equals("litertlm", ignoreCase = true)) {
+            complete(Result.failure(IllegalArgumentException("Выбери файл с расширением .litertlm.")))
+            return
+        }
+        if (modelFile.length() <= 0L) {
+            complete(Result.failure(IllegalArgumentException("Файл модели пуст.")))
             return
         }
         try {
@@ -98,17 +99,19 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
                 try {
                     val active = conversation ?: error("Сначала загрузи файл модели .litertlm.")
                     require(prompt.isNotBlank()) { "Пустой запрос." }
-                    runBlocking {
-                        val generationJob = checkNotNull(coroutineContext[Job])
-                        activeJobs.add(generationJob)
-                        cancellation.attach(generationJob)
-                        try {
-                            active.sendMessageAsync(prompt).collect { message -> onChunk(message.toString()) }
-                        } finally {
-                            activeJobs.remove(generationJob)
-                        }
+                    cancellation.attach {
+                        if (active.isAlive) active.cancelProcess()
                     }
-                    complete(Result.success(Unit))
+                    if (cancellation.isCancelled()) return@execute
+
+                    // The Android async callback/Flow completion path previously hung in validation.
+                    // Keep native generation synchronous on this dedicated worker thread,
+                    // and bound output tokens so a request cannot generate indefinitely.
+                    val response = active.sendMessage(prompt, maxOutputToken = maxOutputTokens)
+                    if (!cancellation.isCancelled()) {
+                        onChunk(response.toString())
+                        complete(Result.success(Unit))
+                    }
                 } catch (error: OutOfMemoryError) {
                     closeLoaded()
                     complete(Result.failure(IllegalStateException(
@@ -122,7 +125,8 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
                         error
                     )))
                 } catch (error: Exception) {
-                    complete(Result.failure(error))
+                    if (!cancellation.isCancelled()) complete(Result.failure(error))
+                    else complete(Result.failure(IllegalStateException("Локальный запрос MANA отменён.", error)))
                 }
             }
         } catch (rejected: RejectedExecutionException) {
@@ -165,24 +169,26 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
 
     private fun createEngineWithFallback(modelFile: File): Triple<Engine, Conversation, String> {
         var gpuFailure: Throwable? = null
-        var gpuEngine: Engine? = null
-        try {
-            gpuEngine = Engine(EngineConfig(modelPath = modelFile.absolutePath, backend = Backend.GPU(), cacheDir = cacheDirectory.absolutePath))
-            gpuEngine.initialize()
-            val conversation = createConversation(gpuEngine)
-            return Triple(gpuEngine, conversation, "GPU")
-        } catch (error: Exception) {
-            gpuFailure = error
-            closeQuietly { gpuEngine?.close() }
-        } catch (error: LinkageError) {
-            gpuFailure = error
-            closeQuietly { gpuEngine?.close() }
-        } catch (error: OutOfMemoryError) {
-            closeQuietly { gpuEngine?.close() }
-            throw IllegalStateException(
-                "Недостаточно памяти для инициализации Gemma на GPU; CPU fallback не запускается, чтобы не усугубить нехватку памяти.",
-                error
-            )
+        if (preferGpu) {
+            var gpuEngine: Engine? = null
+            try {
+                gpuEngine = Engine(EngineConfig(modelPath = modelFile.absolutePath, backend = Backend.GPU(), cacheDir = cacheDirectory.absolutePath))
+                gpuEngine.initialize()
+                val conversation = createConversation(gpuEngine)
+                return Triple(gpuEngine, conversation, "GPU")
+            } catch (error: Exception) {
+                gpuFailure = error
+                closeQuietly { gpuEngine?.close() }
+            } catch (error: LinkageError) {
+                gpuFailure = error
+                closeQuietly { gpuEngine?.close() }
+            } catch (error: OutOfMemoryError) {
+                closeQuietly { gpuEngine?.close() }
+                throw IllegalStateException(
+                    "Недостаточно памяти для инициализации Gemma на GPU; CPU fallback не запускается, чтобы не усугубить нехватку памяти.",
+                    error
+                )
+            }
         }
 
         val cpuEngine = Engine(EngineConfig(modelPath = modelFile.absolutePath, backend = Backend.CPU(), cacheDir = cacheDirectory.absolutePath))
@@ -209,10 +215,17 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
     }
 
     override fun shutdown() {
-        activeJobs.forEach { it.cancel(CancellationException("MANA local runtime is shutting down")) }
         if (closed.compareAndSet(false, true)) {
-            executor.execute { closeLoaded() }
+            try {
+                executor.execute { closeLoaded() }
+            } catch (_: RejectedExecutionException) {
+                closeLoaded()
+            }
             executor.shutdown()
         }
+    }
+
+    companion object {
+        const val DEFAULT_MAX_OUTPUT_TOKENS = 256
     }
 }
