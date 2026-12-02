@@ -26,6 +26,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="mana-model-smoke-") as directory:
         root = Path(directory)
         training = root / "train.txt"
+        validation = root / "validation.txt"
         held_out = root / "held-out.txt"
         checkpoint = root / "smoke.mana"
         training_report = root / "training-report.json"
@@ -38,13 +39,17 @@ def main():
             ("MANA local model smoke sample B. " * 12).strip() + "\n",
             encoding="utf-8",
         )
+        validation.write_text(
+            ("Independent validation sentence for MANA model training smoke. " * 8).strip() + "\\n",
+            encoding="utf-8",
+        )
         held_out.write_text(
             ("Held out MANA evaluation sentence, not used for training. " * 8).strip() + "\n",
             encoding="utf-8",
         )
 
         run_cli(train_micro.main, [
-            "--data", training, "--out", checkpoint, "--steps", "1",
+            "--data", training, "--validation-data", validation, "--out", checkpoint, "--steps", "1",
             "--batch-size", "1", "--eval-interval", "1",
             "--report", training_report,
         ])
