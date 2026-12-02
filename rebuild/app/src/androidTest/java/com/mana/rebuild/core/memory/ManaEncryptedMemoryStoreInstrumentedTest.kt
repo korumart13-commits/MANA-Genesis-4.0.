@@ -70,6 +70,52 @@ class ManaEncryptedMemoryStoreInstrumentedTest {
         }
     }
 
+
+    @Test
+    fun encryptedBackupRestoresAndPreservesPreRestoreState() {
+        val directory = tempDirectory()
+        try {
+            val store = ManaEncryptedMemoryStore(directory)
+            val original = sampleRecord()
+            val newer = original.copy(id = "device-test-2", content = "Новая локальная запись")
+            assertTrue(store.writeDetailed(listOf(original)) is ManaEncryptedMemoryStore.WriteResult.Success)
+            assertTrue(store.backup() is ManaEncryptedMemoryStore.WriteResult.Success)
+            assertTrue(store.writeDetailed(listOf(newer)) is ManaEncryptedMemoryStore.WriteResult.Success)
+
+            assertTrue(store.restoreBackup() is ManaEncryptedMemoryStore.WriteResult.Success)
+            val restored = store.read() as ManaEncryptedMemoryStore.ReadResult.Success
+            assertEquals(listOf(original), restored.records)
+            val safetyCopy = store.readPreRestoreBackup() as ManaEncryptedMemoryStore.ReadResult.Success
+            assertEquals(listOf(newer), safetyCopy.records)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun corruptBackupCannotOverwriteCurrentMemory() {
+        val directory = tempDirectory()
+        try {
+            val store = ManaEncryptedMemoryStore(directory)
+            val original = sampleRecord()
+            val current = original.copy(id = "device-test-2", content = "Текущая запись")
+            assertTrue(store.writeDetailed(listOf(original)) is ManaEncryptedMemoryStore.WriteResult.Success)
+            assertTrue(store.backup() is ManaEncryptedMemoryStore.WriteResult.Success)
+            assertTrue(store.writeDetailed(listOf(current)) is ManaEncryptedMemoryStore.WriteResult.Success)
+
+            val backup = File(directory, "memory-v1.backup.enc")
+            val damaged = backup.readBytes()
+            damaged[damaged.lastIndex] = (damaged.last().toInt() xor 0x01).toByte()
+            backup.writeBytes(damaged)
+
+            assertTrue(store.restoreBackup() is ManaEncryptedMemoryStore.WriteResult.Failure)
+            val after = store.read() as ManaEncryptedMemoryStore.ReadResult.Success
+            assertEquals(listOf(current), after.records)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test
     fun missingFileIsDistinctFromCorruption() {
         val directory = tempDirectory()
