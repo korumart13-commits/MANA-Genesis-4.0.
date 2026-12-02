@@ -1,7 +1,6 @@
 package com.mana.rebuild.core.engine
 
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -99,17 +98,31 @@ class ManaModelV2Checkpoint private constructor(
         )
 
         fun read(input: InputStream, expectedTokenizerSha256: String? = null): ManaModelV2Checkpoint {
-            val bytes = readBounded(input)
-            require(bytes.size >= 12) { "MANAMDL2 checkpoint is shorter than its prefix" }
-            val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+            var totalBytes = 0L
+            fun readExact(target: ByteArray) {
+                var offset = 0
+                while (offset < target.size) {
+                    val count = input.read(target, offset, target.size - offset)
+                    if (count < 0) throw IllegalArgumentException("Truncated MANAMDL2 checkpoint")
+                    if (count == 0) continue
+                    offset += count
+                    totalBytes += count
+                    require(totalBytes <= MAX_FILE_BYTES.toLong()) {
+                        "MANAMDL2 checkpoint exceeds file size limit"
+                    }
+                }
+            }
+
+            val prefix = ByteArray(12)
+            readExact(prefix)
+            val prefixBuffer = ByteBuffer.wrap(prefix).order(ByteOrder.LITTLE_ENDIAN)
             val magic = ByteArray(MAGIC.size)
-            buffer.get(magic)
+            prefixBuffer.get(magic)
             require(magic.contentEquals(MAGIC)) { "Invalid MANAMDL2 magic" }
-            val headerLength = buffer.int
+            val headerLength = prefixBuffer.int
             require(headerLength in 2..MAX_HEADER_BYTES) { "Invalid MANAMDL2 header length" }
-            val payloadStart = 12L + headerLength
-            require(payloadStart <= bytes.size) { "Truncated MANAMDL2 header" }
-            val headerBytes = bytes.copyOfRange(12, payloadStart.toInt())
+            val headerBytes = ByteArray(headerLength)
+            readExact(headerBytes)
             val header = try {
                 JSONObject(String(headerBytes, StandardCharsets.UTF_8))
             } catch (error: Exception) {
@@ -152,14 +165,8 @@ class ManaModelV2Checkpoint private constructor(
             )
             config.validate()
 
-            val payload = bytes.copyOfRange(payloadStart.toInt(), bytes.size)
-            require(payload.size.toLong() <= config.maxWeightBytes) {
-                "MANAMDL2 payload exceeds configured weight budget"
-            }
             val payloadHash = header.getString("payload_sha256")
             require(HASH_PATTERN.matches(payloadHash)) { "Invalid payload SHA-256" }
-            require(sha256(payload) == payloadHash) { "MANAMDL2 payload checksum mismatch" }
-
             val tensorArray = header.getJSONArray("tensors")
             val tensorCount = header.getInt("tensor_count")
             require(tensorCount == tensorArray.length()) { "Tensor count mismatch" }
@@ -170,9 +177,11 @@ class ManaModelV2Checkpoint private constructor(
                 "Parameter count does not match model configuration"
             }
 
+            val payloadDigest = MessageDigest.getInstance("SHA-256")
             val values = LinkedHashMap<String, FloatArray>(tensorCount)
-            var cursor = 0L
+            var payloadBytes = 0L
             var seenParameters = 0L
+            val chunk = ByteArray(64 * 1024)
             expected.entries.forEachIndexed { index, expectedEntry ->
                 val meta = tensorArray.getJSONObject(index)
                 require(meta.keys().asSequence().toSet() == setOf("name", "shape", "offset", "nbytes")) {
@@ -194,24 +203,39 @@ class ManaModelV2Checkpoint private constructor(
                 val expectedBytes = Math.multiplyExact(elements, 4L)
                 val offset = meta.getLong("offset")
                 val byteLength = meta.getLong("nbytes")
-                require(offset == cursor && byteLength == expectedBytes) {
+                require(offset == payloadBytes && byteLength == expectedBytes) {
                     "Invalid tensor offset/length for " + name
                 }
-                require(cursor + expectedBytes <= payload.size.toLong()) {
-                    "Truncated tensor payload for " + name
+                require(payloadBytes + expectedBytes <= config.maxWeightBytes &&
+                    payloadBytes + expectedBytes <= MAX_WEIGHT_BYTES
+                ) { "MANAMDL2 payload exceeds configured weight budget" }
+
+                val tensor = FloatArray(elements.toInt())
+                var elementOffset = 0
+                var remainingBytes = expectedBytes
+                while (remainingBytes > 0) {
+                    val count = minOf(chunk.size.toLong(), remainingBytes).toInt()
+                    readExact(if (count == chunk.size) chunk else ByteArray(count))
+                    val source = if (count == chunk.size) chunk else chunk.copyOf(count)
+                    payloadDigest.update(source, 0, count)
+                    val view = ByteBuffer.wrap(source, 0, count).order(ByteOrder.LITTLE_ENDIAN)
+                    while (view.remaining() >= 4) {
+                        val value = view.float
+                        require(value.isFinite()) { "Tensor " + name + " contains NaN or Infinity" }
+                        tensor[elementOffset++] = value
+                    }
+                    remainingBytes -= count
+                    payloadBytes += count
                 }
-                val tensorBuffer = ByteBuffer.wrap(
-                    payload, cursor.toInt(), expectedBytes.toInt()
-                ).slice().order(ByteOrder.LITTLE_ENDIAN)
-                val tensor = FloatArray(elements.toInt()) { tensorBuffer.float }
-                require(tensor.all { it.isFinite() }) { "Tensor " + name + " contains NaN or Infinity" }
+                require(elementOffset == tensor.size) { "Invalid tensor byte alignment for " + name }
                 values[name] = tensor
-                cursor += expectedBytes
                 seenParameters += elements
             }
-            require(cursor == payload.size.toLong()) { "MANAMDL2 payload contains trailing bytes" }
             require(seenParameters == parameterCount) { "MANAMDL2 parameter count mismatch" }
-
+            require(input.read() == -1) { "MANAMDL2 checkpoint contains trailing bytes" }
+            require(hex(payloadDigest.digest()) == payloadHash) {
+                "MANAMDL2 payload checksum mismatch"
+            }
             return ManaModelV2Checkpoint(config, tokenizerHash, values)
         }
 
