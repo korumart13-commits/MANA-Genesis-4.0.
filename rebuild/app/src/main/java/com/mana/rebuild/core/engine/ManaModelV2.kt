@@ -144,18 +144,63 @@ class ManaModelV2(private val checkpoint: ManaModelV2Checkpoint) {
      */
     class KvCache internal constructor(
         internal val owner: ManaModelV2,
-        internal val keys: Array<FloatArray>,
-        internal val values: Array<FloatArray>,
+        internal var keys: Array<FloatArray>,
+        internal var values: Array<FloatArray>,
+        internal val reservedBytes: Long,
         internal var nextPosition: Int = 0
-    )
+    ) : AutoCloseable {
+        @Volatile
+        internal var closed: Boolean = false
+            private set
 
+        override fun close() {
+            owner.releaseKvCache(this)
+        }
+    }
+
+    // A per-model quota prevents concurrent prompts from multiplying the configured
+    // KV budget without bound. A cache must be closed when its request finishes.
+    private var activeKvCacheBytes: Long = 0L
+
+    @Synchronized
     fun createKvCache(): KvCache {
-        val kvWidth = kvHeads * headWidth
-        return KvCache(
-            this,
-            Array(config.layerCount) { FloatArray(config.contextLength * kvWidth) },
-            Array(config.layerCount) { FloatArray(config.contextLength * kvWidth) }
-        )
+        val requiredBytes = config.estimatedKvCacheBytes()
+        require(requiredBytes in 1..config.maxKvCacheBytes) {
+            "KV cache allocation exceeds the configured budget"
+        }
+        require(requiredBytes <= ManaModelV2Checkpoint.Config.MAX_KV_CACHE_BYTES) {
+            "KV cache allocation exceeds the hard safety ceiling"
+        }
+        require(activeKvCacheBytes <= config.maxKvCacheBytes - requiredBytes) {
+            "Concurrent MANA requests exceed the KV cache memory budget"
+        }
+
+        // Reserve before allocating so concurrent callers cannot race past the quota.
+        activeKvCacheBytes += requiredBytes
+        try {
+            val kvWidth = kvHeads * headWidth
+            return KvCache(
+                this,
+                Array(config.layerCount) { FloatArray(config.contextLength * kvWidth) },
+                Array(config.layerCount) { FloatArray(config.contextLength * kvWidth) },
+                requiredBytes
+            )
+        } catch (failure: Throwable) {
+            activeKvCacheBytes -= requiredBytes
+            throw failure
+        }
+    }
+
+    @Synchronized
+    internal fun releaseKvCache(cache: KvCache) {
+        require(cache.owner === this) { "KV cache belongs to a different MANA model" }
+        if (cache.closed) return
+        cache.closed = true
+        cache.keys = emptyArray()
+        cache.values = emptyArray()
+        cache.nextPosition = 0
+        activeKvCacheBytes -= cache.reservedBytes
+        check(activeKvCacheBytes >= 0L) { "MANA KV cache accounting underflow" }
     }
 
     /**
@@ -164,6 +209,7 @@ class ManaModelV2(private val checkpoint: ManaModelV2Checkpoint) {
      */
     fun nextTokenLogits(token: Int, cache: KvCache): FloatArray {
         require(cache.owner === this) { "KV cache belongs to a different MANA model" }
+        check(!cache.closed) { "KV cache is already closed" }
         require(token in 0 until vocab) { "Input contains an unknown token ID" }
         val position = cache.nextPosition
         require(position in 0 until config.contextLength) { "KV cache context is full" }
@@ -261,6 +307,7 @@ class ManaModelV2(private val checkpoint: ManaModelV2Checkpoint) {
         val generated = ArrayList<Int>()
         val random = Random(seed)
         var cache = createKvCache()
+        try {
         val sequence = promptTokens.toMutableList()
         var scores = FloatArray(vocab)
         for (token in promptTokens) {
@@ -296,6 +343,7 @@ class ManaModelV2(private val checkpoint: ManaModelV2Checkpoint) {
                     scores = nextTokenLogits(selected, cache)
                 } else {
                     // Re-prefill a sliding context window when the cache reaches its limit.
+                    cache.close()
                     cache = createKvCache()
                     for (token in sequence.takeLast(config.contextLength)) {
                         scores = nextTokenLogits(token, cache)
@@ -304,6 +352,9 @@ class ManaModelV2(private val checkpoint: ManaModelV2Checkpoint) {
             }
         }
         return tokenizer.decode(generated.toIntArray())
+        } finally {
+            cache.close()
+        }
     }
 
     private fun rmsNorm(input: FloatArray, weight: FloatArray): FloatArray {
