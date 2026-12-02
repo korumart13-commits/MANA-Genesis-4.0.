@@ -29,6 +29,68 @@ class ManaCapabilityRuntime(context: Context) {
             title = "Inspect Android permission state",
             mechanism = ManaAccessMechanism.ANDROID_PUBLIC_API
         )))
+
+        // Concrete, read-only probes. Android grants are observed, never requested here.
+        registry.register(ReadOnlyCapability(ManaCapabilityDescriptor(
+            id = "android.overlay.display",
+            title = "Display floating avatar over other apps",
+            mechanism = ManaAccessMechanism.SPECIAL_APP_ACCESS,
+            requiredGrants = setOf("special:overlay")
+        )))
+        registry.register(ReadOnlyCapability(ManaCapabilityDescriptor(
+            id = "android.usage.inspect",
+            title = "Read app usage statistics",
+            mechanism = ManaAccessMechanism.SPECIAL_APP_ACCESS,
+            requiredGrants = setOf("special:usage_stats")
+        )))
+        registry.register(ReadOnlyCapability(ManaCapabilityDescriptor(
+            id = "android.settings.write",
+            title = "Write permitted system settings",
+            mechanism = ManaAccessMechanism.SPECIAL_APP_ACCESS,
+            requiredGrants = setOf("special:write_settings")
+        )))
+        registry.register(ReadOnlyCapability(ManaCapabilityDescriptor(
+            id = "android.audio.capture",
+            title = "Capture microphone audio",
+            mechanism = ManaAccessMechanism.RUNTIME_PERMISSION,
+            requiredGrants = setOf("android.permission.RECORD_AUDIO")
+        )))
+        registry.register(ReadOnlyCapability(ManaCapabilityDescriptor(
+            id = "android.contacts.read",
+            title = "Read contacts",
+            mechanism = ManaAccessMechanism.RUNTIME_PERMISSION,
+            requiredGrants = setOf("android.permission.READ_CONTACTS")
+        )))
+        registry.register(ReadOnlyCapability(ManaCapabilityDescriptor(
+            id = "android.notifications.post",
+            title = "Post notifications",
+            mechanism = ManaAccessMechanism.RUNTIME_PERMISSION,
+            requiredGrants = setOf("android.permission.POST_NOTIFICATIONS")
+        )))
+        registry.register(ReadOnlyCapability(ManaCapabilityDescriptor(
+            id = "android.bluetooth.connect",
+            title = "Connect to Bluetooth devices",
+            mechanism = ManaAccessMechanism.RUNTIME_PERMISSION,
+            requiredGrants = setOf("android.permission.BLUETOOTH_CONNECT")
+        )))
+        registry.register(ReadOnlyCapability(ManaCapabilityDescriptor(
+            id = "system.owner.device",
+            title = "Device Owner provisioning",
+            mechanism = ManaAccessMechanism.DEVICE_OWNER,
+            requiredGrants = setOf("device_owner:managed_device")
+        )))
+        registry.register(ReadOnlyCapability(ManaCapabilityDescriptor(
+            id = "system.owner.adb",
+            title = "Owner-authorized ADB debug session",
+            mechanism = ManaAccessMechanism.ADB_DEBUG_SESSION,
+            requiredGrants = setOf("adb:debug_session")
+        )))
+        registry.register(ReadOnlyCapability(ManaCapabilityDescriptor(
+            id = "system.platform.signed",
+            title = "Platform-signed system service access",
+            mechanism = ManaAccessMechanism.PLATFORM_SIGNED_SERVICE,
+            requiredGrants = setOf("platform:signature")
+        )))
     }
 
     fun snapshot(): List<ManaCapabilityStatus> = registry.snapshot()
