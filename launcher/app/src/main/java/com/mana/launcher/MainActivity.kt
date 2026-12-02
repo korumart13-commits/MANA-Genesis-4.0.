@@ -1141,6 +1141,26 @@ class MainActivity : Activity() {
                 planArea.addView(label("ДОПУЩЕНИЯ", 14, accent, true).apply { setPadding(0, dp(10), 0, dp(4)) })
                 plan.assumptions.forEach { planArea.addView(label("• " + it, 11, muted, false)) }
             }
+            planArea.addView(action("ЭКСПОРТИРОВАТЬ ЧЕК-ЛИСТ") {
+                val markdown = buildString {
+                    append("# ").append(plan.summary).append("\\n\\n")
+                    append("Оценка: ").append(plan.totalEstimateDays).append(" дн.\\n\\n")
+                    plan.steps.forEachIndexed { index, step ->
+                        append(if (step.completed) "- [x] " else "- [ ] ")
+                        append(index + 1).append(". ").append(step.title).append(" — ").append(step.details)
+                        append(" (").append(step.estimateDays).append(" дн.)\\n")
+                    }
+                    append("\\n## Риски\\n")
+                    plan.risks.forEach { append("- ").append(it.title).append(": ").append(it.impact).append(" Снижение: ").append(it.mitigation).append("\\n") }
+                    append("\\n").append(plan.deadlineAssessment)
+                }
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/markdown"
+                    putExtra(Intent.EXTRA_SUBJECT, "MANA Planner — " + plan.summary)
+                    putExtra(Intent.EXTRA_TEXT, markdown)
+                }
+                startActivity(Intent.createChooser(share, "Экспорт плана MANA"))
+            }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(12) })
             preferences.edit().putString("last_plan", com.google.gson.Gson().toJson(plan)).apply()
         }
 
