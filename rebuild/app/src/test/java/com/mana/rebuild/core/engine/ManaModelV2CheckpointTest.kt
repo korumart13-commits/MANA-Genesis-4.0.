@@ -92,6 +92,9 @@ class ManaModelV2CheckpointTest {
         )
         assertEquals(260, checkpoint.config.vocabularySize)
         assertEquals(12, checkpoint.tensorNames().size)
+        val externalCopy = checkpoint.tensor("token_embedding.weight")
+        externalCopy[0] = 9f
+        assertEquals(0f, checkpoint.tensor("token_embedding.weight")[0], 0f)
         val model = ManaModelV2(checkpoint)
         val logits = model.logits(intArrayOf(1, 4, 5))
         assertEquals(3, logits.size)
