@@ -1101,6 +1101,9 @@ class MainActivity : Activity() {
         addDashboardCard("Устройства", "Часы, наушники, Bluetooth и автомобильные подключения.", "Управление устройствами") {
             startActivity(Intent(this, ManaDevicesActivity::class.java))
         }
+        addDashboardCard("OBD-II • Автомобиль", "Чтение стандартных датчиков через ELM327 Bluetooth. Только read-only, без сброса ошибок или команд управления.", "Открыть диагностику") {
+            startActivity(Intent(this, ManaVehicleDiagnosticsActivity::class.java))
+        }
         addDashboardCard("Интеграции", "Yandex, VK и подключаемые облачные модели. Облако выключено по умолчанию.", "Настроить подключения") {
             startActivity(Intent(this, ManaIntegrationSettingsActivity::class.java))
         }
