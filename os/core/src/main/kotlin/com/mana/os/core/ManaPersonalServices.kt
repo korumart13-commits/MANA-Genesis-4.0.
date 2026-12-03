@@ -339,6 +339,28 @@ class ManaLifeManagerService(private val store: ManaLifeTaskStore? = null) {
         return task.copy(completed = true).also { tasks[id] = it; persist() }
     }
 
+    /**
+     * Updates only the supplied fields of one pending task.
+     * Approval is mandatory for every edit, including tasks without their own confirmation flag.
+     */
+    @Synchronized fun update(
+        id: String,
+        title: String? = null,
+        dueAt: Instant? = null,
+        updateDueAt: Boolean = false,
+        approvedByUser: Boolean
+    ): ManaLifeTask {
+        require(approvedByUser) { "Explicit owner approval is required to edit a task" }
+        require(title == null || title.isNotBlank()) { "Task title cannot be blank" }
+        require(title != null || updateDueAt) { "At least one task field must be updated" }
+        val task = tasks[id] ?: error("Task not found")
+        require(!task.completed) { "Completed tasks cannot be edited" }
+        return task.copy(
+            title = title ?: task.title,
+            dueAt = if (updateDueAt) dueAt else task.dueAt
+        ).also { tasks[id] = it; persist() }
+    }
+
     @Synchronized fun list(includeCompleted: Boolean = false): List<ManaLifeTask> =
         tasks.values.filter { includeCompleted || !it.completed }.sortedBy { it.dueAt ?: Instant.MAX }
 
