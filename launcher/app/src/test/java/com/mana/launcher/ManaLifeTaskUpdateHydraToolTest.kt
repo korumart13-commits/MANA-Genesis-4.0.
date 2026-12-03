@@ -50,6 +50,19 @@ class ManaLifeTaskUpdateHydraToolTest {
     }
 
     @Test
+    fun taskServicePublishesChangesForReminderRescheduling() {
+        val snapshots = mutableListOf<List<ManaLifeTask>>()
+        val manager = ManaLifeManagerService(MemoryTaskStore(), onTasksChanged = { snapshots += it })
+        val task = manager.add("Напомнить", Instant.parse("2026-12-10T12:00:00Z"))
+        assertEquals(task.id, snapshots.last().single().id)
+        val changedDue = Instant.parse("2026-12-12T08:15:00Z")
+        manager.update(task.id, dueAt = changedDue, updateDueAt = true, approvedByUser = true)
+        assertEquals(changedDue, snapshots.last().single().dueAt)
+        manager.complete(task.id, approvedByUser = true)
+        assertTrue(snapshots.last().single().completed)
+    }
+
+    @Test
     fun rejectsMalformedUnknownEmptyAndCompletedEditsWithoutChangingData() {
         val manager = ManaLifeManagerService(MemoryTaskStore())
         val task = manager.add("Не менять")
