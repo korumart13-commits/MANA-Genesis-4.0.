@@ -36,8 +36,32 @@ assert 'abiFilters += setOf("arm64-v8a", "x86_64")' in app_gradle
 assert 'path = file("../../os/native/llama-jni/CMakeLists.txt")' in app_gradle
 assert 'version = "3.22.1"' in app_gradle
 launcher_workflow = (root / ".github/workflows/mana-launcher.yml").read_text()
-assert "lib/arm64-v8a/libmana_llama_jni.so" in launcher_workflow
-assert "lib/x86_64/libmana_llama_jni.so" in launcher_workflow
+for abi in ("arm64-v8a", "x86_64"):
+    for library in ("libmana_llama_jni.so", "libllama.so", "libggml.so", "libggml-cpu.so", "libggml-base.so"):
+        assert f"lib/{abi}/{library}" in launcher_workflow, f"APK verification must require {library} for {abi}"
+
+native_smoke = (root / "launcher/app/src/androidTest/java/com/mana/launcher/ManaLlamaCppNativeRuntimeSmokeTest.kt").read_text()
+assert "JniManaLlamaCppRuntime" in native_smoke
+assert 'runtime.loadModel("", contextSize = 512, threads = 1)' in native_smoke
+assert "Invalid llama.cpp model configuration" in native_smoke
+
+persona_bridge = (root / "launcher/app/src/main/java/com/mana/launcher/ManaBrainBridge.kt").read_text()
+persona_test = (root / "launcher/app/src/test/java/com/mana/launcher/ManaBrainBridgeTest.kt").read_text()
+assert "personaLocalProviders" in persona_bridge
+assert "ManaPersona.SYSTEM_PROMPT" in persona_bridge
+assert "additionalLocalProvidersReceiveTheSharedManaPersona" in persona_test
+
+emulator_script = (root / "tools/run_mana_emulator_smoke.sh").read_text()
+emulator_workflow = (root / ".github/workflows/mana-emulator-smoke.yml").read_text()
+assert "trap collect_diagnostics EXIT" in emulator_script
+assert "logcat -b all -d -t 30000" in emulator_script
+assert "mana-emulator-diagnostics" in emulator_workflow
+assert "MANA-Android-API${{ matrix.api-level }}-diagnostics" in emulator_workflow
+
+engine_service = (root / "launcher/app/src/main/java/com/mana/launcher/ManaEngineService.kt").read_text()
+assert "Previously verified local model restored" not in engine_service
+assert "Local inference provider status" in engine_service
+assert "Отчёт первого запуска MANA" in activity
 for workflow_path in (
     ".github/workflows/mana-launcher.yml",
     ".github/workflows/mana-emulator-smoke.yml",
