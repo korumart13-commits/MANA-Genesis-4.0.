@@ -102,6 +102,7 @@ class MainActivity : Activity() {
     private var chatInput: EditText? = null
     private var chatOutput: TextView? = null
     private var modelStatus: TextView? = null
+    @Volatile private var dolphinAvailable: Boolean = false
     private var offlineVoiceEngine: ManaOfflineVoiceEngine? = null
     @Volatile private var voiceReady = false
     private var diaryService: ManaDiaryService? = null
@@ -441,6 +442,7 @@ class MainActivity : Activity() {
         loadApps()
         buildShell()
         showHome()
+        refreshDolphinAvailability()
         openAvatarIfRequested(intent)
         val reminderIntent = pendingLifeReminderIntent ?: intent
         pendingLifeReminderIntent = null
@@ -658,7 +660,7 @@ class MainActivity : Activity() {
         search.setText("")
         content.removeAllViews()
 
-        val dolphinReady = DolphinLocalProvider().isAvailable()
+        val dolphinReady = dolphinAvailable
         val ready = localRuntime.isReady() || dolphinReady
         val status = when {
             localRuntime.isReady() -> "Локальный backend активен: ${localRuntime.modelName()}"
@@ -1225,7 +1227,6 @@ class MainActivity : Activity() {
         overlay.addView(label("MANA • локальный интеллект", 13, textColor, true).apply {
             setPadding(0, dp(12), 0, dp(5))
         })
-        val dolphinAvailable = DolphinLocalProvider().isAvailable()
         modelStatus = label(
             when {
                 localRuntime.isReady() -> "Локальный backend: ${localRuntime.modelName()}"
@@ -1235,12 +1236,7 @@ class MainActivity : Activity() {
         )
         overlay.addView(modelStatus)
         overlay.addView(action("Проверить локальный Dolphin") {
-            val available = DolphinLocalProvider().isAvailable()
-            modelStatus?.text = if (available) {
-                "Dolphin доступен на 127.0.0.1:8080"
-            } else {
-                "Dolphin не обнаружен. MANA Engine Core и локальная память продолжают работать."
-            }
+            refreshDolphinAvailability(modelStatus)
         }.apply { setPadding(0, dp(10), 0, dp(8)) })
         overlay.addView(action("Открыть 3D-аватар MANA") {
             startActivity(Intent(this, ManaAvatarPreviewActivity::class.java))
@@ -2526,7 +2522,7 @@ class MainActivity : Activity() {
             if (cloudGateway.isAvailable()) add(cloudGateway.id to cloudGateway.selectedProvider().title)
             if (yandexProvider.isAvailable()) add(yandexProvider.id to "Yandex AI Studio")
         }
-        val localInferenceAvailable = localRuntime.isReady() || DolphinLocalProvider().isAvailable()
+        val localInferenceAvailable = localRuntime.isReady() || dolphinAvailable
         val mayUseCloud = providers.isNotEmpty() && !sensitive && (explicitlyRequestedCloud || !localInferenceAvailable)
         if (explicitlyRequestedCloud && sensitive) {
             showMessage("Этот запрос содержит локальную память или похож на чувствительные данные. Облачная отправка заблокирована.")
@@ -2550,6 +2546,21 @@ class MainActivity : Activity() {
         } else {
             submit(false)
         }
+    }
+
+    private fun refreshDolphinAvailability(target: TextView? = modelStatus) {
+        target?.text = "Проверяю локальный Dolphin…"
+        Thread({
+            val available = DolphinLocalProvider().isAvailable()
+            runOnUiThread {
+                dolphinAvailable = available
+                target?.text = when {
+                    localRuntime.isReady() -> "Локальный backend: ${localRuntime.modelName()}"
+                    available -> "Dolphin доступен на 127.0.0.1:8080"
+                    else -> "Dolphin не обнаружен. MANA Engine Core и локальная память продолжают работать."
+                }
+            }
+        }, "MANA-Dolphin-Health").apply { isDaemon = true; start() }
     }
 
     private fun initializeVoice() {
