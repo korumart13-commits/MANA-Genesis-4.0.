@@ -817,7 +817,7 @@ class MainActivity : Activity() {
             setPadding(0, dp(14), 0, dp(6))
         })
         content.addView(objective, LinearLayout.LayoutParams(-1, -2))
-        val status = label("Доступный каталог: системная диагностика и ограниченный поиск локальной памяти. Для поиска памяти план помечается PERSONAL.", 11, muted, false)
+        val status = label("Доступный каталог: системная диагностика, поиск локальной памяти и поиск по зашифрованному дневнику. Личные данные доступны только после отдельного подтверждения.", 11, muted, false)
         content.addView(status.apply { setPadding(0, dp(8), 0, dp(8)) })
         val prepare = action("ПОДГОТОВИТЬ ПЛАН ДЛЯ ПРОВЕРКИ") {
             val text = objective.text.toString().trim()
