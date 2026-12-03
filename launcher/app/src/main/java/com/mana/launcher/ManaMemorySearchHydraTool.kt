@@ -22,7 +22,9 @@ internal class ManaMemorySearchHydraTool(
         require(query.isNotEmpty()) { "memory.search requires a non-empty search query" }
         require(query.length <= MAX_QUERY_CHARS) { "memory.search query is too long" }
 
-        val matches = memory.recall(query).take(MAX_RESULTS)
+        val matches = memory.recall(query)
+            .filter { it.sensitivity == DataSensitivity.PUBLIC || it.sensitivity == DataSensitivity.PERSONAL }
+            .take(MAX_RESULTS)
         if (matches.isEmpty()) return "Совпадений в локальной памяти не найдено."
 
         return matches.joinToString("\n") { item ->
