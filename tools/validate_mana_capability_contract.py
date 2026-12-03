@@ -29,6 +29,7 @@ life_update_test = (ROOT / "launcher/app/src/test/java/com/mana/launcher/ManaLif
 life_services = (ROOT / "os/core/src/main/kotlin/com/mana/os/core/ManaPersonalServices.kt").read_text()
 process_owner = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaEngineProcessOwner.kt").read_text()
 life_reminders = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaLifeReminderScheduler.kt").read_text()
+life_reminder_actions = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaLifeReminderActionReceiver.kt").read_text()
 app_gradle = (ROOT / "launcher/app/build.gradle.kts").read_text()
 
 required_ids = {
@@ -164,7 +165,7 @@ assert 'onTasksChanged = { tasks -> reminderScheduler?.sync(tasks) }' in process
 assert 'reminderScheduler?.sync(manager.list(includeCompleted = true))' in process_owner
 assert 'CoroutineWorker' in life_reminders
 assert 'enqueueUniquePeriodicWork(uniqueName, ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE, request)' in life_reminders
-assert 'PeriodicWorkRequestBuilder<ManaLifeReminderWorker>(24, TimeUnit.HOURS)' in life_reminders
+assert 'PeriodicWorkRequestBuilder<ManaLifeReminderWorker>(repeatHours, TimeUnit.HOURS)' in life_reminders
 assert 'cancelUniqueWork(uniqueName)' in life_reminders
 assert 'setInitialDelay(delay, TimeUnit.MILLISECONDS)' in life_reminders
 assert 'System.currentTimeMillis() < dueAt' in life_reminders
@@ -176,7 +177,24 @@ assert 'EncryptedFileManaDiaryStore(file, ManaAndroidKeyProvider(), "mana.life.v
 assert 'currentTask.completed' in life_reminders
 assert 'currentTask.dueAt?.toEpochMilli() != dueAt' in life_reminders
 assert 'KEY_TITLE' not in life_reminders
+assert 'snoozeOneHour(taskId: String): Boolean' in life_reminders
+assert 'TimeUnit.HOURS.toMillis(1)' in life_reminders
+assert 'ACTION_OPEN' in life_reminders and 'ACTION_CONFIRM_COMPLETE' in life_reminders
+assert '.addAction(android.R.drawable.ic_menu_view, "Открыть", openPendingIntent)' in life_reminders
+assert '.addAction(android.R.drawable.ic_media_pause, "На час", snoozePendingIntent)' in life_reminders
+assert '.addAction(android.R.drawable.checkbox_on_background, "Выполнено", completePendingIntent)' in life_reminders
+assert 'ACTION_SNOOZE_ONE_HOUR' in life_reminders
+assert 'class ManaLifeReminderActionReceiver : BroadcastReceiver()' in life_reminder_actions
+assert 'goAsync()' in life_reminder_actions
+assert 'snoozeOneHour(taskId)' in life_reminder_actions
+assert 'ACTION_SNOOZE_ONE_HOUR' in life_reminder_actions
+assert 'ACTION_CONFIRM_COMPLETE' in activity
+assert 'setPositiveButton("Да, выполнить")' in activity
+assert 'manager.complete(taskId, approvedByUser = true)' in activity
 assert 'android.permission.POST_NOTIFICATIONS' in manifest
+assert 'android:name=".ManaLifeReminderActionReceiver"' in manifest
+receiver_tag = manifest.split('android:name=".ManaLifeReminderActionReceiver"', 1)[1].split(">", 1)[0]
+assert 'android:exported="false"' in receiver_tag
 assert 'androidx.work:work-runtime-ktx:2.10.1' in app_gradle
 assert 'DatePickerDialog' in activity and 'TimePickerDialog' in activity
 assert 'notificationsPermissionRequestCode' in activity
@@ -192,4 +210,4 @@ assert 'android:exported="false"' in service_tag, "MANA Engine Binder service mu
 for forbidden in ("Runtime.getRuntime().exec", "ProcessBuilder(", "su -c", "setenforce", "mount -o"):
     assert forbidden not in runtime and forbidden not in android, f"Forbidden command execution pattern: {forbidden}"
 
-print(f"Validated {len(required_ids)} registered capabilities, Android grant probes, Shogun owner review UI, encrypted Life Manager search/create/update/completion, configurable recurring WorkManager reminders and fail-closed dispatch.")
+print(f"Validated {len(required_ids)} registered capabilities, Android grant probes, Shogun owner review UI, encrypted Life Manager search/create/update/completion, configurable recurring WorkManager reminders with explicit notification actions and fail-closed dispatch.")
