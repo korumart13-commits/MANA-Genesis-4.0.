@@ -70,7 +70,8 @@ class ManaEngineRuntime(
     private val shogun: ManaShogun,
     private val clock: java.time.Clock = java.time.Clock.systemUTC(),
     private val maxMemoryItems: Int = 8,
-    private val maxMemoryChars: Int = 6_000
+    private val maxMemoryChars: Int = 6_000,
+    private val parallelWorkers: ManaParallelWorkerPool = ManaParallelWorkerPool()
 ) {
     @Volatile private var engineState: ManaEngineState = ManaEngineState.NEW
     @Volatile private var lastFailure: String? = null
@@ -124,6 +125,15 @@ class ManaEngineRuntime(
     fun executeTask(task: ShogunTask): ShogunTaskReport {
         check(engineState == ManaEngineState.READY) { "MANA Engine is not ready" }
         return shogun.execute(task)
+    }
+
+    /** Runs caller-declared independent work through the bounded in-process worker pool. */
+    suspend fun <I, O> executeIndependentWork(
+        items: List<I>,
+        worker: suspend (I) -> O
+    ): List<ManaParallelTaskResult<O>> {
+        check(engineState == ManaEngineState.READY) { "MANA Engine is not ready" }
+        return parallelWorkers.execute(items, worker)
     }
 
     @Synchronized
