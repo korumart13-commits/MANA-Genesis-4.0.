@@ -1,6 +1,10 @@
 import java.io.File
 import java.net.URL
 import java.security.MessageDigest
+import java.io.BufferedOutputStream
+import java.io.FileOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 plugins {
     id("com.android.application")
@@ -32,6 +36,7 @@ android {
         getByName("main") {
             aidl.srcDir("../../system/mana/interfaces/src")
             assets.srcDir(layout.buildDirectory.dir("generated/manaVoiceAssets"))
+            assets.srcDir(layout.buildDirectory.dir("generated/manaMinecraftAssets"))
         }
     }
     androidResources { noCompress += "onnx" }
@@ -120,3 +125,40 @@ val prepareManaOfflineVoice by tasks.registering {
     }
 }
 tasks.named("preBuild").configure { dependsOn(prepareManaOfflineVoice) }
+
+
+// Package the repository-owned Bedrock behavior pack into the Android app assets.
+// Android exports it through MediaStore and hands it to Minecraft's normal import flow.
+val prepareManaMinecraftPack by tasks.registering {
+    val companionSource = file("../../game/minecraft-bedrock/MANA_Companion_BP")
+    val generatedAssets = layout.buildDirectory.dir("generated/manaMinecraftAssets/mana_minecraft")
+    inputs.dir(companionSource)
+    outputs.dir(generatedAssets)
+    doLast {
+        check(File(companionSource, "manifest.json").isFile) {
+            "MANA Bedrock companion manifest is missing"
+        }
+        check(File(companionSource, "scripts/main.js").isFile) {
+            "MANA Bedrock companion script is missing"
+        }
+        val destination = generatedAssets.get().asFile
+        project.delete(destination)
+        check(destination.mkdirs()) { "Cannot create generated MANA Minecraft asset directory" }
+        val archive = File(destination, "MANA_Companion_BP.mcpack")
+        ZipOutputStream(BufferedOutputStream(FileOutputStream(archive))).use { zip ->
+            companionSource.walkTopDown()
+                .filter { it.isFile }
+                .sortedBy { it.relativeTo(companionSource).invariantSeparatorsPath }
+                .forEach { source ->
+                    val entryName = source.relativeTo(companionSource).invariantSeparatorsPath
+                    zip.putNextEntry(ZipEntry(entryName))
+                    source.inputStream().use { input -> input.copyTo(zip) }
+                    zip.closeEntry()
+                }
+        }
+        check(archive.isFile && archive.length() > 0L) {
+            "MANA Bedrock companion archive was not generated"
+        }
+    }
+}
+tasks.named("preBuild").configure { dependsOn(prepareManaMinecraftPack) }
