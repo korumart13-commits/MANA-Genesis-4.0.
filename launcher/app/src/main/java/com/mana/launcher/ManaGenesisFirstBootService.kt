@@ -51,7 +51,7 @@ class ManaGenesisFirstBootService(
 
     /**
      * Records the result of an independently verified work item.
-     * Required evidence must already be observed or be explicitly supplied by the verifier.
+     * Required evidence must already be observed in the encrypted capability snapshot.
      * Hardware-changing work marked ownerApprovalRequired cannot become IMPLEMENTED without
      * an explicit owner approval.
      */
@@ -73,8 +73,10 @@ class ManaGenesisFirstBootService(
             require(missing.isEmpty()) {
                 "Cannot complete $workId; required observed evidence is missing: ${missing.sorted().joinToString()}"
             }
+            val currentPlan = backlog.plan(snapshot, currentStatuses)
             val incompleteDependencies = workItem.dependencies.filter { dependency ->
-                currentStatuses[dependency] !in setOf(GenesisWorkStatus.IMPLEMENTED, GenesisWorkStatus.SOURCE_TESTED)
+                currentPlan.orderedWork.any { it.id == dependency } ||
+                    currentPlan.blockedWork.any { it.id == dependency }
             }
             require(incompleteDependencies.isEmpty()) {
                 "Cannot complete $workId before dependencies: ${incompleteDependencies.sorted().joinToString()}"
