@@ -125,3 +125,66 @@ class ManaShogun(private val hydra: ManaHydraRegistry) {
         )
     }
 }
+
+
+/** A typed, validated dependency graph proposed by the Brain planner. */
+data class ShogunPlannedCall(
+    val id: String,
+    val call: ManaHydraCall,
+    val dependsOn: List<String> = emptyList()
+) {
+    init {
+        require(id.matches(Regex("[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}")))
+        require(dependsOn.distinct().size == dependsOn.size)
+        require(id !in dependsOn)
+    }
+}
+
+data class ShogunExecutionPlan(
+    val id: String,
+    val objective: String,
+    val steps: List<ShogunPlannedCall>
+) {
+    init {
+        require(id.isNotBlank() && objective.isNotBlank())
+        require(steps.isNotEmpty() && steps.size <= MAX_STEPS)
+        val ids = steps.map { it.id }
+        require(ids.distinct().size == ids.size) { "Duplicate Shogun plan step id" }
+        require(steps.all { step -> step.dependsOn.all { it in ids } }) { "Unknown Shogun plan dependency" }
+        require(steps.none { it.id in it.dependsOn }) { "Self dependency is not allowed" }
+        topologicalWaves(steps)
+    }
+
+    companion object {
+        const val MAX_STEPS = 32
+
+        /** Stable topological waves; rejects cycles before any tool is invoked. */
+        fun topologicalWaves(steps: List<ShogunPlannedCall>): List<List<ShogunPlannedCall>> {
+            val remaining = steps.associateBy { it.id }.toMutableMap()
+            val completed = linkedSetOf<String>()
+            val waves = mutableListOf<List<ShogunPlannedCall>>()
+            while (remaining.isNotEmpty()) {
+                val ready = steps.filter { it.id in remaining && completed.containsAll(it.dependsOn) }
+                require(ready.isNotEmpty()) { "Cyclic Shogun plan dependencies" }
+                waves += ready
+                ready.forEach { completed += it.id; remaining.remove(it.id) }
+            }
+            return waves
+        }
+    }
+}
+
+fun interface ShogunTaskDecomposer {
+    /** Brain returns typed tool calls only; it cannot provide executable code or shell commands. */
+    suspend fun decompose(objective: String): ShogunExecutionPlan
+}
+
+data class ShogunPlanReport(
+    val planId: String,
+    val resultsByStep: Map<String, ManaHydraResult>,
+    val completedSteps: List<String>,
+    val failedStep: String? = null,
+    val failure: String? = null
+) {
+    val completed: Boolean get() = failedStep == null && completedSteps.size == resultsByStep.size
+}
