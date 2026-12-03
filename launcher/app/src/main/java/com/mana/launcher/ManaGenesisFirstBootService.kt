@@ -138,9 +138,17 @@ class ManaGenesisFirstBootService(
         if (ManaEngineProcessOwner.cloudGateway() != null) installed += "mana.cloud-gateway"
         if (ManaEngineProcessOwner.yandexProvider() != null) installed += "mana.yandex-gateway"
         val capabilities = linkedSetOf<String>()
-        val modelFile = File(app.filesDir, "mana-models/selected-model.litertlm")
-        if (modelFile.isFile && modelFile.canRead() && modelFile.length() > 0) {
+        // Recognize the current owner-imported GGUF model as well as a legacy
+        // LiteRT-LM artifact, without re-hashing multi-gigabyte weights during inventory.
+        val ggufModel = runCatching { ManaGgufModelStore(app).activeModel() }.getOrNull()
+        if (ggufModel != null && ggufModel.file.canRead()) {
             capabilities += "local_model_file_present"
+            capabilities += "local_gguf_model_present"
+        }
+        val legacyModelFile = File(app.filesDir, "mana-models/selected-model.litertlm")
+        if (legacyModelFile.isFile && legacyModelFile.canRead() && legacyModelFile.length() > 0) {
+            capabilities += "local_model_file_present"
+            capabilities += "legacy_litertlm_model_present"
         }
         if (runCatching { java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) } }.isSuccess) capabilities += "android_keystore_provider_available"
         if (Build.VERSION.SDK_INT >= 29) capabilities += "scoped_storage_api_available"
