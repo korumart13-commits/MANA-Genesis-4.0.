@@ -12,6 +12,7 @@ import com.mana.os.core.ManaMicroworldService
 import com.mana.os.core.ManaReasoningPort
 import com.mana.os.core.ManaReasoningRequest
 import com.mana.os.core.ManaReasoningResult
+import com.mana.os.core.ManaResourceSnapshotProvider
 import com.mana.os.core.ManaSecurityService
 import com.mana.os.core.ManaShogun
 import com.mana.os.core.ManaSystemCore
@@ -101,7 +102,7 @@ class ManaEngineAndroidRuntime(
                 context.services["hydra"] = hydra
             }
         })
-        runtime = ManaEngineRuntime(system, reasoning, memory, microworld, shogun)
+        runtime = ManaEngineRuntime(\n            system, reasoning, memory, microworld, shogun,\n            resourceSnapshots = ManaAndroidResourceSnapshotProvider(appContext)\n        )
     }
 
     fun start(): ManaEngineHealth {
