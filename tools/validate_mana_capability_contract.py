@@ -16,6 +16,9 @@ binder_guard = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaBinderC
 binder_test = (ROOT / "launcher/app/src/androidTest/java/com/mana/launcher/ManaBinderCallerGuardTest.kt").read_text()
 memory_tool = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaMemorySearchHydraTool.kt").read_text()
 memory_test = (ROOT / "launcher/app/src/test/java/com/mana/launcher/ManaMemorySearchHydraToolTest.kt").read_text()
+diary_tool = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaDiarySearchHydraTool.kt").read_text()
+diary_test = (ROOT / "launcher/app/src/test/java/com/mana/launcher/ManaDiarySearchHydraToolTest.kt").read_text()
+process_owner = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaEngineProcessOwner.kt").read_text()
 
 required_ids = {
     "mana.capabilities.inspect",
