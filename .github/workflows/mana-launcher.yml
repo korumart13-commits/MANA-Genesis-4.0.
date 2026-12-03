@@ -321,8 +321,11 @@ jobs:
           # compiled by the standalone CMake workflow. Verify device + emulator ABIs.
           for CANDIDATE in "$APK" "$DEBUG_APK"; do
             APK_FILES="$(unzip -Z1 "$CANDIDATE")"
-            grep -qx 'lib/arm64-v8a/libmana_llama_jni.so' <<< "$APK_FILES"
-            grep -qx 'lib/x86_64/libmana_llama_jni.so' <<< "$APK_FILES"
+            for ABI in arm64-v8a x86_64; do
+              for LIB in libmana_llama_jni.so libllama.so libggml.so libggml-cpu.so libggml-base.so; do
+                grep -qx "lib/$ABI/$LIB" <<< "$APK_FILES"
+              done
+            done
           done
           sha256sum "$APK" > app/build/outputs/apk/release/SHA256SUMS.txt
       # Legacy multi-gigabyte Gemma/Ω packaging is intentionally excluded from the current release lane.
