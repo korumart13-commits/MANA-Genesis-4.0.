@@ -14,6 +14,8 @@ data class ManaHydraResult(val toolId: String, val output: String, val completed
 interface ManaHydraTool {
     val id: String
     val capability: SecurityCapability
+    /** Opt in only for deterministic, independent tools with no shared side effects. */
+    val parallelSafe: Boolean get() = false
     fun execute(input: String): String
 }
 
@@ -40,6 +42,9 @@ class ManaHydraRegistry(private val security: ManaSecurityService) {
         val output = tool.execute(call.input)
         return ManaHydraResult(tool.id, output, now)
     }
+
+    fun isParallelSafe(toolId: String): Boolean =
+        synchronized(this) { tools[toolId]?.parallelSafe ?: false }
 
     @Synchronized
     fun registeredTools(): List<String> = tools.keys.toList()
@@ -78,5 +83,41 @@ class ManaShogun(private val hydra: ManaHydraRegistry) {
             }
         }
         return ShogunTaskReport(task.id, results.toList(), completed = true)
+    }
+
+    /**
+     * Parallel path is explicit and fail-closed: every tool must opt in as parallel-safe.
+     * Each call still passes through the same authorization/audit path as serial execution.
+     */
+    suspend fun executeParallel(
+        task: ShogunTask,
+        workers: ManaParallelWorkerPool
+    ): ShogunTaskReport {
+        if (task.calls.any { !hydra.isParallelSafe(it.toolId) }) {
+            return ShogunTaskReport(
+                taskId = task.id,
+                results = emptyList(),
+                completed = false,
+                failure = "Parallel execution denied: task contains a tool not declared parallel-safe"
+            )
+        }
+        val outcomes = try {
+            workers.execute(task.calls) { call -> hydra.invoke(call) }
+        } catch (failure: Exception) {
+            return ShogunTaskReport(
+                taskId = task.id,
+                results = emptyList(),
+                completed = false,
+                failure = failure.message ?: failure::class.java.simpleName
+            )
+        }
+        val results = outcomes.mapNotNull { it.value }
+        val failures = outcomes.filterNot { it.succeeded }
+        return ShogunTaskReport(
+            taskId = task.id,
+            results = results,
+            completed = failures.isEmpty(),
+            failure = failures.firstOrNull()?.failure
+        )
     }
 }
