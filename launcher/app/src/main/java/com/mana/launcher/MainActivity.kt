@@ -1,16 +1,14 @@
 package com.mana.launcher
 
-import androidx.documentfile.provider.DocumentFile
 
 import android.app.Activity
-import android.app.DownloadManager
 import android.Manifest
 import android.content.pm.PackageManager
 import android.app.AlertDialog
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.content.IntentFilter
-import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.ServiceConnection
 import android.os.IBinder
@@ -32,18 +30,11 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import kotlinx.coroutines.runBlocking
-import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.CheckBox
 import android.text.InputType
 import android.net.Uri
 import java.io.File
-import java.io.FileOutputStream
-import java.io.BufferedInputStream
-import java.io.BufferedOutputStream
-import java.security.DigestInputStream
-import java.security.MessageDigest
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import android.widget.FrameLayout
 import android.widget.GridLayout
 import android.widget.HorizontalScrollView
@@ -52,19 +43,19 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import java.util.Locale
-import java.util.zip.ZipInputStream
+import java.util.Calendar
+import java.time.Instant
 import kotlin.math.max
 import com.mana.os.core.EncryptedFileManaDiaryStore
 import com.mana.os.core.ManaDiaryService
-import com.mana.os.core.EncryptedFileManaLifeTaskStore
 import com.mana.os.core.ManaLifeManagerService
-import com.mana.os.core.EncryptedFileManaMemoryStore
 import com.mana.os.core.ManaMemoryService
 import com.mana.os.core.ManaSmartReceptionistPolicy
 import com.mana.os.core.ManaReceptionistSettings
 import com.mana.os.core.EncryptedFileManaFutureUpdateStore
 import com.mana.os.core.ManaFutureUpdateService
 import com.mana.os.core.ManaUpdateStage
+import com.mana.brain.ManaTaskPlan
 
 class MainActivity : Activity() {
     private val bg = Color.rgb(7, 20, 38)
@@ -85,23 +76,23 @@ class MainActivity : Activity() {
     private var appCategory = "Все"
     private var apps: List<ResolveInfo> = emptyList()
     private val voiceRequestCode = 4107
-    private val modelRequestCode = 4108
-    private val bundledModelFolderRequestCode = 4117
-    private val bundledModelArchiveRequestCode = 4118
+    private val ggufModelRequestCode = 4127
     private val secureAccessRequestCode = 4114
     private lateinit var localRuntime: LocalModelRuntime
     private lateinit var cloudGateway: ManaCloudGateway
     private lateinit var yandexProvider: ManaYandexAiStudioProvider
     private lateinit var vkConnector: ManaVkReadOnlyConnector
-    private var modelCatalog: ManaModelCatalog? = null
     private var chatInput: EditText? = null
     private var chatOutput: TextView? = null
     private var modelStatus: TextView? = null
+    @Volatile private var dolphinAvailable: Boolean = false
     private var offlineVoiceEngine: ManaOfflineVoiceEngine? = null
     @Volatile private var voiceReady = false
     private var diaryService: ManaDiaryService? = null
     private var lifeManager: ManaLifeManagerService? = null
+    private var pendingLifeReminderIntent: Intent? = null
     private var memoryService: ManaMemoryService? = null
+    private var plannerPlanRepository: ManaTaskPlanRepository? = null
     private var adaptiveKnowledgeService: com.mana.os.core.ManaAdaptiveKnowledgeService? = null
     private var futureUpdateService: ManaFutureUpdateService? = null
     private var manaEngineBinder: ManaEngineService.LocalBinder? = null
@@ -112,17 +103,6 @@ class MainActivity : Activity() {
     @Volatile private var setupStarted = false
     @Volatile private var setupRunning = false
     private var setupReport: ManaOneTapSetupCoordinator.Report? = null
-    @Volatile private var modelActivationInProgress = false
-    private val modelProgressHandler by lazy { android.os.Handler(mainLooper) }
-    private var modelProgressRunnable: Runnable? = null
-    private var modelDownloadReceiverRegistered = false
-    private val modelDownloadReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: android.content.Context?, intent: Intent?) {
-            if (intent?.action == DownloadManager.ACTION_DOWNLOAD_COMPLETE) {
-                activateCompletedModelDownload()
-            }
-        }
-    }
     private val manaEngineConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             val binder = service as? ManaEngineService.LocalBinder ?: return
@@ -181,6 +161,7 @@ class MainActivity : Activity() {
     private var speechRecognizer: SpeechRecognizer? = null
     private val audioPermissionRequestCode = 4111
     private val contactsPermissionRequestCode = 4112
+    private val notificationsPermissionRequestCode = 4113
     private val assistantRoleRequestCode = 4115
     private lateinit var contactIntelligence: ManaContactIntelligence
 
@@ -311,6 +292,9 @@ class MainActivity : Activity() {
                         .apply()
                     showEngineUnavailableScreen("Профиль realme C85 4G / RMX5566 подтверждён. Подключаю MANA Brain…")
                     attemptEngineConnection()
+                    report?.toReadableText()?.takeIf { it.isNotBlank() }?.let { details ->
+                        showMessage("Отчёт первого запуска MANA\n\n$details")
+                    }
                 }
             }
         }, "MANA-One-Action-Setup").start()
@@ -319,11 +303,6 @@ class MainActivity : Activity() {
     override fun onPause() {
         activityResumed = false
         reconnectController?.cancel()
-        stopModelProgressUpdates()
-        if (modelDownloadReceiverRegistered) {
-            runCatching { unregisterReceiver(modelDownloadReceiver) }
-            modelDownloadReceiverRegistered = false
-        }
         super.onPause()
     }
 
@@ -368,19 +347,40 @@ class MainActivity : Activity() {
         if (uiInitialized) return
         uiInitialized = true
         contactIntelligence = ManaContactIntelligence(this)
-        modelCatalog = runCatching { ManaModelCatalog(this) }.getOrNull()
-        diaryService = try { ManaDiaryService(EncryptedFileManaDiaryStore(File(filesDir, "mana/diary.bin"), ManaAndroidKeyProvider())) } catch (error: Exception) {
-            showMessage("Дневник пока недоступен: ${error.message}")
-            null
+        diaryService = ManaEngineProcessOwner.diaryService()
+        if (diaryService == null) showMessage("Дневник пока недоступен: сервис MANA Engine не предоставил общее хранилище.")
+        lifeManager = ManaEngineProcessOwner.lifeManagerService()
+        if (lifeManager == null) {
+            showMessage("Life Manager пока недоступен: сервис MANA Engine не предоставил общее хранилище задач.")
         }
-        lifeManager = try {
-            ManaLifeManagerService(
-                EncryptedFileManaLifeTaskStore(
-                    EncryptedFileManaDiaryStore(File(filesDir, "mana/life.bin"), ManaAndroidKeyProvider(), "mana.life.v1")
+        plannerPlanRepository = try {
+            val repository = ManaTaskPlanRepository(
+                ManaDiaryService(
+                    EncryptedFileManaDiaryStore(
+                        File(filesDir, "mana/plans.bin"),
+                        ManaAndroidKeyProvider(),
+                        "mana.planner.v1"
+                    )
                 )
             )
+            // Migrate the previous plaintext last-plan preference only after the encrypted
+            // write can be read back successfully.
+            val legacyPreferences = getSharedPreferences("mana.planner", MODE_PRIVATE)
+            val legacyJson = legacyPreferences.getString("last_plan", null)
+            if (!legacyJson.isNullOrBlank()) {
+                val legacyPlan = runCatching {
+                    com.google.gson.Gson().fromJson(legacyJson, ManaTaskPlan::class.java)
+                }.getOrNull()
+                if (legacyPlan != null) {
+                    repository.save(legacyPlan)
+                    if (repository.latest()?.id == legacyPlan.id) {
+                        legacyPreferences.edit().remove("last_plan").apply()
+                    }
+                }
+            }
+            repository
         } catch (error: Exception) {
-            showMessage("Планировщик пока недоступен: ${error.message}")
+            showMessage("Зашифрованное хранилище планов пока недоступно: ${error.message}")
             null
         }
         adaptiveKnowledgeService = try {
@@ -411,26 +411,61 @@ class MainActivity : Activity() {
         loadApps()
         buildShell()
         showHome()
+        refreshDolphinAvailability()
         openAvatarIfRequested(intent)
-        ManaEngineProcessOwner.ensureSavedModelLoaded(this) { result ->
-            runOnUiThread {
-                result.onSuccess { name ->
-                    modelStatus?.text = "Локальная модель готова: $name"
-                }.onFailure { error ->
-                    modelStatus?.text = "Локальная модель ещё не готова: ${error.message}"
-                    if (modelCatalog?.verifiedSavedModel() == null) {
-                        // Offer the bundled, hash-verified model first; automatic Wi-Fi
-                        // download remains available as a fallback after owner confirmation.
-                        downloadOfficialModel()
-                    }
-                }
-            }
-        }
+        val reminderIntent = pendingLifeReminderIntent ?: intent
+        pendingLifeReminderIntent = null
+        handleLifeReminderIntent(reminderIntent)
+        // Model bootstrap is deliberately not automatic. MANA Engine core starts without Gemma;
+        // optional local inference providers are probed on demand and never trigger model downloads.
     }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         openAvatarIfRequested(intent)
+        handleLifeReminderIntent(intent)
+    }
+
+    private fun handleLifeReminderIntent(source: Intent?) {
+        val action = source?.action ?: return
+        if (action != ManaLifeReminderActions.ACTION_OPEN &&
+            action != ManaLifeReminderActions.ACTION_CONFIRM_COMPLETE
+        ) return
+        if (!uiInitialized) {
+            pendingLifeReminderIntent = Intent(source)
+            return
+        }
+        val taskId = source.getStringExtra(ManaLifeReminderActions.EXTRA_TASK_ID)
+            ?.takeIf { it.isNotBlank() && it.length <= 128 }
+        source.action = null
+        source.removeExtra(ManaLifeReminderActions.EXTRA_TASK_ID)
+        if (taskId == null) {
+            showMessage("Не удалось определить задачу из напоминания.")
+            return
+        }
+        showLifeManager()
+        if (action == ManaLifeReminderActions.ACTION_CONFIRM_COMPLETE) {
+            val manager = lifeManager ?: return
+            val task = manager.list(includeCompleted = true).firstOrNull { it.id == taskId }
+            if (task == null || task.completed) {
+                showMessage("Задача уже завершена или больше не найдена.")
+                return
+            }
+            AlertDialog.Builder(this)
+                .setTitle("Завершить задачу?")
+                .setMessage("Отметить «${task.title}» как выполненную? Это действие изменит зашифрованный список задач.")
+                .setPositiveButton("Да, выполнить") { _, _ ->
+                    try {
+                        manager.complete(taskId, approvedByUser = true)
+                        showLifeManager()
+                        showMessage("Задача отмечена выполненной.")
+                    } catch (error: Exception) {
+                        showMessage("Не удалось завершить задачу: ${error.message}")
+                    }
+                }
+                .setNegativeButton("Отмена", null)
+                .show()
+        }
     }
 
     private fun openAvatarIfRequested(intent: Intent?) {
@@ -459,8 +494,6 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        registerModelDownloadReceiver()
-        startModelProgressUpdates()
         activityResumed = true
         val setupPreferences = getSharedPreferences("mana.one_tap_setup", MODE_PRIVATE)
         val incompleteSetup = setupPreferences.getBoolean("setup_started", false) &&
@@ -479,7 +512,6 @@ class MainActivity : Activity() {
         if (avatarEnabled && (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this))) {
             startFloatingAvatarService()
         }
-        activateCompletedModelDownload()
     }
 
     private fun loadApps() {
@@ -590,13 +622,17 @@ class MainActivity : Activity() {
     }
 
     private fun showHome() {
-        showingDrawer    private fun showHome() {
         showingDrawer = false
         search.setText("")
         content.removeAllViews()
 
-        val ready = localRuntime.isReady()
-        val status = if (ready) "Локальная модель активна: ${localRuntime.modelName()}" else "Локальная модель пока не активна"
+        val dolphinReady = dolphinAvailable
+        val ready = localRuntime.isReady() || dolphinReady
+        val status = when {
+            localRuntime.isReady() -> "Локальный backend активен: ${localRuntime.modelName()}"
+            dolphinReady -> "Dolphin прошёл локальный inference-тест"
+            else -> "MANA Engine Core активен; генеративный локальный backend не подключён"
+        }
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -621,11 +657,18 @@ class MainActivity : Activity() {
             setPadding(dp(8), dp(10), dp(8), dp(10))
             setTextColor(textColor)
         })
+        intro.addView(action("ОТКРЫТЬ 3D-АВАТАР  ›") {
+            startActivity(Intent(this, ManaAvatarPreviewActivity::class.java))
+        }.apply {
+            background = rounded(Color.rgb(23, 101, 168), 14)
+            setPadding(dp(8), dp(10), dp(8), dp(10))
+            setTextColor(textColor)
+        })
         hero.addView(intro, LinearLayout.LayoutParams(0, -2, 1f))
         content.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
 
         val statusRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val brain = dashboardCard("MANA BRAIN", if (ready) "Локальный движок готов" else "Нужна локальная модель", "Состояние") {
+        val brain = dashboardCard("MANA BRAIN", if (ready) "Локальный inference доступен" else "Engine Core активен; LLM backend не подключён", "Состояние") {
             startActivity(Intent(this, ManaSystemStatusActivity::class.java))
         }
         val device = dashboardCard("УСТРОЙСТВО", "Android 16 • RMX5566", "Диагностика") {
@@ -670,8 +713,8 @@ class MainActivity : Activity() {
         })
         addDashboardCard(
             "3D-аватар MANA",
-            "Оригинальная 3D-модель, образы, выражения и настройки плавающего аватара.",
-            "Открыть студию аватара"
+            "Полноэкранная 3D-сцена, смена образа и эмоций, плавающий аватар.",
+            "ОТКРЫТЬ 3D-АВАТАР"
         ) { startActivity(Intent(this, ManaAvatarPreviewActivity::class.java)) }
         addDashboardCard(
             "Все модули",
@@ -757,6 +800,162 @@ class MainActivity : Activity() {
         }
     }
 
+
+    /**
+     * Owner-facing review screen for Brain -> Shogun plans.
+     * The exact tool IDs, inputs and dependency edges are shown before the one-time approval.
+     */
+    private fun showShogunApprovalScreen() {
+        showingDrawer = false
+        search.setText("")
+        content.removeAllViews()
+        content.addView(label("КОНТРОЛЬ ДЕЙСТВИЙ SHOGUN", 21, textColor, true))
+        content.addView(label(
+            "Сначала MANA подготовит план. Никакие инструменты не запускаются до твоего отдельного подтверждения. Поиск памяти исключает SENSITIVE и SECRET; дневник и память доступны только для чтения; завершение одной задачи Life Manager возможно лишь по отдельному подтверждённому плану. Подтверждение действует 5 минут и используется один раз.",
+            12, muted, false
+        ).apply { setPadding(0, dp(6), 0, dp(14)) })
+        content.addView(action("‹ Назад к настройкам") { showSettingsHub() }, LinearLayout.LayoutParams(-1, dp(42)))
+        val objective = EditText(this).apply {
+            hint = "Например: проверь состояние MANA и возможности устройства"
+            setTextColor(textColor)
+            setHintTextColor(muted)
+            background = rounded(panelRaised, 12)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            minLines = 2
+            maxLines = 4
+        }
+        content.addView(label("ЧТО НУЖНО СДЕЛАТЬ", 13, accent, true).apply {
+            setPadding(0, dp(14), 0, dp(6))
+        })
+        content.addView(objective, LinearLayout.LayoutParams(-1, -2))
+        val status = label("Доступный каталог: диагностика, локальная память, зашифрованный дневник и незавершённые задачи Life Manager. Личные данные доступны только после отдельного подтверждения.", 11, muted, false)
+        content.addView(status.apply { setPadding(0, dp(8), 0, dp(8)) })
+        val prepare = action("ПОДГОТОВИТЬ ПЛАН ДЛЯ ПРОВЕРКИ") {
+            val text = objective.text.toString().trim()
+            if (text.isBlank()) {
+                showMessage("Опиши задачу для MANA.")
+            } else {
+                val binder = manaEngineBinder
+                if (binder == null || !binder.isInitialized()) {
+                    showMessage("MANA Engine сейчас не подключён.")
+                } else {
+                    status.text = "Brain готовит план локально…"
+                    Thread {
+                        try {
+                            val request = runBlocking { binder.prepareBrainPlannedTask(text) }
+                            runOnUiThread { renderShogunApprovalRequest(request, status) }
+                        } catch (error: Exception) {
+                            runOnUiThread {
+                                status.text = "План не подготовлен."
+                                showMessage("Ошибка подготовки плана: ${error.message ?: error.javaClass.simpleName}")
+                            }
+                        }
+                    }.start()
+                }
+            }
+        }
+        content.addView(prepare, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+    }
+
+    private fun renderShogunApprovalRequest(
+        request: com.mana.os.core.ShogunApprovalRequest,
+        status: TextView
+    ) {
+        status.text = "План подготовлен. Инструменты ещё не запускались."
+        val review = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = rounded(panel, 14)
+        }
+        review.addView(label("ЦЕЛЬ", 12, accent, true))
+        review.addView(label(request.objective, 13, textColor, false).apply { setPadding(0, dp(4), 0, dp(10)) })
+        review.addView(label("ШАГИ: ${request.steps.size}", 12, accent, true))
+        request.steps.forEachIndexed { index, step ->
+            review.addView(label("${index + 1}. ${step.toolId}", 13, textColor, true).apply {
+                setPadding(0, dp(7), 0, dp(2))
+            })
+            review.addView(label("ID: ${step.id}", 10, muted, false))
+            review.addView(label("Субъект: ${step.principal} • чувствительность: ${step.sensitivity}", 10, accentSoft, false))
+            review.addView(label("Входные данные: ${if (step.input.isBlank()) "пусто" else step.input}", 11, textColor, false))
+            if (step.dependsOn.isNotEmpty()) {
+                review.addView(label("После: ${step.dependsOn.joinToString()}", 10, muted, false))
+            }
+        }
+        review.addView(label("SHA-256: ${request.fingerprint}", 9, muted, false).apply {
+            setPadding(0, dp(10), 0, dp(3))
+        })
+        review.addView(label("Истекает: ${request.expiresAt}", 10, muted, false))
+        content.addView(review, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        content.addView(label(
+            "Проверь цель, инструменты и входные данные. Если что-либо непонятно — отклони план.",
+            11, accentSoft, false
+        ).apply { setPadding(0, dp(10), 0, dp(6)) })
+        content.addView(action("РАЗРЕШИТЬ И ВЫПОЛНИТЬ ЭТОТ ПЛАН") {
+            AlertDialog.Builder(this)
+                .setTitle("Подтвердить выполнение?")
+                .setMessage("MANA выполнит только показанные выше шаги. Подтверждение одноразовое. Продолжить?")
+                .setNegativeButton("Отмена") { _, _ -> declineShogunApproval(request, status) }
+                .setPositiveButton("Подтверждаю") { _, _ -> executeShogunApproval(request, status) }
+                .show()
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+        content.addView(action("ОТКЛОНИТЬ ПЛАН") {
+            declineShogunApproval(request, status)
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(6) })
+    }
+
+    private fun declineShogunApproval(
+        request: com.mana.os.core.ShogunApprovalRequest,
+        status: TextView
+    ) {
+        val binder = manaEngineBinder ?: return showMessage("MANA Engine отключён; подтверждение истечёт автоматически.")
+        Thread {
+            runCatching { runBlocking { binder.approveAndExecuteBrainPlannedTask(request.approvalId, false) } }
+            runOnUiThread {
+                status.text = "План отклонён. Инструменты не запускались."
+                showMessage("План отклонён.")
+            }
+        }.start()
+    }
+
+    private fun executeShogunApproval(
+        request: com.mana.os.core.ShogunApprovalRequest,
+        status: TextView
+    ) {
+        val binder = manaEngineBinder
+        if (binder == null || !binder.isInitialized()) {
+            showMessage("MANA Engine отключён. Подтверждение не будет исполнено.")
+            return
+        }
+        status.text = "Выполняю подтверждённый план…"
+        Thread {
+            try {
+                val report = runBlocking {
+                    binder.approveAndExecuteBrainPlannedTask(request.approvalId, true)
+                }
+                runOnUiThread {
+                    status.text = if (report.completed) {
+                        "План завершён. Шагов выполнено: ${report.completedSteps.size}."
+                    } else {
+                        "План остановлен на шаге ${report.failedStep ?: "неизвестно"}: ${report.failure ?: "ошибка"}"
+                    }
+                    val details = report.resultsByStep.entries.joinToString("\n") { (id, result) ->
+                        "$id: ${result.output}"
+                    }
+                    AlertDialog.Builder(this)
+                        .setTitle(if (report.completed) "MANA: план завершён" else "MANA: план остановлен")
+                        .setMessage(if (details.isBlank()) report.failure ?: "Нет результата." else details)
+                        .setPositiveButton("Закрыть", null)
+                        .show()
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    status.text = "Выполнение не подтверждено."
+                    showMessage("План не выполнен: ${error.message ?: error.javaClass.simpleName}")
+                }
+            }
+        }.start()
+    }
+
     private fun showSettingsHub() {
         showingDrawer = false
         search.setText("")
@@ -765,10 +964,11 @@ class MainActivity : Activity() {
         content.addView(label("Одна центральная MANA Brain. Управление доступно через безопасные настройки приложения и Android.", 12, muted, false).apply {
             setPadding(0, dp(5), 0, dp(14))
         })
-        addDashboardCard("MANA Brain и модель", "Локальная Gemma, состояние движка и подключение модели.", "Открыть помощника") { toggleAvatarPanel() }
+        addDashboardCard("MANA Brain и Engine", "Состояние ядра, памяти, маршрутизации и доступных локальных провайдеров.", "Открыть помощника") { toggleAvatarPanel() }
         addDashboardCard("Аватар и голос", "Внешний вид MANA, голосовой ввод и плавающий аватар.", "Настроить аватар") { startActivity(Intent(this, ManaAvatarPreviewActivity::class.java)) }
         addDashboardCard("Память и приватность", "Локальная память, дневник и управление данными.", "Открыть память") { showMemory() }
         addDashboardCard("Интернет и интеграции", "Yandex, VK и необязательные облачные AI-провайдеры.", "Открыть интеграции") { startActivity(Intent(this, ManaIntegrationSettingsActivity::class.java)) }
+        addDashboardCard("Подтверждение действий Shogun", "Просмотр плана Brain и явное разрешение перед выполнением. Доступны диагностика, память, дневник, поиск незавершённых задач и подтверждаемое завершение одной задачи Life Manager.", "Открыть контроль действий") { showShogunApprovalScreen() }
         addDashboardCard("Безопасность Android", "Системные разрешения, блокировка экрана и защита устройства.", "Открыть безопасность") {
             startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
         }
@@ -813,6 +1013,7 @@ class MainActivity : Activity() {
 
         content.addView(label("Личное пространство", 17, accentSoft, true).apply { setPadding(0, 0, 0, dp(8)) })
         addDashboardCard("Локальная память", "Зашифрованные сведения, которыми MANA может пользоваться по твоему разрешению.", "Открыть память") { showMemory() }
+        addDashboardCard("MANA Planner", "Разбивает задачу на этапы, оценивает сроки и риски. Сам ничего не выполняет.", "Создать план") { showPlanner() }
         addDashboardCard("Обои и ресурсы", "Офлайн-обои экрана блокировки, расписание смены и контроль доступной оперативной памяти.", "Настроить") {
             startActivity(Intent(this, ManaWallpaperStudioActivity::class.java))
         }
@@ -992,22 +1193,27 @@ class MainActivity : Activity() {
         overlay.addView(label("MANA • локальный интеллект", 13, textColor, true).apply {
             setPadding(0, dp(12), 0, dp(5))
         })
-        modelStatus = label(if (localRuntime.isReady()) "Модель: ${localRuntime.modelName()}" else "Gemma ещё не активирована • установи комплект Ω", 11, muted, false)
+        val importedGguf = ManaGgufModelStore(applicationContext).activeModel() != null
+        modelStatus = label(
+            when {
+                localRuntime.isReady() -> "Локальный backend: " + localRuntime.modelName()
+                dolphinAvailable -> "Dolphin прошёл локальный inference-тест"
+                importedGguf -> "GGUF импортирована; первый native inference ещё не проверен"
+                else -> "MANA Engine Core работает. Генеративный локальный backend не настроен."
+            }, 11, muted, false
+        )
         overlay.addView(modelStatus)
-        overlay.addView(action("Выбрать локальную модель (.litertlm)") { chooseModelFile() }.apply {
-            setPadding(0, dp(10), 0, dp(10))
-        })
-        overlay.addView(action("Каталог Gemma 4 E2B • около 2,58 ГБ") {
-            AlertDialog.Builder(this)
-                .setTitle("Локальная модель MANA")
-                .setMessage("Gemma 4 E2B IT — кандидат для проверки на этом телефоне. Загрузка около 2,58 ГБ. Производительность на RMX5566 ещё не измерена. Открыть официальный репозиторий модели?")
-                .setNegativeButton("Не сейчас", null)
-                .setPositiveButton("Открыть источник") { _, _ ->
-                    startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm")))
-                }.show()
+        overlay.addView(action("Проверить локальные backend") {
+            refreshDolphinAvailability(modelStatus)
+        }.apply { setPadding(0, dp(10), 0, dp(8)) })
+        overlay.addView(action("Импортировать локальную GGUF-модель") {
+            chooseGgufModel()
+        }.apply { setPadding(0, dp(6), 0, dp(8)) })
+        overlay.addView(action("Открыть 3D-аватар MANA") {
+            startActivity(Intent(this, ManaAvatarPreviewActivity::class.java))
         })
         chatOutput = TextView(this).apply {
-            text = "Ответы будут генерироваться локально после загрузки модели."
+            text = "MANA Brain готов. Локальная генерация включается только при доступном inference-провайдере; Gemma не требуется."
             textSize = 12f
             setTextColor(textColor)
             setPadding(dp(10), dp(9), dp(10), dp(9))
@@ -1042,6 +1248,232 @@ class MainActivity : Activity() {
         }
         rootFrame.addView(overlay, lp)
         avatarPanel = overlay
+    }
+
+    private fun showPlanner() {
+        showingDrawer = false
+        search.setText("")
+        content.removeAllViews()
+        val engineBinder = manaEngineBinder
+
+        content.addView(label("MANA PLANNER", 23, textColor, true))
+        content.addView(label("Опиши цель. MANA подготовит 3–5 этапов, оценит сроки и риски. Планы сохраняются в отдельном зашифрованном хранилище.", 12, muted, false))
+
+        val taskInput = EditText(this).apply {
+            hint = "Опиши задачу в 1–3 предложениях"
+            setTextColor(textColor)
+            setHintTextColor(muted)
+            minLines = 3
+            maxLines = 6
+            gravity = Gravity.TOP
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            background = rounded(panel, 14)
+            setPadding(dp(13), dp(12), dp(13), dp(12))
+        }
+        content.addView(taskInput, LinearLayout.LayoutParams(-1, dp(112)).apply { topMargin = dp(12) })
+
+        val deadlineInput = EditText(this).apply {
+            hint = "Срок в днях (необязательно)"
+            setTextColor(textColor)
+            setHintTextColor(muted)
+            inputType = InputType.TYPE_CLASS_NUMBER
+            background = rounded(panel, 12)
+            setPadding(dp(12), 0, dp(12), 0)
+        }
+        content.addView(deadlineInput, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+
+        val cloudConsent = CheckBox(this).apply {
+            text = "Разрешить облачный ИИ для этой задачи"
+            setTextColor(textColor)
+            buttonTintList = android.content.res.ColorStateList.valueOf(accent)
+        }
+        content.addView(cloudConsent)
+        val sensitive = CheckBox(this).apply {
+            text = "Задача содержит личные или чувствительные данные"
+            setTextColor(textColor)
+            buttonTintList = android.content.res.ColorStateList.valueOf(accent)
+        }
+        content.addView(sensitive)
+        val includePersonalMemory = CheckBox(this).apply {
+            text = "Использовать совпадения из моей локальной памяти (только на устройстве)"
+            setTextColor(textColor)
+            buttonTintList = android.content.res.ColorStateList.valueOf(accent)
+        }
+        content.addView(includePersonalMemory)
+        fun updatePlannerPrivacyControls() {
+            val localOnly = sensitive.isChecked || includePersonalMemory.isChecked
+            cloudConsent.isEnabled = !localOnly
+            if (localOnly) cloudConsent.isChecked = false
+        }
+        sensitive.setOnCheckedChangeListener { _, _ -> updatePlannerPrivacyControls() }
+        includePersonalMemory.setOnCheckedChangeListener { _, _ -> updatePlannerPrivacyControls() }
+
+        val planArea = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(planArea, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+        var activePlan: ManaTaskPlan? = null
+
+        fun persistPlan(plan: ManaTaskPlan) {
+            val repository = plannerPlanRepository
+            if (repository == null) {
+                showMessage("План показан, но зашифрованное хранилище планов недоступно.")
+                return
+            }
+            runCatching { repository.save(plan) }
+                .onFailure { showMessage("Не удалось сохранить план в зашифрованное хранилище: ${it.message}") }
+        }
+
+        fun renderPlan(plan: ManaTaskPlan, persist: Boolean = false) {
+            activePlan = plan
+            if (persist) persistPlan(plan)
+            planArea.removeAllViews()
+            planArea.addView(label(plan.summary, 18, textColor, true))
+            planArea.addView(label("ОЦЕНКА: " + plan.totalEstimateDays + " дн. • ИСТОЧНИК: " + plan.provider, 11, accent, true).apply {
+                setPadding(0, dp(6), 0, dp(4))
+            })
+            val progress = label("Выполнено: " + plan.completedSteps + "/" + plan.steps.size + " • " + plan.progressPercent + "%", 12, accentSoft, true)
+            planArea.addView(progress)
+            plan.steps.forEachIndexed { index, step ->
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    background = rounded(panel, 14)
+                }
+                val check = CheckBox(this).apply {
+                    text = (index + 1).toString() + ". " + step.title + " • " + step.estimateDays + " дн."
+                    setTextColor(textColor)
+                    buttonTintList = android.content.res.ColorStateList.valueOf(accent)
+                    isChecked = step.completed
+                }
+                check.setOnCheckedChangeListener { _, checked ->
+                    val current = activePlan ?: return@setOnCheckedChangeListener
+                    val updated = current.copy(steps = current.steps.map { if (it.id == step.id) it.copy(completed = checked) else it })
+                    activePlan = updated
+                    persistPlan(updated)
+                    progress.text = "Выполнено: " + updated.completedSteps + "/" + updated.steps.size + " • " + updated.progressPercent + "%"
+                }
+                card.addView(check)
+                card.addView(label(step.details, 12, muted, false))
+                if (step.dependsOn.isNotEmpty()) card.addView(label("Зависит от: " + step.dependsOn.joinToString(), 10, accentSoft, false))
+                planArea.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
+            }
+            planArea.addView(label("СРОКИ", 14, accent, true).apply { setPadding(0, dp(10), 0, dp(4)) })
+            planArea.addView(label(plan.deadlineAssessment, 12, muted, false))
+            planArea.addView(label("РИСКИ", 14, accent, true).apply { setPadding(0, dp(12), 0, dp(4)) })
+            plan.risks.forEach { risk ->
+                planArea.addView(label("• " + risk.title + ": " + risk.impact + " Как снизить: " + risk.mitigation, 12, muted, false).apply {
+                    setPadding(0, 0, 0, dp(6))
+                })
+            }
+            if (plan.assumptions.isNotEmpty()) {
+                planArea.addView(label("ДОПУЩЕНИЯ", 14, accent, true).apply { setPadding(0, dp(10), 0, dp(4)) })
+                plan.assumptions.forEach { planArea.addView(label("• " + it, 11, muted, false)) }
+            }
+            planArea.addView(action("ЭКСПОРТИРОВАТЬ ЧЕК-ЛИСТ") {
+                val markdown = buildString {
+                    append("# ").append(plan.summary).append("\n\n")
+                    append("Оценка: ").append(plan.totalEstimateDays).append(" дн.\n\n")
+                    plan.steps.forEachIndexed { index, step ->
+                        append(if (step.completed) "- [x] " else "- [ ] ")
+                        append(index + 1).append(". ").append(step.title).append(" — ").append(step.details)
+                        append(" (").append(step.estimateDays).append(" дн.)\n")
+                    }
+                    append("\n## Риски\n")
+                    plan.risks.forEach { append("- ").append(it.title).append(": ").append(it.impact).append(" Снижение: ").append(it.mitigation).append("\n") }
+                    append("\n").append(plan.deadlineAssessment)
+                }
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/markdown"
+                    putExtra(Intent.EXTRA_SUBJECT, "MANA Planner — " + plan.summary)
+                    putExtra(Intent.EXTRA_TEXT, markdown)
+                }
+                startActivity(Intent.createChooser(share, "Экспорт плана MANA"))
+            }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(12) })
+
+            planArea.addView(action("ДОБАВИТЬ ШАГИ В LIFE MANAGER") {
+                val manager = lifeManager
+                if (manager == null) {
+                    showMessage("Life Manager недоступен; шаги плана не добавлены.")
+                } else {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Добавить шаги в Life Manager?")
+                        .setMessage("Будет добавлено ${plan.steps.size} задач. Каждая будет требовать отдельного подтверждения при завершении. MANA не начнёт выполнять их автоматически.")
+                        .setNegativeButton("Отмена", null)
+                        .setPositiveButton("Добавить") { _, _ ->
+                            try {
+                                var added = 0
+                                var alreadyPresent = 0
+                                plan.steps.forEach { step ->
+                                    val taskTitle = "[MANA plan:${plan.id}] ${step.title}"
+                                    if (manager.list(includeCompleted = true).any { it.title == taskTitle }) {
+                                        alreadyPresent++
+                                    } else {
+                                        manager.add(taskTitle, requiresConfirmation = true)
+                                        added++
+                                    }
+                                }
+                                showMessage("Life Manager: добавлено $added задач; уже существовало $alreadyPresent.")
+                            } catch (error: Exception) {
+                                showMessage("Не все шаги удалось добавить: ${error.message}. Повтор не создаст уже добавленные задачи.")
+                            }
+                        }.show()
+                }
+            }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+        }
+
+        lateinit var createButton: TextView
+        createButton = action("СОЗДАТЬ ПЛАН") {
+            val task = taskInput.text.toString().trim()
+            if (task.isBlank()) {
+                showMessage("Сначала опиши задачу.")
+                return@action
+            }
+            val deadlineText = deadlineInput.text.toString().trim()
+            val deadline = if (deadlineText.isBlank()) null else deadlineText.toIntOrNull()
+            if (deadlineText.isNotBlank() && (deadline == null || deadline !in 1..3650)) {
+                showMessage("Срок должен быть целым числом от 1 до 3650 дней.")
+                return@action
+            }
+            val binder = engineBinder
+            if (binder == null || !binder.isReady()) {
+                showMessage("MANA Engine пока не готов. Открой экран ещё раз после запуска движка.")
+                return@action
+            }
+            createButton.isEnabled = false
+            createButton.text = "АНАЛИЗИРУЮ…"
+            Thread({
+                val result = runCatching {
+                    runBlocking {
+                        binder.createTaskPlan(
+                            task,
+                            deadline,
+                            cloudConsent.isChecked,
+                            sensitive.isChecked,
+                            includePersonalMemory.isChecked
+                        )
+                    }
+                }
+                runOnUiThread {
+                    createButton.isEnabled = true
+                    createButton.text = "СОЗДАТЬ ПЛАН"
+                    result.onSuccess { plan -> renderPlan(plan, persist = true) }.onFailure { error ->
+                        showMessage("Не удалось создать план: " + (error.message ?: "ошибка движка"))
+                    }
+                }
+            }, "MANA-Planner-Request").start()
+        }
+        content.addView(createButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+
+        plannerPlanRepository?.latest()?.let(::renderPlan)
+        if (plannerPlanRepository == null) {
+            content.addView(label("Зашифрованное хранилище планов недоступно. Новые планы не будут сохранены между запусками.", 11, muted, false).apply {
+                setPadding(0, dp(10), 0, 0)
+            })
+        }
+        if (engineBinder == null) {
+            content.addView(label("Сервис движка ещё подключается. Если кнопка недоступна, вернись сюда после запуска MANA Engine.", 11, muted, false).apply {
+                setPadding(0, dp(10), 0, 0)
+            })
+        }
     }
 
     private fun showContactIntelligence() {
@@ -1283,7 +1715,7 @@ class MainActivity : Activity() {
         search.setText("")
         content.removeAllViews()
         content.addView(label("MANA LIFE MANAGER", 23, textColor, true))
-        content.addView(label("Локальные задачи хранятся в зашифрованном файле. Завершение задачи требует нажатия владельца.", 12, muted, false))
+        content.addView(label("Задачи зашифрованы. Напоминания можно открыть, отложить на час или завершить после подтверждения; Android может задерживать уведомления.", 12, muted, false))
         val input = EditText(this).apply {
             hint = "Новая задача"
             setTextColor(textColor)
@@ -1293,14 +1725,74 @@ class MainActivity : Activity() {
             setPadding(dp(12), 0, dp(12), 0)
         }
         content.addView(input, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
+        var selectedDueAt: Instant? = null
+        lateinit var dueButton: TextView
+        dueButton = action("Срок: не задан") {
+            val now = Calendar.getInstance()
+            DatePickerDialog(this, { _, year, month, day ->
+                val date = Calendar.getInstance().apply {
+                    set(Calendar.YEAR, year)
+                    set(Calendar.MONTH, month)
+                    set(Calendar.DAY_OF_MONTH, day)
+                }
+                TimePickerDialog(this, { _, hour, minute ->
+                    date.set(Calendar.HOUR_OF_DAY, hour)
+                    date.set(Calendar.MINUTE, minute)
+                    date.set(Calendar.SECOND, 0)
+                    date.set(Calendar.MILLISECOND, 0)
+                    selectedDueAt = date.toInstant()
+                    dueButton.text = "Срок: " + java.text.DateFormat.getDateTimeInstance().format(date.time)
+                }, 9, 0, true).show()
+            }, now.get(Calendar.YEAR), now.get(Calendar.MONTH), now.get(Calendar.DAY_OF_MONTH)).show()
+        }
+        content.addView(dueButton, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(4) })
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            content.addView(action("Разрешить уведомления о сроках") {
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), notificationsPermissionRequestCode)
+            }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(4) })
+        }
+        val repeatPreferences = getSharedPreferences(ManaLifeReminderScheduler.PREFERENCES_NAME, MODE_PRIVATE)
+        val currentRepeatHours = repeatPreferences.getLong(
+            ManaLifeReminderScheduler.PREFERENCE_REPEAT_HOURS,
+            ManaLifeReminderScheduler.DEFAULT_REPEAT_HOURS
+        ).coerceIn(ManaLifeReminderScheduler.MIN_REPEAT_HOURS, ManaLifeReminderScheduler.MAX_REPEAT_HOURS)
+        lateinit var repeatButton: TextView
+        repeatButton = action("Повтор: каждые $currentRepeatHours ч") {
+            val choices = arrayOf("Каждый час", "Каждые 6 часов", "Каждые 24 часа")
+            val values = longArrayOf(1L, 6L, 24L)
+            val selectedHours = repeatPreferences.getLong(
+                ManaLifeReminderScheduler.PREFERENCE_REPEAT_HOURS,
+                ManaLifeReminderScheduler.DEFAULT_REPEAT_HOURS
+            )
+            val selected = values.indexOf(selectedHours).takeIf { it >= 0 } ?: 2
+            AlertDialog.Builder(this)
+                .setTitle("Повторять напоминание")
+                .setSingleChoiceItems(choices, selected) { dialog, which ->
+                    val hours = values[which]
+                    repeatPreferences.edit()
+                        .putLong(ManaLifeReminderScheduler.PREFERENCE_REPEAT_HOURS, hours)
+                        .apply()
+                    repeatButton.text = "Повтор: каждые $hours ч"
+                    ManaEngineProcessOwner.refreshLifeReminders()
+                    dialog.dismiss()
+                    showMessage("Интервал повторных напоминаний: каждые $hours ч.")
+                }
+                .setNegativeButton("Отмена", null)
+                .show()
+        }
+        content.addView(repeatButton, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(4) })
         val tasksBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         lateinit var refresh: () -> Unit
         content.addView(action("Добавить задачу") {
             val title = input.text.toString().trim()
             if (title.isBlank()) showMessage("Напиши название задачи.")
             else try {
-                manager.add(title)
+                manager.add(title, dueAt = selectedDueAt)
                 input.setText("")
+                selectedDueAt = null
+                dueButton.text = "Срок: не задан"
                 refresh()
             } catch (error: Exception) {
                 showMessage("Не удалось добавить задачу: ${error.message}")
@@ -1317,6 +1809,12 @@ class MainActivity : Activity() {
                     background = rounded(panelRaised, 12)
                 }
                 item.addView(label(if (task.completed) "✓ ${task.title}" else task.title, 13, textColor, true))
+                task.dueAt?.let { due ->
+                    item.addView(label(
+                        "Срок: " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date.from(due)),
+                        11, muted, false
+                    ))
+                }
                 if (!task.completed) {
                     item.addView(action("Отметить выполненной") {
                         try {
@@ -1453,199 +1951,6 @@ class MainActivity : Activity() {
             override fun afterTextChanged(s: android.text.Editable?) {}
         })
         renderEntries("")
-    }
-
-    private fun chooseModelFile() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "*/*" }
-        startActivityForResult(intent, modelRequestCode)
-    }
-
-    /**
-     * The Ω distribution already contains Gemma. The owner selects the extracted
-     * package folder once; MANA finds the exact model file and performs verified
-     * activation itself, without asking the owner to locate/import a model file.
-     */
-    private fun chooseBundledModelFolder() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-        }
-        startActivityForResult(intent, bundledModelFolderRequestCode)
-    }
-
-    private fun chooseBundledModelArchive() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "application/zip"
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-        }
-        startActivityForResult(intent, bundledModelArchiveRequestCode)
-    }
-
-    /** Extracts only Gemma from the complete Ω ZIP; no manual unpacking or model-file selection. */
-    private fun importBundledModelArchive(uri: Uri) {
-        showMessage("Ищу и извлекаю Gemma из архива MANA Ω…")
-        Thread {
-            val directory = File(filesDir, "mana-models").apply { mkdirs() }
-            val target = File(directory, "selected-model.litertlm")
-            val temp = File.createTempFile("mana-gemma-", ".part", directory)
-            try {
-                require(directory.usableSpace >= ManaModelCatalog.MODEL_SIZE + 256L * 1024L * 1024L) {
-                    "Для Gemma требуется около 2,59 ГБ свободного места и дополнительный резерв."
-                }
-                val digest = MessageDigest.getInstance("SHA-256")
-                var copied = 0L
-                var found = false
-                val raw = contentResolver.openInputStream(uri) ?: error("Не удалось открыть ZIP-архив MANA Ω.")
-                ZipInputStream(BufferedInputStream(raw)).use { zip ->
-                    while (true) {
-                        val entry = zip.nextEntry ?: break
-                        if (!entry.isDirectory && entry.name.substringAfterLast('/') == ManaModelCatalog.MODEL_FILE) {
-                            found = true
-                            FileOutputStream(temp).use { fileOutput ->
-                                BufferedOutputStream(fileOutput).use { output ->
-                                    val buffer = ByteArray(1024 * 1024)
-                                    while (true) {
-                                        val count = zip.read(buffer)
-                                        if (count < 0) break
-                                        copied += count
-                                        require(copied <= ManaModelCatalog.MODEL_SIZE) { "Размер модели в архиве превышает ожидаемый." }
-                                        digest.update(buffer, 0, count)
-                                        output.write(buffer, 0, count)
-                                    }
-                                    output.flush()
-                                    fileOutput.fd.sync()
-                                }
-                            }
-                            zip.closeEntry()
-                            break
-                        }
-                        zip.closeEntry()
-                    }
-                }
-                require(found) { "В выбранном ZIP не найдена Gemma. Выбери полный архив MANA Ω." }
-                require(copied == ManaModelCatalog.MODEL_SIZE) {
-                    "Размер Gemma не совпадает с официальным: ожидалось ${ManaModelCatalog.MODEL_SIZE}, получено $copied."
-                }
-                val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
-                require(hash == OFFICIAL_GEMMA_4_E2B_SHA256) { "SHA-256 Gemma не совпал с официальным значением. Модель не установлена." }
-                Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-                File(directory, "selected-model.sha256").writeText("$hash  selected-model.litertlm\n")
-                runOnUiThread {
-                    modelStatus?.text = "Загружаю Gemma в LiteRT-LM…"
-                    localRuntime.load(target) { result ->
-                        runOnUiThread {
-                            result.onSuccess { name ->
-                                stopModelProgressUpdates()
-                                modelStatus?.text = "Локальная модель готова: $name"
-                                chatOutput?.text = "Gemma извлечена из комплекта MANA Ω и подключена к локальному MANA Brain."
-                                showMessage("Gemma найдена, проверена и подключена.")
-                            }.onFailure { error ->
-                                stopModelProgressUpdates()
-                                modelStatus?.text = "Ошибка запуска Gemma"
-                                chatOutput?.text = error.message ?: "Не удалось запустить локальную модель."
-                                showMessage("Модель проверена, но LiteRT-LM не смог её запустить: ${error.message}")
-                            }
-                        }
-                    }
-                }
-            } catch (error: Exception) {
-                runOnUiThread { showMessage("Не удалось извлечь Gemma из комплекта: ${error.message}") }
-            } finally {
-                if (temp.exists()) temp.delete()
-            }
-        }.start()
-    }
-
-    private fun importBundledModelFromFolder(treeUri: Uri) {
-        try {
-            contentResolver.takePersistableUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        } catch (_: SecurityException) {
-            // A temporary read grant is still valid for this immediate import.
-        }
-        showMessage("Ищу Gemma внутри комплекта MANA Ω…")
-        Thread {
-            try {
-                val root = DocumentFile.fromTreeUri(this, treeUri)
-                    ?: error("Android не предоставил доступ к выбранной папке.")
-                fun findModel(folder: DocumentFile, depth: Int): DocumentFile? {
-                    if (depth > 8) return null
-                    for (entry in folder.listFiles()) {
-                        if (entry.isFile && entry.name == ManaModelCatalog.MODEL_FILE) return entry
-                        if (entry.isDirectory) findModel(entry, depth + 1)?.let { return it }
-                    }
-                    return null
-                }
-                val model = findModel(root, 0)
-                    ?: error("В выбранной папке не найден ${ManaModelCatalog.MODEL_FILE}. Сначала распакуй единый архив MANA Ω.")
-                runOnUiThread { importModel(model.uri) }
-            } catch (error: Exception) {
-                runOnUiThread { showMessage("Не удалось найти Gemma в комплекте: ${error.message}") }
-            }
-        }.start()
-    }
-
-    private fun importModel(uri: Uri) {
-        showMessage("Импортирую файл модели…")
-        Thread {
-            try {
-                val directory = File(filesDir, "mana-models").apply { mkdirs() }
-                val target = File(directory, "selected-model.litertlm")
-                val temp = File.createTempFile("mana-model-", ".part", directory)
-                try {
-                    val freeBytes = directory.usableSpace
-                    require(freeBytes > 256L * 1024L * 1024L) { "Недостаточно свободного места: оставь не менее 256 МБ резерва." }
-                    val digest = MessageDigest.getInstance("SHA-256")
-                    var copied = 0L
-                    contentResolver.openInputStream(uri).use { raw ->
-                        requireNotNull(raw) { "Не удалось открыть файл." }
-                        DigestInputStream(BufferedInputStream(raw), digest).use { input ->
-                            FileOutputStream(temp).use { fileOutput ->
-                                BufferedOutputStream(fileOutput).use { output ->
-                                    val buffer = ByteArray(1024 * 1024)
-                                    while (true) {
-                                        val read = input.read(buffer)
-                                        if (read < 0) break
-                                        copied += read
-                                        require(copied <= 16L * 1024L * 1024L * 1024L) { "Файл модели превышает безопасный лимит импорта 16 ГБ." }
-                                        require(copied + 256L * 1024L * 1024L <= freeBytes) { "Недостаточно места для безопасного импорта модели." }
-                                        output.write(buffer, 0, read)
-                                    }
-                                    output.flush()
-                                    fileOutput.fd.sync()
-                                }
-                            }
-                        }
-                    }
-                    require(copied == ManaModelCatalog.MODEL_SIZE) { "Размер Gemma не совпадает с официальным: ожидалось ${ManaModelCatalog.MODEL_SIZE} байт, получено $copied." }
-                    val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
-                    require(hash == OFFICIAL_GEMMA_4_E2B_SHA256) {
-                        "Контрольная сумма не совпадает с официальной Gemma 4 E2B. Файл не установлен."
-                    }
-                    Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-                    File(directory, "selected-model.sha256").writeText("$hash  selected-model.litertlm\n")
-                } finally {
-                    if (temp.exists()) temp.delete()
-                }
-                runOnUiThread {
-                    modelStatus?.text = "Загружаю ${target.name}…"
-                    localRuntime.load(target) { result ->
-                        runOnUiThread {
-                            result.onSuccess { name ->
-                                stopModelProgressUpdates()
-                                modelStatus?.text = "Локальная модель готова: $name"
-                                chatOutput?.text = "MANA подключена к локальному движку LiteRT-LM. Можешь написать сообщение."
-                                showMessage("Локальная модель загружена.")
-                            }.onFailure { error ->
-                                stopModelProgressUpdates()
-                                modelStatus?.text = "Ошибка загрузки модели"
-                                chatOutput?.text = error.message ?: "Не удалось загрузить модель."
-                                showMessage("Не удалось запустить модель: ${error.message}")
-                            }
-                        }
-                    }
-                }
-            } catch (error: Exception) { runOnUiThread { showMessage("Ошибка импорта: ${error.message}") } }
-        }.start()
     }
 
     private fun showYandexSettings() {
@@ -1831,114 +2136,6 @@ class MainActivity : Activity() {
         return markers.any(value::contains)
     }
 
-    private fun downloadOfficialModel() {
-        val catalog = modelCatalog
-        if (catalog == null) { showMessage("Хранилище загрузок Android недоступно."); return }
-        val message = "Gemma 4 E2B уже включена в единый архив MANA Ω (около 2,59 ГБ). Ознакомься с Apache License 2.0. Выбери один вариант: MANA автоматически извлечёт Gemma из ZIP, найдёт её в папке комплекта или загрузит по Wi-Fi. Во всех случаях MANA проверит размер и SHA-256 и сама подключит модель. Отдельно выбирать файл модели не нужно."
-        AlertDialog.Builder(this)
-            .setTitle("Gemma 4 E2B · лицензия Apache 2.0")
-            .setMessage(message)
-            .setItems(arrayOf(
-                "Автоматически извлечь из Ω ZIP",
-                "Найти в папке комплекта",
-                "Загрузить по Wi-Fi"
-            )) { _, which ->
-                catalog.acknowledgeGemmaLicense()
-                when (which) {
-                    0 -> chooseBundledModelArchive()
-                    1 -> chooseBundledModelFolder()
-                    2 -> startGemmaDownload(catalog)
-                }
-            }
-            .setNegativeButton("Отмена", null)
-            .show()
-    }
-
-    private fun startGemmaDownload(catalog: ManaModelCatalog) {
-        try {
-            val id = catalog.enqueueGemma4E2B(licenseAcknowledged = true)
-            if (id == -1L) {
-                activateCompletedModelDownload()
-                showMessage("Официальная модель проверена. Подключаю её к локальному движку…")
-            } else {
-                showMessage("Загрузка Gemma 4 E2B выполняется или возобновлена через Android Download Manager по Wi-Fi. Прогресс виден на экране MANA; после завершения MANA проверит SHA-256 и подключит модель автоматически.")
-                startModelProgressUpdates()
-                activateCompletedModelDownload()
-            }
-        } catch (error: Exception) {
-            showMessage("Не удалось начать загрузку: " + error.message)
-        }
-    }
-
-    private fun startModelProgressUpdates() {
-        if (modelProgressRunnable != null) return
-        val task = object : Runnable {
-            override fun run() {
-                val status = modelCatalog?.downloadProgressText()
-                if (status == null) {
-                    modelProgressRunnable = null
-                    return
-                }
-                modelStatus?.text = status
-                modelProgressHandler.postDelayed(this, 1000L)
-            }
-        }
-        modelProgressRunnable = task
-        modelProgressHandler.post(task)
-    }
-
-    private fun stopModelProgressUpdates() {
-        modelProgressRunnable?.let(modelProgressHandler::removeCallbacks)
-        modelProgressRunnable = null
-    }
-
-    private fun registerModelDownloadReceiver() {
-        if (modelDownloadReceiverRegistered) return
-        val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(modelDownloadReceiver, filter, android.content.Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("DEPRECATION")
-            registerReceiver(modelDownloadReceiver, filter)
-        }
-        modelDownloadReceiverRegistered = true
-    }
-
-    private fun activateCompletedModelDownload() {
-        val catalog = modelCatalog ?: return
-        synchronized(this) {
-            if (modelActivationInProgress) return
-            modelActivationInProgress = true
-        }
-        Thread {
-            var loadCallbackExpected = false
-            try {
-                val file = catalog.verifiedSavedModel() ?: catalog.verifyCompletedDownload()
-                if (file == null) {
-                    runOnUiThread { startModelProgressUpdates() }
-                } else {
-                    stopModelProgressUpdates()
-                    loadCallbackExpected = true
-                    localRuntime.load(file) { result ->
-                        synchronized(this) { modelActivationInProgress = false }
-                        runOnUiThread {
-                            result.onSuccess { name ->
-                                modelStatus?.text = "Официальная модель проверена и активна: " + name
-                                showMessage("Gemma 4 E2B прошла проверку SHA-256 и подключена к локальному MANA Brain.")
-                            }.onFailure { error ->
-                                modelStatus?.text = "Модель скачана, но не запустилась: " + error.message
-                                showMessage("LiteRT-LM не смог загрузить модель: " + error.message)
-                            }
-                        }
-                    }
-                }
-            } catch (error: Exception) {
-                runOnUiThread { showMessage("Проверка загрузки модели не пройдена: " + error.message) }
-            } finally {
-                if (!loadCallbackExpected) synchronized(this) { modelActivationInProgress = false }
-            }
-        }.start()
-    }
     private fun sendToLocalModel() {
         val prompt = chatInput?.text?.toString()?.trim().orEmpty()
         if (prompt.isBlank()) return
@@ -1995,7 +2192,9 @@ class MainActivity : Activity() {
             if (cloudGateway.isAvailable()) add(cloudGateway.id to cloudGateway.selectedProvider().title)
             if (yandexProvider.isAvailable()) add(yandexProvider.id to "Yandex AI Studio")
         }
-        val mayUseCloud = providers.isNotEmpty() && !sensitive && (explicitlyRequestedCloud || !localRuntime.isReady())
+        val llamaAvailable = runCatching { ManaEngineProcessOwner.llamaCppProvider()?.isAvailable() == true }.getOrDefault(false)
+        val localInferenceAvailable = localRuntime.isReady() || dolphinAvailable || llamaAvailable
+        val mayUseCloud = providers.isNotEmpty() && !sensitive && (explicitlyRequestedCloud || !localInferenceAvailable)
         if (explicitlyRequestedCloud && sensitive) {
             showMessage("Этот запрос содержит локальную память или похож на чувствительные данные. Облачная отправка заблокирована.")
             submit(false)
@@ -2018,6 +2217,104 @@ class MainActivity : Activity() {
         } else {
             submit(false)
         }
+    }
+
+    private fun chooseGgufModel() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/octet-stream", "application/x-gguf"))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivityForResult(intent, ggufModelRequestCode)
+    }
+
+    private fun confirmGgufImport(uri: Uri) {
+        val licenseInput = EditText(this).apply {
+            hint = "Например, Apache-2.0 или идентификатор лицензии модели"
+            inputType = InputType.TYPE_CLASS_TEXT
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Импорт собственной GGUF-модели")
+            .setMessage(
+                "MANA скопирует выбранный файл в приватное хранилище, проверит размер и SHA-256. " +
+                    "Укажи лицензию/источник и подтверди, что имеешь право использовать эти веса. " +
+                    "MANA не загружает модель из интернета и не включает её в базовый APK."
+            )
+            .setView(licenseInput)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Подтверждаю права и импорт") { _, _ ->
+                val licenseId = licenseInput.text?.toString()?.trim().orEmpty()
+                if (licenseId.isBlank()) {
+                    showMessage("Укажи лицензию или источник модели. Импорт не начат.")
+                    return@setPositiveButton
+                }
+                modelStatus?.text = "Импортирую GGUF и проверяю SHA-256…"
+                Thread({
+                    val result = runCatching {
+                        ManaGgufModelStore(applicationContext).importFromUri(
+                            uri = uri,
+                            licenseId = licenseId,
+                            ownerAcceptedLicense = true
+                        )
+                    }
+                    val llamaReady = if (result.isSuccess) {
+                        runCatching { ManaEngineProcessOwner.llamaCppProvider()?.isAvailable() == true }
+                            .getOrDefault(false)
+                    } else false
+                    runOnUiThread {
+                        val model = result.getOrNull()
+                        if (model != null) {
+                            modelStatus?.text = if (llamaReady) {
+                                "GGUF и JNI доступны; inference ещё не проверен: " + model.file.name
+                            } else {
+                                "GGUF сохранена и проверена; нативный backend пока недоступен или не хватает RAM."
+                            }
+                            showMessage(
+                                "GGUF импортирована. Размер: " + model.bytes +
+                                    " байт. SHA-256: " + model.sha256 +
+                                    ". Лицензия/источник: " + model.licenseId + ". " +
+                                    if (llamaReady) "JNI библиотека доступна; первый inference ещё не проверен."
+                                    else "Готовность генерации ещё не подтверждена."
+                            )
+                        } else {
+                            modelStatus?.text = "GGUF не активирована; MANA Engine Core продолжает работать."
+                            showMessage("Импорт не выполнен: " + (result.exceptionOrNull()?.message ?: "неизвестная ошибка"))
+                        }
+                    }
+                }, "MANA-GGUF-Import").apply { isDaemon = true; start() }
+            }
+            .show()
+    }
+
+    private fun refreshDolphinAvailability(target: TextView? = modelStatus) {
+        target?.text = "Проверяю доступные локальные backend…"
+        Thread({
+            val dolphinReady = runCatching {
+                val provider = DolphinLocalProvider()
+                provider.isAvailable() && runBlocking {
+                    provider.generate("Проверка подключения MANA. Ответь только словом OK.")
+                }.isNotBlank()
+            }.getOrDefault(false)
+            val llamaReady = runCatching {
+                val provider = ManaEngineProcessOwner.llamaCppProvider()
+                provider != null && provider.isAvailable() && runBlocking {
+                    provider.generate("Проверка локального MANA llama.cpp. Ответь только словом OK.")
+                }.isNotBlank()
+            }.getOrDefault(false)
+            runOnUiThread {
+                dolphinAvailable = dolphinReady
+                target?.text = when {
+                    localRuntime.isReady() -> "Локальный backend: " + localRuntime.modelName()
+                    llamaReady -> "llama.cpp прошёл проверку реальной GGUF-генерации"
+                    dolphinReady -> "Dolphin прошёл локальный inference-тест"
+                    ManaGgufModelStore(applicationContext).activeModel() != null ->
+                        "GGUF импортирована; нативный runtime недоступен или ограничен ресурсами"
+                    else -> "Локальная генерация пока недоступна. MANA Engine Core и память работают."
+                }
+            }
+        }, "MANA-Local-Backend-Health").apply { isDaemon = true; start() }
     }
 
     private fun initializeVoice() {
@@ -2159,19 +2456,23 @@ class MainActivity : Activity() {
                 showMessage("Доступ к контактам не предоставлен.")
             }
         }
+        if (requestCode == notificationsPermissionRequestCode) {
+            showMessage(
+                if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+                    "Напоминания MANA включены."
+                else "Уведомления запрещены. Напоминания появятся, если разрешить их в настройках Android."
+            )
+        }
     }
 
     @Deprecated("Deprecated in Android")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == modelRequestCode && resultCode == RESULT_OK) {
-            data?.data?.let(::importModel)
-        }
-        if (requestCode == bundledModelFolderRequestCode && resultCode == RESULT_OK) {
-            data?.data?.let(::importBundledModelFromFolder)
-        }
-        if (requestCode == bundledModelArchiveRequestCode && resultCode == RESULT_OK) {
-            data?.data?.let(::importBundledModelArchive)
+        if (requestCode == ggufModelRequestCode) {
+            val uri = data?.data
+            if (resultCode == RESULT_OK && uri != null) confirmGgufImport(uri)
+            else showMessage("Импорт GGUF-модели отменён.")
+            return
         }
         if (requestCode == voiceRequestCode && resultCode == RESULT_OK) {
             val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
@@ -2319,8 +2620,6 @@ class MainActivity : Activity() {
     }
 
     companion object {
-        private const val OFFICIAL_GEMMA_4_E2B_SHA256 =
-            "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c"
         const val EXTRA_OPEN_AVATAR = "com.mana.launcher.OPEN_AVATAR_FROM_SYSTEM_ASSISTANT"
     }
 }

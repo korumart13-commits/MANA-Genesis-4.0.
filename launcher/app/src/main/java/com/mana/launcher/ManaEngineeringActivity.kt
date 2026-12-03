@@ -26,6 +26,7 @@ class ManaEngineeringActivity : ComponentActivity() {
     private lateinit var provider: ManaBrainEngineeringProvider
     private lateinit var github: ManaGitHubActionsConnector
     private lateinit var repositoryPaths: EditText
+    private lateinit var repositoryBranch: EditText
     private lateinit var objective: EditText
     private lateinit var status: TextView
     private lateinit var sourceSummary: TextView
@@ -72,6 +73,14 @@ class ManaEngineeringActivity : ComponentActivity() {
             minLines = 2
             maxLines = 5
         }
+        repositoryBranch = EditText(this).apply {
+            hint = "Ветка GitHub (по умолчанию main)"
+            setText(ManaGitHubActionsConnector.DEFAULT_BRANCH)
+            setSingleLine(true)
+            setTextColor(0xFFFFFFFF.toInt())
+            setHintTextColor(0xFF9CB6D4.toInt())
+        }
+        root.addView(repositoryBranch, LinearLayout.LayoutParams(-1, -2))
         root.addView(repositoryPaths, LinearLayout.LayoutParams(-1, -2))
         root.addView(button("Применить пути GitHub к выбранным файлам") { applyRepositoryPaths() })
         root.addView(button("Загрузить точные исходники из GitHub") { loadRepositorySources() })
@@ -108,6 +117,17 @@ class ManaEngineeringActivity : ComponentActivity() {
     }
 
 
+    private fun selectedRepositoryBranch(): String {
+        val value = repositoryBranch.text.toString().trim()
+        require(value.length in 1..120 &&
+            value.matches(Regex("[A-Za-z0-9._/-]+")) &&
+            !value.startsWith("/") && !value.endsWith("/") &&
+            !value.contains("..") && !value.contains("//") && !value.contains("@{")) {
+            "Недопустимое имя ветки GitHub."
+        }
+        return value
+    }
+
     private fun applyRepositoryPaths() {
         if (selectedFiles.isEmpty()) { status.text = "Сначала выбери файлы."; return }
         val paths = repositoryPaths.text.toString().lines().map { it.trim() }.filter { it.isNotBlank() }
@@ -132,7 +152,7 @@ class ManaEngineeringActivity : ComponentActivity() {
         status.text = "MANA загружает исходники и фиксирует SHA ветки GitHub…"
         lifecycleScope.launch {
             try {
-                val snapshot = github.fetchRepositorySources(paths)
+                val snapshot = github.fetchRepositorySources(paths, selectedRepositoryBranch())
                 selectedFiles = snapshot.files
                 repositoryHeadSha = snapshot.headSha
                 sourceSummary.text = "Загружено непосредственно из GitHub (${snapshot.files.size} файлов).\nБазовый commit: ${snapshot.headSha}\n" + snapshot.files.joinToString("\n") { it.path }
@@ -186,7 +206,7 @@ class ManaEngineeringActivity : ComponentActivity() {
                 status.text = "MANA получает SHA ветки и запускает проверку…"
                 lifecycleScope.launch {
                     try {
-                        val outcome = github.run(provider, task, maxRepairAttempts = 2, expectedHeadSha = repositoryHeadSha)
+                        val outcome = github.run(provider, task, branch = selectedRepositoryBranch(), maxRepairAttempts = 2, expectedHeadSha = repositoryHeadSha)
                         result.text = buildString {
                             appendLine(if (outcome.succeeded) "CI: SUCCESS" else "CI: NOT PASSED")
                             appendLine("Запусков: ${outcome.attempts.size} / максимум 3")

@@ -1,6 +1,8 @@
 # MANA Genesis 4.0 — RMX5566RU target profile
 
-Status: device profile recorded from the owner's previously supplied Termux audit. This file is a build/compatibility target, not proof of a bootable ROM.
+Status: device profile compiled from the owner's prior Termux audit plus the owner's correction dated 2026-12-03. This is a build/compatibility target, not proof of a bootable ROM.
+
+**Owner correction (2026-12-03):** the owner reports that the bootloader is unlocked. The archived 2026-11-27 audit reported it locked; that older observation is historical and must not be presented as the current state. Current read-only boot properties and AVB state have not yet been recollected after the owner's correction.
 
 ## Confirmed device data
 - Product/model: realme RMX5566RU / RE645F — realme C85 4G variant (Qualcomm Snapdragon 685), not the C85 5G / Dimensity 6300 variant
@@ -20,24 +22,24 @@ Status: device profile recorded from the owner's previously supplied Termux audi
 - A/B updates: enabled
 - Dynamic partitions: enabled
 - Boot device: 4744000.sdhci
-- Verified Boot: green
-- Bootloader: locked (flash.locked=1)
+- Verified Boot: green in the 2026-11-27 archive only; current state after the reported unlock is unverified
+- Bootloader: owner-reported unlocked (2026-12-03); current read-only property confirmation pending
 - Previously reported /data: approximately 218 GB total, 101 GB used, 117 GB free
 
 ## Build constraints
 1. Treat this as an Android 16 / API 36 ARM64 integrated-OS target; the launcher and assistant are source modules inside the OS project.
 2. Keep the stock boot chain, AVB, vendor image, modem, and partition layout untouched.
-3. Do not produce or flash boot.img, vendor_boot.img, dtbo.img, vbmeta.img, recovery, super, or OTA firmware until exact device-specific sources, partition metadata, signing requirements, and an unlock/restore path are verified.
+3. Do not produce or flash boot.img, vendor_boot.img, dtbo.img, vbmeta.img, recovery, super, or OTA firmware until exact device-specific sources, partition metadata, signing requirements, and a tested stock restore/recovery path are verified. An unlocked bootloader does not prove that an image is compatible or safely bootable.
 4. Do not start a separate APK workflow. Integrate MANA Launcher and MANA Assistant as Android product modules in the eventual AOSP build. They are not a replacement for the operating system or kernel.
-5. Preserve Android permission boundaries. No root, system privileges, Device Owner status, or AVB bypass may be assumed.
-6. Local LiteRT-LM inference is the preferred AI path; cloud model providers are optional online extensions. Model selection must respect available RAM, storage, thermal limits, and licensing.
+5. Preserve Android permission boundaries. An unlocked bootloader does not imply Android root, system privileges or Device Owner status. No privilege escalation or AVB bypass may be assumed.
+6. MANA Engine Core, memory and deterministic tools must work without generative model weights. Local inference adapters and cloud providers are optional. LiteRT-LM/Gemma are not mandatory foundations. Any selected model must respect RAM, storage, thermal limits, provenance and licensing.
 7. The active slot _a is an observation only; never hard-code it for installation or updates.
 
 ## Still unverified / unavailable from the prior audit
 - Exact RAM configuration and memory available to applications
 - Exact partition sizes and contents, including boot, init_boot, vendor_boot, dtbo, vbmeta, super, product, odm, and recovery
 - Device-specific kernel source/config, device tree, vendor blobs, HAL manifests, VINTF compatibility matrix, proprietary firmware
-- Bootloader unlock eligibility and OEM unlock state
+- Current bootloader lock variables, AVB state and OEM restore path (owner reports unlocked; read-only recheck pending)
 - AVB key/chain details and the device's exact OTA payload format
 
 ## Required build stages

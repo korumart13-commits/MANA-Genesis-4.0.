@@ -16,6 +16,14 @@ class ManaAvatarAssetSelectorTest {
         assertEquals("mana_avatar_genesis_evening_no_accessory.gltf", ManaAvatarAssetSelector.assetName(2, false))
     }
 
+    @Test fun everyWardrobeHasAccessoryAndNoAccessoryVariants() {
+        for (index in 0..2) {
+            val withAccessory = ManaAvatarAssetSelector.assetName(index, true)
+            val withoutAccessory = ManaAvatarAssetSelector.assetName(index, false)
+            assertEquals(withAccessory.removeSuffix(".gltf") + "_no_accessory.gltf", withoutAccessory)
+        }
+    }
+
     @Test fun outOfRangeOutfitFallsBackToBaseIdentity() {
         assertEquals("mana_avatar_genesis.gltf", ManaAvatarAssetSelector.assetName(99, true))
         assertEquals("mana_avatar_genesis.gltf", ManaAvatarAssetSelector.assetName(-1, true))

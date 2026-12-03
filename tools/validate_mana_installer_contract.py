@@ -11,7 +11,6 @@ import subprocess
 root = Path(__file__).resolve().parents[1]
 activity = (root / "launcher/app/src/main/java/com/mana/launcher/MainActivity.kt").read_text()
 coordinator = (root / "launcher/app/src/main/java/com/mana/launcher/ManaOneTapSetupCoordinator.kt").read_text()
-catalog = (root / "launcher/app/src/main/java/com/mana/launcher/ManaModelCatalog.kt").read_text()
 setup_doc = (root / "launcher/LOCAL_MODEL_SETUP.md").read_text()
 wallpaper_studio = (root / "launcher/app/src/main/java/com/mana/launcher/ManaWallpaperStudioActivity.kt").read_text()
 wallpaper_worker = (root / "launcher/app/src/main/java/com/mana/launcher/ManaWallpaperWorker.kt").read_text()
@@ -28,21 +27,90 @@ package_manifest = json.loads((root / "distribution/Ω/config/mana-package.json"
 module_manifest = json.loads((root / "distribution/Ω/config/modules.json").read_text())
 default_settings = json.loads((root / "distribution/Ω/config/default-settings.json").read_text())
 
+local_inference_module = next(module for module in module_manifest["modules"] if module["id"] == "brain.local_inference")
+assert module_manifest["modulePolicy"]["localInferenceRequired"] is False
+assert local_inference_module["required"] is False
+assert "llama_cpp_JNI_Gradle_ARM64_x86_64_APK_and_all_GGML_dependencies_verified" in local_inference_module["status"]
+assert "Android_JNI_load_instrumentation_added" in local_inference_module["status"]
+assert "real_model_inference_pending_no_model_bundled" in local_inference_module["status"]
+assert 'ndkVersion = "27.2.12479018"' in app_gradle
+assert 'abiFilters += setOf("arm64-v8a", "x86_64")' in app_gradle
+assert 'path = file("../../os/native/llama-jni/CMakeLists.txt")' in app_gradle
+assert 'version = "3.22.1"' in app_gradle
+launcher_workflow = (root / ".github/workflows/mana-launcher.yml").read_text()
+assert 'for ABI in arm64-v8a x86_64;' in launcher_workflow
+assert 'for LIB in libmana_llama_jni.so libllama.so libggml.so libggml-cpu.so libggml-base.so;' in launcher_workflow
+assert 'grep -qx "lib/$ABI/$LIB"' in launcher_workflow
+
+native_smoke = (root / "launcher/app/src/androidTest/java/com/mana/launcher/ManaLlamaCppNativeRuntimeSmokeTest.kt").read_text()
+assert "JniManaLlamaCppRuntime" in native_smoke
+assert 'runtime.loadModel("", contextSize = 512, threads = 1)' in native_smoke
+assert "Invalid llama.cpp model configuration" in native_smoke
+
+persona_bridge = (root / "launcher/app/src/main/java/com/mana/launcher/ManaBrainBridge.kt").read_text()
+persona_test = (root / "launcher/app/src/test/java/com/mana/launcher/ManaBrainBridgeTest.kt").read_text()
+assert "personaLocalProviders" in persona_bridge
+assert "ManaPersona.SYSTEM_PROMPT" in persona_bridge
+assert "additionalLocalProvidersReceiveTheSharedManaPersona" in persona_test
+
+emulator_script = (root / "tools/run_mana_emulator_smoke.sh").read_text()
+emulator_workflow = (root / ".github/workflows/mana-emulator-smoke.yml").read_text()
+assert "trap collect_diagnostics EXIT" in emulator_script
+assert "logcat -b all -d -t 30000" in emulator_script
+assert "mana-emulator-diagnostics" in emulator_workflow
+assert "MANA-Android-API${{ matrix.api-level }}-diagnostics" in emulator_workflow
+
+engine_service = (root / "launcher/app/src/main/java/com/mana/launcher/ManaEngineService.kt").read_text()
+assert "Previously verified local model restored" not in engine_service
+assert "Local inference provider status" in engine_service
+assert "Отчёт первого запуска MANA" in activity
+
+setup_coordinator = (root / "launcher/app/src/main/java/com/mana/launcher/ManaOneTapSetupCoordinator.kt").read_text()
+assert '"READY"' in setup_coordinator
+assert '"READY_WITH_LIMITATIONS"' in setup_coordinator
+assert '"OWNER_ACTION_REQUIRED"' in setup_coordinator
+assert 'putString("setup_readiness", reportStatus)' in setup_coordinator
+
+first_boot = (root / "launcher/app/src/main/java/com/mana/launcher/ManaGenesisFirstBootService.kt").read_text()
+first_boot_recovery_test = (root / "launcher/app/src/androidTest/java/com/mana/launcher/ManaGenesisCheckpointRecoveryTest.kt").read_text()
+assert "if (file.exists()) readCheckpoint()" in first_boot
+assert "checkpointReadFailure" in first_boot
+assert "ManaEncryptedDataRecovery.preserve" in first_boot
+assert "unreadableEncryptedCheckpointIsPreservedAndNotOverwritten" in first_boot_recovery_test
+assert "completedWorkStatusSurvivesCheckpointRefresh" in first_boot_recovery_test
+assert 'put("workStatuses", statusObject)' in first_boot
+assert "recordWorkStatus(" in first_boot
+assert "incompleteDependencies" in first_boot
+assert "previousStatuses: Map<String, GenesisWorkStatus>" in (root / "os/core/src/main/kotlin/com/mana/os/core/ManaGenesisBacklog.kt").read_text()
+assert "previouslyCompletedWorkIsNotRequeuedWhenEvidenceRemainsAvailable" in (root / "os/core/src/test/kotlin/com/mana/os/core/ManaGenesisBacklogTest.kt").read_text()
+assert "completedWorkReopensWhenItsRequiredEvidenceDisappears" in (root / "os/core/src/test/kotlin/com/mana/os/core/ManaGenesisBacklogTest.kt").read_text()
+
+engine_runtime = (root / "os/core/src/main/kotlin/com/mana/os/core/ManaEngineRuntime.kt").read_text()
+engine_runtime_test = (root / "os/core/src/test/kotlin/com/mana/os/core/ManaEngineRuntimeTest.kt").read_text()
+assert "parallelism = decision.workers" in engine_runtime
+assert "independentWorkHonorsFailClosedResourceWorkerLimit" in engine_runtime_test
+for workflow_path in (
+    ".github/workflows/mana-launcher.yml",
+    ".github/workflows/mana-emulator-smoke.yml",
+    ".github/workflows/mana-android-build.yml",
+    ".github/workflows/mana-apk.yml",
+    ".github/workflows/mana-android-emulators.yml",
+):
+    workflow_text = (root / workflow_path).read_text()
+    assert "ndk;27.2.12479018" in workflow_text and "cmake;3.22.1" in workflow_text, (
+        f"{workflow_path} must install the pinned NDK and CMake for Gradle native builds"
+    )
+
 for required in (
     '"УСТАНОВИТЬ MANA XZ"',
     '"ПРОДОЛЖИТЬ УСТАНОВКУ MANA XZ"',
-    "DownloadManager.ACTION_DOWNLOAD_COMPLETE",
-    "registerModelDownloadReceiver()",
-    "activateCompletedModelDownload()",
-    "startModelProgressUpdates()",
-    "startGemmaDownload(catalog)",
-    "catalog.acknowledgeGemmaLicense()",
-    "chooseBundledModelArchive()",
-    "importBundledModelArchive",
-    "ZipInputStream",
-    "Автоматически извлечь из Ω ZIP",
+    "ManaOneTapSetupCoordinator(applicationContext).run()",
+    "initializeUiAfterEngineConnected()",
+    "startManaOneTapSetup()",
 ):
     assert required in activity, f"Installer UI/flow missing: {required}"
+
+assert "DownloadManager" not in activity, "Legacy automatic model-download flow must stay out of base setup"
 
 for required in (
     'Build.MANUFACTURER.equals("realme", ignoreCase = true)',
@@ -55,32 +123,53 @@ assert "Build.FINGERPRINT.startsWith" not in coordinator
 assert "Build.DEVICE.equals" not in coordinator
 assert "Build.PRODUCT.equals" not in coordinator
 
-for required in (
-    "fun hasAcknowledgedGemmaLicense()",
-    "DownloadManager.Request",
-    "fun downloadProgressText(): String?",
-    ".setAllowedOverMetered(false)",
-    "MODEL_SIZE = 2_588_147_712L",
-    "SHA256 =",
-    "ModelArtifactIntegrity.matches",
-):
-    assert required in catalog, f"Gemma download/integrity guard missing: {required}"
+# Local generative inference is optional: no model catalog/download is required for base setup.
+assert not (root / "launcher/app/src/main/java/com/mana/launcher/ManaModelCatalog.kt").exists()
+engine_owner = (root / "launcher/app/src/main/java/com/mana/launcher/ManaEngineProcessOwner.kt").read_text()
+assert "DolphinLocalProvider" in engine_owner
+assert "Gemma не требуется" in engine_owner
+assert "LocalModelRuntime(" in engine_owner
 
-assert "УСТАНОВИТЬ MANA XZ" in setup_doc
+gguf_store = (root / "launcher/app/src/main/java/com/mana/launcher/ManaGgufModelStore.kt").read_text()
+llama_provider = (root / "launcher/app/src/main/java/com/mana/launcher/ManaLlamaCppInferenceProvider.kt").read_text()
+model_manager = (root / "os/core/src/main/kotlin/com/mana/os/core/ManaModelManagerService.kt").read_text()
+assert "ManaLlamaCppInferenceProvider" in engine_owner
+assert "ManaGgufModelStore" in engine_owner
+assert "listOf(llamaProvider, dolphinProvider)" in engine_owner
+assert "ownerAcceptedLicense" in gguf_store
+assert "ModelArtifactIntegrity.matches" in gguf_store
+assert "ManaModelManagerService" in gguf_store
+assert "MANA-REASONING/1" in llama_provider
+assert "JniManaLlamaCppRuntime" in llama_provider
+assert "gguf" in model_manager.lower()
+assert "Подтверждаю права и импорт" in activity
+assert "Intent.ACTION_OPEN_DOCUMENT" in activity
+
+assert "Базовая установка MANA не скачивает" in setup_doc
+assert "llama.cpp" in setup_doc
+assert "Gradle `externalNativeBuild` настроен" in setup_doc
 assert "Termux" in requirements
 assert "УСТАНОВИТЬ MANA XZ" in requirements
-assert "INSTALL_MANA_XZ.apk" in workflow
-assert "02-ЛОКАЛЬНЫЙ-ИИ/MODEL_MANIFEST_RU.txt" in workflow
-assert "models/Gemma/MODEL_MANIFEST_RU.txt" not in workflow
-assert "SHA256SUMS.txt" in workflow
-assert "MANA-Omega-FULL-INSTALLER.zip" in workflow
-assert "MANA-Omega-FULL-INSTALLER" in workflow
+assert "app/build/outputs/apk/debug/*.apk" in workflow
+assert "app/build/outputs/apk/release/app-release-unsigned.apk" in workflow
+assert "MANA-XZ-source.zip" in workflow
+assert "MANA-Omega-FULL-INSTALLER.zip" not in workflow
+assert "Gemma4-E2B.litertlm" not in workflow
 for wallpaper_source in (wallpaper_studio, wallpaper_worker):
     assert "WallpaperManager.FLAG_LOCK" in wallpaper_source
     assert "FLAG_SYSTEM" not in wallpaper_source
 assert "PeriodicWorkRequestBuilder<ManaWallpaperWorker>" in wallpaper_studio
 assert "coerceIn(15, 180)" in wallpaper_studio
 assert "coerceIn(15, 180)" in wallpaper_worker
+# The base MANA Engine must never launch a Gemma license/download flow on first run.
+assert "Gemma 4 E2B уже включена в единый архив" not in activity
+assert "downloadOfficialModel()" not in activity[activity.index("override fun onCreate"):activity.index("override fun onNewIntent")]
+assert "MANA Engine Core готов" in (root / "launcher/app/src/main/java/com/mana/launcher/ManaEngineProcessOwner.kt").read_text()
+assert "DolphinLocalProvider" in (root / "launcher/app/src/main/java/com/mana/launcher/ManaEngineProcessOwner.kt").read_text()
+assert "ОТКРЫТЬ 3D-АВАТАР" in activity
+assert "SceneView(" in avatar_studio and "rememberModelInstance" in avatar_studio
+assert "mana_avatar_genesis.gltf" in (root / "launcher/app/src/main/java/com/mana/launcher/ManaAvatarAssetSelector.kt").read_text()
+
 for required in (
     "MANA AVATAR STUDIO",
     "avatar_outfit_index",
@@ -135,23 +224,11 @@ for required in (
     "Локальный поиск сохранённого контакта",
 ):
     assert required in activity, f"Module UI missing: {required}"
-for required in (
-    'PACKAGE="release/offline/Ω"',
-    'cp -a "distribution/Ω/." "$PACKAGE/"',
-    'cp -a launcher/app/build/generated/manaVoiceAssets/mana_voice/.',
-    'cp -a engine/mana-brain',
-    'cp -a game/mana-xz-world "$PACKAGE/game/"',
-    'cp -a game/minecraft-bedrock "$PACKAGE/game/"',
-    'cp -a platform "$PACKAGE/firmware/"',
-    'cp -a system/mana "$PACKAGE/firmware/system/"',
-    'cp -a device/RMX5566RU "$PACKAGE/firmware/device/"',
-    'Launcher/INSTALL_MANA_XZ.apk',
-):
-    assert required in workflow, f"Ω package component missing: {required}"
+# Release lane intentionally emits the source archive and APK artifacts separately.
 assert "MANA-Martynova-FULL-PACKAGE.zip" not in workflow
 
-print("Validated static one-button MANA XZ installer contract for realme C85 4G / RMX5566.")
-print("This does not prove physical-device compatibility or successful Gemma inference.")
+print("Validated MANA XZ setup contract for realme C85 4G / RMX5566.")
+print("This does not prove physical-device compatibility or local generative inference.")
 
 assert 'MANA_SOURCE_REF="${MANA_SOURCE_REF:-Final}"' in bootstrap
 assert '/${MANA_SOURCE_REF}/platform/local_manifests/mana.xml' in bootstrap
@@ -161,7 +238,7 @@ pinned_revision = manifest_project.attrib.get("revision", "")
 assert re.fullmatch(r"[0-9a-f]{40}", pinned_revision)
 subprocess.run(["git", "cat-file", "-e", f"{pinned_revision}^{{commit}}"], cwd=root, check=True)
 subprocess.run(["git", "merge-base", "--is-ancestor", pinned_revision, "HEAD"], cwd=root, check=True)
-assert package_manifest["runtime"]["localInferenceRequired"] is True
+assert package_manifest["runtime"]["localInferenceRequired"] is False
 assert package_manifest["delivery"]["romPathPreserved"] is True
 assert package_manifest["runtime"]["requiresGoogleMobileServices"] is False
 assert package_manifest["productIdentity"]["productName"] == "MANA"
@@ -169,9 +246,9 @@ module_ids = {module["id"] for module in module_manifest["modules"]}
 for module_id in ("brain.core", "brain.local_inference", "brain.shogun", "brain.hydra", "brain.microworld", "connectors.google_services", "os.launcher", "os.settings", "os.control_center", "os.system_ui", "os.boot_branding", "os.adaptive_system_merge", "os.recovery_ota"):
     assert module_id in module_ids, f"Ω module registry missing: {module_id}"
 assert default_settings["autonomy"]["level"] == "maximum"
+assert default_settings["localInference"]["required"] is False
 assert default_settings["integrations"]["requiresGoogleMobileServices"] is False
-for required in ("node --check game/minecraft-bedrock/MANA_Companion_BP/scripts/main.js", "MANA_Companion_BP.mcpack", 'cat > "$PACKAGE/README_RU.md"', 'cat > "$PACKAGE/BUILD_REPORT_RU.txt"', "game/minecraft-bedrock/**", "compression-level: 0"):
-    assert required in workflow, f"Omega archive contract missing: {required}"
+assert "game/minecraft-bedrock/**" in workflow
 
 assert '.github/workflows/mana-android-build.yml' in workflow
 # Emulator smoke tests are optional and intentionally excluded from the APK build gate.

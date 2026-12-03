@@ -22,6 +22,10 @@ on:
         description: "Standard git diff produced by MANA. Max 60 KB; source-only changes."
         required: true
         type: string
+      expected_head_sha:
+        description: "Exact 40-character commit SHA reviewed by MANA before dispatch."
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -55,6 +59,19 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14.3"
+
+      - name: Verify reviewed base commit before patch processing
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          EXPECTED_HEAD_SHA: ${{ inputs.expected_head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_HEAD_SHA" =~ ^[a-fA-F0-9]{40}$ ]]
+          if [[ "$GITHUB_SHA" != "$EXPECTED_HEAD_SHA" ]]; then
+            echo "Refusing stale proposal: workflow checkout does not match the reviewed base SHA."
+            exit 1
+          fi
 
       - name: Exercise policy, git apply and isolated patch application
         shell: bash

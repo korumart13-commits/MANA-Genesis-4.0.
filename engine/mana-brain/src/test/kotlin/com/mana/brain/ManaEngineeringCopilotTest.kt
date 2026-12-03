@@ -76,6 +76,20 @@ class ManaEngineeringCopilotTest {
         assertEquals(null, provider.prompt)
     }
 
+    @Test fun rejectsSensitiveOrNonSourceContextPathsBeforeProviderCall() = runBlocking {
+        for (blocked in listOf(
+            "docs/provider_api_token.json",
+            "launcher/app/src/main/res/raw/local.properties",
+            "engine/mana-brain/build.gradle.kts",
+            "launcher/app/src/main/assets/avatar.glb"
+        )) {
+            val provider = FakeProvider(validResponse)
+            assertFailsWith<IllegalArgumentException> {
+                ManaEngineeringCopilot(provider).propose(task(path = blocked))
+            }
+            assertEquals(null, provider.prompt)
+        }
+    }
     @Test fun rejectsPathTraversalInGeneratedDiff() = runBlocking {
         val response = validResponse.replace(
             "os/core/src/main/kotlin/com/mana/os/core/Example.kt",

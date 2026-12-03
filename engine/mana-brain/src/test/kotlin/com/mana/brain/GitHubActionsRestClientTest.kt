@@ -26,6 +26,7 @@ class GitHubActionsRestClientTest {
     @Test fun dispatchesAndPollsTheCorrelatedWorkflowRun() = runBlocking {
         var receivedRunId = ""
         var receivedPatch = ""
+        var receivedExpectedHeadSha = ""
         val server = startServer { path, exchange ->
             when {
                 path.endsWith("/branches/test-branch") -> respond(exchange, 200, """{"commit":{"sha":"$head"}}""")
@@ -37,6 +38,7 @@ class GitHubActionsRestClientTest {
                     val body = exchange.requestBody.readBytes().toString(StandardCharsets.UTF_8)
                     receivedRunId = Regex("\"client_run_id\":\"([^\"]+)\"").find(body)!!.groupValues[1]
                     receivedPatch = Regex("\"patch\":\"([^\"]+)\"").find(body)!!.groupValues[1]
+                    receivedExpectedHeadSha = Regex("\"expected_head_sha\":\"([^\"]+)\"").find(body)!!.groupValues[1]
                     respond(exchange, 204, "")
                 }
                 path.endsWith("/runs") -> respond(exchange, 200, runList(receivedRunId, "queued", null))
@@ -53,6 +55,7 @@ class GitHubActionsRestClientTest {
             assertEquals(42L, dispatched.id)
             assertEquals("run-test-1", receivedRunId)
             assertTrue(receivedPatch.contains("test change"))
+            assertEquals(head, receivedExpectedHeadSha)
             val completed = client.awaitCompletion(dispatched, timeoutMs = 5_000)
             assertTrue(completed.succeeded)
             assertEquals(head, completed.headSha)

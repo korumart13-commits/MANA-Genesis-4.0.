@@ -24,6 +24,9 @@ object EngineeringPatchPolicy {
 
     data class Validation(val changedPaths: Set<String>, val additions: Int, val deletions: Int)
 
+    /** Validate an owner-selected source path with the same rules used for generated diffs. */
+    fun validateTargetPath(path: String) = validatePath(normalize(path))
+
     fun validate(diff: String): Validation {
         require(diff.isNotBlank()) { "Patch is empty." }
         require(diff.length <= MAX_DIFF_CHARS) { "Patch exceeds the configured size limit." }
@@ -33,10 +36,11 @@ object EngineeringPatchPolicy {
         }
         require(!diff.lineSequence().any {
             it.startsWith("old mode ") || it.startsWith("new mode ") ||
-                it.startsWith("new file mode 120000") || it.startsWith("deleted file mode") ||
+                it.startsWith("new file mode ") || it.startsWith("deleted file mode") ||
                 it.startsWith("rename from ") || it.startsWith("rename to ") ||
-                it.startsWith("copy from ") || it.startsWith("copy to ")
-        }) { "Mode changes, symlinks, renames and copies are not accepted." }
+                it.startsWith("copy from ") || it.startsWith("copy to ") ||
+                (it.startsWith("index ") && it.contains("160000"))
+        }) { "Mode changes, symlinks, submodules, renames and copies are not accepted." }
 
         val fileHeaders = diff.lineSequence().filter { it.startsWith("diff --git ") }.toList()
         require(fileHeaders.isNotEmpty()) { "Patch has no git file headers." }
@@ -104,13 +108,26 @@ object EngineeringPatchPolicy {
         require(allowedRoots.any { path.startsWith(it) }) {
             "Patch path is outside the approved source and documentation workspaces: $path"
         }
-        require(!path.endsWith(".jar") && !path.endsWith(".class") && !path.endsWith(".so") &&
-            !path.endsWith(".apk") && !path.endsWith(".aab") && !path.endsWith(".zip") &&
-            !path.endsWith(".keystore") && !path.endsWith(".jks")) {
-            "Compiled artifacts and signing material are not valid source patch targets."
+        val allowedExtensions = setOf(".kt", ".java", ".xml", ".md", ".txt", ".json")
+        require(allowedExtensions.any { path.endsWith(it, ignoreCase = true) }) {
+            "Only Kotlin, Java, XML, Markdown, text and JSON source files are accepted."
         }
-        require(!path.split('/').any { it in setOf(".git", "build", "out", "vendor", "keys") }) {
+        val segments = path.split('/')
+        require(!segments.any {
+            it in setOf(".git", "build", "out", "vendor", "keys", "secrets", "credentials")
+        }) {
             "Patch targets a protected or generated directory."
+        }
+        val lowerName = segments.last().lowercase()
+        require(
+            lowerName != "local.properties" &&
+                !lowerName.contains("secret") &&
+                !lowerName.contains("credential") &&
+                !lowerName.contains("token") &&
+                !lowerName.endsWith(".keystore") &&
+                !lowerName.endsWith(".jks")
+        ) {
+            "Secrets, credentials, local configuration and signing material are not patch targets."
         }
     }
 }

@@ -8,15 +8,23 @@ import com.mana.os.core.ManaEngineRequest
 import com.mana.os.core.ManaEngineRuntime
 import com.mana.os.core.ManaHydraRegistry
 import com.mana.os.core.ManaMemoryService
+import com.mana.os.core.ManaDiaryService
+import com.mana.os.core.ManaLifeManagerService
 import com.mana.os.core.ManaMicroworldService
 import com.mana.os.core.ManaReasoningPort
 import com.mana.os.core.ManaReasoningRequest
 import com.mana.os.core.ManaReasoningResult
 import com.mana.os.core.ManaSecurityService
+import com.mana.os.core.SecurityCapability
+import com.mana.os.core.SecurityGrant
+import com.mana.os.core.SecurityAction
+import com.mana.os.core.ManaHydraTool
 import com.mana.os.core.ManaShogun
 import com.mana.os.core.ManaSystemCore
 import com.mana.os.core.ManaSystemContext
 import com.mana.os.core.ManaSystemModule
+import com.mana.os.core.ShogunPlanReport
+import com.mana.os.core.ShogunApprovalRequest
 import com.mana.os.core.DeviceFacts
 import java.io.File
 
@@ -28,6 +36,8 @@ class ManaEngineAndroidRuntime(
     context: Context,
     private val brain: ManaBrainBridge,
     memory: ManaMemoryService,
+    diary: ManaDiaryService,
+    lifeManager: ManaLifeManagerService,
     keyProvider: ManaAndroidKeyProvider
 ) : AutoCloseable {
     private val appContext = context.applicationContext
@@ -80,6 +90,39 @@ class ManaEngineAndroidRuntime(
     private val runtime: ManaEngineRuntime
 
     init {
+        // Built-in public diagnostics are explicitly granted read-only access.
+        // Personal memory is exposed only through a bounded, read-only tool after explicit plan approval; no network, file writes, or system mutation is exposed.
+        security.grant(SecurityGrant(SecurityCapability("owner", "system.status", SecurityAction.READ)))
+        security.grant(SecurityGrant(SecurityCapability("owner", "device.capabilities", SecurityAction.READ)))
+        // Personal memory remains read-only and can only be accessed through a reviewed Shogun plan.
+        security.grant(SecurityGrant(SecurityCapability("owner", "memory.read", SecurityAction.READ)))
+        security.grant(SecurityGrant(SecurityCapability("owner", "diary.read", SecurityAction.READ)))
+        security.grant(SecurityGrant(SecurityCapability("owner", "life.tasks.read", SecurityAction.READ)))
+        security.grant(SecurityGrant(SecurityCapability("owner", "life.tasks.write", SecurityAction.WRITE)))
+        hydra.register(ManaMemorySearchHydraTool(memory))
+        hydra.register(ManaDiarySearchHydraTool(diary))
+        hydra.register(ManaLifeTaskSearchHydraTool(lifeManager))
+        hydra.register(ManaLifeTaskCompleteHydraTool(lifeManager))
+        hydra.register(ManaLifeTaskCreateHydraTool(lifeManager))
+        hydra.register(ManaLifeTaskUpdateHydraTool(lifeManager))
+        hydra.register(object : ManaHydraTool {
+            override val id = "system.status"
+            override val capability = SecurityCapability("owner", "system.status", SecurityAction.READ)
+            override val parallelSafe = true
+            override fun execute(input: String): String {
+                require(input.isBlank()) { "system.status does not accept arguments" }
+                return "phase=${system.phase}; device=${Build.DEVICE}; api=${Build.VERSION.SDK_INT}; microworld=${microworld.snapshot().runState}; revision=${microworld.snapshot().revision}"
+            }
+        })
+        hydra.register(object : ManaHydraTool {
+            override val id = "device.capabilities"
+            override val capability = SecurityCapability("owner", "device.capabilities", SecurityAction.READ)
+            override val parallelSafe = true
+            override fun execute(input: String): String {
+                require(input.isBlank()) { "device.capabilities does not accept arguments" }
+                return "api=${Build.VERSION.SDK_INT}; product=${Build.PRODUCT}; abis=${Build.SUPPORTED_ABIS.joinToString(",")}; processors=${Runtime.getRuntime().availableProcessors()}"
+            }
+        })
         system.register(object : ManaSystemModule {
             override val id = "engine.memory"
             override fun start(context: ManaSystemContext) { context.services["memory"] = memory }
@@ -90,18 +133,26 @@ class ManaEngineAndroidRuntime(
             override fun start(context: ManaSystemContext) { context.services["microworld"] = microworld }
         })
         system.register(object : ManaSystemModule {
+            override val id = "engine.life-manager"
+            override val dependencies = setOf("engine.memory")
+            override fun start(context: ManaSystemContext) { context.services["lifeManager"] = lifeManager }
+        })
+        system.register(object : ManaSystemModule {
             override val id = "engine.brain"
             override fun start(context: ManaSystemContext) { context.services["reasoning"] = reasoning }
         })
         system.register(object : ManaSystemModule {
             override val id = "engine.shogun"
-            override val dependencies = setOf("engine.brain", "engine.memory", "engine.microworld")
+            override val dependencies = setOf("engine.brain", "engine.memory", "engine.microworld", "engine.life-manager")
             override fun start(context: ManaSystemContext) {
                 context.services["shogun"] = shogun
                 context.services["hydra"] = hydra
             }
         })
-        runtime = ManaEngineRuntime(system, reasoning, memory, microworld, shogun)
+        runtime = ManaEngineRuntime(
+            system, reasoning, memory, microworld, shogun,
+            resourceSnapshots = ManaAndroidResourceSnapshotProvider(appContext)
+        )
     }
 
     fun start(): ManaEngineHealth {
@@ -133,6 +184,44 @@ class ManaEngineAndroidRuntime(
             allowPersonalMemoryToCloud = allowPersonalMemoryToCloud
         )
     )
+
+    /** Brain prepares a typed plan; no Hydra tool executes before explicit owner confirmation. */
+    suspend fun prepareBrainPlannedTask(
+        objective: String,
+        principal: String = "owner"
+    ): ShogunApprovalRequest {
+        require(objective.isNotBlank() && objective.length <= 4_000)
+        val registered = hydra.registeredTools()
+        check(registered.isNotEmpty()) { "В Hydra пока нет зарегистрированных инструментов для планирования." }
+        val catalog = registered.map { id ->
+            val description = when (id) {
+                "system.status" -> "Read-only current MANA Engine phase and Microworld status; input must be empty"
+                "device.capabilities" -> "Read-only Android API, product, ABI and processor information; input must be empty"
+                "memory.search" -> "Read-only search of the owner local encrypted memory; PERSONAL data; input is a short search query"
+                "diary.search" -> "Read-only search of the owner encrypted diary; PERSONAL data; input is a short search query"
+                "life.tasks.search" -> "Read-only search of pending owner Life Manager tasks; PERSONAL data; input is a short search query"
+                "life.tasks.complete" -> "Complete exactly one existing Life Manager task by taskId; PERSONAL data; mutating WRITE action requiring one-time owner approval"
+                "life.tasks.create" -> "Create exactly one Life Manager task with title and optional ISO-8601 dueAt; PERSONAL data; mutating WRITE action requiring one-time owner approval"
+                "life.tasks.update" -> "Edit exactly one pending Life Manager task by taskId; only title and/or dueAt may change; exact JSON diff is shown in owner-reviewed plan; PERSONAL data; mutating WRITE action requiring one-time owner approval"
+                else -> "Registered MANA capability: $id"
+            }
+            ShogunToolDescriptor(id, description)
+        }
+        val decomposer = ManaBrainShogunDecomposer(ManaBrainBridgePlanInference(brain), catalog, principal)
+        return runtime.prepareDecomposedTask(objective, decomposer)
+    }
+
+    /** Consumes a one-time, expiring owner approval before any planned tool is invoked. */
+    suspend fun approveAndExecuteBrainPlannedTask(
+        approvalId: String,
+        ownerConfirmed: Boolean
+    ): ShogunPlanReport {
+        return runtime.approveAndExecutePlan(approvalId, ownerConfirmed)
+    }
+
+    /** Exposes only the bounded worker-count decision for the status UI. */
+    fun currentParallelismDecision(): com.mana.os.core.ManaParallelismDecision =
+        runtime.currentParallelismDecision()
 
     fun health(): ManaEngineHealth = runtime.health()
 

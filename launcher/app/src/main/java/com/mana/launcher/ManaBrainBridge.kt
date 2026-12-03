@@ -20,7 +20,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class ManaBrainBridge(
     private val localRuntime: LocalInferenceRuntime,
-    private val cloudProviders: List<InferenceProvider> = emptyList()
+    private val cloudProviders: List<InferenceProvider> = emptyList(),
+    private val additionalLocalProviders: List<InferenceProvider> = emptyList()
 ) {
     constructor(localRuntime: LocalInferenceRuntime, cloudProvider: InferenceProvider?) :
         this(localRuntime, listOfNotNull(cloudProvider))
@@ -71,7 +72,35 @@ class ManaBrainBridge(
                 )
             }
         }
-        val response = ManaBrain(localProvider, personaCloudProviders).respond(
+        val personaLocalProviders = additionalLocalProviders.map { provider ->
+            object : InferenceProvider {
+                override val id: String get() = provider.id
+                override fun isAvailable(): Boolean = provider.isAvailable()
+                override suspend fun generate(prompt: String): String = provider.generate(
+                    ManaPersona.SYSTEM_PROMPT + "\n\nЗапрос владельца:\n" + prompt
+                )
+            }
+        }
+        val localCandidates = personaLocalProviders + localProvider
+        val combinedLocalProvider = object : InferenceProvider {
+            override val id: String = "mana-local-router"
+            override fun isAvailable(): Boolean = localCandidates.any { runCatching { it.isAvailable() }.getOrDefault(false) }
+            override suspend fun generate(prompt: String): String {
+                var lastFailure: Exception? = null
+                for (candidate in localCandidates) {
+                    if (!runCatching { candidate.isAvailable() }.getOrDefault(false)) continue
+                    try {
+                        return candidate.generate(prompt)
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        lastFailure = failure
+                    }
+                }
+                throw lastFailure ?: IllegalStateException("No local MANA inference provider is available.")
+            }
+        }
+        val response = ManaBrain(combinedLocalProvider, personaCloudProviders).respond(
             BrainRequest(
                 prompt = prompt,
                 allowCloud = allowCloud,
@@ -122,7 +151,7 @@ class ManaBrainBridge(
     }
 
     /** True when a local model or at least one explicitly configured cloud fallback is ready. */
-    fun isAvailable(): Boolean = !closed.get() && (localRuntime.isReady() || cloudProviders.any { it.isAvailable() })
+    fun isAvailable(): Boolean = !closed.get() && (localRuntime.isReady() || additionalLocalProviders.any { runCatching { it.isAvailable() }.getOrDefault(false) } || cloudProviders.any { it.isAvailable() })
 
     fun shutdown() {
         if (closed.compareAndSet(false, true)) scope.cancel()

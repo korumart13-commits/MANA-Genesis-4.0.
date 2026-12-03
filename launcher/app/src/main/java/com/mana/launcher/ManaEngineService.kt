@@ -10,6 +10,10 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.Binder
+import android.os.Process
+import com.mana.brain.ManaCapabilityStatus
+import com.mana.brain.ManaTaskPlan
+import com.mana.brain.ManaPlannerRequest
 
 /**
  * Owns MANA Engine initialization and exposes a narrow local Binder API to app clients.
@@ -17,8 +21,52 @@ import android.os.Binder
  */
 class ManaEngineService : Service() {
     inner class LocalBinder : Binder() {
+        private fun enforceOwnerProcess() {
+            ManaBinderCallerGuard.enforceSameApp(Binder.getCallingUid(), Process.myUid())
+        }
+
         fun isInitialized(): Boolean = ManaEngineProcessOwner.isPrepared() && ManaEngineProcessOwner.isInstalled()
         fun isReady(): Boolean = ManaEngineProcessOwner.isRunning()
+        fun parallelismStatus(): com.mana.os.core.ManaParallelismDecision? =
+            ManaEngineProcessOwner.engineRuntime()?.currentParallelismDecision()
+        suspend fun prepareBrainPlannedTask(objective: String): com.mana.os.core.ShogunApprovalRequest {
+            enforceOwnerProcess()
+            return checkNotNull(ManaEngineProcessOwner.engineRuntime()) { "MANA Engine is not initialized" }
+                .prepareBrainPlannedTask(objective)
+        }
+
+        /** The UI must call this only after the owner has reviewed and confirmed the displayed plan. */
+        suspend fun approveAndExecuteBrainPlannedTask(
+            approvalId: String,
+            ownerConfirmed: Boolean
+        ): com.mana.os.core.ShogunPlanReport {
+            enforceOwnerProcess()
+            return checkNotNull(ManaEngineProcessOwner.engineRuntime()) { "MANA Engine is not initialized" }
+                .approveAndExecuteBrainPlannedTask(approvalId, ownerConfirmed)
+        }
+        fun capabilitySnapshot(): List<ManaCapabilityStatus> = capabilityRuntime.snapshot()
+        suspend fun createTaskPlan(
+            task: String,
+            deadlineDays: Int? = null,
+            allowCloud: Boolean = false,
+            sensitive: Boolean = false,
+            includePersonalMemory: Boolean = false
+        ): ManaTaskPlan {
+            val memoryContext = if (includePersonalMemory) {
+                ManaPlannerMemoryContext.from(ManaEngineProcessOwner.memoryService()?.recall(task).orEmpty())
+            } else null
+            val hasPersonalContext = memoryContext != null
+            return checkNotNull(ManaEngineProcessOwner.taskPlanner()) { "MANA Planner is not initialized" }
+                .createPlan(
+                    ManaPlannerRequest(
+                        task = task,
+                        deadlineDays = deadlineDays,
+                        allowCloud = allowCloud && !hasPersonalContext,
+                        sensitive = sensitive || hasPersonalContext,
+                        memoryContext = memoryContext
+                    )
+                )
+        }
         fun localModelRuntime(): LocalModelRuntime = checkNotNull(ManaEngineProcessOwner.localModelRuntime())
         fun memoryService(): com.mana.os.core.ManaMemoryService? = ManaEngineProcessOwner.memoryService()
         fun cloudGateway(): ManaCloudGateway = checkNotNull(ManaEngineProcessOwner.cloudGateway())
@@ -36,6 +84,7 @@ class ManaEngineService : Service() {
     }
 
     private val localBinder = LocalBinder()
+    private lateinit var capabilityRuntime: ManaCapabilityRuntime
 
     override fun onCreate() {
         super.onCreate()
@@ -70,6 +119,7 @@ class ManaEngineService : Service() {
             startForeground(NOTIFICATION_ID, notification)
         }
         try {
+            capabilityRuntime = ManaCapabilityRuntime(this)
             ManaEngineProcessOwner.acquire(this, ManaAndroidKeyProvider())
             startGenesisBootstrapJobs()
         } catch (error: Exception) {
@@ -85,9 +135,9 @@ class ManaEngineService : Service() {
     private fun startGenesisBootstrapJobs() {
         ManaEngineProcessOwner.ensureSavedModelLoaded(this) { result ->
             result.onSuccess { modelName ->
-                android.util.Log.i("MANA-Model", "Previously verified local model restored: $modelName")
+                android.util.Log.i("MANA-Model", "Local inference provider status: $modelName")
             }.onFailure { error ->
-                android.util.Log.w("MANA-Model", "Saved local model could not be restored", error)
+                android.util.Log.w("MANA-Model", "Optional local inference provider is not ready", error)
             }
         }
 

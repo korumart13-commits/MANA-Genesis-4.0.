@@ -129,26 +129,7 @@ class ManaEngineeringCopilot(
     }
 
     private fun validateSourcePath(path: String) {
-        require(path.isNotBlank() && !path.startsWith("/") && !path.startsWith("\\")) {
-            "Engineering patch paths must be relative."
-        }
-        val normalized = path.replace('\\', '/')
-        val segments = normalized.split('/')
-        require(segments.none { it.isBlank() || it == "." || it == ".." }) {
-            "Engineering patch contains an unsafe path."
-        }
-        val allowed = normalized.startsWith("engine/") ||
-            normalized.startsWith("os/core/") ||
-            normalized.startsWith("launcher/app/src/") ||
-            normalized.startsWith("docs/") ||
-            normalized.startsWith("system/mana/") ||
-            normalized.startsWith("platform/") ||
-            (normalized.startsWith("os/") && normalized.endsWith(".md"))
-        require(allowed) { "Engineering patch path is outside the approved MANA source workspaces." }
-        val forbidden = listOf(".git/", ".github/workflows/", "vendor/keys/", "out/", "device/", "kernel/")
-        require(forbidden.none { normalized.startsWith(it) || normalized.contains("/${it}") }) {
-            "Engineering patch targets a protected or excluded workspace."
-        }
+        EngineeringPatchPolicy.validateTargetPath(path)
     }
 
     private fun redactSecrets(value: String): String {

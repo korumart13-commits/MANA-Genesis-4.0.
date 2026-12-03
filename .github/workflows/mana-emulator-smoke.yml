@@ -2,6 +2,13 @@ name: MANA Universal Android Emulator — install and launch matrix
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - 'launcher/**'
+      - 'engine/mana-brain/**'
+      - 'os/core/**'
+      - 'tools/run_mana_emulator_smoke.sh'
+      - '.github/workflows/mana-emulator-smoke.yml'
 
 permissions:
   contents: read
@@ -22,7 +29,7 @@ jobs:
           java-version: '17'
       - uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-36'
+          packages: 'platform-tools platforms;android-36 ndk;27.2.12479018 cmake;3.22.1'
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
@@ -33,6 +40,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
+          ANDROID_API_LEVEL: ${{ matrix.api-level }}
         with:
           api-level: ${{ matrix.api-level }}
           target: google_apis
@@ -46,6 +54,18 @@ jobs:
             adb start-server
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 -cores 2
           script: bash "$GITHUB_WORKSPACE/tools/run_mana_emulator_smoke.sh"
+
+      - name: Upload Android API ${{ matrix.api-level }} emulator diagnostics and instrumentation reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-Android-API${{ matrix.api-level }}-diagnostics
+          path: |
+            ${{ runner.temp }}/mana-emulator-diagnostics/**
+            launcher/app/build/reports/androidTests/connected/debug/**
+            launcher/app/build/outputs/androidTest-results/connected/debug/**
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Upload RMX5566RU-targeted Android 16 debug APK
         if: always()

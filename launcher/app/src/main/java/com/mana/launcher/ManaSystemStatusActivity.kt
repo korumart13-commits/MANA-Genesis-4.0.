@@ -74,6 +74,16 @@ class ManaSystemStatusActivity : Activity() {
         }
         entries += "Супервизор ОС" to (health?.systemPhase?.name ?: "Нет данных")
         entries += "Последняя ошибка" to (health?.lastFailure ?: "Нет зарегистрированной ошибки")
+        val parallelism = runCatching { runtime?.currentParallelismDecision() }.getOrNull()
+        entries += "Параллельные workers" to when {
+            parallelism == null -> "Телеметрия недоступна; безопасный режим"
+            else -> "${parallelism.workers} из 4 • ${parallelism.reason}"
+        }
+        val resourceSnapshot = runCatching { ManaResourceGovernor.snapshot(this) }.getOrNull()
+        entries += "Оперативная память" to when {
+            resourceSnapshot == null -> "Не удалось прочитать"
+            else -> "${resourceSnapshot.availableRamMb} / ${resourceSnapshot.totalRamMb} MB свободно • MANA PSS ${resourceSnapshot.appPssMb} MB"
+        }
         entries += "Локальная модель" to if (modelReady) "Загружена и готова" else "Не загружена / недоступна"
         entries += "Зашифрованная память" to when {
             health == null -> "Не проверена: Engine недоступен"
@@ -98,6 +108,17 @@ class ManaSystemStatusActivity : Activity() {
             }
         }
         entries += "Приложение" to "MANA Genesis • диагностика приложения, не статус прошивки"
+
+        val capabilityStatuses = runCatching { ManaCapabilityRuntime(this).snapshot() }.getOrNull()
+        if (capabilityStatuses == null) {
+            entries += "Реестр возможностей MANA" to "Недоступен: ошибка чтения статуса"
+        } else {
+            entries += "Реестр возможностей MANA" to "Проверено записей: ${capabilityStatuses.size}"
+            capabilityStatuses.forEach { status ->
+                entries += "Проверка доступа: ${status.descriptor.id}" to
+                    "${status.availability}" + (status.detail?.let { " — $it" } ?: "")
+            }
+        }
 
         // Universal runtime profile: generated on every audit, independent of phone brand.
         val universalProfile = runCatching { ManaUniversalDeviceProfiler.inspect(this) }.getOrNull()

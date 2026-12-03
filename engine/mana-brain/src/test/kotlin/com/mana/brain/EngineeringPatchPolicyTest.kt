@@ -61,6 +61,30 @@ class EngineeringPatchPolicyTest {
         }
     }
 
+    @Test fun rejectsExecutableModesSubmodulesAndNonSourceAssets() {
+        assertFailsWith<IllegalArgumentException> {
+            EngineeringPatchPolicy.validate(diff() + "\nnew file mode 100755")
+        }
+        assertFailsWith<IllegalArgumentException> {
+            EngineeringPatchPolicy.validate(diff() + "\nindex 1234567..abcdef0 160000")
+        }
+        assertFailsWith<IllegalArgumentException> {
+            EngineeringPatchPolicy.validate(diff("launcher/app/src/main/assets/avatar.glb"))
+        }
+        assertFailsWith<IllegalArgumentException> {
+            EngineeringPatchPolicy.validate(diff("launcher/app/src/main/res/drawable/avatar.png"))
+        }
+    }
+    @Test fun rejectsCredentialAndLocalConfigurationFiles() {
+        for (path in listOf(
+            "docs/api_token.json",
+            "docs/client_secret.json",
+            "launcher/app/src/main/res/raw/local.properties",
+            "docs/credentials/provider.json"
+        )) {
+            assertFailsWith<IllegalArgumentException> { EngineeringPatchPolicy.validate(diff(path)) }
+        }
+    }
     @Test fun rejectsMissingHunksAndMismatchedHeaders() {
         assertFailsWith<IllegalArgumentException> {
             EngineeringPatchPolicy.validate(diff().substringBefore("@@"))

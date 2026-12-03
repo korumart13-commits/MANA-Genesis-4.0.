@@ -10,13 +10,15 @@ plugins {
 android {
     namespace = "com.mana.launcher"
     compileSdk = 36
+    ndkVersion = "27.2.12479018"
     defaultConfig {
         applicationId = "com.mana.launcher"
-        minSdk = 26
+        minSdk = 29
         targetSdk = 36
         versionCode = 5
         versionName = "4.0.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk { abiFilters += setOf("arm64-v8a", "x86_64") }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -33,18 +35,27 @@ android {
         }
     }
     androidResources { noCompress += "onnx" }
+    // Build the repository-owned llama.cpp JNI runtime into each APK ABI.
+    // GGUF weights are intentionally not bundled; local inference stays optional.
+    externalNativeBuild {
+        cmake {
+            path = file("../../os/native/llama-jni/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
 }
 
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.11.00"))
     implementation(project(":core"))
     implementation(project(":brain"))
+    implementation("com.google.code.gson:gson:2.11.0")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")
-    implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("androidx.lifecycle:lifecycle-runtime-android:2.10.0")
+    implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.16.1")
     implementation("io.github.sceneview:sceneview:4.18.0")
     implementation("androidx.activity:activity-compose:1.10.1")

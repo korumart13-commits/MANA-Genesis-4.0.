@@ -21,7 +21,7 @@
     "ownerReportedMemory": "8 GB physical RAM + 16 GB dynamic expansion; exact runtime memory must be verified on device"
   },
   "delivery": {
-    "current": "Android APK plus complete Ω folder archive",
+    "current": "Android APK prototype plus separate tracked source bundle; compatible local inference adapters are optional",
     "future": "device-matched AOSP Android 16 ROM",
     "romPathPreserved": true,
     "romStatus": "blocked_until_exact_kernel_device_tree_vendor_blobs_vintf_avb_and_recovery_inputs_are_verified",
@@ -30,27 +30,19 @@
   "runtime": {
     "offlineFirst": true,
     "singleManaBrain": true,
-    "localInferenceRequired": true,
+    "localInferenceRequired": false,
     "localInference": {
-      "engine": "LiteRT-LM Android 0.16.1",
+      "required": false,
+      "engine": "optional_adapter",
       "backendOrder": [
         "GPU",
         "CPU"
       ],
-      "model": "Gemma 4 E2B IT LiteRT-LM",
-      "file": "models/Gemma/gemma-4-E2B-it.litertlm",
-      "sizeBytes": 2588147712,
-      "sha256": "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c",
-      "includedInFullOmegaArchive": true,
-      "ownerMustConfirmLicenseAndImport": false,
+      "model": "owner-selected compatible model (optional)",
+      "ownerMustConfirmLicenseAndImport": true,
       "offlineAfterSuccessfulImport": true,
       "physicalDeviceBenchmarkRequired": true,
-      "minimumAvailablePhysicalRamMb": 3548,
-      "memoryGate": "conservative_app_estimate_not_vendor_minimum",
-      "ownerMustAcknowledgeLicense": true,
-      "activation": "select_full_omega_zip_once_mana_stream_extracts_verifies_copies_and_loads_gemma",
-      "manualModelFileSelectionRequired": false,
-      "manualArchiveExtractionRequired": false
+      "fallback": "deterministic Brain, memory, diary, diagnostics and permission-aware tools remain available without model weights"
     },
     "internetResearch": true,
     "selfDevelopment": true,
@@ -94,12 +86,11 @@
     "noSilentFirmwareChanges": true
   },
   "notes": [
-    "The full Ω archive contains Gemma 4 E2B. After Apache 2.0 acknowledgement, the owner selects the full Ω ZIP once in Android's document picker; MANA stream-extracts only the exact Gemma entry, verifies size and SHA-256, copies it to private storage and activates it. No separate model-file selection or manual archive extraction is required.",
+    "A local generative model is optional. MANA must not require Gemma, Gemini or LiteRT-LM for installation or deterministic core features. Any selected model/runtime adapter requires provenance, license, integrity and physical-device compatibility checks before activation.",
     "The presence of source code and model weights does not prove that inference is stable on the physical RMX5566 device.",
     "Android background scheduling is best-effort and does not guarantee uninterrupted 24/7 execution.",
     "A full ROM remains a separate future deliverable requiring exact OEM platform inputs and device validation.",
     "The 16 GB dynamic RAM expansion reported by the owner is not treated as physical RAM; the app governor reads Android ActivityManager memory.",
-    "The 3,548 MB free-memory gate is an internal MANA estimate, not an official Gemma minimum. Actual RMX5566 performance and memory use require a physical-device benchmark.",
     "Shogun, Hydra, Microworld, Adaptive System Merge, Google services connectors and MANA boot branding are architecture targets; see config/modules.json for truthful implementation states.",
     "Android WorkManager and foreground-service scheduling are best-effort; uninterrupted 24/7 operation is not guaranteed by Android.",
     "Vehicle recovery currently provides safe Bluetooth pairing guidance only; OBD-II adapter/protocol support and all vehicle diagnostics require separate implementation and physical validation. No ECU write or safety-critical control.",
