@@ -323,6 +323,14 @@ assert "ManaResourceGovernor.snapshot(this)" in game_activity
 assert "getLaunchIntentForPackage(packageName)" in game_activity
 assert "не читает игровой экран" in game_activity
 
+diagnostics = (root / "launcher/app/src/main/java/com/mana/launcher/ManaDiagnosticsActivity.kt").read_text()
+assert "ManaDiagnosticsActivity" in activity and "ManaRecoveryHubActivity" in activity
+assert "ManaEngineProcessOwner.isRunning()" in diagnostics
+assert "ManaGgufModelStore(this).activeModel()" in diagnostics
+assert "runLocalInferenceProbe()" in diagnostics
+assert "provider.generate(\"Диагностическая проверка MANA." in diagnostics
+assert "assetExists(\"mana_minecraft/MANA_Companion_BP.mcpack\")" in diagnostics
+
 avatar_smoke = (root / "launcher/app/src/androidTest/java/com/mana/launcher/ManaAvatarPreviewActivitySmokeTest.kt").read_text()
 assert "allWardrobeAssetsArePackagedWithFullBodyNodesAndExpressionClips" in avatar_smoke
 assert "mana_avatar_genesis_evening_no_accessory.gltf" in avatar_smoke
