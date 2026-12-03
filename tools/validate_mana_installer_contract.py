@@ -27,6 +27,11 @@ package_manifest = json.loads((root / "distribution/Ω/config/mana-package.json"
 module_manifest = json.loads((root / "distribution/Ω/config/modules.json").read_text())
 default_settings = json.loads((root / "distribution/Ω/config/default-settings.json").read_text())
 
+local_inference_module = next(module for module in module_manifest["modules"] if module["id"] == "brain.local_inference")
+assert module_manifest["modulePolicy"]["localInferenceRequired"] is False
+assert local_inference_module["required"] is False
+assert "llama_cpp_JNI_scaffold_not_wired_to_Android_app_no_model_bundled" in local_inference_module["status"]
+
 for required in (
     '"УСТАНОВИТЬ MANA XZ"',
     '"ПРОДОЛЖИТЬ УСТАНОВКУ MANA XZ"',
@@ -56,7 +61,9 @@ assert "DolphinLocalProvider" in engine_owner
 assert "Gemma не требуется" in engine_owner
 assert "LocalModelRuntime(" in engine_owner
 
-assert "УСТАНОВИТЬ MANA XZ" in setup_doc
+assert "Базовая установка MANA не скачивает" in setup_doc
+assert "llama.cpp" in setup_doc
+assert "не подключены к Gradle Android-приложению" in setup_doc
 assert "Termux" in requirements
 assert "УСТАНОВИТЬ MANA XZ" in requirements
 assert "app/build/outputs/apk/debug/*.apk" in workflow
