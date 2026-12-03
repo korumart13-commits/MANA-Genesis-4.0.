@@ -791,7 +791,7 @@ class MainActivity : Activity() {
         content.removeAllViews()
         content.addView(label("КОНТРОЛЬ ДЕЙСТВИЙ SHOGUN", 21, textColor, true))
         content.addView(label(
-            "Сначала MANA подготовит план. Никакие инструменты не запускаются до твоего отдельного подтверждения. Поиск памяти исключает SENSITIVE и SECRET; дневник и задачи Life Manager доступны только для чтения. Подтверждение действует 5 минут и используется один раз.",
+            "Сначала MANA подготовит план. Никакие инструменты не запускаются до твоего отдельного подтверждения. Поиск памяти исключает SENSITIVE и SECRET; дневник и память доступны только для чтения; завершение одной задачи Life Manager возможно лишь по отдельному подтверждённому плану. Подтверждение действует 5 минут и используется один раз.",
             12, muted, false
         ).apply { setPadding(0, dp(6), 0, dp(14)) })
         content.addView(action("‹ Назад к настройкам") { showSettingsHub() }, LinearLayout.LayoutParams(-1, dp(42)))
@@ -948,7 +948,7 @@ class MainActivity : Activity() {
         addDashboardCard("Аватар и голос", "Внешний вид MANA, голосовой ввод и плавающий аватар.", "Настроить аватар") { startActivity(Intent(this, ManaAvatarPreviewActivity::class.java)) }
         addDashboardCard("Память и приватность", "Локальная память, дневник и управление данными.", "Открыть память") { showMemory() }
         addDashboardCard("Интернет и интеграции", "Yandex, VK и необязательные облачные AI-провайдеры.", "Открыть интеграции") { startActivity(Intent(this, ManaIntegrationSettingsActivity::class.java)) }
-        addDashboardCard("Подтверждение действий Shogun", "Просмотр плана Brain и явное разрешение перед выполнением. Доступны диагностика, память, дневник и поиск незавершённых задач Life Manager.", "Открыть контроль действий") { showShogunApprovalScreen() }
+        addDashboardCard("Подтверждение действий Shogun", "Просмотр плана Brain и явное разрешение перед выполнением. Доступны диагностика, память, дневник, поиск незавершённых задач и подтверждаемое завершение одной задачи Life Manager.", "Открыть контроль действий") { showShogunApprovalScreen() }
         addDashboardCard("Безопасность Android", "Системные разрешения, блокировка экрана и защита устройства.", "Открыть безопасность") {
             startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
         }
