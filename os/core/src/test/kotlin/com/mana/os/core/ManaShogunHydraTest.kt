@@ -8,6 +8,65 @@ import kotlin.test.assertFailsWith
 import java.time.Instant
 
 class ManaShogunHydraTest {
+
+    @Test fun parallelShogunExecutesOnlyOptedInToolsAndKeepsResultOrder() {
+        val security = ManaSecurityService()
+        val capability = SecurityCapability("owner", "read-only", SecurityAction.READ)
+        security.grant(SecurityGrant(capability))
+        val hydra = ManaHydraRegistry(security)
+        hydra.register(object : ManaHydraTool {
+            override val id = "readonly.lookup"
+            override val capability = capability
+            override val parallelSafe = true
+            override fun execute(input: String): String {
+                Thread.sleep((3 - input.toInt()) * 10L)
+                return "value-$input"
+            }
+        })
+        val calls = (0..3).map { ManaHydraCall("readonly.lookup", "owner", it.toString(), DataSensitivity.PUBLIC) }
+        val report = kotlinx.coroutines.runBlocking {
+            ManaShogun(hydra).executeParallel(
+                ShogunTask("parallel-1", "independent lookups", calls),
+                ManaParallelWorkerPool(maxParallelism = 2)
+            )
+        }
+        assertTrue(report.completed)
+        assertEquals(listOf("value-0", "value-1", "value-2", "value-3"), report.results.map { it.output })
+        assertEquals(4, security.auditSnapshot().size)
+        assertTrue(security.auditSnapshot().all { it.effect == SecurityEffect.ALLOW })
+    }
+
+    @Test fun parallelShogunRejectsAnyToolNotExplicitlyMarkedSafe() {
+        val security = ManaSecurityService()
+        val capability = SecurityCapability("owner", "read-only", SecurityAction.READ)
+        security.grant(SecurityGrant(capability))
+        val hydra = ManaHydraRegistry(security)
+        var executions = 0
+        hydra.register(object : ManaHydraTool {
+            override val id = "readonly.lookup"
+            override val capability = capability
+            override val parallelSafe = true
+            override fun execute(input: String): String { executions++; return input }
+        })
+        hydra.register(object : ManaHydraTool {
+            override val id = "system.change"
+            override val capability = capability
+            override fun execute(input: String): String { executions++; return input }
+        })
+        val report = kotlinx.coroutines.runBlocking {
+            ManaShogun(hydra).executeParallel(
+                ShogunTask("parallel-2", "mixed safety", listOf(
+                    ManaHydraCall("readonly.lookup", "owner", "a", DataSensitivity.PUBLIC),
+                    ManaHydraCall("system.change", "owner", "b", DataSensitivity.PUBLIC)
+                )),
+                ManaParallelWorkerPool()
+            )
+        }
+        assertFalse(report.completed)
+        assertTrue(report.failure!!.contains("not declared parallel-safe"))
+        assertEquals(0, executions)
+    }
+
     @Test fun registeredToolIsNotCallableWithoutExplicitGrant() {
         val security = ManaSecurityService()
         var executions = 0
