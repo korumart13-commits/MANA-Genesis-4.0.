@@ -81,10 +81,10 @@ internal class ManaLifeReminderScheduler(context: Context) {
     fun sync(tasks: List<ManaLifeTask>) {
         tasks.forEach { task ->
             val uniqueName = uniqueWorkName(task.id)
-            if (task.completed || task.dueAt == null) {
+            val dueAt = task.dueAt
+            if (task.completed || dueAt == null) {
                 workManager.cancelUniqueWork(uniqueName)
             } else {
-                val dueAt = task.dueAt
                 val dueAtMillis = runCatching { dueAt.toEpochMilli() }.getOrNull()
                 if (dueAtMillis == null) {
                     workManager.cancelUniqueWork(uniqueName)
