@@ -180,3 +180,7 @@
 - [ ] Проверить корректное завершение workers при остановке Engine и отсутствие фоновых задач после отмены.
 - [ ] Провести Android device benchmarks по CPU/RAM/нагреву/батарее; не заявлять рост физической вычислительной мощности.
 - [ ] Статус текущего этапа: PARTIAL до интеграции с реальными сценариями Brain/Hydra и проверки на устройствах.
+
+- [ ] Shogun parallel mode is explicit; only Hydra tools declaring parallelSafe=true may run concurrently.
+- [ ] Every parallel Hydra invocation re-runs the ordinary security authorization/audit check; any unsafe tool fails the whole parallel request before execution.
+- [ ] Verify deterministic result ordering, per-call failure reporting and cancellation propagation; side-effecting tools remain serial unless a reviewed synchronization contract exists.
