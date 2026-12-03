@@ -22,6 +22,8 @@ import com.mana.os.core.ManaSystemCore
 import com.mana.os.core.ManaSystemContext
 import com.mana.os.core.ManaSystemModule
 import com.mana.os.core.ShogunPlanReport
+import com.mana.os.core.ShogunApprovalRequest
+import com.mana.os.core.ShogunPlanApprovalGate
 import com.mana.os.core.DeviceFacts
 import java.io.File
 
@@ -64,6 +66,7 @@ class ManaEngineAndroidRuntime(
     private val security = ManaSecurityService()
     private val hydra = ManaHydraRegistry(security)
     private val shogun = ManaShogun(hydra)
+    private val planApprovalGate = ShogunPlanApprovalGate()
     private val reasoning = ManaReasoningPort { request ->
         val result = brain.respondDetailed(
             prompt = request.prompt,
@@ -164,8 +167,12 @@ class ManaEngineAndroidRuntime(
         )
     )
 
-    /** Local Brain proposes a typed plan restricted to the currently registered Hydra catalog. */
-    suspend fun executeBrainPlannedTask(objective: String, principal: String = "owner"): ShogunPlanReport {
+    /** Brain prepares a typed plan; no Hydra tool executes before explicit owner confirmation. */
+    suspend fun prepareBrainPlannedTask(
+        objective: String,
+        principal: String = "owner"
+    ): ShogunApprovalRequest {
+        require(objective.isNotBlank() && objective.length <= 4_000)
         val registered = hydra.registeredTools()
         check(registered.isNotEmpty()) { "В Hydra пока нет зарегистрированных инструментов для планирования." }
         val catalog = registered.map { id ->
@@ -177,7 +184,18 @@ class ManaEngineAndroidRuntime(
             ShogunToolDescriptor(id, description)
         }
         val decomposer = ManaBrainShogunDecomposer(ManaBrainBridgePlanInference(brain), catalog, principal)
-        return runtime.executeDecomposedTask(objective, decomposer)
+        val plan = decomposer.decompose(objective)
+        require(plan.objective == objective) { "Planner returned a plan for a different objective" }
+        return planApprovalGate.prepare(plan)
+    }
+
+    /** Consumes a one-time, expiring owner approval before any planned tool is invoked. */
+    suspend fun approveAndExecuteBrainPlannedTask(
+        approvalId: String,
+        ownerConfirmed: Boolean
+    ): ShogunPlanReport {
+        val approvedPlan = planApprovalGate.approveAndConsume(approvalId, ownerConfirmed)
+        return runtime.executePlan(approvedPlan)
     }
 
     fun health(): ManaEngineHealth = runtime.health()
