@@ -186,6 +186,8 @@ assert '.addAction(android.R.drawable.checkbox_on_background, "Выполнен�
 assert 'ACTION_SNOOZE_ONE_HOUR' in life_reminders
 assert 'class ManaLifeReminderActionReceiver : BroadcastReceiver()' in life_reminder_actions
 assert 'goAsync()' in life_reminder_actions
+assert 'runCatching {' in life_reminder_actions
+assert 'pending.finish()' in life_reminder_actions
 assert 'snoozeOneHour(taskId)' in life_reminder_actions
 assert 'ACTION_SNOOZE_ONE_HOUR' in life_reminder_actions
 assert 'ACTION_CONFIRM_COMPLETE' in activity
