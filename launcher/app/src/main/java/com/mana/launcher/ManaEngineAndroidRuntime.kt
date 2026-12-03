@@ -8,6 +8,7 @@ import com.mana.os.core.ManaEngineRequest
 import com.mana.os.core.ManaEngineRuntime
 import com.mana.os.core.ManaHydraRegistry
 import com.mana.os.core.ManaMemoryService
+import com.mana.os.core.ManaDiaryService
 import com.mana.os.core.ManaMicroworldService
 import com.mana.os.core.ManaReasoningPort
 import com.mana.os.core.ManaReasoningRequest
@@ -34,6 +35,7 @@ class ManaEngineAndroidRuntime(
     context: Context,
     private val brain: ManaBrainBridge,
     memory: ManaMemoryService,
+    diary: ManaDiaryService,
     keyProvider: ManaAndroidKeyProvider
 ) : AutoCloseable {
     private val appContext = context.applicationContext
@@ -92,7 +94,9 @@ class ManaEngineAndroidRuntime(
         security.grant(SecurityGrant(SecurityCapability("owner", "device.capabilities", SecurityAction.READ)))
         // Personal memory remains read-only and can only be accessed through a reviewed Shogun plan.
         security.grant(SecurityGrant(SecurityCapability("owner", "memory.read", SecurityAction.READ)))
+        security.grant(SecurityGrant(SecurityCapability("owner", "diary.read", SecurityAction.READ)))
         hydra.register(ManaMemorySearchHydraTool(memory))
+        hydra.register(ManaDiarySearchHydraTool(diary))
         hydra.register(object : ManaHydraTool {
             override val id = "system.status"
             override val capability = SecurityCapability("owner", "system.status", SecurityAction.READ)
@@ -181,6 +185,7 @@ class ManaEngineAndroidRuntime(
                 "system.status" -> "Read-only current MANA Engine phase and Microworld status; input must be empty"
                 "device.capabilities" -> "Read-only Android API, product, ABI and processor information; input must be empty"
                 "memory.search" -> "Read-only search of the owner local encrypted memory; PERSONAL data; input is a short search query"
+                "diary.search" -> "Read-only search of the owner encrypted diary; PERSONAL data; input is a short search query"
                 else -> "Registered MANA capability: $id"
             }
             ShogunToolDescriptor(id, description)
