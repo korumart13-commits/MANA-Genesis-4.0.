@@ -46,7 +46,7 @@
 
 ### Локальный интеллект и провайдеры
 - [ ] Реальный локальный inference runtime, а не имитация загрузки модели.
-- [ ] LiteRT-LM как предусмотренный Android runtime; модель Gemma 4 E2B IT — кандидат, фактическая совместимость и производительность измеряются.
+- [ ] Существующий MANA Engine сохраняется как основной локальный движок; LiteRT-LM и Gemma 4 E2B IT не обязательны и допускаются только как необязательные адаптеры/модели после проверки лицензии, совместимости, производительности и согласия владельца.
 - [ ] Проверка модели: лицензия/условия, размер, SHA-256, атомарная установка, реальная загрузка и inference.
 - [ ] CPU fallback и GPU backend при поддержке; облегчённая модель для слабых устройств.
 - [ ] Офлайн-режим без обязательных облачных ключей.
@@ -97,6 +97,7 @@
 
 ### Платформа и прошивка
 - [ ] Универсальное приложение: базовая цель Android 10/API 29+; реальная поддержка по матрице API/ABI/OEM.
+- [ ] `launcher/app/build.gradle.kts` uses `minSdk = 29`; Gradle dependency resolution and compile must pass before this compatibility baseline is accepted.
 - [ ] Эмуляторная матрица API 29, 33, 36 и актуального target.
 - [ ] Физические тесты нескольких производителей/классов устройств; realme C85 4G / RMX5566 / Android 16 — приоритетный физический профиль; RMX5566RU/RE645F — runtime aliases, C85 5G исключён.
 - [ ] Отдельный AOSP track: manifest/revision, device tree, kernel/DTS/DTBO, vendor, VINTF/HAL, partitions, AVB, SELinux, recovery.
