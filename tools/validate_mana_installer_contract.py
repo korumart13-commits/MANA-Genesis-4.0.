@@ -323,6 +323,24 @@ assert "ManaResourceGovernor.snapshot(this)" in game_activity
 assert "getLaunchIntentForPackage(packageName)" in game_activity
 assert "не читает игровой экран" in game_activity
 
+# Vehicle diagnostics are restricted to safe read-only OBD-II Mode 01 PIDs.
+vehicle_activity = (root / "launcher/app/src/main/java/com/mana/launcher/ManaVehicleDiagnosticsActivity.kt").read_text()
+obd_protocol = (root / "launcher/app/src/main/java/com/mana/launcher/ManaObd2Protocol.kt").read_text()
+obd_test = (root / "launcher/app/src/test/java/com/mana/launcher/ManaObd2ProtocolTest.kt").read_text()
+assert ".ManaVehicleDiagnosticsActivity" in android_manifest
+assert "ManaVehicleDiagnosticsActivity" in activity
+assert "ManaVehicleDiagnosticsActivity" in recovery_hub
+assert "BLUETOOTH_CONNECT" in android_manifest
+assert "createRfcommSocketToServiceRecord(SPP_UUID)" in vehicle_activity
+assert "ManaObd2Protocol.isAllowedCommand(command)" in vehicle_activity
+assert "supportedPidsCommand" in vehicle_activity
+for pid in ("010C", "010D", "0105", "0142"):
+    assert pid in obd_protocol
+assert 'assertFalse(ManaObd2Protocol.isAllowedCommand("04"))' in obd_test
+assert 'assertFalse(ManaObd2Protocol.isAllowedCommand("03"))' in obd_test
+assert "Mode 01" in vehicle_activity
+assert "ECU write" in vehicle_activity
+
 diagnostics = (root / "launcher/app/src/main/java/com/mana/launcher/ManaDiagnosticsActivity.kt").read_text()
 assert "ManaDiagnosticsActivity" in activity and "ManaRecoveryHubActivity" in activity
 assert "ManaEngineProcessOwner.isRunning()" in diagnostics
