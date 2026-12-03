@@ -20,6 +20,8 @@ diary_tool = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaDiarySear
 diary_test = (ROOT / "launcher/app/src/test/java/com/mana/launcher/ManaDiarySearchHydraToolTest.kt").read_text()
 life_tool = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaLifeTaskSearchHydraTool.kt").read_text()
 life_test = (ROOT / "launcher/app/src/test/java/com/mana/launcher/ManaLifeTaskSearchHydraToolTest.kt").read_text()
+life_complete_tool = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaLifeTaskCompleteHydraTool.kt").read_text()
+life_complete_test = (ROOT / "launcher/app/src/test/java/com/mana/launcher/ManaLifeTaskCompleteHydraToolTest.kt").read_text()
 process_owner = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaEngineProcessOwner.kt").read_text()
 
 required_ids = {
@@ -119,6 +121,15 @@ assert 'EncryptedFileManaDiaryStore(File(filesDir, "mana/diary.bin")' not in act
 assert 'ManaLifeTaskSearchHydraTool(lifeManager)' in engine_runtime
 assert '"life.tasks.search" -> "Read-only search of pending owner Life Manager tasks; PERSONAL data; input is a short search query"' in engine_runtime
 assert 'life.tasks.search' in activity and 'Life Manager' in activity
+assert 'override val id: String = "life.tasks.complete"' in life_complete_tool
+assert 'SecurityCapability("owner", "life.tasks.write", SecurityAction.WRITE)' in life_complete_tool
+assert 'override val parallelSafe: Boolean = false' in life_complete_tool
+assert 'approvedByUser = true' in life_complete_tool
+assert 'life.tasks.complete' in life_complete_test
+assert 'life.tasks.write' in engine_runtime and 'SecurityAction.WRITE' in engine_runtime
+assert 'ManaLifeTaskCompleteHydraTool(lifeManager)' in engine_runtime
+assert '"life.tasks.complete" ->' in engine_runtime
+assert 'по отдельному подтверждённому плану' in activity
 assert 'android:name=".ManaEngineService"' in manifest
 service_tag = manifest.split('android:name=".ManaEngineService"', 1)[1].split(">", 1)[0]
 assert 'android:exported="false"' in service_tag, "MANA Engine Binder service must remain non-exported"
