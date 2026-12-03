@@ -90,15 +90,11 @@ class MainActivity : Activity() {
     private var appCategory = "Все"
     private var apps: List<ResolveInfo> = emptyList()
     private val voiceRequestCode = 4107
-    private val modelRequestCode = 4108
-    private val bundledModelFolderRequestCode = 4117
-    private val bundledModelArchiveRequestCode = 4118
     private val secureAccessRequestCode = 4114
     private lateinit var localRuntime: LocalModelRuntime
     private lateinit var cloudGateway: ManaCloudGateway
     private lateinit var yandexProvider: ManaYandexAiStudioProvider
     private lateinit var vkConnector: ManaVkReadOnlyConnector
-    private var modelCatalog: ManaModelCatalog? = null
     private var chatInput: EditText? = null
     private var chatOutput: TextView? = null
     private var modelStatus: TextView? = null
@@ -120,17 +116,6 @@ class MainActivity : Activity() {
     @Volatile private var setupStarted = false
     @Volatile private var setupRunning = false
     private var setupReport: ManaOneTapSetupCoordinator.Report? = null
-    @Volatile private var modelActivationInProgress = false
-    private val modelProgressHandler by lazy { android.os.Handler(mainLooper) }
-    private var modelProgressRunnable: Runnable? = null
-    private var modelDownloadReceiverRegistered = false
-    private val modelDownloadReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: android.content.Context?, intent: Intent?) {
-            if (intent?.action == DownloadManager.ACTION_DOWNLOAD_COMPLETE) {
-                activateCompletedModelDownload()
-            }
-        }
-    }
     private val manaEngineConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             val binder = service as? ManaEngineService.LocalBinder ?: return
@@ -328,11 +313,6 @@ class MainActivity : Activity() {
     override fun onPause() {
         activityResumed = false
         reconnectController?.cancel()
-        stopModelProgressUpdates()
-        if (modelDownloadReceiverRegistered) {
-            runCatching { unregisterReceiver(modelDownloadReceiver) }
-            modelDownloadReceiverRegistered = false
-        }
         super.onPause()
     }
 
@@ -377,7 +357,6 @@ class MainActivity : Activity() {
         if (uiInitialized) return
         uiInitialized = true
         contactIntelligence = ManaContactIntelligence(this)
-        modelCatalog = runCatching { ManaModelCatalog(this) }.getOrNull()
         diaryService = ManaEngineProcessOwner.diaryService()
         if (diaryService == null) showMessage("Дневник пока недоступен: сервис MANA Engine не предоставил общее хранилище.")
         lifeManager = ManaEngineProcessOwner.lifeManagerService()
@@ -525,8 +504,6 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        registerModelDownloadReceiver()
-        startModelProgressUpdates()
         activityResumed = true
         val setupPreferences = getSharedPreferences("mana.one_tap_setup", MODE_PRIVATE)
         val incompleteSetup = setupPreferences.getBoolean("setup_started", false) &&
@@ -545,7 +522,6 @@ class MainActivity : Activity() {
         if (avatarEnabled && (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this))) {
             startFloatingAvatarService()
         }
-        activateCompletedModelDownload()
     }
 
     private fun loadApps() {
@@ -1982,199 +1958,6 @@ class MainActivity : Activity() {
         renderEntries("")
     }
 
-    private fun chooseModelFile() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "*/*" }
-        startActivityForResult(intent, modelRequestCode)
-    }
-
-    /**
-     * The Ω distribution already contains Gemma. The owner selects the extracted
-     * package folder once; MANA finds the exact model file and performs verified
-     * activation itself, without asking the owner to locate/import a model file.
-     */
-    private fun chooseBundledModelFolder() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-        }
-        startActivityForResult(intent, bundledModelFolderRequestCode)
-    }
-
-    private fun chooseBundledModelArchive() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "application/zip"
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-        }
-        startActivityForResult(intent, bundledModelArchiveRequestCode)
-    }
-
-    /** Extracts only Gemma from the complete Ω ZIP; no manual unpacking or model-file selection. */
-    private fun importBundledModelArchive(uri: Uri) {
-        showMessage("Ищу и извлекаю Gemma из архива MANA Ω…")
-        Thread {
-            val directory = File(filesDir, "mana-models").apply { mkdirs() }
-            val target = File(directory, "selected-model.litertlm")
-            val temp = File.createTempFile("mana-gemma-", ".part", directory)
-            try {
-                require(directory.usableSpace >= ManaModelCatalog.MODEL_SIZE + 256L * 1024L * 1024L) {
-                    "Для Gemma требуется около 2,59 ГБ свободного места и дополнительный резерв."
-                }
-                val digest = MessageDigest.getInstance("SHA-256")
-                var copied = 0L
-                var found = false
-                val raw = contentResolver.openInputStream(uri) ?: error("Не удалось открыть ZIP-архив MANA Ω.")
-                ZipInputStream(BufferedInputStream(raw)).use { zip ->
-                    while (true) {
-                        val entry = zip.nextEntry ?: break
-                        if (!entry.isDirectory && entry.name.substringAfterLast('/') == ManaModelCatalog.MODEL_FILE) {
-                            found = true
-                            FileOutputStream(temp).use { fileOutput ->
-                                BufferedOutputStream(fileOutput).use { output ->
-                                    val buffer = ByteArray(1024 * 1024)
-                                    while (true) {
-                                        val count = zip.read(buffer)
-                                        if (count < 0) break
-                                        copied += count
-                                        require(copied <= ManaModelCatalog.MODEL_SIZE) { "Размер модели в архиве превышает ожидаемый." }
-                                        digest.update(buffer, 0, count)
-                                        output.write(buffer, 0, count)
-                                    }
-                                    output.flush()
-                                    fileOutput.fd.sync()
-                                }
-                            }
-                            zip.closeEntry()
-                            break
-                        }
-                        zip.closeEntry()
-                    }
-                }
-                require(found) { "В выбранном ZIP не найдена Gemma. Выбери полный архив MANA Ω." }
-                require(copied == ManaModelCatalog.MODEL_SIZE) {
-                    "Размер Gemma не совпадает с официальным: ожидалось ${ManaModelCatalog.MODEL_SIZE}, получено $copied."
-                }
-                val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
-                require(hash == OFFICIAL_GEMMA_4_E2B_SHA256) { "SHA-256 Gemma не совпал с официальным значением. Модель не установлена." }
-                Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-                File(directory, "selected-model.sha256").writeText("$hash  selected-model.litertlm\n")
-                runOnUiThread {
-                    modelStatus?.text = "Загружаю Gemma в LiteRT-LM…"
-                    localRuntime.load(target) { result ->
-                        runOnUiThread {
-                            result.onSuccess { name ->
-                                stopModelProgressUpdates()
-                                modelStatus?.text = "Локальная модель готова: $name"
-                                chatOutput?.text = "Gemma извлечена из комплекта MANA Ω и подключена к локальному MANA Brain."
-                                showMessage("Gemma найдена, проверена и подключена.")
-                            }.onFailure { error ->
-                                stopModelProgressUpdates()
-                                modelStatus?.text = "Ошибка запуска Gemma"
-                                chatOutput?.text = error.message ?: "Не удалось запустить локальную модель."
-                                showMessage("Модель проверена, но LiteRT-LM не смог её запустить: ${error.message}")
-                            }
-                        }
-                    }
-                }
-            } catch (error: Exception) {
-                runOnUiThread { showMessage("Не удалось извлечь Gemma из комплекта: ${error.message}") }
-            } finally {
-                if (temp.exists()) temp.delete()
-            }
-        }.start()
-    }
-
-    private fun importBundledModelFromFolder(treeUri: Uri) {
-        try {
-            contentResolver.takePersistableUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        } catch (_: SecurityException) {
-            // A temporary read grant is still valid for this immediate import.
-        }
-        showMessage("Ищу Gemma внутри комплекта MANA Ω…")
-        Thread {
-            try {
-                val root = DocumentFile.fromTreeUri(this, treeUri)
-                    ?: error("Android не предоставил доступ к выбранной папке.")
-                fun findModel(folder: DocumentFile, depth: Int): DocumentFile? {
-                    if (depth > 8) return null
-                    for (entry in folder.listFiles()) {
-                        if (entry.isFile && entry.name == ManaModelCatalog.MODEL_FILE) return entry
-                        if (entry.isDirectory) findModel(entry, depth + 1)?.let { return it }
-                    }
-                    return null
-                }
-                val model = findModel(root, 0)
-                    ?: error("В выбранной папке не найден ${ManaModelCatalog.MODEL_FILE}. Сначала распакуй единый архив MANA Ω.")
-                runOnUiThread { importModel(model.uri) }
-            } catch (error: Exception) {
-                runOnUiThread { showMessage("Не удалось найти Gemma в комплекте: ${error.message}") }
-            }
-        }.start()
-    }
-
-    private fun importModel(uri: Uri) {
-        showMessage("Импортирую файл модели…")
-        Thread {
-            try {
-                val directory = File(filesDir, "mana-models").apply { mkdirs() }
-                val target = File(directory, "selected-model.litertlm")
-                val temp = File.createTempFile("mana-model-", ".part", directory)
-                try {
-                    val freeBytes = directory.usableSpace
-                    require(freeBytes > 256L * 1024L * 1024L) { "Недостаточно свободного места: оставь не менее 256 МБ резерва." }
-                    val digest = MessageDigest.getInstance("SHA-256")
-                    var copied = 0L
-                    contentResolver.openInputStream(uri).use { raw ->
-                        requireNotNull(raw) { "Не удалось открыть файл." }
-                        DigestInputStream(BufferedInputStream(raw), digest).use { input ->
-                            FileOutputStream(temp).use { fileOutput ->
-                                BufferedOutputStream(fileOutput).use { output ->
-                                    val buffer = ByteArray(1024 * 1024)
-                                    while (true) {
-                                        val read = input.read(buffer)
-                                        if (read < 0) break
-                                        copied += read
-                                        require(copied <= 16L * 1024L * 1024L * 1024L) { "Файл модели превышает безопасный лимит импорта 16 ГБ." }
-                                        require(copied + 256L * 1024L * 1024L <= freeBytes) { "Недостаточно места для безопасного импорта модели." }
-                                        output.write(buffer, 0, read)
-                                    }
-                                    output.flush()
-                                    fileOutput.fd.sync()
-                                }
-                            }
-                        }
-                    }
-                    require(copied == ManaModelCatalog.MODEL_SIZE) { "Размер Gemma не совпадает с официальным: ожидалось ${ManaModelCatalog.MODEL_SIZE} байт, получено $copied." }
-                    val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
-                    require(hash == OFFICIAL_GEMMA_4_E2B_SHA256) {
-                        "Контрольная сумма не совпадает с официальной Gemma 4 E2B. Файл не установлен."
-                    }
-                    Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-                    File(directory, "selected-model.sha256").writeText("$hash  selected-model.litertlm\n")
-                } finally {
-                    if (temp.exists()) temp.delete()
-                }
-                runOnUiThread {
-                    modelStatus?.text = "Загружаю ${target.name}…"
-                    localRuntime.load(target) { result ->
-                        runOnUiThread {
-                            result.onSuccess { name ->
-                                stopModelProgressUpdates()
-                                modelStatus?.text = "Локальная модель готова: $name"
-                                chatOutput?.text = "MANA подключена к локальному движку LiteRT-LM. Можешь написать сообщение."
-                                showMessage("Локальная модель загружена.")
-                            }.onFailure { error ->
-                                stopModelProgressUpdates()
-                                modelStatus?.text = "Ошибка загрузки модели"
-                                chatOutput?.text = error.message ?: "Не удалось загрузить модель."
-                                showMessage("Не удалось запустить модель: ${error.message}")
-                            }
-                        }
-                    }
-                }
-            } catch (error: Exception) { runOnUiThread { showMessage("Ошибка импорта: ${error.message}") } }
-        }.start()
-    }
-
     private fun showYandexSettings() {
         showingDrawer = false
         search.setText("")
@@ -2358,96 +2141,6 @@ class MainActivity : Activity() {
         return markers.any(value::contains)
     }
 
-    /** Legacy model-download entrypoint intentionally disabled: Gemma is not a MANA dependency. */
-    private fun downloadOfficialModel() {
-        showMessage("Gemma не входит в обязательную конфигурацию MANA. MANA Engine Core работает без неё; локальный inference подключается отдельным совместимым провайдером.")
-    }
-
-    private fun startGemmaDownload(catalog: ManaModelCatalog) {
-        try {
-            val id = catalog.enqueueGemma4E2B(licenseAcknowledged = true)
-            if (id == -1L) {
-                activateCompletedModelDownload()
-                showMessage("Официальная модель проверена. Подключаю её к локальному движку…")
-            } else {
-                showMessage("Загрузка Gemma 4 E2B выполняется или возобновлена через Android Download Manager по Wi-Fi. Прогресс виден на экране MANA; после завершения MANA проверит SHA-256 и подключит модель автоматически.")
-                startModelProgressUpdates()
-                activateCompletedModelDownload()
-            }
-        } catch (error: Exception) {
-            showMessage("Не удалось начать загрузку: " + error.message)
-        }
-    }
-
-    private fun startModelProgressUpdates() {
-        if (modelProgressRunnable != null) return
-        val task = object : Runnable {
-            override fun run() {
-                val status = modelCatalog?.downloadProgressText()
-                if (status == null) {
-                    modelProgressRunnable = null
-                    return
-                }
-                modelStatus?.text = status
-                modelProgressHandler.postDelayed(this, 1000L)
-            }
-        }
-        modelProgressRunnable = task
-        modelProgressHandler.post(task)
-    }
-
-    private fun stopModelProgressUpdates() {
-        modelProgressRunnable?.let(modelProgressHandler::removeCallbacks)
-        modelProgressRunnable = null
-    }
-
-    private fun registerModelDownloadReceiver() {
-        if (modelDownloadReceiverRegistered) return
-        val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(modelDownloadReceiver, filter, android.content.Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("DEPRECATION")
-            registerReceiver(modelDownloadReceiver, filter)
-        }
-        modelDownloadReceiverRegistered = true
-    }
-
-    private fun activateCompletedModelDownload() {
-        val catalog = modelCatalog ?: return
-        synchronized(this) {
-            if (modelActivationInProgress) return
-            modelActivationInProgress = true
-        }
-        Thread {
-            var loadCallbackExpected = false
-            try {
-                val file = catalog.verifiedSavedModel() ?: catalog.verifyCompletedDownload()
-                if (file == null) {
-                    runOnUiThread { startModelProgressUpdates() }
-                } else {
-                    stopModelProgressUpdates()
-                    loadCallbackExpected = true
-                    localRuntime.load(file) { result ->
-                        synchronized(this) { modelActivationInProgress = false }
-                        runOnUiThread {
-                            result.onSuccess { name ->
-                                modelStatus?.text = "Официальная модель проверена и активна: " + name
-                                showMessage("Gemma 4 E2B прошла проверку SHA-256 и подключена к локальному MANA Brain.")
-                            }.onFailure { error ->
-                                modelStatus?.text = "Модель скачана, но не запустилась: " + error.message
-                                showMessage("LiteRT-LM не смог загрузить модель: " + error.message)
-                            }
-                        }
-                    }
-                }
-            } catch (error: Exception) {
-                runOnUiThread { showMessage("Проверка загрузки модели не пройдена: " + error.message) }
-            } finally {
-                if (!loadCallbackExpected) synchronized(this) { modelActivationInProgress = false }
-            }
-        }.start()
-    }
     private fun sendToLocalModel() {
         val prompt = chatInput?.text?.toString()?.trim().orEmpty()
         if (prompt.isBlank()) return
@@ -2701,15 +2394,6 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Android")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == modelRequestCode && resultCode == RESULT_OK) {
-            data?.data?.let(::importModel)
-        }
-        if (requestCode == bundledModelFolderRequestCode && resultCode == RESULT_OK) {
-            data?.data?.let(::importBundledModelFromFolder)
-        }
-        if (requestCode == bundledModelArchiveRequestCode && resultCode == RESULT_OK) {
-            data?.data?.let(::importBundledModelArchive)
-        }
         if (requestCode == voiceRequestCode && resultCode == RESULT_OK) {
             val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
             val target = voiceTarget
@@ -2856,8 +2540,6 @@ class MainActivity : Activity() {
     }
 
     companion object {
-        private const val OFFICIAL_GEMMA_4_E2B_SHA256 =
-            "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c"
         const val EXTRA_OPEN_AVATAR = "com.mana.launcher.OPEN_AVATAR_FROM_SYSTEM_ASSISTANT"
     }
 }
