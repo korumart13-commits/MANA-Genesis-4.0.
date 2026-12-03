@@ -157,6 +157,16 @@ class ManaEngineRuntimeTest {
         assertTrue(reasoner.lastRequest!!.sensitive)
     }
 
+    @Test fun engineExposesBoundedIndependentWorkAfterStartup() {
+        val fixture = fixture(FakeReasoner())
+        fixture.engine.start()
+        val results = runSuspend {
+            fixture.engine.executeIndependentWork(listOf(1, 2, 3)) { it * 10 }
+        }
+        assertEquals(listOf(10, 20, 30), results.map { it.value })
+        assertTrue(results.all { it.succeeded })
+    }
+
     @Test fun stopsSystemAndPersistsMicroworldPause() {
         val fixture = fixture(FakeReasoner())
         fixture.engine.start()
