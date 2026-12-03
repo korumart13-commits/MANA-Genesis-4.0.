@@ -182,8 +182,6 @@ class ManaEngineAndroidRuntime(
             ShogunToolDescriptor(id, description)
         }
         val decomposer = ManaBrainShogunDecomposer(ManaBrainBridgePlanInference(brain), catalog, principal)
-        val plan = decomposer.decompose(objective)
-        require(plan.objective == objective) { "Planner returned a plan for a different objective" }
         return runtime.prepareDecomposedTask(objective, decomposer)
     }
 
