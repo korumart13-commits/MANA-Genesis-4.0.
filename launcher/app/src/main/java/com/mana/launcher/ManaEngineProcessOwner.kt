@@ -23,6 +23,7 @@ object ManaEngineProcessOwner {
     @Volatile private var memory: ManaMemoryService? = null
     @Volatile private var diary: ManaDiaryService? = null
     @Volatile private var lifeManager: ManaLifeManagerService? = null
+    @Volatile private var lifeReminderScheduler: ManaLifeReminderScheduler? = null
     @Volatile private var cloud: ManaCloudGateway? = null
     @Volatile private var yandex: ManaYandexAiStudioProvider? = null
     @Volatile private var planner: ManaTaskPlanner? = null
@@ -229,6 +230,7 @@ object ManaEngineProcessOwner {
                     error
                 )
             }
+            lifeReminderScheduler = reminderScheduler
             inference = local
             cloud = cloudGateway
             yandex = yandexProvider
@@ -274,6 +276,11 @@ object ManaEngineProcessOwner {
     fun memoryService(): ManaMemoryService? = memory
     fun diaryService(): ManaDiaryService? = diary
     fun lifeManagerService(): ManaLifeManagerService? = lifeManager
+
+    fun refreshLifeReminders() {
+        val manager = lifeManager ?: return
+        lifeReminderScheduler?.sync(manager.list(includeCompleted = true))
+    }
     fun cloudGateway(): ManaCloudGateway? = cloud
     fun yandexProvider(): ManaYandexAiStudioProvider? = yandex
     fun taskPlanner(): ManaTaskPlanner? = planner
@@ -296,6 +303,7 @@ object ManaEngineProcessOwner {
         memory = null
         diary = null
         lifeManager = null
+        lifeReminderScheduler = null
         cloud = null
         yandex = null
         planner = null
