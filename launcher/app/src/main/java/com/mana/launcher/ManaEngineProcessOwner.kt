@@ -86,8 +86,12 @@ object ManaEngineProcessOwner {
     ) {
         Thread({
             val dolphin = DolphinLocalProvider()
-            val result = if (dolphin.isAvailable()) {
-                Result.success("Dolphin local provider reachable at 127.0.0.1:8080")
+            val result = if (runCatching {
+                dolphin.isAvailable() && kotlinx.coroutines.runBlocking {
+                    dolphin.generate("Проверка подключения MANA. Ответь только словом OK.")
+                }.isNotBlank()
+            }.getOrDefault(false)) {
+                Result.success("Dolphin local inference passed at 127.0.0.1:8080")
             } else {
                 Result.failure(
                     IllegalStateException(
