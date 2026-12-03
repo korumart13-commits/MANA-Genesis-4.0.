@@ -106,6 +106,7 @@ class MainActivity : Activity() {
     @Volatile private var voiceReady = false
     private var diaryService: ManaDiaryService? = null
     private var lifeManager: ManaLifeManagerService? = null
+    private var pendingLifeReminderIntent: Intent? = null
     private var memoryService: ManaMemoryService? = null
     private var plannerPlanRepository: ManaTaskPlanRepository? = null
     private var adaptiveKnowledgeService: com.mana.os.core.ManaAdaptiveKnowledgeService? = null
@@ -441,7 +442,9 @@ class MainActivity : Activity() {
         buildShell()
         showHome()
         openAvatarIfRequested(intent)
-        handleLifeReminderIntent(intent)
+        val reminderIntent = pendingLifeReminderIntent ?: intent
+        pendingLifeReminderIntent = null
+        handleLifeReminderIntent(reminderIntent)
         ManaEngineProcessOwner.ensureSavedModelLoaded(this) { result ->
             runOnUiThread {
                 result.onSuccess { name ->
@@ -469,6 +472,10 @@ class MainActivity : Activity() {
         if (action != ManaLifeReminderActions.ACTION_OPEN &&
             action != ManaLifeReminderActions.ACTION_CONFIRM_COMPLETE
         ) return
+        if (!uiInitialized) {
+            pendingLifeReminderIntent = Intent(source)
+            return
+        }
         val taskId = source.getStringExtra(ManaLifeReminderActions.EXTRA_TASK_ID)
             ?.takeIf { it.isNotBlank() && it.length <= 128 }
         source.action = null
