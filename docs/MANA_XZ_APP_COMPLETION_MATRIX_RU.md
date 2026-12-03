@@ -30,6 +30,9 @@ PR: #48 — локальный движок, универсальная наст
 | Приоритетная квалификация realme | профиль RMX5566 / Android 16 | Отдельный профиль, а не gate для запуска приложения; DEVICE ещё нужен |
 | Background supervisor | WorkManager и Genesis First Boot | SOURCE; Android/OEM может откладывать работу, требуется DEVICE |
 | Settings / Control Center | `ManaControlCenterActivity.kt`, Settings handoffs | PARTIAL: использует штатные панели Android, не подменяет системные переключатели |
+| Android Home role | `RoleManager.ROLE_HOME` request flow + fallback to Home Settings | SOURCE: system confirmation required; OEM/role availability and actual default-launch behavior need DEVICE check |
+| Android Voice Assistant role | `RoleManager.ROLE_ASSISTANT`, VoiceInteractionService + session opening avatar | SOURCE: role is opt-in; long-press gesture depends on OEM firmware and is not guaranteed |
+
 
 ## 2. MANA Brain, Engine и память
 
