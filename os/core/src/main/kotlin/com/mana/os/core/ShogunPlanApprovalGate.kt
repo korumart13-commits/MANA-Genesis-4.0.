@@ -46,6 +46,7 @@ class ShogunPlanApprovalGate(
     @Synchronized
     fun prepare(plan: ShogunExecutionPlan, now: Instant = Instant.now()): ShogunApprovalRequest {
         expire(now)
+        check(pending.size < MAX_PENDING) { "Too many pending Shogun approvals" }
         val id = UUID.randomUUID().toString()
         val expiresAt = now.plus(ttl)
         val fingerprint = fingerprint(plan)
@@ -114,5 +115,6 @@ class ShogunPlanApprovalGate(
     companion object {
         val DEFAULT_TTL: Duration = Duration.ofMinutes(5)
         val MAX_TTL: Duration = Duration.ofMinutes(15)
+        const val MAX_PENDING = 16
     }
 }
