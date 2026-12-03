@@ -67,6 +67,102 @@ class ManaShogunHydraTest {
         assertEquals(0, executions)
     }
 
+
+    @Test fun plannedIndependentSafeStepsRunInParallelAndAggregateById() {
+        val security = ManaSecurityService()
+        val capability = SecurityCapability("owner", "read-only", SecurityAction.READ)
+        security.grant(SecurityGrant(capability))
+        val hydra = ManaHydraRegistry(security)
+        hydra.register(object : ManaHydraTool {
+            override val id = "readonly.lookup"
+            override val capability = capability
+            override val parallelSafe = true
+            override fun execute(input: String): String {
+                Thread.sleep(25L)
+                return "result:$input"
+            }
+        })
+        val plan = ShogunExecutionPlan("plan-1", "gather independent facts", listOf(
+            ShogunPlannedCall("a", ManaHydraCall("readonly.lookup", "owner", "A", DataSensitivity.PUBLIC)),
+            ShogunPlannedCall("b", ManaHydraCall("readonly.lookup", "owner", "B", DataSensitivity.PUBLIC)),
+            ShogunPlannedCall("c", ManaHydraCall("readonly.lookup", "owner", "C", DataSensitivity.PUBLIC))
+        ))
+        val report = kotlinx.coroutines.runBlocking {
+            ManaShogun(hydra).executePlan(plan, ManaParallelWorkerPool(maxParallelism = 2), 2)
+        }
+        assertTrue(report.completed)
+        assertEquals(listOf("a", "b", "c"), report.completedSteps)
+        assertEquals(listOf("result:A", "result:B", "result:C"), report.resultsByStep.values.map { it.output })
+        assertEquals(3, security.auditSnapshot().size)
+    }
+
+    @Test fun plannedDependenciesRunOnlyAfterPrerequisitesComplete() {
+        val security = ManaSecurityService()
+        val capability = SecurityCapability("owner", "read-only", SecurityAction.READ)
+        security.grant(SecurityGrant(capability))
+        val hydra = ManaHydraRegistry(security)
+        val executionOrder = mutableListOf<String>()
+        hydra.register(object : ManaHydraTool {
+            override val id = "readonly.lookup"
+            override val capability = capability
+            override val parallelSafe = true
+            override fun execute(input: String): String {
+                synchronized(executionOrder) { executionOrder += input }
+                return input
+            }
+        })
+        val plan = ShogunExecutionPlan("plan-2", "dependent work", listOf(
+            ShogunPlannedCall("first", ManaHydraCall("readonly.lookup", "owner", "first", DataSensitivity.PUBLIC)),
+            ShogunPlannedCall("second", ManaHydraCall("readonly.lookup", "owner", "second", DataSensitivity.PUBLIC), listOf("first")),
+            ShogunPlannedCall("third", ManaHydraCall("readonly.lookup", "owner", "third", DataSensitivity.PUBLIC), listOf("second"))
+        ))
+        val report = kotlinx.coroutines.runBlocking {
+            ManaShogun(hydra).executePlan(plan, ManaParallelWorkerPool(), 2)
+        }
+        assertTrue(report.completed)
+        assertEquals(listOf("first", "second", "third"), executionOrder)
+    }
+
+    @Test fun plannedUnsafeStepsAreSerializedEvenWhenIndependent() {
+        val security = ManaSecurityService()
+        val capability = SecurityCapability("owner", "state.write", SecurityAction.WRITE)
+        security.grant(SecurityGrant(capability))
+        val hydra = ManaHydraRegistry(security)
+        var active = 0
+        var maxActive = 0
+        hydra.register(object : ManaHydraTool {
+            override val id = "state.update"
+            override val capability = capability
+            override fun execute(input: String): String {
+                synchronized(this) { active++; maxActive = maxOf(maxActive, active) }
+                Thread.sleep(15L)
+                synchronized(this) { active-- }
+                return input
+            }
+        })
+        val plan = ShogunExecutionPlan("plan-3", "serialized updates", listOf(
+            ShogunPlannedCall("one", ManaHydraCall("state.update", "owner", "1", DataSensitivity.PUBLIC)),
+            ShogunPlannedCall("two", ManaHydraCall("state.update", "owner", "2", DataSensitivity.PUBLIC))
+        ))
+        val report = kotlinx.coroutines.runBlocking {
+            ManaShogun(hydra).executePlan(plan, ManaParallelWorkerPool(), 2)
+        }
+        assertTrue(report.completed)
+        assertEquals(1, maxActive)
+    }
+
+    @Test fun invalidCyclicPlanIsRejectedBeforeExecution() {
+        var executions = 0
+        val error = assertFailsWith<IllegalArgumentException> {
+            ShogunExecutionPlan("plan-4", "cycle", listOf(
+                ShogunPlannedCall("one", ManaHydraCall("readonly.lookup", "owner", "1"), listOf("two")),
+                ShogunPlannedCall("two", ManaHydraCall("readonly.lookup", "owner", "2"), listOf("one"))
+            ))
+        }
+        assertTrue(error.message!!.contains("Cyclic"))
+        assertEquals(0, executions)
+    }
+
     @Test fun registeredToolIsNotCallableWithoutExplicitGrant() {
         val security = ManaSecurityService()
         var executions = 0
