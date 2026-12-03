@@ -166,6 +166,7 @@ class MainActivity : Activity() {
     private val notificationsPermissionRequestCode = 4113
     private val assistantRoleRequestCode = 4115
     private val callScreeningRoleRequestCode = 4116
+    private val homeRoleRequestCode = 4117
     private lateinit var contactIntelligence: ManaContactIntelligence
 
     private fun startFloatingAvatarService() {
@@ -826,6 +827,27 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun requestHomeRole() {
+        if (Build.VERSION.SDK_INT < 29) {
+            openHomeAppSettings()
+            return
+        }
+        val manager = getSystemService(RoleManager::class.java)
+        if (!manager.isRoleAvailable(RoleManager.ROLE_HOME)) {
+            openHomeAppSettings()
+            showMessage("На этой прошивке Android роль HOME недоступна; выбери MANA на штатном экране главного приложения.")
+            return
+        }
+        if (manager.isRoleHeld(RoleManager.ROLE_HOME)) {
+            showMessage("MANA уже выбрана главным экраном Android.")
+            return
+        }
+        startActivityForResult(
+            manager.createRequestRoleIntent(RoleManager.ROLE_HOME),
+            homeRoleRequestCode
+        )
+    }
+
 
     /**
      * Owner-facing review screen for Brain -> Shogun plans.
@@ -992,6 +1014,12 @@ class MainActivity : Activity() {
         })
         addDashboardCard("MANA Brain и Engine", "Состояние ядра, памяти, маршрутизации и доступных локальных провайдеров.", "Открыть помощника") { toggleAvatarPanel() }
         addDashboardCard("Аватар и голос", "Внешний вид MANA, голосовой ввод и плавающий аватар.", "Настроить аватар") { startActivity(Intent(this, ManaAvatarPreviewActivity::class.java)) }
+        addDashboardCard("Системный ассистент MANA", "Назначить MANA цифровым ассистентом Android для поддерживаемого системного вызова и голосовой панели.", "Назначить") {
+            requestAssistantRole()
+        }
+        addDashboardCard("Главный экран MANA", "Выбрать MANA как основной launcher Android через системный диалог.", "Сделать главным") {
+            requestHomeRole()
+        }
         addDashboardCard("Память и приватность", "Локальная память, дневник и управление данными.", "Открыть память") { showMemory() }
         addDashboardCard("Интернет и интеграции", "Yandex, VK и необязательные облачные AI-провайдеры.", "Открыть интеграции") { startActivity(Intent(this, ManaIntegrationSettingsActivity::class.java)) }
         addDashboardCard("Подтверждение действий Shogun", "Просмотр плана Brain и явное разрешение перед выполнением. Доступны диагностика, память, дневник, поиск незавершённых задач и подтверждаемое завершение одной задачи Life Manager.", "Открыть контроль действий") { showShogunApprovalScreen() }
@@ -2640,6 +2668,16 @@ class MainActivity : Activity() {
             } else {
                 "Роль системного ассистента не была предоставлена."
             })
+        }
+        if (requestCode == homeRoleRequestCode && Build.VERSION.SDK_INT >= 29) {
+            val roleManager = getSystemService(RoleManager::class.java)
+            showMessage(
+                if (roleManager.isRoleHeld(RoleManager.ROLE_HOME)) {
+                    "MANA выбрана главным экраном Android."
+                } else {
+                    "Роль HOME не была предоставлена; текущий лаунчер не изменён."
+                }
+            )
         }
         if (requestCode == callScreeningRoleRequestCode && Build.VERSION.SDK_INT >= 29) {
             val roleManager = getSystemService(RoleManager::class.java)
