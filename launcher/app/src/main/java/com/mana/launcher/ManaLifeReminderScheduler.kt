@@ -36,7 +36,9 @@ internal class ManaLifeReminderScheduler(context: Context) {
         val manager = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "MANA — напоминания о задачах", NotificationManager.IMPORTANCE_DEFAULT)
+                NotificationChannel(CHANNEL_ID, "MANA — напоминания о задачах", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = "Локальные уведомления о сроках и повторные напоминания по незавершённым задачам"
+                }
             )
         }
     }
