@@ -228,3 +228,12 @@
 - [ ] Enforce and test Binder caller UID at the approval boundary.
 - [ ] Verify install/launch on Android API 29, 33 and 36 emulators and the target realme device.
 - Current implementation remains diagnostic-only; no side-effecting tools are registered.
+
+
+### Дополнение: проверка UID для Binder Shogun (2026-12-03)
+- [x] Перед подготовкой плана и исполнением Shogun Binder сверяет `Binder.getCallingUid()` с `Process.myUid()` и отклоняет другой UID через `SecurityException`.
+- [x] Сервис `ManaEngineService` остаётся `android:exported="false"`; UID-проверка добавлена как дополнительная защита, а не замена приватности компонента.
+- [x] Добавлен Android instrumentation test для совпадающего UID, чужого UID и проверки, что сервис не экспортирован.
+- [x] Source validator проверяет наличие UID guard и тестов.
+- [ ] Выполнение instrumentation test на эмуляторах API 29/33/36 и физическом RMX5566 ещё не подтверждено.
+- [ ] Android Gradle compile/APK сборка по этому коммиту ещё не подтверждены.
