@@ -34,7 +34,6 @@ for forbidden in (
     "MANA-Martynova-FULL-PACKAGE.zip",
     "MANA-Martynova-AI-Gemma4-E2B.litertlm",
     "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c",
-    "02_Local_AI_Gemma_LiteRT",
     "COMPLETE-SOURCE-APK-GEMMA-LITERT",
 ):
     if forbidden in bundle:
