@@ -11,8 +11,8 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
@@ -23,7 +23,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Schedules local, best-effort deadline notifications. WorkManager persists work across process
- * death and reboot; Android may defer delivery under Doze/battery restrictions.
+ * death and reboot. A pending task repeats every 24 hours after its deadline until completed,
+ * rescheduled or cleared; Android may defer delivery under Doze/battery restrictions.
  */
 internal class ManaLifeReminderScheduler(context: Context) {
     private val appContext = context.applicationContext
@@ -48,7 +49,7 @@ internal class ManaLifeReminderScheduler(context: Context) {
                 val delay = runCatching { Duration.between(Instant.now(), dueAt).toMillis() }
                     .getOrDefault(Long.MAX_VALUE)
                     .coerceAtLeast(0L)
-                val request = OneTimeWorkRequestBuilder<ManaLifeReminderWorker>()
+                val request = PeriodicWorkRequestBuilder<ManaLifeReminderWorker>(24, TimeUnit.HOURS)
                     .setInitialDelay(delay, TimeUnit.MILLISECONDS)
                     .setInputData(
                         workDataOf(
@@ -58,7 +59,7 @@ internal class ManaLifeReminderScheduler(context: Context) {
                         )
                     )
                     .build()
-                workManager.enqueueUniqueWork(uniqueName, ExistingWorkPolicy.REPLACE, request)
+                workManager.enqueueUniquePeriodicWork(uniqueName, ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE, request)
             }
         }
     }
@@ -78,6 +79,7 @@ internal class ManaLifeReminderWorker(
         val title = inputData.getString(KEY_TITLE)?.takeIf { it.isNotBlank() } ?: return Result.failure()
         val dueAt = inputData.getLong(KEY_DUE_AT, -1L)
         if (dueAt < 0L) return Result.failure()
+        if (System.currentTimeMillis() < dueAt) return Result.success()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.POST_NOTIFICATIONS) !=
