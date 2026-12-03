@@ -68,6 +68,15 @@ for wallpaper_source in (wallpaper_studio, wallpaper_worker):
 assert "PeriodicWorkRequestBuilder<ManaWallpaperWorker>" in wallpaper_studio
 assert "coerceIn(15, 180)" in wallpaper_studio
 assert "coerceIn(15, 180)" in wallpaper_worker
+# The base MANA Engine must never launch a Gemma license/download flow on first run.
+assert "Gemma 4 E2B уже включена в единый архив" not in activity
+assert "downloadOfficialModel()" not in activity[activity.index("override fun onCreate"):activity.index("override fun onNewIntent")]
+assert "MANA Engine Core готов" in (root / "launcher/app/src/main/java/com/mana/launcher/ManaEngineProcessOwner.kt").read_text()
+assert "DolphinLocalProvider" in (root / "launcher/app/src/main/java/com/mana/launcher/ManaEngineProcessOwner.kt").read_text()
+assert "ОТКРЫТЬ 3D-АВАТАР" in activity
+assert "SceneView(" in avatar_studio and "rememberModelInstance" in avatar_studio
+assert "mana_avatar_genesis.gltf" in (root / "launcher/app/src/main/java/com/mana/launcher/ManaAvatarAssetSelector.kt").read_text()
+
 for required in (
     "MANA AVATAR STUDIO",
     "avatar_outfit_index",
