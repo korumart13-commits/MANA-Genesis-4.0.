@@ -140,6 +140,22 @@ class ManaEngineRuntime(
         return shogun.executeParallel(task, parallelWorkers, decision.workers)
     }
 
+    /**
+     * Ask the Brain planner for a typed plan, validate it, then execute dependency waves.
+     * Planning alone never grants tool permissions; Hydra authorizes every actual call.
+     */
+    suspend fun executeDecomposedTask(
+        objective: String,
+        decomposer: ShogunTaskDecomposer
+    ): ShogunPlanReport {
+        check(engineState == ManaEngineState.READY) { "MANA Engine is not ready" }
+        require(objective.isNotBlank() && objective.length <= 4_000)
+        val plan = decomposer.decompose(objective)
+        require(plan.objective == objective) { "Planner returned a plan for a different objective" }
+        val decision = currentParallelismDecision()
+        return shogun.executePlan(plan, parallelWorkers, decision.workers)
+    }
+
     /** Returns the current bounded worker decision; missing telemetry fails closed to one worker. */
     fun currentParallelismDecision(): ManaParallelismDecision {
         val snapshot = try {
