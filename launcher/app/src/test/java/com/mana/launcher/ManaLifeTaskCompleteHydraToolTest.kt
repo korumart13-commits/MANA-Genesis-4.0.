@@ -35,6 +35,7 @@ class ManaLifeTaskCompleteHydraToolTest {
         val manager = ManaLifeManagerService(MemoryTaskStore())
         val tool = ManaLifeTaskCompleteHydraTool(manager)
         assertThrows(IllegalArgumentException::class.java) { tool.execute(" ") }
+        assertThrows(IllegalArgumentException::class.java) { tool.execute("{invalid-json") }
         assertThrows(IllegalArgumentException::class.java) { tool.execute("""{"taskId":4}""") }
         assertThrows(IllegalArgumentException::class.java) { tool.execute("""{"taskId":"missing"}""") }
         val task = manager.add("Однократная задача")
