@@ -313,6 +313,16 @@ assert "Intent.createChooser" in minecraft_activity
 assert "world-side Script API prototype" in minecraft_activity
 # The phone-to-world live bridge remains deliberately not advertised as complete.
 
+# Read-only Game Intelligence monitors foreground applications and device resources.
+game_activity = (root / "launcher/app/src/main/java/com/mana/launcher/ManaGameIntelligenceActivity.kt").read_text()
+assert ".ManaGameIntelligenceActivity" in android_manifest
+assert "ManaGameIntelligenceActivity" in activity
+assert "ManaGameSessionMonitor" in game_activity
+assert "Settings.ACTION_USAGE_ACCESS_SETTINGS" in game_activity
+assert "ManaResourceGovernor.snapshot(this)" in game_activity
+assert "getLaunchIntentForPackage(packageName)" in game_activity
+assert "не читает игровой экран" in game_activity
+
 # Release lane intentionally emits the source archive and APK artifacts separately.
 assert "MANA-Martynova-FULL-PACKAGE.zip" not in workflow
 
