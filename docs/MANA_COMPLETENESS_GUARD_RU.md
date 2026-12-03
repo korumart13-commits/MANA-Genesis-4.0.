@@ -192,3 +192,10 @@
 - [ ] Android adapter `ManaAndroidResourceSnapshotProvider` is wired into the Engine composition root; verify RAM, Android thermal status, battery saver/level/charging and process CPU sampling on device.
 - [ ] Confirm CPU metric is process-local (not total device CPU) and first/failed samples fail closed; do not describe it as a system-wide CPU monitor.
 - [ ] Run launcher Gradle tests and Android emulator matrix after telemetry integration; perform a physical RMX5566 thermal/battery benchmark before enabling sustained higher concurrency.
+
+- [ ] Brain emits only typed Shogun plan steps with stable IDs and explicit dependencies; no generated source, shell, or arbitrary scripts.
+- [ ] Plan validation rejects duplicate IDs, unknown dependencies, cycles, and oversized plans before any tool executes.
+- [ ] Independent waves run concurrently only when every Hydra tool opts into `parallelSafe`; unsafe/mixed waves serialize.
+- [ ] Each step re-enters Hydra authorization and audit; a failed step stops subsequent dependency waves and cancellation propagates.
+- [ ] Add/maintain tests for parallel aggregation, dependency order, unsafe serialization, invalid cycles, authorization denial, and failure handling.
+- [ ] Connect a real Brain planner adapter to the typed decomposer port; do not mark natural-language decomposition complete until that adapter is integrated and exercised.
