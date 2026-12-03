@@ -20,7 +20,11 @@ internal class ManaLifeTaskCompleteHydraTool(
 
     override fun execute(input: String): String {
         require(input.length <= MAX_INPUT_CHARS) { "life.tasks.complete input is too long" }
-        val root = JsonParser.parseString(input)
+        val root = try {
+            JsonParser.parseString(input)
+        } catch (error: RuntimeException) {
+            throw IllegalArgumentException("Invalid task completion JSON", error)
+        }
         require(root.isJsonObject) { "Expected a JSON object with taskId" }
         val taskIdElement = root.asJsonObject.get("taskId")
         require(taskIdElement != null && taskIdElement.isJsonPrimitive && taskIdElement.asJsonPrimitive.isString) {
