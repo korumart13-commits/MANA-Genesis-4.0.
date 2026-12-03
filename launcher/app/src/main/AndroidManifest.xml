@@ -100,6 +100,7 @@
         <activity android:name=".ManaAppUpdateActivity" android:exported="false" />
         <activity android:name=".ManaMinecraftCompanionActivity" android:exported="false" />
         <activity android:name=".ManaGameIntelligenceActivity" android:exported="false" />
+        <activity android:name=".ManaVehicleDiagnosticsActivity" android:exported="false" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
