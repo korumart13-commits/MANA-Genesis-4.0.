@@ -1706,7 +1706,8 @@ class MainActivity : Activity() {
         }
         content.addView(input, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
         var selectedDueAt: Instant? = null
-        val dueButton = action("Срок: не задан") {
+        lateinit var dueButton: TextView
+        dueButton = action("Срок: не задан") {
             val now = Calendar.getInstance()
             DatePickerDialog(this, { _, year, month, day ->
                 val date = Calendar.getInstance().apply {
