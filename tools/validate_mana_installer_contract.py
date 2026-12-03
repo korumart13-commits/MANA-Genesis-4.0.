@@ -11,7 +11,6 @@ import subprocess
 root = Path(__file__).resolve().parents[1]
 activity = (root / "launcher/app/src/main/java/com/mana/launcher/MainActivity.kt").read_text()
 coordinator = (root / "launcher/app/src/main/java/com/mana/launcher/ManaOneTapSetupCoordinator.kt").read_text()
-catalog = (root / "launcher/app/src/main/java/com/mana/launcher/ManaModelCatalog.kt").read_text()
 setup_doc = (root / "launcher/LOCAL_MODEL_SETUP.md").read_text()
 wallpaper_studio = (root / "launcher/app/src/main/java/com/mana/launcher/ManaWallpaperStudioActivity.kt").read_text()
 wallpaper_worker = (root / "launcher/app/src/main/java/com/mana/launcher/ManaWallpaperWorker.kt").read_text()
@@ -31,14 +30,13 @@ default_settings = json.loads((root / "distribution/Ω/config/default-settings.j
 for required in (
     '"УСТАНОВИТЬ MANA XZ"',
     '"ПРОДОЛЖИТЬ УСТАНОВКУ MANA XZ"',
-    "DownloadManager.ACTION_DOWNLOAD_COMPLETE",
-    "registerModelDownloadReceiver()",
-    "activateCompletedModelDownload()",
-    "startModelProgressUpdates()",
+    "ManaOneTapSetupCoordinator(applicationContext).run()",
     "initializeUiAfterEngineConnected()",
     "startManaOneTapSetup()",
 ):
     assert required in activity, f"Installer UI/flow missing: {required}"
+
+assert "DownloadManager" not in activity, "Legacy automatic model-download flow must stay out of base setup"
 
 for required in (
     'Build.MANUFACTURER.equals("realme", ignoreCase = true)',
@@ -51,8 +49,12 @@ assert "Build.FINGERPRINT.startsWith" not in coordinator
 assert "Build.DEVICE.equals" not in coordinator
 assert "Build.PRODUCT.equals" not in coordinator
 
-# Model catalog is an optional adapter. The base app must remain installable without model weights.
-assert "ModelArtifactIntegrity.matches" in catalog
+# Local generative inference is optional: no model catalog/download is required for base setup.
+assert not (root / "launcher/app/src/main/java/com/mana/launcher/ManaModelCatalog.kt").exists()
+engine_owner = (root / "launcher/app/src/main/java/com/mana/launcher/ManaEngineProcessOwner.kt").read_text()
+assert "DolphinLocalProvider" in engine_owner
+assert "Gemma не требуется" in engine_owner
+assert "LocalModelRuntime(" in engine_owner
 
 assert "УСТАНОВИТЬ MANA XZ" in setup_doc
 assert "Termux" in requirements
