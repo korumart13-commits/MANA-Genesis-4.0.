@@ -10,6 +10,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.Binder
+import android.os.Process
 import com.mana.brain.ManaCapabilityStatus
 import com.mana.brain.ManaTaskPlan
 import com.mana.brain.ManaPlannerRequest
@@ -20,21 +21,29 @@ import com.mana.brain.ManaPlannerRequest
  */
 class ManaEngineService : Service() {
     inner class LocalBinder : Binder() {
+        private fun enforceOwnerProcess() {
+            ManaBinderCallerGuard.enforceSameApp(Binder.getCallingUid(), Process.myUid())
+        }
+
         fun isInitialized(): Boolean = ManaEngineProcessOwner.isPrepared() && ManaEngineProcessOwner.isInstalled()
         fun isReady(): Boolean = ManaEngineProcessOwner.isRunning()
         fun parallelismStatus(): com.mana.os.core.ManaParallelismDecision? =
             ManaEngineProcessOwner.engineRuntime()?.currentParallelismDecision()
-        suspend fun prepareBrainPlannedTask(objective: String): com.mana.os.core.ShogunApprovalRequest =
-            checkNotNull(ManaEngineProcessOwner.engineRuntime()) { "MANA Engine is not initialized" }
+        suspend fun prepareBrainPlannedTask(objective: String): com.mana.os.core.ShogunApprovalRequest {
+            enforceOwnerProcess()
+            return checkNotNull(ManaEngineProcessOwner.engineRuntime()) { "MANA Engine is not initialized" }
                 .prepareBrainPlannedTask(objective)
+        }
 
         /** The UI must call this only after the owner has reviewed and confirmed the displayed plan. */
         suspend fun approveAndExecuteBrainPlannedTask(
             approvalId: String,
             ownerConfirmed: Boolean
-        ): com.mana.os.core.ShogunPlanReport =
-            checkNotNull(ManaEngineProcessOwner.engineRuntime()) { "MANA Engine is not initialized" }
+        ): com.mana.os.core.ShogunPlanReport {
+            enforceOwnerProcess()
+            return checkNotNull(ManaEngineProcessOwner.engineRuntime()) { "MANA Engine is not initialized" }
                 .approveAndExecuteBrainPlannedTask(approvalId, ownerConfirmed)
+        }
         fun capabilitySnapshot(): List<ManaCapabilityStatus> = capabilityRuntime.snapshot()
         suspend fun createTaskPlan(
             task: String,
