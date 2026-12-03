@@ -1,6 +1,7 @@
 package com.mana.launcher
 
 import android.app.Activity
+import android.bluetooth.BluetoothManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -116,6 +117,12 @@ class ManaDiagnosticsActivity : Activity() {
         val assistantRoleHeld = roleManager?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true
         val homeRoleHeld = roleManager?.isRoleHeld(RoleManager.ROLE_HOME) == true
         val callRoleHeld = roleManager?.isRoleHeld(RoleManager.ROLE_CALL_SCREENING) == true
+        val bluetoothPermissionGranted = Build.VERSION.SDK_INT < 31 ||
+            checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+        val bluetoothAdapter = runCatching { getSystemService(BluetoothManager::class.java)?.adapter }.getOrNull()
+        val pairedBluetoothCount = if (bluetoothPermissionGranted) {
+            runCatching { bluetoothAdapter?.bondedDevices?.size }.getOrNull()
+        } else null
         val onDeviceSpeechAvailable = Build.VERSION.SDK_INT >= 31 &&
             runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(this) }.getOrDefault(false)
         val modules = listOf(
@@ -191,6 +198,19 @@ class ManaDiagnosticsActivity : Activity() {
                 if (callRoleHeld) "PARTIAL" else "NEEDS_DEVICE_TEST",
                 if (callRoleHeld) "Android Call Screening role is assigned. Calls are passed through; auto-answer, delay, recording and transcript are not implemented."
                 else "Call Screening is not assigned; unknown-caller notifications are inactive until owner selects MANA in Android."
+            ),
+            ManaDiagnosticModule(
+                "vehicle_obd2",
+                when {
+                    bluetoothAdapter == null -> "BLOCKED"
+                    !bluetoothPermissionGranted -> "NEEDS_DEVICE_TEST"
+                    else -> "PARTIAL"
+                },
+                when {
+                    bluetoothAdapter == null -> "Bluetooth adapter unavailable; OBD-II Bluetooth Classic SPP cannot be used."
+                    !bluetoothPermissionGranted -> "Android 12+ Nearby Devices permission is not granted; OBD-II paired adapter list is not read."
+                    else -> "Bluetooth available; paired devices: ${pairedBluetoothCount ?: "unknown"}. Standard read-only ELM327 Mode 01 monitor is present; compatible adapter and live sensor data still need physical test."
+                }
             ),
             ManaDiagnosticModule(
                 "app_update",
