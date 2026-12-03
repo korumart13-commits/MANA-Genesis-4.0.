@@ -488,3 +488,7 @@ MANA должна уметь улучшать собственный проек�
 - Binder доступен через внутреннюю службу приложения с android:exported=false.
 - Статус: экран и вызовы Binder реализованы в исходниках; UI instrumentation test, Binder caller UID assertion и реальный Android install/launch ещё не подтверждены CI.
 - Встроенный каталог остаётся только read-only диагностическим.
+
+
+## Дополнение: защита Shogun Binder по UID (2026-12-03)
+В `ManaEngineService.LocalBinder` методы подготовки и подтверждения плана проверяют UID вызывающего Binder-процесса относительно UID приложения. Вызов с другим UID завершается `SecurityException`. Сам сервис остаётся закрытым через `android:exported="false"`. Добавлен Android instrumentation test на совпадающий/чужой UID и приватность сервиса, а также source validator. Это defense-in-depth для локального Binder, не механизм привилегий Android и не доказательство успешного запуска на устройстве. Эмуляторные/API и физические тесты пока ожидают выполнения CI.
