@@ -77,6 +77,15 @@ jobs:
           grep -F 'project(":brain").projectDir = file("../engine/mana-brain")' launcher/settings.gradle.kts
           grep -F 'implementation(project(":brain"))' launcher/app/build.gradle.kts
           test ! -e launcher/app/src/main/java/com/mana/brain/ManaBrain.kt
+      - name: Verify Android 10 minimum SDK baseline
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          gradle = Path("launcher/app/build.gradle.kts").read_text()
+          match = re.search(r"\\bminSdk\\s*=\\s*(\\d+)", gradle)
+          assert match and int(match.group(1)) == 29, "MANA launcher must target Android 10/API 29+"
+          PY
       - name: Validate MANA Engine service ownership boundaries
         run: |
           python3 - <<'PY'
