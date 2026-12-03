@@ -92,6 +92,7 @@ class MainActivity : Activity() {
     private var diaryService: ManaDiaryService? = null
     private var lifeManager: ManaLifeManagerService? = null
     private var pendingLifeReminderIntent: Intent? = null
+    private var pendingOpenReceptionist = false
     private var memoryService: ManaMemoryService? = null
     private var plannerPlanRepository: ManaTaskPlanRepository? = null
     private var adaptiveKnowledgeService: com.mana.os.core.ManaAdaptiveKnowledgeService? = null
@@ -423,6 +424,11 @@ class MainActivity : Activity() {
         val reminderIntent = pendingLifeReminderIntent ?: intent
         pendingLifeReminderIntent = null
         handleLifeReminderIntent(reminderIntent)
+        if (pendingOpenReceptionist || intent?.action == ManaCallScreeningService.ACTION_OPEN_RECEPTIONIST) {
+            pendingOpenReceptionist = false
+            intent?.action = null
+            showSmartReceptionist()
+        }
         // Model bootstrap is deliberately not automatic. MANA Engine core starts without Gemma;
         // optional local inference providers are probed on demand and never trigger model downloads.
     }
@@ -431,6 +437,17 @@ class MainActivity : Activity() {
         setIntent(intent)
         openAvatarIfRequested(intent)
         handleLifeReminderIntent(intent)
+        handleCallScreeningIntent(intent)
+    }
+
+    private fun handleCallScreeningIntent(source: Intent?) {
+        if (source?.action != ManaCallScreeningService.ACTION_OPEN_RECEPTIONIST) return
+        source.action = null
+        if (!uiInitialized) {
+            pendingOpenReceptionist = true
+            return
+        }
+        showSmartReceptionist()
     }
 
     private fun handleLifeReminderIntent(source: Intent?) {
