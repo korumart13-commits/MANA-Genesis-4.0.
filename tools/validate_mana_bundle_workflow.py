@@ -20,7 +20,7 @@ required_bundle = (
     "BUILD_ORIGIN.txt",
     "SHA256SUMS.txt",
     "com.mana.launcher",
-    "apksigner verify",
+    '"$APKSIGNER" verify',
     "sha256sum --check",
     "необязательным адаптером",
     "НЕ является AOSP ROM",
