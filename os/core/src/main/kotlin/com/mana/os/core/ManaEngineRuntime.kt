@@ -152,6 +152,12 @@ class ManaEngineRuntime(
         require(objective.isNotBlank() && objective.length <= 4_000)
         val plan = decomposer.decompose(objective)
         require(plan.objective == objective) { "Planner returned a plan for a different objective" }
+        return executePlan(plan)
+    }
+
+    /** Executes a previously validated plan after any required owner-confirmation gate. */
+    suspend fun executePlan(plan: ShogunExecutionPlan): ShogunPlanReport {
+        check(engineState == ManaEngineState.READY) { "MANA Engine is not ready" }
         val decision = currentParallelismDecision()
         return shogun.executePlan(plan, parallelWorkers, decision.workers)
     }
