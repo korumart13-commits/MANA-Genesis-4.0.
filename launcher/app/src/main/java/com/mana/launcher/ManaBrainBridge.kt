@@ -72,7 +72,16 @@ class ManaBrainBridge(
                 )
             }
         }
-        val localCandidates = additionalLocalProviders + localProvider
+        val personaLocalProviders = additionalLocalProviders.map { provider ->
+            object : InferenceProvider {
+                override val id: String get() = provider.id
+                override fun isAvailable(): Boolean = provider.isAvailable()
+                override suspend fun generate(prompt: String): String = provider.generate(
+                    ManaPersona.SYSTEM_PROMPT + "\\n\\nЗапрос владельца:\\n" + prompt
+                )
+            }
+        }
+        val localCandidates = personaLocalProviders + localProvider
         val combinedLocalProvider = object : InferenceProvider {
             override val id: String = "mana-local-router"
             override fun isAvailable(): Boolean = localCandidates.any { runCatching { it.isAvailable() }.getOrDefault(false) }

@@ -135,9 +135,9 @@ class ManaEngineService : Service() {
     private fun startGenesisBootstrapJobs() {
         ManaEngineProcessOwner.ensureSavedModelLoaded(this) { result ->
             result.onSuccess { modelName ->
-                android.util.Log.i("MANA-Model", "Previously verified local model restored: $modelName")
+                android.util.Log.i("MANA-Model", "Local inference provider status: $modelName")
             }.onFailure { error ->
-                android.util.Log.w("MANA-Model", "Saved local model could not be restored", error)
+                android.util.Log.w("MANA-Model", "Optional local inference provider is not ready", error)
             }
         }
 
