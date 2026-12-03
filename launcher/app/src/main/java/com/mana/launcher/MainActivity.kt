@@ -1220,30 +1220,30 @@ class MainActivity : Activity() {
                 val manager = lifeManager
                 if (manager == null) {
                     showMessage("Life Manager недоступен; шаги плана не добавлены.")
-                    return@action
-                }
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Добавить шаги в Life Manager?")
-                    .setMessage("Будет добавлено ${plan.steps.size} задач. Каждая будет требовать отдельного подтверждения при завершении. MANA не начнёт выполнять их автоматически.")
-                    .setNegativeButton("Отмена", null)
-                    .setPositiveButton("Добавить") { _, _ ->
-                        try {
-                            var added = 0
-                            var alreadyPresent = 0
-                            plan.steps.forEach { step ->
-                                val taskTitle = "[MANA plan:${plan.id}] ${step.title}"
-                                if (manager.list(includeCompleted = true).any { it.title == taskTitle }) {
-                                    alreadyPresent++
-                                } else {
-                                    manager.add(taskTitle, requiresConfirmation = true)
-                                    added++
+                } else {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Добавить шаги в Life Manager?")
+                        .setMessage("Будет добавлено ${plan.steps.size} задач. Каждая будет требовать отдельного подтверждения при завершении. MANA не начнёт выполнять их автоматически.")
+                        .setNegativeButton("Отмена", null)
+                        .setPositiveButton("Добавить") { _, _ ->
+                            try {
+                                var added = 0
+                                var alreadyPresent = 0
+                                plan.steps.forEach { step ->
+                                    val taskTitle = "[MANA plan:${plan.id}] ${step.title}"
+                                    if (manager.list(includeCompleted = true).any { it.title == taskTitle }) {
+                                        alreadyPresent++
+                                    } else {
+                                        manager.add(taskTitle, requiresConfirmation = true)
+                                        added++
+                                    }
                                 }
+                                showMessage("Life Manager: добавлено $added задач; уже существовало $alreadyPresent.")
+                            } catch (error: Exception) {
+                                showMessage("Не все шаги удалось добавить: ${error.message}. Повтор не создаст уже добавленные задачи.")
                             }
-                            showMessage("Life Manager: добавлено $added задач; уже существовало $alreadyPresent.")
-                        } catch (error: Exception) {
-                            showMessage("Не все шаги удалось добавить: ${error.message}. Повтор не создаст уже добавленные задачи.")
-                        }
-                    }.show()
+                        }.show()
+                }
             }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
         }
 
