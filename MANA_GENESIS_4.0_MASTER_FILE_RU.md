@@ -450,3 +450,6 @@ MANA должна уметь улучшать собственный проек�
 - Никакого самоклонирования APK, автокопирования в другие каталоги, скрытого автозапуска, обхода Android sandbox, повышения привилегий или продолжения работы после остановки владельцем.
 - Пул не увеличивает физическую мощность CPU/GPU/RAM. На мобильном устройстве дополнительные workers могут ухудшить задержку, нагрев и расход батареи; динамическая оценка теплового состояния/памяти и адаптивное масштабирование остаются отдельным этапом.
 - Статус: PARTIAL — ограниченный пул и JVM-тесты добавлены; реальное подключение к конкретным независимым сценариям Brain/Hydra, Android resource monitoring и device benchmarks ещё не подтверждены.
+
+- Shogun exposes an explicit parallel execution path through the bounded worker pool. Hydra tools must opt in with `parallelSafe = true`; default is false. Every invocation continues through the normal permission authorization and audit path. Unsafe tools are rejected before any item in the parallel batch executes. Serial execution remains the default.
+- Shogun parallel integration status: PARTIAL until CI/JVM tests pass and Android device resource/thermal benchmarks are recorded. Only independent, side-effect-safe calls may opt in.
