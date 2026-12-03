@@ -29,13 +29,19 @@ import android.security.keystore.KeyProperties
  * It never treats a missing OEM source as available, downloads firmware, changes
  * partitions, grants permissions, runs generated code or installs updates.
  */
-class ManaGenesisFirstBootService(context: Context) {
+class ManaGenesisFirstBootService(
+    context: Context,
+    private val file: File = File(context.applicationContext.filesDir, "mana/genesis-first-boot.enc")
+) {
     private val app = context.applicationContext
-    private val file = File(app.filesDir, "mana/genesis-first-boot.enc")
     private val keyAlias = "mana.genesis.backlog.v1"
 
     @Synchronized
     fun refresh(): GenesisDevelopmentPlan {
+        // Never replace an existing encrypted checkpoint until it has been read successfully.
+        // A missing/invalid Keystore key or corrupted ciphertext must fail closed, not look like
+        // an empty backlog and silently erase the previous recovery point.
+        if (file.exists()) readCheckpoint()
         val snapshot = collectSnapshot()
         val plan = ManaGenesisBacklog.initial().plan(snapshot)
         persist(snapshot, plan)
@@ -44,15 +50,36 @@ class ManaGenesisFirstBootService(context: Context) {
 
     @Synchronized
     fun readCheckpoint(): JSONObject? {
-        if (!file.isFile || file.length() !in 29..(2L * 1024L * 1024L)) return null
-        return runCatching {
+        if (!file.exists()) return null
+        if (!file.isFile || file.length() !in 29..(2L * 1024L * 1024L)) {
+            throw checkpointReadFailure(IllegalStateException("Encrypted checkpoint has an invalid size or file type"))
+        }
+        return try {
             val bytes = file.readBytes()
             val nonce = bytes.copyOfRange(0, 12)
             val ciphertext = bytes.copyOfRange(12, bytes.size)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, nonce))
             JSONObject(String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8))
+        } catch (error: Exception) {
+            throw checkpointReadFailure(error)
+        }
+    }
+
+    private fun checkpointReadFailure(cause: Throwable): IllegalStateException {
+        val recoveryCopy = runCatching {
+            ManaEncryptedDataRecovery.preserve(
+                file,
+                File(app.filesDir, "mana/recovery"),
+                "genesis-checkpoint"
+            )
         }.getOrNull()
+        val recovery = recoveryCopy?.name ?: "copy-unavailable-original-retained"
+        return IllegalStateException(
+            "MANA encrypted first-boot checkpoint cannot be read. " +
+                "The original was not modified; recovery copy: $recovery",
+            cause
+        )
     }
 
     private fun collectSnapshot(): GenesisCapabilitySnapshot {
