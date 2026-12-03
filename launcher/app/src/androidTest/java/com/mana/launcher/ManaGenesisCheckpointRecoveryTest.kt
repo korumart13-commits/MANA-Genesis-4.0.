@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -13,6 +14,38 @@ import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class ManaGenesisCheckpointRecoveryTest {
+    @Test
+    fun completedWorkStatusSurvivesCheckpointRefresh() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val checkpoint = File(
+            File(context.filesDir, "mana"),
+            "test-progress-${UUID.randomUUID()}.enc"
+        )
+        try {
+            val service = ManaGenesisFirstBootService(context, checkpoint)
+            service.refresh()
+            val updated = service.recordWorkStatus(
+                "android.permission-onboarding",
+                com.mana.os.core.GenesisWorkStatus.IMPLEMENTED
+            )
+            assertFalse(updated.orderedWork.any { it.id == "android.permission-onboarding" })
+
+            val beforeRefresh = service.readCheckpoint()!!
+                .getJSONObject("workStatuses")
+                .getString("android.permission-onboarding")
+            assertTrue(beforeRefresh == "IMPLEMENTED")
+
+            val afterRefresh = service.refresh()
+            assertFalse(afterRefresh.orderedWork.any { it.id == "android.permission-onboarding" })
+            val afterStatus = service.readCheckpoint()!!
+                .getJSONObject("workStatuses")
+                .getString("android.permission-onboarding")
+            assertTrue(afterStatus == "IMPLEMENTED")
+        } finally {
+            checkpoint.delete()
+        }
+    }
+
     @Test
     fun unreadableEncryptedCheckpointIsPreservedAndNotOverwritten() {
         val context = ApplicationProvider.getApplicationContext<Context>()
