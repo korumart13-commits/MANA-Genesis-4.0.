@@ -1,5 +1,7 @@
 # RMX5566RU source discovery report — 2026-11-27
 
+> Historical device-source report. Its bootloader/AVB statements reflect the 2026-11-27 archive only. On 2026-12-03 the owner reported that the bootloader is unlocked; the prior locked-state observation is superseded for current planning pending a fresh read-only check.
+
 ## Device identity is now resolved
 
 The owner-provided runtime properties and the two Settings screenshots identify the target as:
@@ -77,7 +79,7 @@ Collect, where Android permits:
 - `/proc/cmdline`, `/proc/version`, `/proc/partitions` and block-device symlink names.
 - `/vendor/etc/vintf/manifest.xml`, framework compatibility matrix and vendor API level, if readable.
 - `/sys/fs/selinux/enforce` and verified-boot state properties.
-- Bootloader unlock eligibility and official stock firmware/restore package availability, without changing device state.
+- Current bootloader/AVB properties and official stock firmware/restore package availability, without changing device state. The owner reports an unlocked bootloader; verify the current state read-only.
 
 Do not upload personal identifiers, serial numbers, IMEI, Android ID, Wi-Fi identifiers, account data or tokens. Redact those fields before sharing diagnostics.
 
@@ -105,7 +107,7 @@ The script prints the full archive path, similar to `~/mana_rmx5566_audit_YYYYMM
 4. Matching vendor blobs and proprietary firmware, with legal provenance and hashes.
 5. VINTF device manifest and framework compatibility matrix for Android 16.
 6. Boot/init_boot/vendor_boot/dtbo/vbmeta/super partition metadata and AVB chain information.
-7. Verified bootloader-unlock eligibility and a tested stock restore/recovery procedure.
+7. Current bootloader and AVB state verified read-only, plus a tested stock restore/recovery procedure. Owner reports the bootloader is unlocked; this alone is not a flashing readiness check.
 
 ## Current decision
 

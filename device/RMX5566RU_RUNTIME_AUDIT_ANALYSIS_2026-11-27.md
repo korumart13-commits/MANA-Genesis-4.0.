@@ -1,5 +1,7 @@
 # RMX5566RU runtime audit analysis — 2026-11-27
 
+> Historical snapshot: the table below records the device state observed in the owner archive dated 2026-11-27. It is not a current-state assertion after the owner's 2026-12-03 correction that the bootloader is unlocked.
+
 ## Input and integrity
 
 - User-provided archive: `mana_rmx5566_audit_20261127_022142.zip`
@@ -61,8 +63,16 @@ The collector defect in the module-inventory subsection is a script bug and shou
 1. The device identity and current firmware baseline are now strongly pinned to RMX5566RU / RE645F / SM6225.
 2. The real vendor and ODM manifests are valuable inputs for a future device tree. They do not provide the device tree, kernel source, matching defconfig/DTS/DTBO, vendor blobs, proprietary firmware, partition map, or AVB signing/rollback configuration.
 3. Vendor API/VNDK 33 and first API level 35 are recorded as runtime properties. They are not substitutes for VINTF compatibility testing.
-4. Verified Boot is currently green and the bootloader is locked. Preserve that state; no unlock or flashing instructions are authorized by this audit.
+4. In the 2026-11-27 archive, Verified Boot was green and the bootloader was reported locked. On 2026-12-03 the owner corrected that the bootloader is now unlocked. The earlier lock/AVB values are historical only; current boot properties and AVB state must be recollected read-only. An unlocked bootloader does not imply root or establish that a custom image is safe to boot.
 5. The current source discovery result remains unchanged: no exact matching public RMX5566RU kernel/device tree has been verified.
+
+## Owner correction after archived audit — 2026-12-03
+
+The owner states that the RMX5566 bootloader is unlocked. This supersedes the older locked-state observation for current planning, but no new Termux/fastboot property dump was supplied in this turn. Therefore:
+- Current bootloader state: owner-reported unlocked; technical re-verification pending.
+- Current Verified Boot/AVB state: unknown after the change; the old green/locked observations belong to the 2026-11-27 archive.
+- Android root, platform signing privileges, partition layout, device-tree sources, and firmware compatibility remain unverified.
+- Do not infer that the phone is ready for flashing solely because the bootloader is reported unlocked.
 
 ## Next safe work
 
