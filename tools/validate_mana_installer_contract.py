@@ -96,7 +96,7 @@ assert "Intent.ACTION_OPEN_DOCUMENT" in activity
 
 assert "Базовая установка MANA не скачивает" in setup_doc
 assert "llama.cpp" in setup_doc
-assert "Gradle `externalNativeBuild` теперь настроен" in setup_doc
+assert "Gradle `externalNativeBuild` настроен" in setup_doc
 assert "Termux" in requirements
 assert "УСТАНОВИТЬ MANA XZ" in requirements
 assert "app/build/outputs/apk/debug/*.apk" in workflow
