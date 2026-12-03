@@ -17,6 +17,7 @@ import com.mana.os.core.ManaShogun
 import com.mana.os.core.ManaSystemCore
 import com.mana.os.core.ManaSystemContext
 import com.mana.os.core.ManaSystemModule
+import com.mana.os.core.ShogunPlanReport
 import com.mana.os.core.DeviceFacts
 import java.io.File
 
@@ -136,6 +137,15 @@ class ManaEngineAndroidRuntime(
             allowPersonalMemoryToCloud = allowPersonalMemoryToCloud
         )
     )
+
+    /** Local Brain proposes a typed plan restricted to the currently registered Hydra catalog. */
+    suspend fun executeBrainPlannedTask(objective: String, principal: String = "owner"): ShogunPlanReport {
+        val registered = hydra.registeredTools()
+        check(registered.isNotEmpty()) { "В Hydra пока нет зарегистрированных инструментов для планирования." }
+        val catalog = registered.map { id -> ShogunToolDescriptor(id, "Registered MANA capability: $id") }
+        val decomposer = ManaBrainShogunDecomposer(ManaBrainBridgePlanInference(brain), catalog, principal)
+        return runtime.executeDecomposedTask(objective, decomposer)
+    }
 
     fun health(): ManaEngineHealth = runtime.health()
 
