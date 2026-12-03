@@ -88,6 +88,13 @@ PR: #48 — локальный движок, универсальная наст
 - The owner still must enable the pack in a test world and any Script API experiment required by their Bedrock version.
 - No live transport from Android MANA Brain to Bedrock is included; the Behavior Pack accepts world-side owner commands only. Do not claim a live AI companion bridge.
 
+### Runtime diagnostics and recovery entry points
+
+- `ManaDiagnosticsActivity` is exposed from Settings and Modules; the report samples actual Engine/Memory/role/Usage Access/resource-asset state from the active app process.
+- It exposes an owner-triggered local inference probe and only marks the session check successful after llama.cpp returns a non-empty answer.
+- The report can be exported as JSON or shared through Android Sharesheet; it cannot inject itself into this ChatGPT conversation.
+- `ManaRecoveryHubActivity` is now reachable from Settings/Modules and delegates protected recovery controls to Android Settings; it does not wipe user data or flash firmware.
+
 ## 5. MANA Shield и App Update Manager
 
 ### MANA Shield
