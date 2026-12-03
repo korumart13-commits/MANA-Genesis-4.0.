@@ -117,7 +117,9 @@ jobs:
           assert "includePersonalMemory.isChecked" in activity
           assert "Использовать совпадения из моей локальной памяти" in activity
           assert "memoryContext = memoryContext" in service
-          assert "DataSensitivity.PUBLIC || it.sensitivity == DataSensitivity.PERSONAL" in service
+          assert "ManaPlannerMemoryContext.from" in service
+          memory_context = Path("launcher/app/src/main/java/com/mana/launcher/ManaPlannerMemoryContext.kt").read_text()
+          assert "DataSensitivity.PUBLIC || it.sensitivity == DataSensitivity.PERSONAL" in memory_context
           recovery = Path("launcher/app/src/main/java/com/mana/launcher/ManaRecoveryHubActivity.kt").read_text()
           assert "ВОССТАНОВЛЕНИЕ АВТОМОБИЛЯ" in recovery
           assert "ВОССТАНОВЛЕНИЕ СВЯЗИ" in recovery
