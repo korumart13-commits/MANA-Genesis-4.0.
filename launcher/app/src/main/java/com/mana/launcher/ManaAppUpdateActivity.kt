@@ -238,6 +238,7 @@ class ManaAppUpdateActivity : Activity() {
             return
         }
         runCatching {
+            verifyCandidateAgain(file)
             val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")
@@ -245,7 +246,43 @@ class ManaAppUpdateActivity : Activity() {
             }
             startActivity(intent)
         }.onFailure { error ->
-            status.append("\n\nAndroid не открыл Package Installer: ${error.message}")
+            status.append("\n\nПовторная проверка не пройдена; Android Installer не открыт: ${error.message}")
+        }
+    }
+
+    private fun verifyCandidateAgain(file: File) {
+        val expectedHash = verifiedSha256 ?: error("No verified candidate hash.")
+        val expectedVersion = verifiedVersion ?: error("No verified candidate version.")
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(1024 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
+        require(actualHash == expectedHash) { "Staged APK SHA-256 changed after validation." }
+        val candidate = packageManager.getPackageArchiveInfo(
+            file.absolutePath,
+            PackageManager.GET_SIGNING_CERTIFICATES
+        ) ?: error("Staged APK metadata is unreadable.")
+        val installed = packageManager.getPackageInfo(
+            packageName,
+            PackageManager.GET_SIGNING_CERTIFICATES
+        )
+        val problem = ManaAppUpdatePolicy.validationError(
+            installedPackage = packageName,
+            installedVersion = installed.longVersionCode,
+            installedSignerDigests = signerDigests(installed),
+            candidatePackage = candidate.packageName.orEmpty(),
+            candidateVersion = candidate.longVersionCode,
+            candidateSignerDigests = signerDigests(candidate)
+        )
+        require(problem == null) { problem ?: "APK update validation failed." }
+        require(candidate.longVersionCode == expectedVersion) {
+            "Candidate version changed after initial validation."
         }
     }
 
