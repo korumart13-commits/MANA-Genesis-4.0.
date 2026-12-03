@@ -77,6 +77,13 @@ assert "if (file.exists()) readCheckpoint()" in first_boot
 assert "checkpointReadFailure" in first_boot
 assert "ManaEncryptedDataRecovery.preserve" in first_boot
 assert "unreadableEncryptedCheckpointIsPreservedAndNotOverwritten" in first_boot_recovery_test
+assert "completedWorkStatusSurvivesCheckpointRefresh" in first_boot_recovery_test
+assert 'put("workStatuses", statusObject)' in first_boot
+assert "recordWorkStatus(" in first_boot
+assert "incompleteDependencies" in first_boot
+assert "previousStatuses: Map<String, GenesisWorkStatus>" in (root / "os/core/src/main/kotlin/com/mana/os/core/ManaGenesisBacklog.kt").read_text()
+assert "completedWorkIsNotRequeuedWhenEvidenceRemainsAvailable" in (root / "os/core/src/test/kotlin/com/mana/os/core/ManaGenesisBacklogTest.kt").read_text()
+assert "completedWorkReopensWhenItsRequiredEvidenceDisappears" in (root / "os/core/src/test/kotlin/com/mana/os/core/ManaGenesisBacklogTest.kt").read_text()
 
 engine_runtime = (root / "os/core/src/main/kotlin/com/mana/os/core/ManaEngineRuntime.kt").read_text()
 engine_runtime_test = (root / "os/core/src/test/kotlin/com/mana/os/core/ManaEngineRuntimeTest.kt").read_text()
