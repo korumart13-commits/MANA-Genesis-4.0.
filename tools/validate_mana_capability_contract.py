@@ -106,9 +106,13 @@ assert 'includeCompleted = false' in life_tool
 assert 'MAX_RESULTS = 5' in life_tool and 'MAX_OUTPUT_CHARS = 3_500' in life_tool
 assert 'life.tasks.search' in life_test and 'требует подтверждения владельца' in life_test
 assert 'EncryptedFileManaLifeTaskStore' in process_owner
-assert '"mana.life.tasks.v1"' in process_owner
+assert '"mana.life.v1"' in process_owner
+assert '"mana/life.bin"' in process_owner
+assert 'ManaEngineProcessOwner.lifeManagerService()' in activity
+assert 'EncryptedFileManaLifeTaskStore(' not in activity
 assert 'ManaLifeTaskSearchHydraTool(lifeManager)' in engine_runtime
 assert '"life.tasks.search" -> "Read-only search of pending owner Life Manager tasks; PERSONAL data; input is a short search query"' in engine_runtime
+assert 'life.tasks.search' in activity and 'Life Manager' in activity
 assert 'android:name=".ManaEngineService"' in manifest
 service_tag = manifest.split('android:name=".ManaEngineService"', 1)[1].split(">", 1)[0]
 assert 'android:exported="false"' in service_tag, "MANA Engine Binder service must remain non-exported"
