@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import com.mana.os.core.GenesisCapabilitySnapshot
 import com.mana.os.core.GenesisDevelopmentPlan
+import com.mana.os.core.GenesisWorkStatus
 import com.mana.os.core.ManaGenesisBacklog
 import org.json.JSONArray
 import org.json.JSONObject
