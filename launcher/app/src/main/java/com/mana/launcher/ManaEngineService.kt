@@ -24,6 +24,9 @@ class ManaEngineService : Service() {
         fun isReady(): Boolean = ManaEngineProcessOwner.isRunning()
         fun parallelismStatus(): com.mana.os.core.ManaParallelismDecision? =
             ManaEngineProcessOwner.engineRuntime()?.currentParallelismDecision()
+        suspend fun executeBrainPlannedTask(objective: String): com.mana.os.core.ShogunPlanReport =
+            checkNotNull(ManaEngineProcessOwner.engineRuntime()) { "MANA Engine is not initialized" }
+                .executeBrainPlannedTask(objective)
         fun capabilitySnapshot(): List<ManaCapabilityStatus> = capabilityRuntime.snapshot()
         suspend fun createTaskPlan(
             task: String,
