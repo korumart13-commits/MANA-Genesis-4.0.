@@ -75,7 +75,7 @@ PR: #48 — локальный движок, универсальная наст
 | Game Intelligence | `ManaGameIntelligenceActivity`: список найденных игр с запуском по нажатию, foreground package через Usage Access, RAM/PSS, thermal state, battery saver и battery % | DEVICE-тест Usage Access на Realme нужен; нет захвата экрана, ввода команд или управления игрой |
 | Minecraft Companion | Android экспортирует встроенный Bedrock `.mcpack` в Downloads/MANA и открывает штатный импорт Minecraft; показывает команды и ограничения | Live Android↔Minecraft Brain bridge отсутствует; импорт/активация в установленной версии Bedrock требует DEVICE-теста; это сценарный Allay, не генеративный игровой агент |
 | Devices / wearables | Показ уже сопряжённых Bluetooth устройств; переход к системным настройкам | Универсальный watch/earbud/car control и pairing из MANA не реализованы |
-| Vehicle Recovery | Безопасные Bluetooth/settings подсказки | OBD-II диагностики и ECU операций нет |
+| Vehicle Diagnostics | `ManaVehicleDiagnosticsActivity`: ELM327 Classic Bluetooth SPP; read-only Mode 01 RPM, speed, coolant temperature and ECU voltage; paired-device selection and PID parser tests | Physical ELM327 connection/sensor response not tested yet; no DTC clearing, Mode 04, actuator control, ECU writes or OBD BLE adapters |
 | Connectivity Recovery | Переход к штатным Wi-Fi/mobile/Bluetooth settings | Сброс сетей не автоматизируется |
 | System Recovery | Диагностика MANA и безопасные Settings handoffs | Factory reset/root/flash/OS partition recovery не выполняется |
 | Wallpaper Studio | Процедурные локальные lock-screen wallpapers и WorkManager rotation | Это не нейросетевая генерация изображения |
@@ -94,6 +94,15 @@ PR: #48 — локальный движок, универсальная наст
 - It exposes an owner-triggered local inference probe and only marks the session check successful after llama.cpp returns a non-empty answer.
 - The report can be exported as JSON or shared through Android Sharesheet; it cannot inject itself into this ChatGPT conversation.
 - `ManaRecoveryHubActivity` is now reachable from Settings/Modules and delegates protected recovery controls to Android Settings; it does not wipe user data or flash firmware.
+
+### Vehicle Diagnostics: read-only OBD-II
+
+- Android app exposes a vehicle diagnostics screen in Modules and Recovery.
+- Adapter support is Bluetooth Classic Serial Port Profile (SPP) with an already paired ELM327-compatible adapter.
+- The only vehicle requests are AT adapter setup, supported-PID query `0100`, and Mode 01 PIDs `010C` (RPM), `010D` (speed), `0105` (coolant) and `0142` (ECU voltage).
+- No Mode 03/04 commands, DTC clearing, actuator test, ECU writes, driving control or arbitrary command input exists.
+- Unit tests cover standard positive frames, unsupported replies and the command allowlist.
+- Physical adapter compatibility and live sensor data must still be checked with a real ELM327; values are telemetry, not a workshop diagnosis.
 
 ## 5. MANA Shield и App Update Manager
 
