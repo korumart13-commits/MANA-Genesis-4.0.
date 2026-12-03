@@ -110,10 +110,11 @@ jobs:
           assert "if (serviceOwners == 0) shutdownResourcesLocked()" in owner
           assert "fun ensureSavedModelLoaded(" in owner
           assert "ManaEngineProcessOwner.ensureSavedModelLoaded(this)" in bridge
-          assert "MANA-Model-Bootstrap" in owner
-          assert "modelLoadCallbacks" in owner
-          assert "Локальная модель ещё не установлена" in owner
-          assert "pendingCallbacks.forEach" in owner
+          assert "MANA-Local-Provider-Probe" in owner
+          assert "Gemma не требуется" in owner
+          assert "DolphinLocalProvider" in owner
+          assert "MANA-Model-Bootstrap" not in owner
+          assert "Локальная модель ещё не установлена" not in owner
           # Model import remains an optional adapter; Planner must work without model weights.
           assert "fun acknowledgeGemmaLicense()" in catalog
           assert "fun createTaskPlan(" in service
