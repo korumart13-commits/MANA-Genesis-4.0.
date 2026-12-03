@@ -225,9 +225,9 @@
 - [x] Require a separate explicit confirmation dialog before execution.
 - [x] Display execution results and stop/failure information.
 - [ ] Add Android instrumentation/UI tests for prepare, decline, approve and replay flows.
-- [ ] Enforce and test Binder caller UID at the approval boundary.
+- [x] Enforce and add instrumentation coverage for Binder caller UID at the approval boundary (execution on emulator/device still pending).
 - [ ] Verify install/launch on Android API 29, 33 and 36 emulators and the target realme device.
-- Current implementation remains diagnostic-only; no side-effecting tools are registered.
+- Current Hydra catalog is read-only: diagnostics plus bounded PERSONAL memory/diary search. No side-effecting tools are registered.
 
 
 ### Дополнение: проверка UID для Binder Shogun (2026-12-03)
