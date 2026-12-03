@@ -1209,6 +1209,9 @@ class MainActivity : Activity() {
         overlay.addView(action("Импортировать локальную GGUF-модель") {
             chooseGgufModel()
         }.apply { setPadding(0, dp(6), 0, dp(8)) })
+        overlay.addView(action("Загрузить Qwen3 1.7B для автономной работы · 1,28 ГБ") {
+            confirmRecommendedModelDownload()
+        }.apply { setPadding(0, dp(6), 0, dp(8)) })
         overlay.addView(action("Открыть 3D-аватар MANA") {
             startActivity(Intent(this, ManaAvatarPreviewActivity::class.java))
         })
@@ -2217,6 +2220,64 @@ class MainActivity : Activity() {
         } else {
             submit(false)
         }
+    }
+
+    private fun confirmRecommendedModelDownload() {
+        val existing = ManaGgufModelStore(applicationContext).activeModel()
+        if (existing != null) {
+            showMessage("В MANA уже активирована GGUF-модель: ${existing.file.name}. Для замены используй импорт другой GGUF.")
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Загрузить локальную модель MANA?")
+            .setMessage(
+                "Qwen3 1.7B Q4_K_M · около 1,28 ГБ. " +
+                    "Загрузка идёт напрямую по HTTPS с Hugging Face; после загрузки MANA проверит SHA-256 " +
+                    "и попробует выполнить реальную локальную генерацию. " +
+                    "Лицензия исходной модели — Apache-2.0. Нужны стабильный Wi-Fi и примерно 1,6 ГБ свободного места. " +
+                    "Модельные веса сохраняются приватно на устройстве; запросы к этому движку выполняются локально."
+            )
+            .setNegativeButton("Не сейчас", null)
+            .setPositiveButton("Скачать и проверить") { _, _ ->
+                modelStatus?.text = "Подготавливаю загрузку Qwen3…"
+                Thread({
+                    val store = ManaGgufModelStore(applicationContext)
+                    val result = runCatching {
+                        store.downloadRecommendedQwen3(ownerAcceptedLicense = true) { downloaded, total ->
+                            runOnUiThread {
+                                if (!isFinishing && total > 0L) {
+                                    val percent = (downloaded * 100L / total).coerceIn(0L, 100L)
+                                    val downloadedMb = downloaded / (1024L * 1024L)
+                                    val totalMb = total / (1024L * 1024L)
+                                    modelStatus?.text = "Загружаю Qwen3: $percent% · $downloadedMb / $totalMb МБ"
+                                }
+                            }
+                        }
+                    }.mapCatching { model ->
+                        val provider = ManaEngineProcessOwner.llamaCppProvider()
+                            ?: error("MANA llama.cpp provider is not initialized.")
+                        val answer = runBlocking {
+                            provider.generate("Ответь одним словом: ГОТОВО")
+                        }
+                        require(answer.isNotBlank()) { "Local inference returned an empty response." }
+                        model to answer
+                    }
+                    runOnUiThread {
+                        if (isFinishing) return@runOnUiThread
+                        result.onSuccess { (model, _) ->
+                            modelStatus?.text = "Qwen3 активна; реальная локальная генерация прошла проверку."
+                            showMessage(
+                                "Локальная модель MANA установлена и ответила на тестовый запрос. " +
+                                    "Размер: ${model.bytes} байт; SHA-256 проверен."
+                            )
+                        }.onFailure { error ->
+                            modelStatus?.text = "Модель не активирована или тест генерации не пройден."
+                            showMessage("Не удалось подготовить локальный ИИ: ${error.message}")
+                        }
+                    }
+                }, "MANA-Recommended-Model-Download").apply { isDaemon = true; start() }
+            }
+            .show()
     }
 
     private fun chooseGgufModel() {
