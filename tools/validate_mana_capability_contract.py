@@ -163,9 +163,11 @@ assert 'ManaLifeReminderScheduler(app)' in process_owner
 assert 'onTasksChanged = reminderScheduler::sync' in process_owner
 assert 'reminderScheduler.sync(it.list(includeCompleted = true))' in process_owner
 assert 'CoroutineWorker' in life_reminders
-assert 'enqueueUniqueWork(uniqueName, ExistingWorkPolicy.REPLACE, request)' in life_reminders
+assert 'enqueueUniquePeriodicWork(uniqueName, ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE, request)' in life_reminders
+assert 'PeriodicWorkRequestBuilder<ManaLifeReminderWorker>(24, TimeUnit.HOURS)' in life_reminders
 assert 'cancelUniqueWork(uniqueName)' in life_reminders
 assert 'setInitialDelay(delay, TimeUnit.MILLISECONDS)' in life_reminders
+assert 'System.currentTimeMillis() < dueAt' in life_reminders
 assert 'POST_NOTIFICATIONS' in life_reminders
 assert 'android.permission.POST_NOTIFICATIONS' in manifest
 assert 'androidx.work:work-runtime-ktx:2.10.1' in app_gradle
