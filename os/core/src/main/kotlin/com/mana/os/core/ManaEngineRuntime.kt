@@ -77,7 +77,8 @@ class ManaEngineRuntime(
     private val resourceSnapshots: ManaResourceSnapshotProvider = ManaResourceSnapshotProvider {
         ManaResourceSnapshot(0.0, 1.0, ManaThermalLevel.UNKNOWN, batterySaverEnabled = true, batteryFraction = 0.0)
     },
-    private val parallelismPolicy: ManaAdaptiveParallelismPolicy = ManaAdaptiveParallelismPolicy()
+    private val parallelismPolicy: ManaAdaptiveParallelismPolicy = ManaAdaptiveParallelismPolicy(),
+    private val planApprovalGate: ShogunPlanApprovalGate = ShogunPlanApprovalGate()
 ) {
     @Volatile private var engineState: ManaEngineState = ManaEngineState.NEW
     @Volatile private var lastFailure: String? = null
@@ -141,23 +142,27 @@ class ManaEngineRuntime(
     }
 
     /**
-     * Ask the Brain planner for a typed plan, validate it, then execute dependency waves.
-     * Planning alone never grants tool permissions; Hydra authorizes every actual call.
+     * Ask the Brain for a typed plan and stage it for explicit owner review.
+     * No Hydra tool executes during preparation.
      */
-    suspend fun executeDecomposedTask(
+    suspend fun prepareDecomposedTask(
         objective: String,
         decomposer: ShogunTaskDecomposer
-    ): ShogunPlanReport {
+    ): ShogunApprovalRequest {
         check(engineState == ManaEngineState.READY) { "MANA Engine is not ready" }
         require(objective.isNotBlank() && objective.length <= 4_000)
         val plan = decomposer.decompose(objective)
         require(plan.objective == objective) { "Planner returned a plan for a different objective" }
-        return executePlan(plan)
+        return planApprovalGate.prepare(plan, clock.instant())
     }
 
-    /** Executes a previously validated plan after any required owner-confirmation gate. */
-    suspend fun executePlan(plan: ShogunExecutionPlan): ShogunPlanReport {
+    /** Consumes the exact one-time owner approval before executing any plan step. */
+    suspend fun approveAndExecutePlan(
+        approvalId: String,
+        ownerConfirmed: Boolean
+    ): ShogunPlanReport {
         check(engineState == ManaEngineState.READY) { "MANA Engine is not ready" }
+        val plan = planApprovalGate.approveAndConsume(approvalId, ownerConfirmed, clock.instant())
         val decision = currentParallelismDecision()
         return shogun.executePlan(plan, parallelWorkers, decision.workers)
     }
