@@ -1063,8 +1063,8 @@ class MainActivity : Activity() {
             if (!monitor.hasUsageAccess()) showMessage("Для обнаружения активной игры Android попросит разрешение на статистику использования.")
             else showMessage("Активное приложение: ${monitor.foregroundPackage() ?: "не определено"}")
         }
-        addDashboardCard("Minecraft Companion", "Отдельный Bedrock Behavior Pack с командами !mana. Связь с Android-приложением пока не подключена.", "Статус модуля") {
-            showMessage("Minecraft Companion — отдельный игровой прототип. Импортируй MANA_Companion_BP.mcpack в тестовый мир Bedrock; Android-мост ещё не реализован.")
+        addDashboardCard("Minecraft Companion", "Экспорт Bedrock Behavior Pack в Downloads и штатный импорт в Minecraft.", "Открыть компаньона") {
+            startActivity(Intent(this, ManaMinecraftCompanionActivity::class.java))
         }
         addDashboardCard("Файлы и пакеты", "Импорт, проверка и карантин файлов MANA.", "Открыть хранилище") {
             startActivity(Intent(this, ManaDocumentStorageActivity::class.java))
