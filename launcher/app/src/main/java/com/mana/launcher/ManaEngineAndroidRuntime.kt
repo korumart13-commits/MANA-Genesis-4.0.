@@ -16,7 +16,6 @@ import com.mana.os.core.ManaSecurityService
 import com.mana.os.core.SecurityCapability
 import com.mana.os.core.SecurityGrant
 import com.mana.os.core.SecurityAction
-import com.mana.os.core.DataSensitivity
 import com.mana.os.core.ManaHydraTool
 import com.mana.os.core.ManaShogun
 import com.mana.os.core.ManaSystemCore
@@ -169,7 +168,14 @@ class ManaEngineAndroidRuntime(
     suspend fun executeBrainPlannedTask(objective: String, principal: String = "owner"): ShogunPlanReport {
         val registered = hydra.registeredTools()
         check(registered.isNotEmpty()) { "В Hydra пока нет зарегистрированных инструментов для планирования." }
-        val catalog = registered.map { id -> ShogunToolDescriptor(id, "Registered MANA capability: $id") }
+        val catalog = registered.map { id ->
+            val description = when (id) {
+                "system.status" -> "Read-only current MANA Engine phase and Microworld status; input must be empty"
+                "device.capabilities" -> "Read-only Android API, product, ABI and processor information; input must be empty"
+                else -> "Registered MANA capability: $id"
+            }
+            ShogunToolDescriptor(id, description)
+        }
         val decomposer = ManaBrainShogunDecomposer(ManaBrainBridgePlanInference(brain), catalog, principal)
         return runtime.executeDecomposedTask(objective, decomposer)
     }
