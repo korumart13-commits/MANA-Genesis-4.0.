@@ -159,9 +159,9 @@ assert 'ManaLifeTaskUpdateHydraTool(lifeManager)' in engine_runtime
 assert '"life.tasks.update" ->' in engine_runtime
 assert 'onTasksChanged: (List<ManaLifeTask>) -> Unit' in life_services
 assert 'onTasksChanged(snapshot)' in life_services
-assert 'ManaLifeReminderScheduler(app)' in process_owner
-assert 'onTasksChanged = reminderScheduler::sync' in process_owner
-assert 'reminderScheduler.sync(it.list(includeCompleted = true))' in process_owner
+assert 'runCatching { ManaLifeReminderScheduler(app) }.getOrNull()' in process_owner
+assert 'onTasksChanged = { tasks -> reminderScheduler?.sync(tasks) }' in process_owner
+assert 'reminderScheduler?.sync(manager.list(includeCompleted = true))' in process_owner
 assert 'CoroutineWorker' in life_reminders
 assert 'enqueueUniquePeriodicWork(uniqueName, ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE, request)' in life_reminders
 assert 'PeriodicWorkRequestBuilder<ManaLifeReminderWorker>(24, TimeUnit.HOURS)' in life_reminders
@@ -169,6 +169,11 @@ assert 'cancelUniqueWork(uniqueName)' in life_reminders
 assert 'setInitialDelay(delay, TimeUnit.MILLISECONDS)' in life_reminders
 assert 'System.currentTimeMillis() < dueAt' in life_reminders
 assert 'POST_NOTIFICATIONS' in life_reminders
+assert 'EncryptedFileManaLifeTaskStore' in life_reminders
+assert 'EncryptedFileManaDiaryStore(file, ManaAndroidKeyProvider(), "mana.life.v1")' in life_reminders
+assert 'currentTask.completed' in life_reminders
+assert 'currentTask.dueAt?.toEpochMilli() != dueAt' in life_reminders
+assert 'KEY_TITLE' not in life_reminders
 assert 'android.permission.POST_NOTIFICATIONS' in manifest
 assert 'androidx.work:work-runtime-ktx:2.10.1' in app_gradle
 assert 'DatePickerDialog' in activity and 'TimePickerDialog' in activity
