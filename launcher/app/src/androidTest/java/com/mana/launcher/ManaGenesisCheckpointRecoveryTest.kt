@@ -54,7 +54,7 @@ class ManaGenesisCheckpointRecoveryTest {
             "test-first-boot-${UUID.randomUUID()}.enc"
         )
         val recoveryDirectory = File(context.filesDir, "mana/recovery")
-        val prefix = "genesis-checkpoint-"
+        val prefix = "mana-genesis-checkpoint-"
         var recoveryCopy: File? = null
         try {
             val service = ManaGenesisFirstBootService(context, checkpoint)
