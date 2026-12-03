@@ -71,4 +71,11 @@ class ShogunPlanApprovalGateTest {
             ShogunPlanApprovalGate(Duration.ofMinutes(16))
         }
     }
+    @Test
+    fun pendingApprovalQueueHasAHardLimit() {
+        val gate = ShogunPlanApprovalGate()
+        repeat(ShogunPlanApprovalGate.MAX_PENDING) { gate.prepare(plan()) }
+        assertThrows(IllegalStateException::class.java) { gate.prepare(plan()) }
+    }
+
 }
