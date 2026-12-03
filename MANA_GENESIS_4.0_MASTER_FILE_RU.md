@@ -453,3 +453,6 @@ MANA должна уметь улучшать собственный проек�
 
 - Shogun exposes an explicit parallel execution path through the bounded worker pool. Hydra tools must opt in with `parallelSafe = true`; default is false. Every invocation continues through the normal permission authorization and audit path. Unsafe tools are rejected before any item in the parallel batch executes. Serial execution remains the default.
 - Shogun parallel integration status: PARTIAL until CI/JVM tests pass and Android device resource/thermal benchmarks are recorded. Only independent, side-effect-safe calls may opt in.
+
+- Адаптивная политика параллелизма: по входному снимку свободной RAM, загрузки CPU, thermal level, battery saver, уровня батареи и зарядки выбирает 1–4 workers. Неизвестная/горячая/критическая температура, ошибка чтения датчиков, энергосбережение или давление ресурсов приводят к одному worker. Политика пока получает данные через `ManaResourceSnapshotProvider`; Android-адаптер реальных датчиков и измерения на RMX5566 ещё не реализованы, поэтому production default безопасно работает с одним worker.
+- Статус адаптивного параллелизма: PARTIAL — политика и JVM-тесты добавлены; реальные Android telemetry, тепловые ограничения OEM и полевые benchmarks остаются обязательными перед включением повышенной concurrency по умолчанию.
