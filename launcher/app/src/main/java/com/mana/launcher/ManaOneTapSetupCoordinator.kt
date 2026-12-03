@@ -73,9 +73,10 @@ class ManaOneTapSetupCoordinator(context: Context) {
 
         val profile = ManaUniversalDeviceProfiler.inspect(app)
         val supportedAbis = Build.SUPPORTED_ABIS.orEmpty()
-        val isSupportedAndroidBase = Build.VERSION.SDK_INT >= 29 &&
-            supportedAbis.any { it.equals("arm64-v8a", ignoreCase = true) || it.equals("x86_64", ignoreCase = true) }
-        val targetMatch = isTargetRmx5566()
+        val isSupportedAndroidBase = ManaAndroidBaseSupport.isSupported(Build.VERSION.SDK_INT, supportedAbis)
+        val targetMatch = ManaAndroidBaseSupport.isTargetRmx5566(
+            Build.MANUFACTURER, Build.MODEL, Build.VERSION.SDK_INT, supportedAbis
+        )
         completed += "Автоматически определены производитель, модель, версия Android, ABI, память, хранилище и аппаратные возможности."
         if (!isSupportedAndroidBase) {
             unavailable += "Базовая сборка MANA поддерживает Android 10+ и ABI arm64-v8a/x86_64; фактический профиль устройства не подходит."
@@ -170,17 +171,6 @@ class ManaOneTapSetupCoordinator(context: Context) {
             unavailable = unavailable,
             reportPath = reportFile.absolutePath
         )
-    }
-
-    private fun isTargetRmx5566(): Boolean {
-        // Retail firmware may expose different internal product/device/fingerprint
-        // aliases for the same model. Match the user-confirmed model and platform
-        // without requiring one undocumented alias.
-        val manufacturerMatches = Build.MANUFACTURER.equals("realme", ignoreCase = true)
-        val modelMatches = Build.MODEL.contains("RMX5566", ignoreCase = true)
-        val androidMatches = Build.VERSION.SDK_INT == 36
-        val arm64Matches = Build.SUPPORTED_ABIS?.any { it.equals("arm64-v8a", ignoreCase = true) } == true
-        return manufacturerMatches && modelMatches && androidMatches && arm64Matches
     }
 
     private fun publishReport(contents: String) {
