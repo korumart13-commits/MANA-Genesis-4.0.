@@ -2286,23 +2286,29 @@ class MainActivity : Activity() {
     }
 
     private fun refreshDolphinAvailability(target: TextView? = modelStatus) {
-        target?.text = "Проверяю локальный Dolphin…"
+        target?.text = "Проверяю доступные локальные backend…"
         Thread({
-            val available = runCatching {
+            val dolphinReady = runCatching {
                 val provider = DolphinLocalProvider()
                 provider.isAvailable() && runBlocking {
                     provider.generate("Проверка подключения MANA. Ответь только словом OK.")
                 }.isNotBlank()
             }.getOrDefault(false)
+            val llamaReady = runCatching {
+                ManaEngineProcessOwner.llamaCppProvider()?.isAvailable() == true
+            }.getOrDefault(false)
             runOnUiThread {
-                dolphinAvailable = available
+                dolphinAvailable = dolphinReady
                 target?.text = when {
-                    localRuntime.isReady() -> "Локальный backend: ${localRuntime.modelName()}"
-                    available -> "Dolphin прошёл локальный inference-тест"
-                    else -> "Dolphin не обнаружен. MANA Engine Core и локальная память продолжают работать."
+                    localRuntime.isReady() -> "Локальный backend: " + localRuntime.modelName()
+                    llamaReady -> "Собственный llama.cpp backend и GGUF доступны"
+                    dolphinReady -> "Dolphin прошёл локальный inference-тест"
+                    ManaGgufModelStore(applicationContext).activeModel() != null ->
+                        "GGUF импортирована; нативный runtime недоступен или ограничен ресурсами"
+                    else -> "Локальная генерация пока недоступна. MANA Engine Core и память работают."
                 }
             }
-        }, "MANA-Dolphin-Health").apply { isDaemon = true; start() }
+        }, "MANA-Local-Backend-Health").apply { isDaemon = true; start() }
     }
 
     private fun initializeVoice() {
