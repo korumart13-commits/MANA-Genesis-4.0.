@@ -1742,7 +1742,11 @@ class MainActivity : Activity() {
         repeatButton = action("Повтор: каждые $currentRepeatHours ч") {
             val choices = arrayOf("Каждый час", "Каждые 6 часов", "Каждые 24 часа")
             val values = longArrayOf(1L, 6L, 24L)
-            val selected = values.indexOf(currentRepeatHours).takeIf { it >= 0 } ?: 2
+            val selectedHours = repeatPreferences.getLong(
+                ManaLifeReminderScheduler.PREFERENCE_REPEAT_HOURS,
+                ManaLifeReminderScheduler.DEFAULT_REPEAT_HOURS
+            )
+            val selected = values.indexOf(selectedHours).takeIf { it >= 0 } ?: 2
             AlertDialog.Builder(this)
                 .setTitle("Повторять напоминание")
                 .setSingleChoiceItems(choices, selected) { dialog, which ->
