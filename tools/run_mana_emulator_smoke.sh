@@ -30,4 +30,4 @@ if printf '%s\n' "$LOG" | grep -A 8 -B 2 -E "FATAL EXCEPTION|Fatal signal"; then
   fi
 fi
 adb shell dumpsys activity activities | grep -E 'com.mana.launcher|mResumedActivity'
-echo "PASS: emulator booted, four instrumentation tests passed, APK installed, MANA process observed, no MANA fatal crash signature found."
+echo "PASS: emulator booted, instrumentation tests passed, APK installed, MANA process observed, no MANA fatal crash signature found."
