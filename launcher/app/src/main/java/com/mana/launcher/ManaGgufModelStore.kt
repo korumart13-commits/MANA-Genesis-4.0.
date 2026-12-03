@@ -201,7 +201,7 @@ class ManaGgufModelStore(context: Context) {
         const val RECOMMENDED_MODEL_BYTES_ESTIMATE = 1_280_000_000L
         private const val RECOMMENDED_MODEL_URL =
             "https://huggingface.co/bartowski/Qwen_Qwen3-1.7B-GGUF/resolve/main/Qwen_Qwen3-1.7B-Q4_K_M.gguf"
-        private const val RECOMMENDED_MODEL_SHA256 =
+        internal const val RECOMMENDED_MODEL_SHA256 =
             "72c5c3cb38fa32d5256e2fe30d03e7a64c6c79e668ad84057e3bd66e250b24fb"
         private const val MIN_RECOMMENDED_MODEL_BYTES = 1_000_000_000L
         private const val MAX_RECOMMENDED_MODEL_BYTES = 1_500_000_000L
