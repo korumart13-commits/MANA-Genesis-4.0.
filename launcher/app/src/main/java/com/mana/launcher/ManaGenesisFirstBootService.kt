@@ -59,7 +59,6 @@ class ManaGenesisFirstBootService(
     fun recordWorkStatus(
         workId: String,
         status: GenesisWorkStatus,
-        verifiedEvidence: Set<String> = emptySet(),
         ownerApproved: Boolean = false
     ): GenesisDevelopmentPlan {
         val checkpoint = readCheckpoint()
@@ -68,14 +67,10 @@ class ManaGenesisFirstBootService(
         val backlog = ManaGenesisBacklog.initial()
         val workItem = backlog.allWorkItems().firstOrNull { it.id == workId }
             ?: throw IllegalArgumentException("Unknown MANA Genesis work item: $workId")
-        require(verifiedEvidence.all { it in workItem.requiredEvidence }) {
-            "Only evidence declared by this work item may be attached."
-        }
         if (status in setOf(GenesisWorkStatus.IMPLEMENTED, GenesisWorkStatus.SOURCE_TESTED)) {
-            val availableEvidence = snapshot.availableCapabilities + verifiedEvidence
-            val missing = workItem.requiredEvidence - availableEvidence
+            val missing = workItem.requiredEvidence - snapshot.availableCapabilities
             require(missing.isEmpty()) {
-                "Cannot complete $workId; required evidence is missing: ${missing.sorted().joinToString()}"
+                "Cannot complete $workId; required observed evidence is missing: ${missing.sorted().joinToString()}"
             }
         }
         if (status == GenesisWorkStatus.IMPLEMENTED && workItem.ownerApprovalRequired) {
@@ -84,10 +79,7 @@ class ManaGenesisFirstBootService(
             }
         }
 
-        val updatedSnapshot = snapshot.copy(
-            availableCapabilities = snapshot.availableCapabilities + verifiedEvidence,
-            observedAt = Instant.now()
-        )
+        val updatedSnapshot = snapshot.copy(observedAt = Instant.now())
         val statuses = readWorkStatuses(checkpoint).toMutableMap().apply { put(workId, status) }
         val plan = backlog.plan(updatedSnapshot, statuses)
         persist(updatedSnapshot, plan, normalizeStatuses(backlog, plan, statuses))
