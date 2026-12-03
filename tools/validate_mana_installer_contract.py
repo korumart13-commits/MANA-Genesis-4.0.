@@ -30,7 +30,22 @@ default_settings = json.loads((root / "distribution/Ω/config/default-settings.j
 local_inference_module = next(module for module in module_manifest["modules"] if module["id"] == "brain.local_inference")
 assert module_manifest["modulePolicy"]["localInferenceRequired"] is False
 assert local_inference_module["required"] is False
-assert "llama_cpp_JNI_scaffold_not_wired_to_Android_app_no_model_bundled" in local_inference_module["status"]
+assert "llama_cpp_JNI_Gradle_externalNativeBuild_configured_ARM64_x86_64_build_and_APK_verification_pending_no_model_bundled" in local_inference_module["status"]
+assert 'ndkVersion = "27.2.12479018"' in app_gradle
+assert 'abiFilters += setOf("arm64-v8a", "x86_64")' in app_gradle
+assert 'path = file("../../os/native/llama-jni/CMakeLists.txt")' in app_gradle
+assert 'version = "3.22.1"' in app_gradle
+for workflow_path in (
+    ".github/workflows/mana-launcher.yml",
+    ".github/workflows/mana-emulator-smoke.yml",
+    ".github/workflows/mana-android-build.yml",
+    ".github/workflows/mana-apk.yml",
+    ".github/workflows/mana-android-emulators.yml",
+):
+    workflow_text = (root / workflow_path).read_text()
+    assert "ndk;27.2.12479018" in workflow_text and "cmake;3.22.1" in workflow_text, (
+        f"{workflow_path} must install the pinned NDK and CMake for Gradle native builds"
+    )
 
 for required in (
     '"УСТАНОВИТЬ MANA XZ"',
