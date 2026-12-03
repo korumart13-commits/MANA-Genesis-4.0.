@@ -45,7 +45,7 @@ class ManaBrainBridgeTest {
 
         val prompt = capturedPrompt ?: error("Local provider did not receive a prompt")
         assertTrue(prompt.startsWith(ManaPersona.SYSTEM_PROMPT))
-        assertTrue(prompt.contains("Запрос владельца:\\nПроверка локальной личности MANA"))
+        assertTrue(prompt.contains("Запрос владельца:\nПроверка локальной личности MANA"))
     }
     @Test
     fun cancellationHandleCancelsOnlyItsOwnInferenceJob() {
