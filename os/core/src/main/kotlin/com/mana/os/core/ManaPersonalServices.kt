@@ -322,7 +322,10 @@ class EncryptedFileManaLifeTaskStore(private val diaryStore: ManaDiaryStore) : M
     }
 }
 
-class ManaLifeManagerService(private val store: ManaLifeTaskStore? = null) {
+class ManaLifeManagerService(
+    private val store: ManaLifeTaskStore? = null,
+    private val onTasksChanged: (List<ManaLifeTask>) -> Unit = {}
+) {
     private val tasks = store?.readAll()?.associateByTo(linkedMapOf()) { it.id } ?: linkedMapOf()
 
     @Synchronized fun add(title: String, dueAt: Instant? = null, requiresConfirmation: Boolean = false): ManaLifeTask {
@@ -364,7 +367,11 @@ class ManaLifeManagerService(private val store: ManaLifeTaskStore? = null) {
     @Synchronized fun list(includeCompleted: Boolean = false): List<ManaLifeTask> =
         tasks.values.filter { includeCompleted || !it.completed }.sortedBy { it.dueAt ?: Instant.MAX }
 
-    private fun persist() { store?.writeAll(tasks.values.toList()) }
+    private fun persist() {
+        val snapshot = tasks.values.toList()
+        store?.writeAll(snapshot)
+        onTasksChanged(snapshot)
+    }
 }
 
 data class ManaReceptionistSettings(
