@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""Fail-closed source contract checks for the Android capability registry."""
+from pathlib import Path
+import re
+
+ROOT = Path(__file__).resolve().parents[1]
+registry = (ROOT / "engine/mana-brain/src/main/kotlin/com/mana/brain/ManaCapabilityRegistry.kt").read_text()
+android = (ROOT / "launcher/app/src/main/java/com/mana/launcher/AndroidManaCapabilityAccess.kt").read_text()
+runtime = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaCapabilityRuntime.kt").read_text()
+service = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaEngineService.kt").read_text()
+diagnostics = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaSystemStatusActivity.kt").read_text()
+activity = (ROOT / "launcher/app/src/main/java/com/mana/launcher/MainActivity.kt").read_text()
+engine_runtime = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaEngineAndroidRuntime.kt").read_text()
+manifest = (ROOT / "launcher/app/src/main/AndroidManifest.xml").read_text()
+binder_guard = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaBinderCallerGuard.kt").read_text()
+binder_test = (ROOT / "launcher/app/src/androidTest/java/com/mana/launcher/ManaBinderCallerGuardTest.kt").read_text()
+memory_tool = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaMemorySearchHydraTool.kt").read_text()
+memory_test = (ROOT / "launcher/app/src/test/java/com/mana/launcher/ManaMemorySearchHydraToolTest.kt").read_text()
+diary_tool = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaDiarySearchHydraTool.kt").read_text()
+diary_test = (ROOT / "launcher/app/src/test/java/com/mana/launcher/ManaDiarySearchHydraToolTest.kt").read_text()
+life_tool = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaLifeTaskSearchHydraTool.kt").read_text()
+life_test = (ROOT / "launcher/app/src/test/java/com/mana/launcher/ManaLifeTaskSearchHydraToolTest.kt").read_text()
+process_owner = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaEngineProcessOwner.kt").read_text()
+
+required_ids = {
+    "mana.capabilities.inspect",
+    "android.permissions.inspect",
+    "android.overlay.display",
+    "android.usage.inspect",
+    "android.settings.write",
+    "android.audio.capture",
+    "android.contacts.read",
+    "android.notifications.post",
+    "android.bluetooth.connect",
+    "system.owner.device",
+    "system.owner.adb",
+    "system.platform.signed",
+}
+registered = set(re.findall(r'id = "([a-z][a-z0-9]*(?:\.[a-z][a-z0-9_-]*)+)"', runtime))
+missing = required_ids - registered
+assert not missing, f"Missing capability probes: {sorted(missing)}"
+
+for enum_value in (
+    "ANDROID_PUBLIC_API", "RUNTIME_PERMISSION", "SPECIAL_APP_ACCESS",
+    "SYSTEM_ROLE", "ACCESSIBILITY_SERVICE", "ADB_DEBUG_SESSION",
+    "DEVICE_OWNER", "PLATFORM_SIGNED_SERVICE",
+):
+    assert enum_value in registry and enum_value in android, f"Access mechanism not wired: {enum_value}"
+
+for token in (
+    "special:overlay", "special:usage_stats", "special:write_settings",
+    "adb:debug_session", "device_owner:managed_device", "platform:signature",
+):
+    assert token in android and token in runtime, f"Grant token not checked and registered: {token}"
+
+assert "unknownDescriptor(id)" in registry
+assert "Capability '$id' is not registered." in registry
+assert "input.length <= maxInputChars" in registry
+assert "hasOwnerConfirmation(id)" in registry
+assert "return executor.execute(input)" in registry
+assert "class ManaCapabilityProbe" in registry
+assert "UnsupportedOperationException" in registry
+assert "ManaCapabilityProbe(" in runtime
+assert "capabilitySnapshot(): List<ManaCapabilityStatus>" in service
+assert "ManaCapabilityRuntime(this).snapshot()" in diagnostics
+assert "status.availability" in diagnostics
+# Shogun owner review UI must expose the exact plan before an explicit one-time approval.
+for required in (
+    'addDashboardCard("Подтверждение действий Shogun"',
+    "private fun showShogunApprovalScreen()",
+    "private fun renderShogunApprovalRequest(",
+    "request.fingerprint",
+    "step.toolId",
+    "step.principal",
+    "step.input",
+    "step.sensitivity",
+    "step.dependsOn",
+    '.setPositiveButton("Подтверждаю")',
+    "executeShogunApproval(request, status)",
+    "private fun declineShogunApproval(",
+):
+    assert required in activity, f"Shogun owner review UI is missing: {required}"
+assert "runBlocking { binder.prepareBrainPlannedTask(text) }" in activity
+assert "binder.approveAndExecuteBrainPlannedTask(request.approvalId, true)" in activity
+assert "binder.approveAndExecuteBrainPlannedTask(request.approvalId, false)" in activity
+assert "return runtime.prepareDecomposedTask(objective, decomposer)" in engine_runtime
+assert "return runtime.approveAndExecutePlan(approvalId, ownerConfirmed)" in engine_runtime
+assert "suspend fun prepareBrainPlannedTask(" in service
+assert "suspend fun approveAndExecuteBrainPlannedTask(" in service
+assert "ManaBinderCallerGuard.enforceSameApp(Binder.getCallingUid(), Process.myUid())" in service
+assert "if (callingUid != processUid)" in binder_guard
+assert "throw SecurityException" in binder_guard
+assert "acceptsTheOwningApplicationUid" in binder_test
+assert "rejectsAnotherUid" in binder_test
+assert "engineServiceIsNotExported" in binder_test
+assert 'hydra.register(ManaMemorySearchHydraTool(memory))' in engine_runtime
+assert '"memory.search" -> "Read-only search of the owner local encrypted memory; PERSONAL data; input is a short search query"' in engine_runtime
+assert 'override val id: String = "memory.search"' in memory_tool
+assert 'SecurityCapability("owner", "memory.read", SecurityAction.READ)' in memory_tool
+assert 'it.sensitivity == DataSensitivity.PUBLIC || it.sensitivity == DataSensitivity.PERSONAL' in memory_tool
+assert 'MAX_RESULTS = 5' in memory_tool and 'MAX_OUTPUT_CHARS = 3_500' in memory_tool
+assert 'memory.search' in memory_test and 'private credential' in memory_test
+assert 'override val id: String = "life.tasks.search"' in life_tool
+assert 'SecurityCapability("owner", "life.tasks.read", SecurityAction.READ)' in life_tool
+assert 'includeCompleted = false' in life_tool
+assert 'MAX_RESULTS = 5' in life_tool and 'MAX_OUTPUT_CHARS = 3_500' in life_tool
+assert 'life.tasks.search' in life_test and 'требует подтверждения владельца' in life_test
+assert 'EncryptedFileManaLifeTaskStore' in process_owner
+assert '"mana.life.v1"' in process_owner
+assert '"mana/life-tasks.bin"' in process_owner
+assert '"mana.life.v1"' in process_owner
+assert 'ManaEngineProcessOwner.lifeManagerService()' in activity
+assert 'ManaEngineProcessOwner.diaryService()' in activity
+assert 'EncryptedFileManaLifeTaskStore(' not in activity
+assert 'ManaEngineProcessOwner.lifeManagerService()' in activity
+assert 'ManaEngineProcessOwner.diaryService()' in activity
+assert 'EncryptedFileManaLifeTaskStore(' not in activity
+assert 'EncryptedFileManaDiaryStore(File(filesDir, "mana/diary.bin")' not in activity
+assert 'ManaLifeTaskSearchHydraTool(lifeManager)' in engine_runtime
+assert '"life.tasks.search" -> "Read-only search of pending owner Life Manager tasks; PERSONAL data; input is a short search query"' in engine_runtime
+assert 'life.tasks.search' in activity and 'Life Manager' in activity
+assert 'android:name=".ManaEngineService"' in manifest
+service_tag = manifest.split('android:name=".ManaEngineService"', 1)[1].split(">", 1)[0]
+assert 'android:exported="false"' in service_tag, "MANA Engine Binder service must remain non-exported"
+
+# A read-only probe must not introduce shell, root, or hidden privilege execution.
+for forbidden in ("Runtime.getRuntime().exec", "ProcessBuilder(", "su -c", "setenforce", "mount -o"):
+    assert forbidden not in runtime and forbidden not in android, f"Forbidden command execution pattern: {forbidden}"
+
+print(f"Validated {len(required_ids)} registered capabilities, Android grant probes, Shogun owner review UI, encrypted Life Manager search and fail-closed dispatch.")
