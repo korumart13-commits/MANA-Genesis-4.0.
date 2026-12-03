@@ -1,6 +1,7 @@
 package com.mana.os.core
 
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
 
 data class ManaHydraCall(
     val toolId: String,
@@ -103,6 +104,8 @@ class ManaShogun(private val hydra: ManaHydraRegistry) {
         }
         val outcomes = try {
             workers.execute(task.calls) { call -> hydra.invoke(call) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (failure: Exception) {
             return ShogunTaskReport(
                 taskId = task.id,
