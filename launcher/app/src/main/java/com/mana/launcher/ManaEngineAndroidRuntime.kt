@@ -87,7 +87,7 @@ class ManaEngineAndroidRuntime(
 
     init {
         // Built-in public diagnostics are explicitly granted read-only access.
-        // No personal memory, network, file writes, or system mutation is exposed here.
+        // Personal memory is exposed only through a bounded, read-only tool after explicit plan approval; no network, file writes, or system mutation is exposed.
         security.grant(SecurityGrant(SecurityCapability("owner", "system.status", SecurityAction.READ)))
         security.grant(SecurityGrant(SecurityCapability("owner", "device.capabilities", SecurityAction.READ)))
         // Personal memory remains read-only and can only be accessed through a reviewed Shogun plan.
