@@ -40,7 +40,7 @@ internal class ManaLifeTaskCreateHydraTool(
         val dueAt = obj.get("dueAt")?.let { element ->
             require(element.isJsonPrimitive && element.asJsonPrimitive.isString) { "dueAt must be an ISO-8601 string" }
             try {
-                Instant.parse(element.asString)
+                Instant.parse(element.asString).also { it.toEpochMilli() }
             } catch (error: RuntimeException) {
                 throw IllegalArgumentException("dueAt must be a valid ISO-8601 instant", error)
             }
