@@ -35,6 +35,9 @@ assert 'ndkVersion = "27.2.12479018"' in app_gradle
 assert 'abiFilters += setOf("arm64-v8a", "x86_64")' in app_gradle
 assert 'path = file("../../os/native/llama-jni/CMakeLists.txt")' in app_gradle
 assert 'version = "3.22.1"' in app_gradle
+launcher_workflow = (root / ".github/workflows/mana-launcher.yml").read_text()
+assert "lib/arm64-v8a/libmana_llama_jni.so" in launcher_workflow
+assert "lib/x86_64/libmana_llama_jni.so" in launcher_workflow
 for workflow_path in (
     ".github/workflows/mana-launcher.yml",
     ".github/workflows/mana-emulator-smoke.yml",
