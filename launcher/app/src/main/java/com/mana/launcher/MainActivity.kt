@@ -1230,7 +1230,7 @@ class MainActivity : Activity() {
         modelStatus = label(
             when {
                 localRuntime.isReady() -> "Локальный backend: ${localRuntime.modelName()}"
-                dolphinAvailable -> "Dolphin доступен на 127.0.0.1:8080"
+                dolphinAvailable -> "Dolphin прошёл локальный inference-тест"
                 else -> "MANA Engine Core работает. Генеративный локальный backend не настроен."
             }, 11, muted, false
         )
@@ -2533,12 +2533,17 @@ class MainActivity : Activity() {
     private fun refreshDolphinAvailability(target: TextView? = modelStatus) {
         target?.text = "Проверяю локальный Dolphin…"
         Thread({
-            val available = DolphinLocalProvider().isAvailable()
+            val available = runCatching {
+                val provider = DolphinLocalProvider()
+                provider.isAvailable() && runBlocking {
+                    provider.generate("Проверка подключения MANA. Ответь только словом OK.")
+                }.isNotBlank()
+            }.getOrDefault(false)
             runOnUiThread {
                 dolphinAvailable = available
                 target?.text = when {
                     localRuntime.isReady() -> "Локальный backend: ${localRuntime.modelName()}"
-                    available -> "Dolphin доступен на 127.0.0.1:8080"
+                    available -> "Dolphin прошёл локальный inference-тест"
                     else -> "Dolphin не обнаружен. MANA Engine Core и локальная память продолжают работать."
                 }
             }
