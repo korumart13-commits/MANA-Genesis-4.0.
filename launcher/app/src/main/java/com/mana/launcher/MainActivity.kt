@@ -7,6 +7,8 @@ import android.app.DownloadManager
 import android.Manifest
 import android.content.pm.PackageManager
 import android.app.AlertDialog
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.IntentFilter
@@ -53,6 +55,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import java.util.Locale
+import java.util.Calendar
+import java.time.Instant
 import java.util.zip.ZipInputStream
 import kotlin.math.max
 import com.mana.os.core.EncryptedFileManaDiaryStore
@@ -183,6 +187,7 @@ class MainActivity : Activity() {
     private var speechRecognizer: SpeechRecognizer? = null
     private val audioPermissionRequestCode = 4111
     private val contactsPermissionRequestCode = 4112
+    private val notificationsPermissionRequestCode = 4113
     private val assistantRoleRequestCode = 4115
     private lateinit var contactIntelligence: ManaContactIntelligence
 
@@ -1700,14 +1705,43 @@ class MainActivity : Activity() {
             setPadding(dp(12), 0, dp(12), 0)
         }
         content.addView(input, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
+        var selectedDueAt: Instant? = null
+        val dueButton = action("Срок: не задан") {
+            val now = Calendar.getInstance()
+            DatePickerDialog(this, { _, year, month, day ->
+                val date = Calendar.getInstance().apply {
+                    set(Calendar.YEAR, year)
+                    set(Calendar.MONTH, month)
+                    set(Calendar.DAY_OF_MONTH, day)
+                }
+                TimePickerDialog(this, { _, hour, minute ->
+                    date.set(Calendar.HOUR_OF_DAY, hour)
+                    date.set(Calendar.MINUTE, minute)
+                    date.set(Calendar.SECOND, 0)
+                    date.set(Calendar.MILLISECOND, 0)
+                    selectedDueAt = date.toInstant()
+                    dueButton.text = "Срок: " + java.text.DateFormat.getDateTimeInstance().format(date.time)
+                }, 9, 0, true).show()
+            }, now.get(Calendar.YEAR), now.get(Calendar.MONTH), now.get(Calendar.DAY_OF_MONTH)).show()
+        }
+        content.addView(dueButton, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(4) })
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            content.addView(action("Разрешить уведомления о сроках") {
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), notificationsPermissionRequestCode)
+            }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(4) })
+        }
         val tasksBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         lateinit var refresh: () -> Unit
         content.addView(action("Добавить задачу") {
             val title = input.text.toString().trim()
             if (title.isBlank()) showMessage("Напиши название задачи.")
             else try {
-                manager.add(title)
+                manager.add(title, dueAt = selectedDueAt)
                 input.setText("")
+                selectedDueAt = null
+                dueButton.text = "Срок: не задан"
                 refresh()
             } catch (error: Exception) {
                 showMessage("Не удалось добавить задачу: ${error.message}")
@@ -2565,6 +2599,13 @@ class MainActivity : Activity() {
             } else {
                 showMessage("Доступ к контактам не предоставлен.")
             }
+        }
+        if (requestCode == notificationsPermissionRequestCode) {
+            showMessage(
+                if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+                    "Напоминания MANA включены."
+                else "Уведомления запрещены. Напоминания появятся, если разрешить их в настройках Android."
+            )
         }
     }
 
