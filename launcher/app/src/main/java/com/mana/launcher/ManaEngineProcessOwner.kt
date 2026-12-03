@@ -76,85 +76,28 @@ object ManaEngineProcessOwner {
     }
 
     /**
-     * Load a previously saved/selected model. Catalog-managed models are hash-verified; model
-     * initialization run off the main thread; this method never downloads or accepts a license.
+     * Probe optional local inference without downloading or requiring a third-party model.
+     * MANA Engine core, memory and deterministic tools remain available when no LLM server
+     * is configured. Gemma/LiteRT-LM is not part of the mandatory startup path.
      */
     fun ensureSavedModelLoaded(
         context: Context,
         callback: ((Result<String>) -> Unit)? = null
     ) {
-        val app = context.applicationContext
-        var local: LocalModelRuntime? = null
-        var immediateResult: Result<String>? = null
-
-        synchronized(lock) {
-            val runtime = inference
-            when {
-                runtime == null -> {
-                    immediateResult = Result.failure(
-                        IllegalStateException("MANA Engine ещё не подготовлен для загрузки локальной модели.")
-                    )
-                }
-                runtime.isReady() -> {
-                    immediateResult = Result.success(runtime.modelName() ?: "Локальная модель MANA")
-                }
-                else -> {
-                    callback?.let(modelLoadCallbacks::add)
-                    if (!modelLoadRequested) {
-                        modelLoadRequested = true
-                        local = runtime
-                    }
-                }
-            }
-        }
-
-        immediateResult?.let { result ->
-            callback?.invoke(result)
-            return
-        }
-        val target = local ?: return
-
         Thread({
-            fun complete(result: Result<String>) {
-                val pendingCallbacks = synchronized(lock) {
-                    modelLoadRequested = false
-                    modelLoadCallbacks.toList().also { modelLoadCallbacks.clear() }
-                }
-                pendingCallbacks.forEach { pending ->
-                    runCatching { pending(result) }
-                }
-            }
-
-            try {
-                val catalog = ManaModelCatalog(app)
-                val importedDirectory = java.io.File(app.filesDir, "mana-models")
-                val importedModel = java.io.File(importedDirectory, "selected-model.litertlm")
-                val verifiedImportedModel = importedModel.takeIf {
-                    ModelArtifactIntegrity.matches(
-                        it,
-                        ManaModelCatalog.MODEL_SIZE,
-                        ManaModelCatalog.SHA256,
-                        importedDirectory
+            val dolphin = DolphinLocalProvider()
+            val result = if (dolphin.isAvailable()) {
+                Result.success("Dolphin local provider reachable at 127.0.0.1:8080")
+            } else {
+                Result.failure(
+                    IllegalStateException(
+                        "MANA Engine Core готов. Локальный генеративный провайдер не настроен; " +
+                            "Gemma не требуется. Подключи совместимый локальный backend, например Dolphin через llama.cpp."
                     )
-                }
-                val model = catalog.verifiedSavedModel() ?: verifiedImportedModel
-
-                if (model == null) {
-                    complete(
-                        Result.failure(
-                            IllegalStateException(
-                                "Локальная модель ещё не установлена. Для первого запуска необходимо подтвердить условия Gemma и загрузить модель."
-                            )
-                        )
-                    )
-                    return@Thread
-                }
-
-                target.load(model, ::complete)
-            } catch (error: Exception) {
-                complete(Result.failure(error))
+                )
             }
-        }, "MANA-Model-Bootstrap").apply {
+            callback?.let { pending -> runCatching { pending(result) } }
+        }, "MANA-Local-Provider-Probe").apply {
             isDaemon = true
             start()
         }
