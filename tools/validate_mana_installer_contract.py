@@ -261,6 +261,16 @@ assert "ManaQwen3ChatTemplate.format(prompt)" in llama_provider
 assert "/no_think" in qwen_template
 assert "formatsManaPersonaAndOwnerRequestAsQwenChatMessages" in qwen_template_test
 
+# Launcher and voice assistant are opt-in Android roles; the app never assigns them silently.
+assert "requestAssistantRole()" in activity
+assert "RoleManager.ROLE_ASSISTANT" in activity
+assert "createRequestRoleIntent(RoleManager.ROLE_ASSISTANT)" in activity
+assert "requestHomeRole()" in activity
+assert "RoleManager.ROLE_HOME" in activity
+assert "createRequestRoleIntent(RoleManager.ROLE_HOME)" in activity
+assert "Главный экран MANA" in activity
+assert "Системный ассистент MANA" in activity
+
 # MANA Shield is a read-only posture report, not an antivirus or an exploit scanner.
 shield = (root / "launcher/app/src/main/java/com/mana/launcher/ManaShieldActivity.kt").read_text()
 assert ".ManaShieldActivity" in android_manifest
