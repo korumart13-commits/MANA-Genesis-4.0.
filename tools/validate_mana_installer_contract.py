@@ -82,7 +82,7 @@ assert 'put("workStatuses", statusObject)' in first_boot
 assert "recordWorkStatus(" in first_boot
 assert "incompleteDependencies" in first_boot
 assert "previousStatuses: Map<String, GenesisWorkStatus>" in (root / "os/core/src/main/kotlin/com/mana/os/core/ManaGenesisBacklog.kt").read_text()
-assert "completedWorkIsNotRequeuedWhenEvidenceRemainsAvailable" in (root / "os/core/src/test/kotlin/com/mana/os/core/ManaGenesisBacklogTest.kt").read_text()
+assert "previouslyCompletedWorkIsNotRequeuedWhenEvidenceRemainsAvailable" in (root / "os/core/src/test/kotlin/com/mana/os/core/ManaGenesisBacklogTest.kt").read_text()
 assert "completedWorkReopensWhenItsRequiredEvidenceDisappears" in (root / "os/core/src/test/kotlin/com/mana/os/core/ManaGenesisBacklogTest.kt").read_text()
 
 engine_runtime = (root / "os/core/src/main/kotlin/com/mana/os/core/ManaEngineRuntime.kt").read_text()
