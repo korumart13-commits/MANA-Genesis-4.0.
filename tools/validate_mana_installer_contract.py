@@ -267,7 +267,7 @@ for required in (
     "FLAG_ALLOW_BACKUP",
     "KeyguardManager",
     "Settings.canDrawOverlays",
-    "does not" if False else "MANA Shield не является антивирусом",
+    "MANA Shield не является антивирусом",
 ):
     assert required in shield, f"MANA Shield audit missing: {required}"
 
