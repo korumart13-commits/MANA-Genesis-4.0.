@@ -25,9 +25,13 @@ internal class ManaLifeReminderActionReceiver : BroadcastReceiver() {
         val appContext = context.applicationContext
         Thread({
             try {
-                if (ManaLifeReminderScheduler(appContext).snoozeOneHour(taskId)) {
-                    val manager = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                    manager.cancel(taskId.hashCode())
+                runCatching {
+                    if (ManaLifeReminderScheduler(appContext).snoozeOneHour(taskId)) {
+                        val manager = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                        manager.cancel(taskId.hashCode())
+                    }
+                }.onFailure { error ->
+                    android.util.Log.w("MANA", "Unable to snooze Life Manager reminder", error)
                 }
             } finally {
                 pending.finish()
