@@ -65,8 +65,32 @@ class ManaGenesisBacklog(private val workItems: List<GenesisWorkItem>) {
         validateAcyclic()
     }
 
-    fun plan(snapshot: GenesisCapabilitySnapshot): GenesisDevelopmentPlan {
-        val missing = workItems.filter { item ->
+    fun allWorkItems(): List<GenesisWorkItem> = workItems.toList()
+
+    /**
+     * Rebuilds the backlog while retaining previously recorded statuses by stable work ID.
+     * A completed status is only retained when all of the item's required evidence is still
+     * present in the current capability snapshot; otherwise it returns to integration work.
+     */
+    fun plan(
+        snapshot: GenesisCapabilitySnapshot,
+        previousStatuses: Map<String, GenesisWorkStatus> = emptyMap()
+    ): GenesisDevelopmentPlan {
+        val currentWorkItems = workItems.map { item ->
+            val previous = previousStatuses[item.id] ?: return@map item
+            val evidenceStillAvailable = item.requiredEvidence.all { it in snapshot.availableCapabilities }
+            val retained = if (
+                previous in setOf(GenesisWorkStatus.IMPLEMENTED, GenesisWorkStatus.SOURCE_TESTED) &&
+                !evidenceStillAvailable
+            ) {
+                GenesisWorkStatus.INTEGRATION_PENDING
+            } else {
+                previous
+            }
+            item.copy(status = retained)
+        }
+        val currentById = currentWorkItems.associateBy { it.id }
+        val missing = currentWorkItems.filter { item ->
             item.status !in setOf(GenesisWorkStatus.IMPLEMENTED, GenesisWorkStatus.SOURCE_TESTED) ||
                 item.requiredEvidence.any { it !in snapshot.availableCapabilities }
         }
@@ -74,7 +98,7 @@ class ManaGenesisBacklog(private val workItems: List<GenesisWorkItem>) {
         val blocked = missing.filter { item ->
             item.status == GenesisWorkStatus.BLOCKED ||
                 item.dependencies.any { dependency ->
-                    dependency in missingIds && workItems.single { it.id == dependency }.status == GenesisWorkStatus.BLOCKED
+                    dependency in missingIds && currentById.getValue(dependency).status == GenesisWorkStatus.BLOCKED
                 }
         }
         val blockedIds = blocked.map { it.id }.toSet()
