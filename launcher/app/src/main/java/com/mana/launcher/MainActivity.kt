@@ -1,9 +1,7 @@
 package com.mana.launcher
 
-import androidx.documentfile.provider.DocumentFile
 
 import android.app.Activity
-import android.app.DownloadManager
 import android.Manifest
 import android.content.pm.PackageManager
 import android.app.AlertDialog
@@ -11,8 +9,6 @@ import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.content.IntentFilter
-import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.ServiceConnection
 import android.os.IBinder
@@ -34,19 +30,11 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import kotlinx.coroutines.runBlocking
-import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.CheckBox
 import android.text.InputType
 import android.net.Uri
 import java.io.File
-import java.io.FileOutputStream
-import java.io.BufferedInputStream
-import java.io.BufferedOutputStream
-import java.security.DigestInputStream
-import java.security.MessageDigest
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import android.widget.FrameLayout
 import android.widget.GridLayout
 import android.widget.HorizontalScrollView
@@ -57,12 +45,10 @@ import android.widget.TextView
 import java.util.Locale
 import java.util.Calendar
 import java.time.Instant
-import java.util.zip.ZipInputStream
 import kotlin.math.max
 import com.mana.os.core.EncryptedFileManaDiaryStore
 import com.mana.os.core.ManaDiaryService
 import com.mana.os.core.ManaLifeManagerService
-import com.mana.os.core.EncryptedFileManaMemoryStore
 import com.mana.os.core.ManaMemoryService
 import com.mana.os.core.ManaSmartReceptionistPolicy
 import com.mana.os.core.ManaReceptionistSettings
