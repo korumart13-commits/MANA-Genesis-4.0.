@@ -293,7 +293,7 @@ class MainActivity : Activity() {
                     showEngineUnavailableScreen("Профиль realme C85 4G / RMX5566 подтверждён. Подключаю MANA Brain…")
                     attemptEngineConnection()
                     report?.toReadableText()?.takeIf { it.isNotBlank() }?.let { details ->
-                        showMessage("Отчёт первого запуска MANA\\n\\n$details")
+                        showMessage("Отчёт первого запуска MANA\n\n$details")
                     }
                 }
             }
