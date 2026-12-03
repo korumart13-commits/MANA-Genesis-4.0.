@@ -984,6 +984,9 @@ class MainActivity : Activity() {
         addDashboardCard("MANA Shield", "Локальный read-only аудит патча Android, подписи APK, разрешений и базовой конфигурации.", "Проверить защиту") {
             startActivity(Intent(this, ManaShieldActivity::class.java))
         }
+        addDashboardCard("MANA App Update", "Проверить локальный APK, package ID, версию, SHA-256 и подпись перед стандартной установкой.", "Проверить обновление") {
+            startActivity(Intent(this, ManaAppUpdateActivity::class.java))
+        }
         addDashboardCard("Системные настройки телефона", "Открывает штатные настройки Android; MANA не подменяет системные переключатели.", "Открыть Android") {
             startActivity(Intent(Settings.ACTION_SETTINGS))
         }
@@ -1068,6 +1071,9 @@ class MainActivity : Activity() {
         }
         addDashboardCard("MANA Shield", "Локальная проверка конфигурации безопасности MANA и доступных публичных индикаторов Android.", "Открыть аудит") {
             startActivity(Intent(this, ManaShieldActivity::class.java))
+        }
+        addDashboardCard("MANA App Update", "Проверка сертификата подписи, versionCode и целостности APK; установка только через Android.", "Открыть обновление") {
+            startActivity(Intent(this, ManaAppUpdateActivity::class.java))
         }
         content.addView(label("Некоторые возможности требуют разрешений, подключения или ещё находятся в разработке. MANA не будет показывать их как готовые, пока это не подтверждено тестами.", 11, muted, false).apply {
             setPadding(0, dp(12), 0, dp(18))
