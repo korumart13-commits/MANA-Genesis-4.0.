@@ -372,10 +372,8 @@ class MainActivity : Activity() {
         uiInitialized = true
         contactIntelligence = ManaContactIntelligence(this)
         modelCatalog = runCatching { ManaModelCatalog(this) }.getOrNull()
-        diaryService = try { ManaDiaryService(EncryptedFileManaDiaryStore(File(filesDir, "mana/diary.bin"), ManaAndroidKeyProvider())) } catch (error: Exception) {
-            showMessage("Дневник пока недоступен: ${error.message}")
-            null
-        }
+        diaryService = ManaEngineProcessOwner.diaryService()
+        if (diaryService == null) showMessage("Дневник пока недоступен: сервис MANA Engine не предоставил общее хранилище.")
         lifeManager = ManaEngineProcessOwner.lifeManagerService()
         if (lifeManager == null) {
             showMessage("Life Manager пока недоступен: сервис MANA Engine не предоставил общее хранилище задач.")
@@ -794,7 +792,7 @@ class MainActivity : Activity() {
         content.removeAllViews()
         content.addView(label("КОНТРОЛЬ ДЕЙСТВИЙ SHOGUN", 21, textColor, true))
         content.addView(label(
-            "Сначала MANA подготовит план. Никакие инструменты не запускаются до твоего отдельного подтверждения. Поиск памяти читает только локальные записи PUBLIC/PERSONAL; SENSITIVE и SECRET исключены. Подтверждение действует 5 минут и используется один раз.",
+            "Сначала MANA подготовит план. Никакие инструменты не запускаются до твоего отдельного подтверждения. Поиск памяти исключает SENSITIVE и SECRET; дневник и задачи Life Manager доступны только для чтения. Подтверждение действует 5 минут и используется один раз.",
             12, muted, false
         ).apply { setPadding(0, dp(6), 0, dp(14)) })
         content.addView(action("‹ Назад к настройкам") { showSettingsHub() }, LinearLayout.LayoutParams(-1, dp(42)))
@@ -811,7 +809,7 @@ class MainActivity : Activity() {
             setPadding(0, dp(14), 0, dp(6))
         })
         content.addView(objective, LinearLayout.LayoutParams(-1, -2))
-        val status = label("Доступный каталог: системная диагностика, поиск локальной памяти и поиск по зашифрованному дневнику. Личные данные доступны только после отдельного подтверждения.", 11, muted, false)
+        val status = label("Доступный каталог: диагностика, локальная память, зашифрованный дневник и незавершённые задачи Life Manager. Личные данные доступны только после отдельного подтверждения.", 11, muted, false)
         content.addView(status.apply { setPadding(0, dp(8), 0, dp(8)) })
         val prepare = action("ПОДГОТОВИТЬ ПЛАН ДЛЯ ПРОВЕРКИ") {
             val text = objective.text.toString().trim()
@@ -951,7 +949,7 @@ class MainActivity : Activity() {
         addDashboardCard("Аватар и голос", "Внешний вид MANA, голосовой ввод и плавающий аватар.", "Настроить аватар") { startActivity(Intent(this, ManaAvatarPreviewActivity::class.java)) }
         addDashboardCard("Память и приватность", "Локальная память, дневник и управление данными.", "Открыть память") { showMemory() }
         addDashboardCard("Интернет и интеграции", "Yandex, VK и необязательные облачные AI-провайдеры.", "Открыть интеграции") { startActivity(Intent(this, ManaIntegrationSettingsActivity::class.java)) }
-        addDashboardCard("Подтверждение действий Shogun", "Просмотр плана Brain и явное разрешение перед выполнением. Доступны диагностика и ограниченный поиск локальной памяти.", "Открыть контроль действий") { showShogunApprovalScreen() }
+        addDashboardCard("Подтверждение действий Shogun", "Просмотр плана Brain и явное разрешение перед выполнением. Доступны диагностика, память, дневник и поиск незавершённых задач Life Manager.", "Открыть контроль действий") { showShogunApprovalScreen() }
         addDashboardCard("Безопасность Android", "Системные разрешения, блокировка экрана и защита устройства.", "Открыть безопасность") {
             startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
         }
