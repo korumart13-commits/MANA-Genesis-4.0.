@@ -21,8 +21,6 @@ import com.mana.os.core.EncryptedFileManaDiaryStore
 import com.mana.os.core.EncryptedFileManaLifeTaskStore
 import com.mana.os.core.ManaLifeManagerService
 import java.io.File
-import java.time.Duration
-import java.time.Instant
 import java.util.concurrent.TimeUnit
 
 /**
@@ -50,15 +48,20 @@ internal class ManaLifeReminderScheduler(context: Context) {
                 workManager.cancelUniqueWork(uniqueName)
             } else {
                 val dueAt = task.dueAt
-                val delay = runCatching { Duration.between(Instant.now(), dueAt).toMillis() }
-                    .getOrDefault(Long.MAX_VALUE)
-                    .coerceAtLeast(0L)
+                val dueAtMillis = runCatching { dueAt.toEpochMilli() }.getOrNull()
+                if (dueAtMillis == null) {
+                    workManager.cancelUniqueWork(uniqueName)
+                    return@forEach
+                }
+                val now = System.currentTimeMillis()
+                val delay = if (dueAtMillis <= now) 0L else
+                    (dueAtMillis - now).coerceAtMost(TimeUnit.DAYS.toMillis(3650))
                 val request = PeriodicWorkRequestBuilder<ManaLifeReminderWorker>(24, TimeUnit.HOURS)
                     .setInitialDelay(delay, TimeUnit.MILLISECONDS)
                     .setInputData(
                         workDataOf(
                             ManaLifeReminderWorker.KEY_TASK_ID to task.id,
-                            ManaLifeReminderWorker.KEY_DUE_AT to dueAt.toEpochMilli()
+                            ManaLifeReminderWorker.KEY_DUE_AT to dueAtMillis
                         )
                     )
                     .build()
