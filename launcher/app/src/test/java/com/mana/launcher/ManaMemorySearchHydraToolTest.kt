@@ -25,6 +25,7 @@ class ManaMemorySearchHydraToolTest {
         val memory = service()
         memory.remember("project", "MANA engine checkpoint", DataSensitivity.PERSONAL)
         memory.remember("food", "favorite soup", DataSensitivity.PERSONAL)
+        memory.remember("secret", "private credential", DataSensitivity.SECRET)
 
         val tool = ManaMemorySearchHydraTool(memory)
         assertEquals("memory.search", tool.id)
@@ -35,6 +36,7 @@ class ManaMemorySearchHydraToolTest {
         val result = tool.execute("checkpoint")
         assertTrue(result.contains("MANA engine checkpoint"))
         assertFalse(result.contains("favorite soup"))
+        assertFalse(result.contains("private credential"))
     }
 
     @Test
