@@ -127,6 +127,12 @@ class ManaEngineRuntime(
         return shogun.execute(task)
     }
 
+    /** Executes a Shogun task concurrently only when every Hydra tool explicitly opts in. */
+    suspend fun executeTaskParallel(task: ShogunTask): ShogunTaskReport {
+        check(engineState == ManaEngineState.READY) { "MANA Engine is not ready" }
+        return shogun.executeParallel(task, parallelWorkers)
+    }
+
     /** Runs caller-declared independent work through the bounded in-process worker pool. */
     suspend fun <I, O> executeIndependentWork(
         items: List<I>,
