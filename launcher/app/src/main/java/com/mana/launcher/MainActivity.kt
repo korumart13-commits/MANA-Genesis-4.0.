@@ -445,20 +445,8 @@ class MainActivity : Activity() {
         val reminderIntent = pendingLifeReminderIntent ?: intent
         pendingLifeReminderIntent = null
         handleLifeReminderIntent(reminderIntent)
-        ManaEngineProcessOwner.ensureSavedModelLoaded(this) { result ->
-            runOnUiThread {
-                result.onSuccess { name ->
-                    modelStatus?.text = "Локальная модель готова: $name"
-                }.onFailure { error ->
-                    modelStatus?.text = "Локальная модель ещё не готова: ${error.message}"
-                    if (modelCatalog?.verifiedSavedModel() == null) {
-                        // Offer the bundled, hash-verified model first; automatic Wi-Fi
-                        // download remains available as a fallback after owner confirmation.
-                        downloadOfficialModel()
-                    }
-                }
-            }
-        }
+        // Model bootstrap is deliberately not automatic. MANA Engine core starts without Gemma;
+        // optional local inference providers are probed on demand and never trigger model downloads.
     }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -670,8 +658,13 @@ class MainActivity : Activity() {
         search.setText("")
         content.removeAllViews()
 
-        val ready = localRuntime.isReady()
-        val status = if (ready) "Локальная модель активна: ${localRuntime.modelName()}" else "Локальная модель пока не активна"
+        val dolphinReady = DolphinLocalProvider().isAvailable()
+        val ready = localRuntime.isReady() || dolphinReady
+        val status = when {
+            localRuntime.isReady() -> "Локальный backend активен: ${localRuntime.modelName()}"
+            dolphinReady -> "Dolphin локально доступен через llama.cpp"
+            else -> "MANA Engine Core активен; генеративный локальный backend не подключён"
+        }
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -996,7 +989,7 @@ class MainActivity : Activity() {
         content.addView(label("Одна центральная MANA Brain. Управление доступно через безопасные настройки приложения и Android.", 12, muted, false).apply {
             setPadding(0, dp(5), 0, dp(14))
         })
-        addDashboardCard("MANA Brain и модель", "Локальная Gemma, состояние движка и подключение модели.", "Открыть помощника") { toggleAvatarPanel() }
+        addDashboardCard("MANA Brain и Engine", "Состояние ядра, памяти, маршрутизации и доступных локальных провайдеров.", "Открыть помощника") { toggleAvatarPanel() }
         addDashboardCard("Аватар и голос", "Внешний вид MANA, голосовой ввод и плавающий аватар.", "Настроить аватар") { startActivity(Intent(this, ManaAvatarPreviewActivity::class.java)) }
         addDashboardCard("Память и приватность", "Локальная память, дневник и управление данными.", "Открыть память") { showMemory() }
         addDashboardCard("Интернет и интеграции", "Yandex, VK и необязательные облачные AI-провайдеры.", "Открыть интеграции") { startActivity(Intent(this, ManaIntegrationSettingsActivity::class.java)) }
@@ -1225,22 +1218,28 @@ class MainActivity : Activity() {
         overlay.addView(label("MANA • локальный интеллект", 13, textColor, true).apply {
             setPadding(0, dp(12), 0, dp(5))
         })
-        modelStatus = label(if (localRuntime.isReady()) "Модель: ${localRuntime.modelName()}" else "Gemma ещё не активирована • установи комплект Ω", 11, muted, false)
+        val dolphinAvailable = DolphinLocalProvider().isAvailable()
+        modelStatus = label(
+            when {
+                localRuntime.isReady() -> "Локальный backend: ${localRuntime.modelName()}"
+                dolphinAvailable -> "Dolphin доступен на 127.0.0.1:8080"
+                else -> "MANA Engine Core работает. Генеративный локальный backend не настроен."
+            }, 11, muted, false
+        )
         overlay.addView(modelStatus)
-        overlay.addView(action("Выбрать локальную модель (.litertlm)") { chooseModelFile() }.apply {
-            setPadding(0, dp(10), 0, dp(10))
-        })
-        overlay.addView(action("Каталог Gemma 4 E2B • около 2,58 ГБ") {
-            AlertDialog.Builder(this)
-                .setTitle("Локальная модель MANA")
-                .setMessage("Gemma 4 E2B IT — кандидат для проверки на этом телефоне. Загрузка около 2,58 ГБ. Производительность на RMX5566 ещё не измерена. Открыть официальный репозиторий модели?")
-                .setNegativeButton("Не сейчас", null)
-                .setPositiveButton("Открыть источник") { _, _ ->
-                    startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm")))
-                }.show()
+        overlay.addView(action("Проверить локальный Dolphin") {
+            val available = DolphinLocalProvider().isAvailable()
+            modelStatus?.text = if (available) {
+                "Dolphin доступен на 127.0.0.1:8080"
+            } else {
+                "Dolphin не обнаружен. MANA Engine Core и локальная память продолжают работать."
+            }
+        }.apply { setPadding(0, dp(10), 0, dp(8)) })
+        overlay.addView(action("Открыть 3D-аватар MANA") {
+            startActivity(Intent(this, ManaAvatarPreviewActivity::class.java))
         })
         chatOutput = TextView(this).apply {
-            text = "Ответы будут генерироваться локально после загрузки модели."
+            text = "MANA Brain готов. Локальная генерация включается только при доступном inference-провайдере; Gemma не требуется."
             textSize = 12f
             setTextColor(textColor)
             setPadding(dp(10), dp(9), dp(10), dp(9))
@@ -2520,7 +2519,8 @@ class MainActivity : Activity() {
             if (cloudGateway.isAvailable()) add(cloudGateway.id to cloudGateway.selectedProvider().title)
             if (yandexProvider.isAvailable()) add(yandexProvider.id to "Yandex AI Studio")
         }
-        val mayUseCloud = providers.isNotEmpty() && !sensitive && (explicitlyRequestedCloud || !localRuntime.isReady())
+        val localInferenceAvailable = localRuntime.isReady() || DolphinLocalProvider().isAvailable()
+        val mayUseCloud = providers.isNotEmpty() && !sensitive && (explicitlyRequestedCloud || !localInferenceAvailable)
         if (explicitlyRequestedCloud && sensitive) {
             showMessage("Этот запрос содержит локальную память или похож на чувствительные данные. Облачная отправка заблокирована.")
             submit(false)
