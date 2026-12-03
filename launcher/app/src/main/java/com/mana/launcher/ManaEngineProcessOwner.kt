@@ -2,6 +2,7 @@ package com.mana.launcher
 
 import android.content.Context
 import com.mana.os.core.ManaMemoryService
+import com.mana.os.core.ManaDiaryService
 import com.mana.os.core.EncryptedFileManaMemoryStore
 import com.mana.os.core.EncryptedFileManaDiaryStore
 import com.mana.brain.ManaTaskPlanner
@@ -18,6 +19,7 @@ object ManaEngineProcessOwner {
     @Volatile private var brain: ManaBrainBridge? = null
     @Volatile private var inference: LocalModelRuntime? = null
     @Volatile private var memory: ManaMemoryService? = null
+    @Volatile private var diary: ManaDiaryService? = null
     @Volatile private var cloud: ManaCloudGateway? = null
     @Volatile private var yandex: ManaYandexAiStudioProvider? = null
     @Volatile private var planner: ManaTaskPlanner? = null
@@ -156,7 +158,7 @@ object ManaEngineProcessOwner {
 
     fun initializeDependenciesFromService(context: Context, keyProvider: ManaAndroidKeyProvider) {
         synchronized(lock) {
-            if (brain != null && inference != null && memory != null) return
+            if (brain != null && inference != null && memory != null && diary != null) return
             val app = context.applicationContext
             val local = LocalModelRuntime(java.io.File(app.cacheDir, "mana-litert-cache"), app)
             val cloudGateway = ManaCloudGateway(app, keyProvider)
@@ -184,10 +186,28 @@ object ManaEngineProcessOwner {
                     error
                 )
             }
+            val diaryFile = java.io.File(app.filesDir, "mana/diary.bin")
+            val diaryService = try {
+                ManaDiaryService(EncryptedFileManaDiaryStore(diaryFile, keyProvider, "mana.diary.v1"))
+            } catch (error: Exception) {
+                val recoveryCopy = runCatching {
+                    ManaEncryptedDataRecovery.preserve(
+                        diaryFile,
+                        java.io.File(app.filesDir, "mana/recovery"),
+                        "diary"
+                    )
+                }.getOrNull()
+                val detail = recoveryCopy?.name ?: "recovery-copy-unavailable"
+                throw IllegalStateException(
+                    "MANA encrypted diary could not be opened. Original data was not modified; recovery: $detail",
+                    error
+                )
+            }
             inference = local
             cloud = cloudGateway
             yandex = yandexProvider
             memory = memoryService
+            diary = diaryService
             brain = brainBridge
             planner = createPlanner(brainBridge)
         }
@@ -205,7 +225,8 @@ object ManaEngineProcessOwner {
             engine?.let { return it }
             val brainBridge = checkNotNull(brain) { "MANA Brain dependencies were not prepared" }
             val memoryService = checkNotNull(memory) { "MANA memory service was not prepared" }
-            val runtime = ManaEngineAndroidRuntime(context.applicationContext, brainBridge, memoryService, keyProvider)
+            val diaryService = checkNotNull(diary) { "MANA diary service was not prepared" }
+            val runtime = ManaEngineAndroidRuntime(context.applicationContext, brainBridge, memoryService, diaryService, keyProvider)
             val health = runtime.start()
             engine = runtime
             if (health.state != com.mana.os.core.ManaEngineState.READY) {
@@ -243,6 +264,7 @@ object ManaEngineProcessOwner {
         inference?.shutdown()
         inference = null
         memory = null
+        diary = null
         cloud = null
         yandex = null
         planner = null
