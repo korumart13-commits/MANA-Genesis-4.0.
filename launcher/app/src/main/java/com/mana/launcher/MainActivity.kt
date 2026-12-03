@@ -441,6 +441,7 @@ class MainActivity : Activity() {
         buildShell()
         showHome()
         openAvatarIfRequested(intent)
+        handleLifeReminderIntent(intent)
         ManaEngineProcessOwner.ensureSavedModelLoaded(this) { result ->
             runOnUiThread {
                 result.onSuccess { name ->
@@ -460,6 +461,45 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         setIntent(intent)
         openAvatarIfRequested(intent)
+        handleLifeReminderIntent(intent)
+    }
+
+    private fun handleLifeReminderIntent(source: Intent?) {
+        val action = source?.action ?: return
+        if (action != ManaLifeReminderActions.ACTION_OPEN &&
+            action != ManaLifeReminderActions.ACTION_CONFIRM_COMPLETE
+        ) return
+        val taskId = source.getStringExtra(ManaLifeReminderActions.EXTRA_TASK_ID)
+            ?.takeIf { it.isNotBlank() && it.length <= 128 }
+        source.action = null
+        source.removeExtra(ManaLifeReminderActions.EXTRA_TASK_ID)
+        if (taskId == null) {
+            showMessage("Не удалось определить задачу из напоминания.")
+            return
+        }
+        showLifeManager()
+        if (action == ManaLifeReminderActions.ACTION_CONFIRM_COMPLETE) {
+            val manager = lifeManager ?: return
+            val task = manager.list(includeCompleted = true).firstOrNull { it.id == taskId }
+            if (task == null || task.completed) {
+                showMessage("Задача уже завершена или больше не найдена.")
+                return
+            }
+            AlertDialog.Builder(this)
+                .setTitle("Завершить задачу?")
+                .setMessage("Отметить «${task.title}» как выполненную? Это действие изменит зашифрованный список задач.")
+                .setPositiveButton("Да, выполнить") { _, _ ->
+                    try {
+                        manager.complete(taskId, approvedByUser = true)
+                        showLifeManager()
+                        showMessage("Задача отмечена выполненной.")
+                    } catch (error: Exception) {
+                        showMessage("Не удалось завершить задачу: ${error.message}")
+                    }
+                }
+                .setNegativeButton("Отмена", null)
+                .show()
+        }
     }
 
     private fun openAvatarIfRequested(intent: Intent?) {
@@ -1695,7 +1735,7 @@ class MainActivity : Activity() {
         search.setText("")
         content.removeAllViews()
         content.addView(label("MANA LIFE MANAGER", 23, textColor, true))
-        content.addView(label("Задачи зашифрованы. Напоминания повторяются каждые 24 часа после срока до завершения задачи; Android может задерживать уведомления.", 12, muted, false))
+        content.addView(label("Задачи зашифрованы. Напоминания можно открыть, отложить на час или завершить после подтверждения; Android может задерживать уведомления.", 12, muted, false))
         val input = EditText(this).apply {
             hint = "Новая задача"
             setTextColor(textColor)
