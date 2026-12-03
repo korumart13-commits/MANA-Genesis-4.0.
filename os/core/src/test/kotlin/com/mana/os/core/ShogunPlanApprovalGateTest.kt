@@ -31,7 +31,9 @@ class ShogunPlanApprovalGateTest {
 
         assertEquals("plan-1", request.planId)
         assertEquals("system.status", request.steps.single().toolId)
+        assertEquals("owner", request.steps.single().principal)
         assertEquals("read", request.steps.single().input)
+        assertEquals("PUBLIC", request.steps.single().sensitivity)
         assertEquals(plan(), gate.approveAndConsume(request.approvalId, true, now.plusSeconds(1)))
         assertThrows(SecurityException::class.java) {
             gate.approveAndConsume(request.approvalId, true, now.plusSeconds(2))
