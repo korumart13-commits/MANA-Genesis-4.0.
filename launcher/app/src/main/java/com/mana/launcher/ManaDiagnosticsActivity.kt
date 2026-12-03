@@ -13,6 +13,9 @@ import android.widget.TextView
 import androidx.core.content.FileProvider
 import java.io.File
 import java.time.Instant
+import kotlinx.coroutines.runBlocking
+import android.app.role.RoleManager
+import android.speech.SpeechRecognizer
 
 /** Owner-triggered diagnostic preview, export and Android Sharesheet handoff. */
 class ManaDiagnosticsActivity : Activity() {
@@ -21,6 +24,7 @@ class ManaDiagnosticsActivity : Activity() {
     private val bg = 0xFF071426.toInt()
     private val fg = 0xFFEAF4FF.toInt()
     private val accent = 0xFF54C8F5.toInt()
+    @Volatile private var localInferenceProbePassed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -48,6 +52,11 @@ class ManaDiagnosticsActivity : Activity() {
             setTextIsSelectable(true)
         }
         root.addView(ScrollView(this).apply { addView(preview) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(button("Проверить локальный ИИ") { runLocalInferenceProbe() })
+        root.addView(button("MANA Shield") { startActivity(Intent(this, ManaShieldActivity::class.java)) })
+        root.addView(button("Game Intelligence") { startActivity(Intent(this, ManaGameIntelligenceActivity::class.java)) })
+        root.addView(button("Центр восстановления") { startActivity(Intent(this, ManaRecoveryHubActivity::class.java)) })
+        root.addView(button("Обновление MANA") { startActivity(Intent(this, ManaAppUpdateActivity::class.java)) })
         root.addView(button("Экспортировать JSON") { exportJson() })
         root.addView(button("Поделиться с ChatGPT") { shareReport() })
         root.addView(button("Обновить проверку") {
@@ -85,14 +94,115 @@ class ManaDiagnosticsActivity : Activity() {
             } else "NOT_GRANTED_OR_NOT_REQUESTED"
             permission.substringAfterLast('.') to state
         }
+        val engineRunning = runCatching { ManaEngineProcessOwner.isRunning() }.getOrDefault(false)
+        val memoryReady = runCatching { ManaEngineProcessOwner.memoryService() != null }.getOrDefault(false)
+        val activeModel = runCatching { ManaGgufModelStore(this).activeModel() }.getOrNull()
+        val voiceAssetReady = runCatching {
+            assets.list("mana_voice").orEmpty().contains("ru_RU-irina-medium.onnx")
+        }.getOrDefault(false)
+        val avatarNames = listOf(
+            "mana_avatar_genesis.gltf",
+            "mana_avatar_genesis_no_accessory.gltf",
+            "mana_avatar_genesis_casual.gltf",
+            "mana_avatar_genesis_casual_no_accessory.gltf",
+            "mana_avatar_genesis_evening.gltf",
+            "mana_avatar_genesis_evening_no_accessory.gltf"
+        )
+        val avatarAssetsReady = avatarNames.all(::assetExists)
+        val minecraftAssetReady = assetExists("mana_minecraft/MANA_Companion_BP.mcpack")
+        val baseSupported = ManaAndroidBaseSupport.isSupported(Build.VERSION.SDK_INT, Build.SUPPORTED_ABIS)
+        val gameUsageAccess = runCatching { ManaGameSessionMonitor(this).hasUsageAccess() }.getOrDefault(false)
+        val roleManager = if (Build.VERSION.SDK_INT >= 29) getSystemService(RoleManager::class.java) else null
+        val assistantRoleHeld = roleManager?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true
+        val homeRoleHeld = roleManager?.isRoleHeld(RoleManager.ROLE_HOME) == true
+        val callRoleHeld = roleManager?.isRoleHeld(RoleManager.ROLE_CALL_SCREENING) == true
+        val onDeviceSpeechAvailable = Build.VERSION.SDK_INT >= 31 &&
+            runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(this) }.getOrDefault(false)
         val modules = listOf(
-            "mana_brain" to "Наличие APK не доказывает успешный inference; требуется runtime test.",
-            "local_model_runtime" to "Загрузка модели и inference на этом устройстве не подтверждены этим отчётом.",
-            "encrypted_memory" to "Проверка чтения/записи и восстановления после перезапуска не запускалась.",
-            "voice" to "Проверка записи, распознавания и TTS на устройстве не запускалась.",
-            "avatar" to "Проверка рендеринга и overlay на устройстве не запускалась.",
-            "chatgpt_bridge" to "Проверяется сам экспорт; доставку отчёта в текущий чат нужно подтвердить вручную."
-        ).map { (id, evidence) -> ManaDiagnosticModule(id, "NEEDS_DEVICE_TEST", evidence) }
+            ManaDiagnosticModule(
+                "mana_brain",
+                if (engineRunning) "PARTIAL" else "NEEDS_DEVICE_TEST",
+                if (engineRunning) "MANA Engine foreground service reports READY in this app process; provider inference is checked separately."
+                else "MANA Engine is not currently reporting READY in this process."
+            ),
+            ManaDiagnosticModule(
+                "local_model_runtime",
+                when {
+                    localInferenceProbePassed -> "IMPLEMENTED"
+                    activeModel != null -> "NEEDS_DEVICE_TEST"
+                    else -> "PARTIAL"
+                },
+                when {
+                    localInferenceProbePassed -> "A non-empty local GGUF response was observed by the manual diagnostic probe in this activity session."
+                    activeModel != null -> "GGUF metadata/file exists (${activeModel.bytes} bytes); actual generation has not yet been verified in this diagnostic session."
+                    else -> "No active GGUF is configured. MANA Engine Core still works; import/download a model to enable local generation."
+                }
+            ),
+            ManaDiagnosticModule(
+                "encrypted_memory",
+                if (memoryReady) "PARTIAL" else "NEEDS_DEVICE_TEST",
+                if (memoryReady) "MANA Engine exposes the encrypted memory service; full write/read/restore test is not run by this report."
+                else "The encrypted memory service is not currently available from the Engine process."
+            ),
+            ManaDiagnosticModule(
+                "voice_tts",
+                if (voiceAssetReady) "PARTIAL" else "NOT_IMPLEMENTED",
+                if (voiceAssetReady) "Bundled offline Russian Piper model assets are present; synthesis quality and playback are not measured here."
+                else "Bundled offline Russian voice model assets were not found."
+            ),
+            ManaDiagnosticModule(
+                "speech_input",
+                if (onDeviceSpeechAvailable) "PARTIAL" else "BLOCKED",
+                if (onDeviceSpeechAvailable) "Android reports an on-device SpeechRecognizer service. Installed Russian language support still needs a real recognition test."
+                else "On-device SpeechRecognizer is unavailable on this device/API; the system online recognizer is a separate consent-based fallback."
+            ),
+            ManaDiagnosticModule(
+                "avatar",
+                if (avatarAssetsReady) "PARTIAL" else "NOT_IMPLEMENTED",
+                if (avatarAssetsReady) "All six glTF wardrobe variants are packaged; renderer/animation/overlay quality still needs physical-device verification."
+                else "One or more bundled glTF avatar assets are missing."
+            ),
+            ManaDiagnosticModule(
+                "game_intelligence",
+                "PARTIAL",
+                if (gameUsageAccess) "Foreground-package monitoring permission is granted; screen reading and game input/control are not implemented."
+                else "Game monitor and launch list are present; owner may enable Usage Access to identify the foreground package."
+            ),
+            ManaDiagnosticModule(
+                "minecraft_companion",
+                if (minecraftAssetReady) "PARTIAL" else "NOT_IMPLEMENTED",
+                if (minecraftAssetReady) "Bedrock .mcpack is bundled and can be exported; live Android Brain-to-world bridge is not implemented."
+                else "Minecraft .mcpack asset is not present in this APK."
+            ),
+            ManaDiagnosticModule(
+                "android_home_role",
+                if (homeRoleHeld) "PARTIAL" else "NEEDS_DEVICE_TEST",
+                if (homeRoleHeld) "MANA currently holds Android HOME role; physical home/recents behavior is still OEM-dependent."
+                else "HOME role is not held by MANA. Use Settings to select MANA through the Android system dialog."
+            ),
+            ManaDiagnosticModule(
+                "android_assistant_role",
+                if (assistantRoleHeld) "PARTIAL" else "NEEDS_DEVICE_TEST",
+                if (assistantRoleHeld) "MANA currently holds Android Assistant role; power-button gesture depends on OEM firmware."
+                else "Assistant role is not held by MANA. Owner can request it through Android RoleManager."
+            ),
+            ManaDiagnosticModule(
+                "call_screening",
+                if (callRoleHeld) "PARTIAL" else "NEEDS_DEVICE_TEST",
+                if (callRoleHeld) "Android Call Screening role is assigned. Calls are passed through; auto-answer, delay, recording and transcript are not implemented."
+                else "Call Screening is not assigned; unknown-caller notifications are inactive until owner selects MANA in Android."
+            ),
+            ManaDiagnosticModule(
+                "app_update",
+                "PARTIAL",
+                "Local APK update gate checks package, version, SHA-256 and signer before standard Android Installer. Stable production signing key and rollback health checks are not configured."
+            ),
+            ManaDiagnosticModule(
+                "diagnostic_export",
+                "IMPLEMENTED",
+                "Read-only report, JSON export and Android Sharesheet are available; automatic injection into the current ChatGPT conversation is not."
+            )
+        )
         return ManaDiagnosticReport(
             generatedAtUtc = Instant.now().toString(),
             appVersion = version,
@@ -106,6 +216,54 @@ class ManaDiagnosticsActivity : Activity() {
                 "CI и физические тесты устройства в этом локальном отчёте не подтверждаются."
             )
         )
+    }
+
+    private fun assetExists(name: String): Boolean = runCatching {
+        assets.open(name).use { true }
+    }.getOrDefault(false)
+
+    private fun updateModule(id: String, status: String, evidence: String) {
+        report = report.copy(modules = report.modules.map { module ->
+            if (module.id == id) module.copy(status = status, evidence = evidence) else module
+        })
+        preview.text = report.toMarkdown()
+    }
+
+    private fun runLocalInferenceProbe() {
+        val provider = ManaEngineProcessOwner.llamaCppProvider()
+        if (provider == null) {
+            android.widget.Toast.makeText(this, "MANA Engine не предоставил локальный llama.cpp provider.", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        preview.text = report.toMarkdown() + "\n\nПроверяю локальную генерацию…"
+        Thread({
+            val result = runCatching {
+                require(provider.isAvailable()) { "Нет активной GGUF-модели или ресурсов для запуска." }
+                val answer = runBlocking {
+                    provider.generate("Диагностическая проверка MANA. Ответь только словом OK.")
+                }
+                require(answer.isNotBlank()) { "Локальный inference вернул пустой ответ." }
+                answer
+            }
+            runOnUiThread {
+                result.onSuccess {
+                    localInferenceProbePassed = true
+                    updateModule(
+                        "local_model_runtime",
+                        "IMPLEMENTED",
+                        "Реальный запрос через MANA Brain local llama.cpp provider вернул непустой ответ в текущей диагностической сессии."
+                    )
+                    android.widget.Toast.makeText(this, "Локальная модель ответила. Проверка пройдена.", android.widget.Toast.LENGTH_LONG).show()
+                }.onFailure { error ->
+                    updateModule(
+                        "local_model_runtime",
+                        "NEEDS_DEVICE_TEST",
+                        "Реальный локальный inference probe завершился ошибкой: ${error.message ?: error.javaClass.simpleName}"
+                    )
+                    android.widget.Toast.makeText(this, "Локальный inference не подтверждён: ${error.message}", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        }, "MANA-Diagnostic-Local-Inference").apply { isDaemon = true; start() }
     }
 
     private fun writeExport(name: String, content: String): File {
