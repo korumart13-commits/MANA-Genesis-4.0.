@@ -30,7 +30,7 @@ default_settings = json.loads((root / "distribution/Ω/config/default-settings.j
 local_inference_module = next(module for module in module_manifest["modules"] if module["id"] == "brain.local_inference")
 assert module_manifest["modulePolicy"]["localInferenceRequired"] is False
 assert local_inference_module["required"] is False
-assert "llama_cpp_JNI_Gradle_externalNativeBuild_configured_ARM64_x86_64_build_and_APK_verification_pending_no_model_bundled" in local_inference_module["status"]
+assert "llama_cpp_JNI_Gradle_externalNativeBuild_configured_ARM64_x86_64_GGUF_import_store_and_Brain_provider_integrated_CI_build_and_real_inference_validation_pending_no_model_bundled" in local_inference_module["status"]
 assert 'ndkVersion = "27.2.12479018"' in app_gradle
 assert 'abiFilters += setOf("arm64-v8a", "x86_64")' in app_gradle
 assert 'path = file("../../os/native/llama-jni/CMakeLists.txt")' in app_gradle
@@ -75,6 +75,21 @@ engine_owner = (root / "launcher/app/src/main/java/com/mana/launcher/ManaEngineP
 assert "DolphinLocalProvider" in engine_owner
 assert "Gemma не требуется" in engine_owner
 assert "LocalModelRuntime(" in engine_owner
+
+gguf_store = (root / "launcher/app/src/main/java/com/mana/launcher/ManaGgufModelStore.kt").read_text()
+llama_provider = (root / "launcher/app/src/main/java/com/mana/launcher/ManaLlamaCppInferenceProvider.kt").read_text()
+model_manager = (root / "os/core/src/main/kotlin/com/mana/os/core/ManaModelManagerService.kt").read_text()
+assert "ManaLlamaCppInferenceProvider" in engine_owner
+assert "ManaGgufModelStore" in engine_owner
+assert "listOf(llamaProvider, dolphinProvider)" in engine_owner
+assert "ownerAcceptedLicense" in gguf_store
+assert "ModelArtifactIntegrity.matches" in gguf_store
+assert "ManaModelManagerService" in gguf_store
+assert "MANA-REASONING/1" in llama_provider
+assert "JniManaLlamaCppRuntime" in llama_provider
+assert "gguf" in model_manager.lower()
+assert "Подтверждаю права и импорт" in activity
+assert "Intent.ACTION_OPEN_DOCUMENT" in activity
 
 assert "Базовая установка MANA не скачивает" in setup_doc
 assert "llama.cpp" in setup_doc
