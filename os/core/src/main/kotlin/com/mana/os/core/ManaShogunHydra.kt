@@ -92,7 +92,8 @@ class ManaShogun(private val hydra: ManaHydraRegistry) {
      */
     suspend fun executeParallel(
         task: ShogunTask,
-        workers: ManaParallelWorkerPool
+        workers: ManaParallelWorkerPool,
+        parallelism: Int = ManaParallelWorkerPool.DEFAULT_MAX_PARALLELISM
     ): ShogunTaskReport {
         if (task.calls.any { !hydra.isParallelSafe(it.toolId) }) {
             return ShogunTaskReport(
@@ -103,7 +104,7 @@ class ManaShogun(private val hydra: ManaHydraRegistry) {
             )
         }
         val outcomes = try {
-            workers.execute(task.calls) { call -> hydra.invoke(call) }
+            workers.execute(task.calls, parallelism) { call -> hydra.invoke(call) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
