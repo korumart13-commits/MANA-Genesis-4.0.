@@ -112,7 +112,12 @@ jobs:
           assert "showPlanner()" in activity
           assert "ЭКСПОРТИРОВАТЬ ЧЕК-ЛИСТ" in activity
           assert "last_plan" in activity
-          assert "if (!sensitive.isChecked)" in activity
+          assert "ManaTaskPlanRepository" in activity
+          assert "mana/plans.bin" in activity
+          assert "includePersonalMemory.isChecked" in activity
+          assert "Использовать совпадения из моей локальной памяти" in activity
+          assert "memoryContext = memoryContext" in service
+          assert "DataSensitivity.PUBLIC || it.sensitivity == DataSensitivity.PERSONAL" in service
           recovery = Path("launcher/app/src/main/java/com/mana/launcher/ManaRecoveryHubActivity.kt").read_text()
           assert "ВОССТАНОВЛЕНИЕ АВТОМОБИЛЯ" in recovery
           assert "ВОССТАНОВЛЕНИЕ СВЯЗИ" in recovery
