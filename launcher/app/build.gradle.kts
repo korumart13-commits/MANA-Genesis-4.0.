@@ -10,6 +10,7 @@ plugins {
 android {
     namespace = "com.mana.launcher"
     compileSdk = 36
+    ndkVersion = "27.2.12479018"
     defaultConfig {
         applicationId = "com.mana.launcher"
         minSdk = 29
@@ -17,6 +18,7 @@ android {
         versionCode = 5
         versionName = "4.0.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk { abiFilters += setOf("arm64-v8a", "x86_64") }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -33,6 +35,14 @@ android {
         }
     }
     androidResources { noCompress += "onnx" }
+    // Build the repository-owned llama.cpp JNI runtime into each APK ABI.
+    // GGUF weights are intentionally not bundled; local inference stays optional.
+    externalNativeBuild {
+        cmake {
+            path = file("../../os/native/llama-jni/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
 }
 
 dependencies {
