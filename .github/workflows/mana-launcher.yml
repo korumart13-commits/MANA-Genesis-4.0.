@@ -94,7 +94,7 @@ jobs:
           service = Path("launcher/app/src/main/java/com/mana/launcher/ManaEngineService.kt").read_text()
           bridge = Path("launcher/app/src/main/java/com/mana/launcher/ManaEngineBridgeService.kt").read_text()
           owner = Path("launcher/app/src/main/java/com/mana/launcher/ManaEngineProcessOwner.kt").read_text()
-          catalog = Path("launcher/app/src/main/java/com/mana/launcher/ManaModelCatalog.kt").read_text()
+          catalog = Path("launcher/app/src/main/java/com/mana/launcher/ManaModelCatalog.kt")
           manifest = Path("launcher/app/src/main/AndroidManifest.xml").read_text()
           assert "ManaEngineProcessOwner.acquire(this, ManaAndroidKeyProvider())" in service
           assert "ManaEngineProcessOwner.release()" in service
@@ -116,7 +116,7 @@ jobs:
           assert "MANA-Model-Bootstrap" not in owner
           assert "Локальная модель ещё не установлена" not in owner
           # Model import remains an optional adapter; Planner must work without model weights.
-          assert "fun acknowledgeGemmaLicense()" in catalog
+          assert not catalog.exists(), "Legacy Gemma model catalog must stay removed"
           assert "fun createTaskPlan(" in service
           assert "ManaTaskPlanner" in owner
           assert "showPlanner()" in activity
