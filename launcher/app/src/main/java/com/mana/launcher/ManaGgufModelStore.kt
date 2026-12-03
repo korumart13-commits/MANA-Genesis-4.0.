@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.mana.os.core.ManaModelArtifact
-import com.mana.os.core.ManaModelInstallResult
 import com.mana.os.core.ManaModelManagerService
 import java.io.File
 import java.security.MessageDigest
