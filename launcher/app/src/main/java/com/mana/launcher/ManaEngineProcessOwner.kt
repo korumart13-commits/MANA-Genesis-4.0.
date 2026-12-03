@@ -26,6 +26,7 @@ object ManaEngineProcessOwner {
     @Volatile private var lifeReminderScheduler: ManaLifeReminderScheduler? = null
     @Volatile private var cloud: ManaCloudGateway? = null
     @Volatile private var yandex: ManaYandexAiStudioProvider? = null
+    @Volatile private var llamaCpp: ManaLlamaCppInferenceProvider? = null
     @Volatile private var planner: ManaTaskPlanner? = null
     private var serviceOwners = 0
     private var modelLoadRequested = false
@@ -115,7 +116,8 @@ object ManaEngineProcessOwner {
             val cloudGateway = ManaCloudGateway(app, keyProvider)
             val yandexProvider = ManaYandexAiStudioProvider(app)
             val dolphinProvider = DolphinLocalProvider()
-            val brainBridge = ManaBrainBridge(local, listOf(cloudGateway, yandexProvider), listOf(dolphinProvider))
+            val llamaProvider = ManaLlamaCppInferenceProvider(app, ManaGgufModelStore(app))
+            val brainBridge = ManaBrainBridge(local, listOf(cloudGateway, yandexProvider), listOf(llamaProvider, dolphinProvider))
             val memoryFile = java.io.File(app.filesDir, "mana/memory.bin")
             val memoryService = try {
                 ManaMemoryService(
@@ -185,6 +187,7 @@ object ManaEngineProcessOwner {
             diary = diaryService
             lifeManager = lifeManagerService
             brain = brainBridge
+            llamaCpp = llamaProvider
             planner = createPlanner(brainBridge)
         }
     }
@@ -230,6 +233,7 @@ object ManaEngineProcessOwner {
     }
     fun cloudGateway(): ManaCloudGateway? = cloud
     fun yandexProvider(): ManaYandexAiStudioProvider? = yandex
+    fun llamaCppProvider(): ManaLlamaCppInferenceProvider? = llamaCpp
     fun taskPlanner(): ManaTaskPlanner? = planner
     fun isRunning(): Boolean = engine?.health()?.state == com.mana.os.core.ManaEngineState.READY
 
@@ -245,6 +249,8 @@ object ManaEngineProcessOwner {
         engine = null
         brain?.shutdown()
         brain = null
+        runCatching { llamaCpp?.close() }
+        llamaCpp = null
         inference?.shutdown()
         inference = null
         memory = null
