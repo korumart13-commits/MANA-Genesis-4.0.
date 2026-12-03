@@ -25,8 +25,8 @@
       "name": "Optional MANA local inference adapters",
       "required": false,
       "mode": "optional-offline-adapter",
-      "status": "LiteRT_LM_adapter_source_present_Dolphin_loopback_adapter_source_present_llama_cpp_JNI_Gradle_externalNativeBuild_configured_ARM64_x86_64_build_and_APK_verification_pending_no_model_bundled",
-      "engine": "Optional adapters: LiteRT-LM source; Dolphin loopback API; llama.cpp JNI CMake target wired through Gradle for ARM64/x86_64; CI build and APK verification pending",
+      "status": "LiteRT_LM_adapter_source_present_Dolphin_loopback_adapter_source_present_llama_cpp_JNI_Gradle_externalNativeBuild_configured_ARM64_x86_64_GGUF_import_store_and_Brain_provider_integrated_CI_build_and_real_inference_validation_pending_no_model_bundled",
+      "engine": "Optional adapters: LiteRT-LM source; Dolphin loopback API; owner-confirmed GGUF SAF import store and llama.cpp JNI Brain provider integrated; native APK build and real inference validation pending",
       "model": "No model bundled or required; owner-selected compatible weights require provenance, SHA-256, license and on-device inference validation",
       "delivery": "base MANA Engine works without model weights; optional model/runtime activation remains a separate owner-approved step"
     },
