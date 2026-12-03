@@ -1,6 +1,7 @@
 package com.mana.os.core
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -41,7 +42,7 @@ class ManaParallelWorkerPool(
         val semaphore = Semaphore(maxParallelism)
         return coroutineScope {
             items.mapIndexed { index, item ->
-                async {
+                async(Dispatchers.Default) {
                     semaphore.withPermit {
                         try {
                             ManaParallelTaskResult(index = index, value = worker(item))
