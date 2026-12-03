@@ -12,6 +12,8 @@ diagnostics = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaSystemSt
 activity = (ROOT / "launcher/app/src/main/java/com/mana/launcher/MainActivity.kt").read_text()
 engine_runtime = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaEngineAndroidRuntime.kt").read_text()
 manifest = (ROOT / "launcher/app/src/main/AndroidManifest.xml").read_text()
+binder_guard = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaBinderCallerGuard.kt").read_text()
+binder_test = (ROOT / "launcher/app/src/androidTest/java/com/mana/launcher/ManaBinderCallerGuardTest.kt").read_text()
 
 required_ids = {
     "mana.capabilities.inspect",
@@ -77,6 +79,12 @@ assert "return runtime.prepareDecomposedTask(objective, decomposer)" in engine_r
 assert "return runtime.approveAndExecutePlan(approvalId, ownerConfirmed)" in engine_runtime
 assert "suspend fun prepareBrainPlannedTask(" in service
 assert "suspend fun approveAndExecuteBrainPlannedTask(" in service
+assert "ManaBinderCallerGuard.enforceSameApp(Binder.getCallingUid(), Process.myUid())" in service
+assert "if (callingUid != processUid)" in binder_guard
+assert "throw SecurityException" in binder_guard
+assert "acceptsTheOwningApplicationUid" in binder_test
+assert "rejectsAnotherUid" in binder_test
+assert "engineServiceIsNotExported" in binder_test
 assert 'android:name=".ManaEngineService"' in manifest
 service_tag = manifest.split('android:name=".ManaEngineService"', 1)[1].split(">", 1)[0]
 assert 'android:exported="false"' in service_tag, "MANA Engine Binder service must remain non-exported"
