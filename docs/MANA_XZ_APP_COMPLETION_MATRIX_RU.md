@@ -32,6 +32,8 @@ PR: #48 — локальный движок, универсальная наст
 | Settings / Control Center | `ManaControlCenterActivity.kt`, Settings handoffs | PARTIAL: использует штатные панели Android, не подменяет системные переключатели |
 | Android Home role | `RoleManager.ROLE_HOME` request flow + fallback to Home Settings | SOURCE: system confirmation required; OEM/role availability and actual default-launch behavior need DEVICE check |
 | Android Voice Assistant role | `RoleManager.ROLE_ASSISTANT`, VoiceInteractionService + session opening avatar | SOURCE: role is opt-in; long-press gesture depends on OEM firmware and is not guaranteed |
+| Game Intelligence | `ManaGameIntelligenceActivity`, usage access and resource snapshot | SOURCE: monitor + manual launch list; Usage Access and per-device battery/thermal behavior need DEVICE confirmation |
+
 
 
 ## 2. MANA Brain, Engine и память
@@ -70,7 +72,7 @@ PR: #48 — локальный движок, универсальная наст
 | Adaptive Learning | Планируемый/разрешённый локальный сбор знаний через настроенный провайдер | Нельзя отправлять личную память автоматически |
 | Future Updates | Сохранение идей и изменение статусов этапов | Не собирает/устанавливает собственный код автоматически |
 | Engineering Lab | Диагностика, CI/репозиторий workflow и owner-gated инженерные сценарии | Полный автономный patch→review→apply→rollback release loop ещё не закрыт |
-| Game Intelligence | Определение foreground game package и базовый мониторинг с Usage Access | Нет универсального чтения экрана, ввода команд или управления игрой |
+| Game Intelligence | `ManaGameIntelligenceActivity`: список найденных игр с запуском по нажатию, foreground package через Usage Access, RAM/PSS, thermal state, battery saver и battery % | DEVICE-тест Usage Access на Realme нужен; нет захвата экрана, ввода команд или управления игрой |
 | Minecraft Companion | Android экспортирует встроенный Bedrock `.mcpack` в Downloads/MANA и открывает штатный импорт Minecraft; показывает команды и ограничения | Live Android↔Minecraft Brain bridge отсутствует; импорт/активация в установленной версии Bedrock требует DEVICE-теста; это сценарный Allay, не генеративный игровой агент |
 | Devices / wearables | Показ уже сопряжённых Bluetooth устройств; переход к системным настройкам | Универсальный watch/earbud/car control и pairing из MANA не реализованы |
 | Vehicle Recovery | Безопасные Bluetooth/settings подсказки | OBD-II диагностики и ECU операций нет |
