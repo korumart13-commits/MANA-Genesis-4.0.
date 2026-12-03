@@ -34,6 +34,7 @@ class ManaBrainShogunDecomposerTest {
             listOf(ShogunToolDescriptor("readonly.lookup", "Read-only lookup"))
         )
         assertThrows(IllegalArgumentException::class.java) { runBlocking { adapter.decompose("Do work") } }
+        Unit
     }
 
     @Test fun rejectsCyclicPlanBeforeExecution() = runBlocking {
@@ -47,5 +48,6 @@ class ManaBrainShogunDecomposerTest {
             listOf(ShogunToolDescriptor("readonly.lookup", "Read-only lookup"))
         )
         assertThrows(IllegalArgumentException::class.java) { runBlocking { adapter.decompose("Do work") } }
+        Unit
     }
 }
