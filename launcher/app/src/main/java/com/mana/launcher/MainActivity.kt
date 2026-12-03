@@ -664,7 +664,7 @@ class MainActivity : Activity() {
         val ready = localRuntime.isReady() || dolphinReady
         val status = when {
             localRuntime.isReady() -> "Локальный backend активен: ${localRuntime.modelName()}"
-            dolphinReady -> "Dolphin локально доступен через llama.cpp"
+            dolphinReady -> "Dolphin прошёл локальный inference-тест"
             else -> "MANA Engine Core активен; генеративный локальный backend не подключён"
         }
         val hero = LinearLayout(this).apply {
