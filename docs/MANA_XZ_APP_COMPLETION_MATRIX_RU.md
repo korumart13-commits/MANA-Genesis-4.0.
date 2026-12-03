@@ -68,13 +68,20 @@ PR: #48 — локальный движок, универсальная наст
 | Future Updates | Сохранение идей и изменение статусов этапов | Не собирает/устанавливает собственный код автоматически |
 | Engineering Lab | Диагностика, CI/репозиторий workflow и owner-gated инженерные сценарии | Полный автономный patch→review→apply→rollback release loop ещё не закрыт |
 | Game Intelligence | Определение foreground game package и базовый мониторинг с Usage Access | Нет универсального чтения экрана, ввода команд или управления игрой |
-| Minecraft Companion | Bedrock Behavior Pack как отдельный игровой артефакт | Android↔Minecraft live bridge/import UX не реализован |
+| Minecraft Companion | Android экспортирует встроенный Bedrock `.mcpack` в Downloads/MANA и открывает штатный импорт Minecraft; показывает команды и ограничения | Live Android↔Minecraft Brain bridge отсутствует; импорт/активация в установленной версии Bedrock требует DEVICE-теста; это сценарный Allay, не генеративный игровой агент |
 | Devices / wearables | Показ уже сопряжённых Bluetooth устройств; переход к системным настройкам | Универсальный watch/earbud/car control и pairing из MANA не реализованы |
 | Vehicle Recovery | Безопасные Bluetooth/settings подсказки | OBD-II диагностики и ECU операций нет |
 | Connectivity Recovery | Переход к штатным Wi-Fi/mobile/Bluetooth settings | Сброс сетей не автоматизируется |
 | System Recovery | Диагностика MANA и безопасные Settings handoffs | Factory reset/root/flash/OS partition recovery не выполняется |
 | Wallpaper Studio | Процедурные локальные lock-screen wallpapers и WorkManager rotation | Это не нейросетевая генерация изображения |
 | Document Storage | Выбор папки SAF, поиск кандидатов, quarantine verified copy | Не удаляет исходники и не сканирует весь телефон |
+
+### Minecraft Companion: текущая связка
+
+- Android APK now packages `game/minecraft-bedrock/MANA_Companion_BP` as `assets/mana_minecraft/MANA_Companion_BP.mcpack` during Gradle `preBuild`.
+- `ManaMinecraftCompanionActivity` copies the pack into `Downloads/MANA` via MediaStore, calculates SHA-256 and opens Android's normal app chooser for Minecraft.
+- The owner still must enable the pack in a test world and any Script API experiment required by their Bedrock version.
+- No live transport from Android MANA Brain to Bedrock is included; the Behavior Pack accepts world-side owner commands only. Do not claim a live AI companion bridge.
 
 ## 5. MANA Shield и App Update Manager
 
