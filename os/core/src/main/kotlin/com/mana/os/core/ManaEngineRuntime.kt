@@ -183,9 +183,10 @@ class ManaEngineRuntime(
         worker: suspend (I) -> O
     ): List<ManaParallelTaskResult<O>> {
         check(engineState == ManaEngineState.READY) { "MANA Engine is not ready" }
+        val decision = currentParallelismDecision()
         return parallelWorkers.execute(
             items,
-            parallelism = ManaParallelWorkerPool.DEFAULT_MAX_PARALLELISM,
+            parallelism = decision.workers,
             worker = worker
         )
     }
