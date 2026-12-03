@@ -117,12 +117,18 @@ internal class ManaLifeReminderWorker(
             .setContentText(title)
             .setStyle(NotificationCompat.BigTextStyle().bigText("Срок задачи наступил: $title"))
             .setContentIntent(pendingIntent)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
         val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.notify(taskId.hashCode(), notification)
-        return Result.success()
+        return try {
+            manager.notify(taskId.hashCode(), notification)
+            Result.success()
+        } catch (_: SecurityException) {
+            // Permission may have been revoked after the explicit check above.
+            Result.success()
+        }
     }
 
     companion object {
