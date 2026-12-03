@@ -154,7 +154,7 @@ class ManaEngineRuntime(
         worker: suspend (I) -> O
     ): List<ManaParallelTaskResult<O>> {
         check(engineState == ManaEngineState.READY) { "MANA Engine is not ready" }
-        return parallelWorkers.execute(items, worker)
+        return parallelWorkers.execute(items, worker = worker)
     }
 
     @Synchronized
