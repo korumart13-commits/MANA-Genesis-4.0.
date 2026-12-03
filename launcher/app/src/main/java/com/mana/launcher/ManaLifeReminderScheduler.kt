@@ -45,7 +45,9 @@ internal class ManaLifeReminderScheduler(context: Context) {
                 workManager.cancelUniqueWork(uniqueName)
             } else {
                 val dueAt = task.dueAt
-                val delay = Duration.between(Instant.now(), dueAt).toMillis().coerceAtLeast(0L)
+                val delay = runCatching { Duration.between(Instant.now(), dueAt).toMillis() }
+                    .getOrDefault(Long.MAX_VALUE)
+                    .coerceAtLeast(0L)
                 val request = OneTimeWorkRequestBuilder<ManaLifeReminderWorker>()
                     .setInitialDelay(delay, TimeUnit.MILLISECONDS)
                     .setInputData(
