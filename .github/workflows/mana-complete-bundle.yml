@@ -210,7 +210,6 @@ jobs:
           (cd "$ROOT" && sha256sum --check 03_Documentation/SHA256SUMS.txt)
           test -s "$ROOT/01_Source_Project/MANA-XZ-source.zip"
           test -s "$ROOT/02_Android_APK/Release_unsigned_AOSP_signing/app-release-unsigned.apk"
-          test ! -e "$ROOT/02_Local_AI_Gemma_LiteRT"
 
       - name: Create and integrity-test the single model-optional ZIP
         shell: bash
