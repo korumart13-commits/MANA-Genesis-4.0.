@@ -51,6 +51,10 @@
                 <action android:name="android.service.voice.VoiceInteractionSessionService" />
             </intent-filter>
         </service>
+        <receiver
+            android:name=".ManaLifeReminderActionReceiver"
+            android:enabled="true"
+            android:exported="false" />
         <service
             android:name=".ManaEngineBridgeService"
             android:exported="true"
