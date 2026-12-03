@@ -2216,6 +2216,75 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun chooseGgufModel() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/octet-stream", "application/x-gguf"))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivityForResult(intent, ggufModelRequestCode)
+    }
+
+    private fun confirmGgufImport(uri: Uri) {
+        val licenseInput = EditText(this).apply {
+            hint = "Например, Apache-2.0 или идентификатор лицензии модели"
+            inputType = InputType.TYPE_CLASS_TEXT
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Импорт собственной GGUF-модели")
+            .setMessage(
+                "MANA скопирует выбранный файл в приватное хранилище, проверит размер и SHA-256. " +
+                    "Укажи лицензию/источник и подтверди, что имеешь право использовать эти веса. " +
+                    "MANA не загружает модель из интернета и не включает её в базовый APK."
+            )
+            .setView(licenseInput)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Подтверждаю права и импорт") { _, _ ->
+                val licenseId = licenseInput.text?.toString()?.trim().orEmpty()
+                if (licenseId.isBlank()) {
+                    showMessage("Укажи лицензию или источник модели. Импорт не начат.")
+                    return@setPositiveButton
+                }
+                modelStatus?.text = "Импортирую GGUF и проверяю SHA-256…"
+                Thread({
+                    val result = runCatching {
+                        ManaGgufModelStore(applicationContext).importFromUri(
+                            uri = uri,
+                            licenseId = licenseId,
+                            ownerAcceptedLicense = true
+                        )
+                    }
+                    val llamaReady = if (result.isSuccess) {
+                        runCatching { ManaEngineProcessOwner.llamaCppProvider()?.isAvailable() == true }
+                            .getOrDefault(false)
+                    } else false
+                    runOnUiThread {
+                        val model = result.getOrNull()
+                        if (model != null) {
+                            modelStatus?.text = if (llamaReady) {
+                                "Локальный llama.cpp backend готов: " + model.file.name
+                            } else {
+                                "GGUF сохранена и проверена; нативный backend пока недоступен или не хватает RAM."
+                            }
+                            showMessage(
+                                "GGUF импортирована. Размер: " + model.bytes +
+                                    " байт. SHA-256: " + model.sha256 +
+                                    ". Лицензия/источник: " + model.licenseId + ". " +
+                                    if (llamaReady) "Локальный backend прошёл проверку доступности."
+                                    else "Готовность генерации ещё не подтверждена."
+                            )
+                        } else {
+                            modelStatus?.text = "GGUF не активирована; MANA Engine Core продолжает работать."
+                            showMessage("Импорт не выполнен: " + (result.exceptionOrNull()?.message ?: "неизвестная ошибка"))
+                        }
+                    }
+                }, "MANA-GGUF-Import").apply { isDaemon = true; start() }
+            }
+            .show()
+    }
+
     private fun refreshDolphinAvailability(target: TextView? = modelStatus) {
         target?.text = "Проверяю локальный Dolphin…"
         Thread({
@@ -2387,6 +2456,12 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Android")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == ggufModelRequestCode) {
+            val uri = data?.data
+            if (resultCode == RESULT_OK && uri != null) confirmGgufImport(uri)
+            else showMessage("Импорт GGUF-модели отменён.")
+            return
+        }
         if (requestCode == voiceRequestCode && resultCode == RESULT_OK) {
             val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
             val target = voiceTarget
