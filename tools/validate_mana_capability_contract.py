@@ -14,6 +14,8 @@ engine_runtime = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaEngin
 manifest = (ROOT / "launcher/app/src/main/AndroidManifest.xml").read_text()
 binder_guard = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaBinderCallerGuard.kt").read_text()
 binder_test = (ROOT / "launcher/app/src/androidTest/java/com/mana/launcher/ManaBinderCallerGuardTest.kt").read_text()
+memory_tool = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaMemorySearchHydraTool.kt").read_text()
+memory_test = (ROOT / "launcher/app/src/test/java/com/mana/launcher/ManaMemorySearchHydraToolTest.kt").read_text()
 
 required_ids = {
     "mana.capabilities.inspect",
@@ -86,6 +88,13 @@ assert "throw SecurityException" in binder_guard
 assert "acceptsTheOwningApplicationUid" in binder_test
 assert "rejectsAnotherUid" in binder_test
 assert "engineServiceIsNotExported" in binder_test
+assert 'hydra.register(ManaMemorySearchHydraTool(memory))' in engine_runtime
+assert '"memory.search" -> "Read-only search of the owner local encrypted memory; PERSONAL data; input is a short search query"' in engine_runtime
+assert 'override val id: String = "memory.search"' in memory_tool
+assert 'SecurityCapability("owner", "memory.read", SecurityAction.READ)' in memory_tool
+assert 'it.sensitivity == DataSensitivity.PUBLIC || it.sensitivity == DataSensitivity.PERSONAL' in memory_tool
+assert 'MAX_RESULTS = 5' in memory_tool and 'MAX_OUTPUT_CHARS = 3_500' in memory_tool
+assert 'memory.search' in memory_test and 'private credential' in memory_test
 assert 'android:name=".ManaEngineService"' in manifest
 service_tag = manifest.split('android:name=".ManaEngineService"', 1)[1].split(">", 1)[0]
 assert 'android:exported="false"' in service_tag, "MANA Engine Binder service must remain non-exported"
