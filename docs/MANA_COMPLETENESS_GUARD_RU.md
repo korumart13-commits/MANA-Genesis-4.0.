@@ -184,3 +184,7 @@
 - [ ] Shogun parallel mode is explicit; only Hydra tools declaring parallelSafe=true may run concurrently.
 - [ ] Every parallel Hydra invocation re-runs the ordinary security authorization/audit check; any unsafe tool fails the whole parallel request before execution.
 - [ ] Verify deterministic result ordering, per-call failure reporting and cancellation propagation; side-effecting tools remain serial unless a reviewed synchronization contract exists.
+
+- [ ] Adaptive policy maps RAM/CPU/thermal/battery pressure to a concurrency ceiling; unknown telemetry and sensor failures fail closed to one worker.
+- [ ] Android resource provider uses supported public APIs and never attempts to override OEM thermal or battery protections.
+- [ ] Validate resource snapshots and test policy boundaries; measure memory, CPU, temperature and battery on the target RMX5566 before raising defaults.
