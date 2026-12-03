@@ -270,6 +270,7 @@ object ManaEngineProcessOwner {
     fun brainBridge(): ManaBrainBridge? = brain
     fun localModelRuntime(): LocalModelRuntime? = inference
     fun memoryService(): ManaMemoryService? = memory
+    fun diaryService(): ManaDiaryService? = diary
     fun lifeManagerService(): ManaLifeManagerService? = lifeManager
     fun cloudGateway(): ManaCloudGateway? = cloud
     fun yandexProvider(): ManaYandexAiStudioProvider? = yandex
