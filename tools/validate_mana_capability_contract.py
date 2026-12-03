@@ -107,7 +107,11 @@ assert 'MAX_RESULTS = 5' in life_tool and 'MAX_OUTPUT_CHARS = 3_500' in life_too
 assert 'life.tasks.search' in life_test and 'требует подтверждения владельца' in life_test
 assert 'EncryptedFileManaLifeTaskStore' in process_owner
 assert '"mana.life.v1"' in process_owner
-assert '"mana/life.bin"' in process_owner
+assert '"mana/life-tasks.bin"' in process_owner
+assert '"mana.life.v1"' in process_owner
+assert 'ManaEngineProcessOwner.lifeManagerService()' in activity
+assert 'ManaEngineProcessOwner.diaryService()' in activity
+assert 'EncryptedFileManaLifeTaskStore(' not in activity
 assert 'ManaEngineProcessOwner.lifeManagerService()' in activity
 assert 'ManaEngineProcessOwner.diaryService()' in activity
 assert 'EncryptedFileManaLifeTaskStore(' not in activity
