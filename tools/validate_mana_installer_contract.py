@@ -286,6 +286,19 @@ assert "ManaAppUpdatePolicy.validationError" in updater
 assert "Staged APK SHA-256 changed after validation." in updater
 assert "rejectsSignerMismatchAndMissingSigners" in updater_test
 assert "acceptsOnlyNewerSamePackageSameSignerUpdate" in updater_test
+
+# Minecraft companion is now exported from the installed MANA app as a standard .mcpack.
+minecraft_activity = (root / "launcher/app/src/main/java/com/mana/launcher/ManaMinecraftCompanionActivity.kt").read_text()
+assert ".ManaMinecraftCompanionActivity" in android_manifest
+assert "ManaMinecraftCompanionActivity" in activity
+assert "prepareManaMinecraftPack" in app_gradle
+assert "MANA_Companion_BP.mcpack" in app_gradle
+assert 'assets.open("mana_minecraft/MANA_Companion_BP.mcpack")' in minecraft_activity
+assert "MediaStore.Downloads.EXTERNAL_CONTENT_URI" in minecraft_activity
+assert "Intent.createChooser" in minecraft_activity
+assert "world-side Script API prototype" in minecraft_activity
+# The phone-to-world live bridge remains deliberately not advertised as complete.
+
 # Release lane intentionally emits the source archive and APK artifacts separately.
 assert "MANA-Martynova-FULL-PACKAGE.zip" not in workflow
 
