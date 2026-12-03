@@ -207,12 +207,14 @@ object ManaEngineProcessOwner {
                 )
             }
             val lifeTasksFile = java.io.File(app.filesDir, "mana/life-tasks.bin")
+            val reminderScheduler = ManaLifeReminderScheduler(app)
             val lifeManagerService = try {
                 ManaLifeManagerService(
                     EncryptedFileManaLifeTaskStore(
                         EncryptedFileManaDiaryStore(lifeTasksFile, keyProvider, "mana.life.v1")
-                    )
-                )
+                    ),
+                    onTasksChanged = reminderScheduler::sync
+                ).also { reminderScheduler.sync(it.list(includeCompleted = true)) }
             } catch (error: Exception) {
                 val recoveryCopy = runCatching {
                     ManaEncryptedDataRecovery.preserve(
