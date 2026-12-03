@@ -68,13 +68,20 @@ class ManaLlamaCppInferenceProvider(
             checkNotNull(connector)
         }
 
+        val inferencePrompt = if (
+            model.sha256.equals(ManaGgufModelStore.RECOMMENDED_MODEL_SHA256, ignoreCase = true)
+        ) {
+            ManaQwen3ChatTemplate.format(prompt)
+        } else {
+            prompt
+        }
         val envelope = buildString {
             append("MANA-REASONING/1\n")
             append("sensitive=false\n")
             append("prompt-length=")
-            append(prompt.length)
+            append(inferencePrompt.length)
             append('\n')
-            append(prompt)
+            append(inferencePrompt)
         }
         engine.execute("chat.respond", envelope)
     }
@@ -97,6 +104,6 @@ class ManaLlamaCppInferenceProvider(
         private const val CONTEXT_SIZE = 2_048
         private const val MAX_THREADS = 4
         private const val MAX_OUTPUT_TOKENS = 256
-        private const val MAX_PROMPT_CHARS = 32_000
+        private const val MAX_PROMPT_CHARS = 31_900
     }
 }
