@@ -2,6 +2,7 @@ package com.mana.os.core
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
@@ -42,6 +43,28 @@ class ManaGenesisBacklogTest {
         assertTrue(ids.indexOf("forge.patch-pipeline") < ids.indexOf("security.lab"))
         assertTrue(ids.indexOf("android.platform-integration") < ids.indexOf("android.emulator-validation"))
         assertTrue(ids.indexOf("device.public-source-discovery") < ids.indexOf("device.first-boot-self-completion"))
+    }
+
+    @Test fun previouslyCompletedWorkIsNotRequeuedWhenEvidenceRemainsAvailable() {
+        val backlog = ManaGenesisBacklog.initial()
+        val snapshot = GenesisCapabilitySnapshot("RMX5566RU", 36, emptySet(), emptySet())
+        val plan = backlog.plan(
+            snapshot,
+            previousStatuses = mapOf("android.permission-onboarding" to GenesisWorkStatus.IMPLEMENTED)
+        )
+        assertFalse(plan.orderedWork.any { it.id == "android.permission-onboarding" })
+        assertFalse(plan.blockedWork.any { it.id == "android.permission-onboarding" })
+    }
+
+    @Test fun completedWorkReopensWhenItsRequiredEvidenceDisappears() {
+        val backlog = ManaGenesisBacklog.initial()
+        val snapshot = GenesisCapabilitySnapshot("RMX5566RU", 36, emptySet(), emptySet())
+        val plan = backlog.plan(
+            snapshot,
+            previousStatuses = mapOf("brain.gpt-link" to GenesisWorkStatus.IMPLEMENTED)
+        )
+        val reopened = plan.orderedWork.single { it.id == "brain.gpt-link" }
+        assertEquals(GenesisWorkStatus.INTEGRATION_PENDING, reopened.status)
     }
 
     @Test fun unknownDependenciesAreRejected() {
