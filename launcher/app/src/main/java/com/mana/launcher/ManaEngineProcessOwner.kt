@@ -3,6 +3,8 @@ package com.mana.launcher
 import android.content.Context
 import com.mana.os.core.ManaMemoryService
 import com.mana.os.core.ManaDiaryService
+import com.mana.os.core.ManaLifeManagerService
+import com.mana.os.core.EncryptedFileManaLifeTaskStore
 import com.mana.os.core.EncryptedFileManaMemoryStore
 import com.mana.os.core.EncryptedFileManaDiaryStore
 import com.mana.brain.ManaTaskPlanner
@@ -20,6 +22,7 @@ object ManaEngineProcessOwner {
     @Volatile private var inference: LocalModelRuntime? = null
     @Volatile private var memory: ManaMemoryService? = null
     @Volatile private var diary: ManaDiaryService? = null
+    @Volatile private var lifeManager: ManaLifeManagerService? = null
     @Volatile private var cloud: ManaCloudGateway? = null
     @Volatile private var yandex: ManaYandexAiStudioProvider? = null
     @Volatile private var planner: ManaTaskPlanner? = null
@@ -34,7 +37,7 @@ object ManaEngineProcessOwner {
     ) {
         synchronized(lock) {
             check(engine == null) { "MANA Engine is already running" }
-            check(brain == null && inference == null && memory == null) {
+            check(brain == null && inference == null && memory == null && diary == null && lifeManager == null) {
                 "MANA Engine dependencies are already prepared; refusing to replace live process resources"
             }
             brain = brainBridge
@@ -158,7 +161,7 @@ object ManaEngineProcessOwner {
 
     fun initializeDependenciesFromService(context: Context, keyProvider: ManaAndroidKeyProvider) {
         synchronized(lock) {
-            if (brain != null && inference != null && memory != null && diary != null) return
+            if (brain != null && inference != null && memory != null && diary != null && lifeManager != null) return
             val app = context.applicationContext
             val local = LocalModelRuntime(java.io.File(app.cacheDir, "mana-litert-cache"), app)
             val cloudGateway = ManaCloudGateway(app, keyProvider)
@@ -203,11 +206,33 @@ object ManaEngineProcessOwner {
                     error
                 )
             }
+            val lifeTasksFile = java.io.File(app.filesDir, "mana/life-tasks.bin")
+            val lifeManagerService = try {
+                ManaLifeManagerService(
+                    EncryptedFileManaLifeTaskStore(
+                        EncryptedFileManaDiaryStore(lifeTasksFile, keyProvider, "mana.life.tasks.v1")
+                    )
+                )
+            } catch (error: Exception) {
+                val recoveryCopy = runCatching {
+                    ManaEncryptedDataRecovery.preserve(
+                        lifeTasksFile,
+                        java.io.File(app.filesDir, "mana/recovery"),
+                        "life-tasks"
+                    )
+                }.getOrNull()
+                val detail = recoveryCopy?.name ?: "recovery-copy-unavailable"
+                throw IllegalStateException(
+                    "MANA Life Manager task store could not be opened. Original data was not modified; recovery: $detail",
+                    error
+                )
+            }
             inference = local
             cloud = cloudGateway
             yandex = yandexProvider
             memory = memoryService
             diary = diaryService
+            lifeManager = lifeManagerService
             brain = brainBridge
             planner = createPlanner(brainBridge)
         }
@@ -226,7 +251,8 @@ object ManaEngineProcessOwner {
             val brainBridge = checkNotNull(brain) { "MANA Brain dependencies were not prepared" }
             val memoryService = checkNotNull(memory) { "MANA memory service was not prepared" }
             val diaryService = checkNotNull(diary) { "MANA diary service was not prepared" }
-            val runtime = ManaEngineAndroidRuntime(context.applicationContext, brainBridge, memoryService, diaryService, keyProvider)
+            val lifeManagerService = checkNotNull(lifeManager) { "MANA Life Manager was not prepared" }
+            val runtime = ManaEngineAndroidRuntime(context.applicationContext, brainBridge, memoryService, diaryService, lifeManagerService, keyProvider)
             val health = runtime.start()
             engine = runtime
             if (health.state != com.mana.os.core.ManaEngineState.READY) {
@@ -237,7 +263,7 @@ object ManaEngineProcessOwner {
     }
 
     fun isPrepared(): Boolean = synchronized(lock) {
-        brain != null && inference != null && memory != null
+        brain != null && inference != null && memory != null && diary != null && lifeManager != null
     }
     fun isInstalled(): Boolean = engine != null
     fun engineRuntime(): ManaEngineAndroidRuntime? = engine
@@ -265,6 +291,7 @@ object ManaEngineProcessOwner {
         inference = null
         memory = null
         diary = null
+        lifeManager = null
         cloud = null
         yandex = null
         planner = null
