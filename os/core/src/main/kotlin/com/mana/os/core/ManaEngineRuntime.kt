@@ -71,7 +71,11 @@ class ManaEngineRuntime(
     private val clock: java.time.Clock = java.time.Clock.systemUTC(),
     private val maxMemoryItems: Int = 8,
     private val maxMemoryChars: Int = 6_000,
-    private val parallelWorkers: ManaParallelWorkerPool = ManaParallelWorkerPool()
+    private val parallelWorkers: ManaParallelWorkerPool = ManaParallelWorkerPool(),
+    private val resourceSnapshots: ManaResourceSnapshotProvider = ManaResourceSnapshotProvider {
+        ManaResourceSnapshot(0.0, 1.0, ManaThermalLevel.UNKNOWN, batterySaverEnabled = true, batteryFraction = 0.0)
+    },
+    private val parallelismPolicy: ManaAdaptiveParallelismPolicy = ManaAdaptiveParallelismPolicy()
 ) {
     @Volatile private var engineState: ManaEngineState = ManaEngineState.NEW
     @Volatile private var lastFailure: String? = null
@@ -130,7 +134,18 @@ class ManaEngineRuntime(
     /** Executes a Shogun task concurrently only when every Hydra tool explicitly opts in. */
     suspend fun executeTaskParallel(task: ShogunTask): ShogunTaskReport {
         check(engineState == ManaEngineState.READY) { "MANA Engine is not ready" }
-        return shogun.executeParallel(task, parallelWorkers)
+        val decision = currentParallelismDecision()
+        return shogun.executeParallel(task, parallelWorkers, decision.workers)
+    }
+
+    /** Returns the current bounded worker decision; missing telemetry fails closed to one worker. */
+    fun currentParallelismDecision(): ManaParallelismDecision {
+        val snapshot = try {
+            resourceSnapshots.current()
+        } catch (_: Exception) {
+            ManaResourceSnapshot(0.0, 1.0, ManaThermalLevel.UNKNOWN, batterySaverEnabled = true, batteryFraction = 0.0)
+        }
+        return parallelismPolicy.decide(snapshot)
     }
 
     /** Runs caller-declared independent work through the bounded in-process worker pool. */
