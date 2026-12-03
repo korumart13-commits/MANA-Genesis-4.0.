@@ -104,6 +104,7 @@ class MainActivity : Activity() {
     private var diaryService: ManaDiaryService? = null
     private var lifeManager: ManaLifeManagerService? = null
     private var memoryService: ManaMemoryService? = null
+    private var plannerPlanRepository: ManaTaskPlanRepository? = null
     private var adaptiveKnowledgeService: com.mana.os.core.ManaAdaptiveKnowledgeService? = null
     private var futureUpdateService: ManaFutureUpdateService? = null
     private var manaEngineBinder: ManaEngineService.LocalBinder? = null
@@ -383,6 +384,36 @@ class MainActivity : Activity() {
             )
         } catch (error: Exception) {
             showMessage("Планировщик пока недоступен: ${error.message}")
+            null
+        }
+        plannerPlanRepository = try {
+            val repository = ManaTaskPlanRepository(
+                ManaDiaryService(
+                    EncryptedFileManaDiaryStore(
+                        File(filesDir, "mana/plans.bin"),
+                        ManaAndroidKeyProvider(),
+                        "mana.planner.v1"
+                    )
+                )
+            )
+            // Migrate the previous plaintext last-plan preference only after the encrypted
+            // write can be read back successfully.
+            val legacyPreferences = getSharedPreferences("mana.planner", MODE_PRIVATE)
+            val legacyJson = legacyPreferences.getString("last_plan", null)
+            if (!legacyJson.isNullOrBlank()) {
+                val legacyPlan = runCatching {
+                    com.google.gson.Gson().fromJson(legacyJson, ManaTaskPlan::class.java)
+                }.getOrNull()
+                if (legacyPlan != null) {
+                    repository.save(legacyPlan)
+                    if (repository.latest()?.id == legacyPlan.id) {
+                        legacyPreferences.edit().remove("last_plan").apply()
+                    }
+                }
+            }
+            repository
+        } catch (error: Exception) {
+            showMessage("Зашифрованное хранилище планов пока недоступно: ${error.message}")
             null
         }
         adaptiveKnowledgeService = try {
@@ -1050,11 +1081,10 @@ class MainActivity : Activity() {
         showingDrawer = false
         search.setText("")
         content.removeAllViews()
-        val preferences = getSharedPreferences("mana.planner", MODE_PRIVATE)
         val engineBinder = manaEngineBinder
 
         content.addView(label("MANA PLANNER", 23, textColor, true))
-        content.addView(label("Опиши цель. MANA подготовит 3–5 этапов, оценит сроки и риски. План сохраняется на устройстве; выполнение каждого шага остаётся под твоим контролем.", 12, muted, false))
+        content.addView(label("Опиши цель. MANA подготовит 3–5 этапов, оценит сроки и риски. Планы сохраняются в отдельном зашифрованном хранилище.", 12, muted, false))
 
         val taskInput = EditText(this).apply {
             hint = "Опиши задачу в 1–3 предложениях"
@@ -1091,13 +1121,37 @@ class MainActivity : Activity() {
             buttonTintList = android.content.res.ColorStateList.valueOf(accent)
         }
         content.addView(sensitive)
+        val includePersonalMemory = CheckBox(this).apply {
+            text = "Использовать совпадения из моей локальной памяти (только на устройстве)"
+            setTextColor(textColor)
+            buttonTintList = android.content.res.ColorStateList.valueOf(accent)
+        }
+        content.addView(includePersonalMemory)
+        fun updatePlannerPrivacyControls() {
+            val localOnly = sensitive.isChecked || includePersonalMemory.isChecked
+            cloudConsent.isEnabled = !localOnly
+            if (localOnly) cloudConsent.isChecked = false
+        }
+        sensitive.setOnCheckedChangeListener { _, _ -> updatePlannerPrivacyControls() }
+        includePersonalMemory.setOnCheckedChangeListener { _, _ -> updatePlannerPrivacyControls() }
 
         val planArea = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(planArea, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
         var activePlan: ManaTaskPlan? = null
 
-        fun renderPlan(plan: ManaTaskPlan) {
+        fun persistPlan(plan: ManaTaskPlan) {
+            val repository = plannerPlanRepository
+            if (repository == null) {
+                showMessage("План показан, но зашифрованное хранилище планов недоступно.")
+                return
+            }
+            runCatching { repository.save(plan) }
+                .onFailure { showMessage("Не удалось сохранить план в зашифрованное хранилище: ${it.message}") }
+        }
+
+        fun renderPlan(plan: ManaTaskPlan, persist: Boolean = false) {
             activePlan = plan
+            if (persist) persistPlan(plan)
             planArea.removeAllViews()
             planArea.addView(label(plan.summary, 18, textColor, true))
             planArea.addView(label("ОЦЕНКА: " + plan.totalEstimateDays + " дн. • ИСТОЧНИК: " + plan.provider, 11, accent, true).apply {
@@ -1121,7 +1175,7 @@ class MainActivity : Activity() {
                     val current = activePlan ?: return@setOnCheckedChangeListener
                     val updated = current.copy(steps = current.steps.map { if (it.id == step.id) it.copy(completed = checked) else it })
                     activePlan = updated
-                    if (!sensitive.isChecked) preferences.edit().putString("last_plan", com.google.gson.Gson().toJson(updated)).apply()
+                    persistPlan(updated)
                     progress.text = "Выполнено: " + updated.completedSteps + "/" + updated.steps.size + " • " + updated.progressPercent + "%"
                 }
                 card.addView(check)
@@ -1161,7 +1215,36 @@ class MainActivity : Activity() {
                 }
                 startActivity(Intent.createChooser(share, "Экспорт плана MANA"))
             }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(12) })
-            if (!sensitive.isChecked) preferences.edit().putString("last_plan", com.google.gson.Gson().toJson(plan)).apply()
+
+            planArea.addView(action("ДОБАВИТЬ ШАГИ В LIFE MANAGER") {
+                val manager = lifeManager
+                if (manager == null) {
+                    showMessage("Life Manager недоступен; шаги плана не добавлены.")
+                    return@action
+                }
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Добавить шаги в Life Manager?")
+                    .setMessage("Будет добавлено ${plan.steps.size} задач. Каждая будет требовать отдельного подтверждения при завершении. MANA не начнёт выполнять их автоматически.")
+                    .setNegativeButton("Отмена", null)
+                    .setPositiveButton("Добавить") { _, _ ->
+                        try {
+                            var added = 0
+                            var alreadyPresent = 0
+                            plan.steps.forEach { step ->
+                                val taskTitle = "[MANA plan:${plan.id}] ${step.title}"
+                                if (manager.list(includeCompleted = true).any { it.title == taskTitle }) {
+                                    alreadyPresent++
+                                } else {
+                                    manager.add(taskTitle, requiresConfirmation = true)
+                                    added++
+                                }
+                            }
+                            showMessage("Life Manager: добавлено $added задач; уже существовало $alreadyPresent.")
+                        } catch (error: Exception) {
+                            showMessage("Не все шаги удалось добавить: ${error.message}. Повтор не создаст уже добавленные задачи.")
+                        }
+                    }.show()
+            }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
         }
 
         lateinit var createButton: TextView
@@ -1186,12 +1269,20 @@ class MainActivity : Activity() {
             createButton.text = "АНАЛИЗИРУЮ…"
             Thread({
                 val result = runCatching {
-                    runBlocking { binder.createTaskPlan(task, deadline, cloudConsent.isChecked, sensitive.isChecked) }
+                    runBlocking {
+                        binder.createTaskPlan(
+                            task,
+                            deadline,
+                            cloudConsent.isChecked,
+                            sensitive.isChecked,
+                            includePersonalMemory.isChecked
+                        )
+                    }
                 }
                 runOnUiThread {
                     createButton.isEnabled = true
                     createButton.text = "СОЗДАТЬ ПЛАН"
-                    result.onSuccess(::renderPlan).onFailure { error ->
+                    result.onSuccess { plan -> renderPlan(plan, persist = true) }.onFailure { error ->
                         showMessage("Не удалось создать план: " + (error.message ?: "ошибка движка"))
                     }
                 }
@@ -1199,9 +1290,11 @@ class MainActivity : Activity() {
         }
         content.addView(createButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
 
-        preferences.getString("last_plan", null)?.let { saved ->
-            runCatching { com.google.gson.Gson().fromJson(saved, ManaTaskPlan::class.java) }
-                .getOrNull()?.let(::renderPlan)
+        plannerPlanRepository?.latest()?.let(::renderPlan)
+        if (plannerPlanRepository == null) {
+            content.addView(label("Зашифрованное хранилище планов недоступно. Новые планы не будут сохранены между запусками.", 11, muted, false).apply {
+                setPadding(0, dp(10), 0, 0)
+            })
         }
         if (engineBinder == null) {
             content.addView(label("Сервис движка ещё подключается. Если кнопка недоступна, вернись сюда после запуска MANA Engine.", 11, muted, false).apply {
