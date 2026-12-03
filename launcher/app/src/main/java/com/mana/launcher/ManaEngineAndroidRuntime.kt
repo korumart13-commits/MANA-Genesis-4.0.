@@ -13,6 +13,11 @@ import com.mana.os.core.ManaReasoningPort
 import com.mana.os.core.ManaReasoningRequest
 import com.mana.os.core.ManaReasoningResult
 import com.mana.os.core.ManaSecurityService
+import com.mana.os.core.SecurityCapability
+import com.mana.os.core.SecurityGrant
+import com.mana.os.core.SecurityAction
+import com.mana.os.core.DataSensitivity
+import com.mana.os.core.ManaHydraTool
 import com.mana.os.core.ManaShogun
 import com.mana.os.core.ManaSystemCore
 import com.mana.os.core.ManaSystemContext
@@ -81,6 +86,28 @@ class ManaEngineAndroidRuntime(
     private val runtime: ManaEngineRuntime
 
     init {
+        // Built-in public diagnostics are explicitly granted read-only access.
+        // No personal memory, network, file writes, or system mutation is exposed here.
+        security.grant(SecurityGrant(SecurityCapability("owner", "system.status", SecurityAction.READ)))
+        security.grant(SecurityGrant(SecurityCapability("owner", "device.capabilities", SecurityAction.READ)))
+        hydra.register(object : ManaHydraTool {
+            override val id = "system.status"
+            override val capability = SecurityCapability("owner", "system.status", SecurityAction.READ)
+            override val parallelSafe = true
+            override fun execute(input: String): String {
+                require(input.isBlank()) { "system.status does not accept arguments" }
+                return "phase=${system.phase}; device=${Build.DEVICE}; api=${Build.VERSION.SDK_INT}; microworld=${microworld.snapshot().runState}; revision=${microworld.snapshot().revision}"
+            }
+        })
+        hydra.register(object : ManaHydraTool {
+            override val id = "device.capabilities"
+            override val capability = SecurityCapability("owner", "device.capabilities", SecurityAction.READ)
+            override val parallelSafe = true
+            override fun execute(input: String): String {
+                require(input.isBlank()) { "device.capabilities does not accept arguments" }
+                return "api=${Build.VERSION.SDK_INT}; product=${Build.PRODUCT}; abis=${Build.SUPPORTED_ABIS.joinToString(",")}; processors=${Runtime.getRuntime().availableProcessors()}"
+            }
+        })
         system.register(object : ManaSystemModule {
             override val id = "engine.memory"
             override fun start(context: ManaSystemContext) { context.services["memory"] = memory }
