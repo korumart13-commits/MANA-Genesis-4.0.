@@ -118,6 +118,11 @@ class ManaOneTapSetupCoordinator(context: Context) {
             unavailable += "${capability.id}: ${capability.reason}."
         }
 
+        val reportStatus = when {
+            !targetMatch -> "OWNER_ACTION_REQUIRED"
+            ownerActions.isNotEmpty() || unavailable.isNotEmpty() -> "READY_WITH_LIMITATIONS"
+            else -> "READY"
+        }
         val reportJson = JSONObject()
             .put("schemaVersion", 1)
             .put("generatedAtEpochMs", System.currentTimeMillis())
@@ -136,11 +141,6 @@ class ManaOneTapSetupCoordinator(context: Context) {
             .put("unavailable", JSONArray(unavailable))
 
         publishReport(reportJson.toString(2))
-        val reportStatus = when {
-            !targetMatch -> "OWNER_ACTION_REQUIRED"
-            ownerActions.isNotEmpty() || unavailable.isNotEmpty() -> "READY_WITH_LIMITATIONS"
-            else -> "READY"
-        }
         preferences.edit()
             .putBoolean("bootstrap_attempted", true)
             .putString("setup_readiness", reportStatus)
