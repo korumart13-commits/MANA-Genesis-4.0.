@@ -20,7 +20,7 @@ class ManaQwen3ChatTemplateTest {
     fun usesManaPersonaWhenPromptHasNoExplicitSystemSection() {
         val formatted = ManaQwen3ChatTemplate.format("Привет, MANA!")
 
-        assertTrue(formatted.contains(ManaPersona.SYSTEM_PROMPT))
+        assertTrue(formatted.contains(ManaPersona.SYSTEM_PROMPT.trim()))
         assertTrue(formatted.contains("<|im_start|>user\nПривет, MANA!\n/no_think"))
         assertFalse(formatted.contains("Запрос владельца:\nПривет"))
     }
