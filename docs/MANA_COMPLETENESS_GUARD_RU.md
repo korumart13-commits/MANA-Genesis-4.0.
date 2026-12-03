@@ -87,6 +87,18 @@
 - [ ] Vehicle/car integration: разрешённые API; никаких автоматических команд, влияющих на безопасность движения.
 - [ ] Дополнительные модули, уже зафиксированные в главном файле или прежних согласованных требованиях, добавлять в этот реестр при обнаружении, не удалять без явного согласия владельца.
 
+### MANA Shield и App Update Manager — текущий app-level baseline
+
+- [x] MANA Shield: read-only отчёт о security patch, подписи APK, debug/backup flags, lockscreen state и выданных разрешениях; копирование отчёта.
+- [ ] MANA Shield: дополнительная проверка физического устройства. Это не antivirus/IOC engine и не сканер Pegasus; не заявлять обнаружение неизвестного spyware.
+- [x] App Update Manager: SAF-импорт APK, package ID/versionCode validation, signer SHA-256 comparison, staged file hash and second validation immediately before handoff.
+- [x] Установка обновления запускается только через Android Package Installer после явного подтверждения владельца; несовпадающий сертификат или неподходящая версия блокируют передачу.
+- [ ] Production release key, stable signed release channel, post-update health check and demonstrated rollback пока не подключены; debug APK с разными ключами не являются взаимозаменяемыми обновлениями.
+- [x] Smart Receptionist CallScreeningService зарегистрирован в манифесте и может быть назначен через ROLE_CALL_SCREENING; сервис пропускает вызов и может показать локальное уведомление для неизвестного номера.
+- [ ] Auto-answer, call delay, recording and call transcript summaries не реализуются этим Call Screening сервисом; не отображать их как готовую телефонию.
+- [x] One-action bootstrap разделяет универсальную совместимость Android 10+ / ARM64 или x86_64 и отдельную квалификацию RMX5566 / API 36 / ARM64.
+- [ ] Universal ABI/OEM claims принимаются только после соответствующей CI/emulator/device matrix; один API matrix не подтверждает физическую совместимость.
+
 ### Безопасная инженерия и обновления
 - [ ] Engineering Lab: точный snapshot исходников, ограниченный diff, allowlist путей, проверка секретов/опасных изменений.
 - [ ] CI build/test, получение логов с редактированием секретов, ограниченное число повторов.
@@ -170,7 +182,7 @@
 - [ ] Уже загруженная модель обнаруживается и повторно используется после проверки; нет принудительной повторной загрузки Gemma.
 - [ ] Собран один подписанный APK с SHA-256, release notes, CI report и rollback plan.
 - [ ] Permissions manifest сопоставлен с установленным APK; ранее выданные разрешения не считаются универсальным согласием на новые привилегии.
-- [ ] MANA Shield выполняет безопасный read-only аудит и известные IOC checks; отсутствие IOC не выдаётся за доказательство отсутствия spyware.
+- [x] MANA Shield исходно реализует read-only baseline posture audit; [ ] IOC/antivirus/spyware scanning намеренно не заявляются без безопасного отдельного движка и доказательств.
 - [ ] Нет скрытого наблюдения, обхода защиты, эксплуатации третьих устройств или обещаний абсолютной защиты от Pegasus.
 - [ ] Подключение других устройств требует согласия владельца каждого устройства, сильной аутентификации и ограниченного scope.
 - [ ] GPT engineering controller использует owner-supplied key, изолированные ветки, allowlisted инструменты, проверку diff/tests и approval gates.
