@@ -56,7 +56,10 @@ internal class ManaLifeReminderScheduler(context: Context) {
                 val now = System.currentTimeMillis()
                 val delay = if (dueAtMillis <= now) 0L else
                     (dueAtMillis - now).coerceAtMost(TimeUnit.DAYS.toMillis(3650))
-                val request = PeriodicWorkRequestBuilder<ManaLifeReminderWorker>(24, TimeUnit.HOURS)
+                val repeatHours = appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+                    .getLong(PREFERENCE_REPEAT_HOURS, DEFAULT_REPEAT_HOURS)
+                    .coerceIn(MIN_REPEAT_HOURS, MAX_REPEAT_HOURS)
+                val request = PeriodicWorkRequestBuilder<ManaLifeReminderWorker>(repeatHours, TimeUnit.HOURS)
                     .setInitialDelay(delay, TimeUnit.MILLISECONDS)
                     .setInputData(
                         workDataOf(
@@ -72,6 +75,11 @@ internal class ManaLifeReminderScheduler(context: Context) {
 
     companion object {
         const val CHANNEL_ID = "mana_life_task_reminders_v1"
+        const val PREFERENCES_NAME = "mana_life_reminders"
+        const val PREFERENCE_REPEAT_HOURS = "repeat_interval_hours"
+        const val DEFAULT_REPEAT_HOURS = 24L
+        const val MIN_REPEAT_HOURS = 1L
+        const val MAX_REPEAT_HOURS = 24L
         internal fun uniqueWorkName(taskId: String) = "mana-life-reminder-$taskId"
     }
 }
