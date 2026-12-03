@@ -54,6 +54,18 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 -cores 2
           script: bash "$GITHUB_WORKSPACE/tools/run_mana_emulator_smoke.sh"
 
+      - name: Upload Android API ${{ matrix.api-level }} emulator diagnostics and instrumentation reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-Android-API${{ matrix.api-level }}-diagnostics
+          path: |
+            ${{ runner.temp }}/mana-emulator-diagnostics/**
+            launcher/app/build/reports/androidTests/connected/debug/**
+            launcher/app/build/outputs/androidTest-results/connected/debug/**
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Upload RMX5566RU-targeted Android 16 debug APK
         if: always()
         uses: actions/upload-artifact@v4
