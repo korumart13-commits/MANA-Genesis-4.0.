@@ -864,6 +864,7 @@ class MainActivity : Activity() {
                 setPadding(0, dp(7), 0, dp(2))
             })
             review.addView(label("ID: ${step.id}", 10, muted, false))
+            review.addView(label("Субъект: ${step.principal} • чувствительность: ${step.sensitivity}", 10, accentSoft, false))
             review.addView(label("Входные данные: ${if (step.input.isBlank()) "пусто" else step.input}", 11, textColor, false))
             if (step.dependsOn.isNotEmpty()) {
                 review.addView(label("После: ${step.dependsOn.joinToString()}", 10, muted, false))
