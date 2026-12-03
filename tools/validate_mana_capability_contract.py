@@ -18,6 +18,8 @@ memory_tool = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaMemorySe
 memory_test = (ROOT / "launcher/app/src/test/java/com/mana/launcher/ManaMemorySearchHydraToolTest.kt").read_text()
 diary_tool = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaDiarySearchHydraTool.kt").read_text()
 diary_test = (ROOT / "launcher/app/src/test/java/com/mana/launcher/ManaDiarySearchHydraToolTest.kt").read_text()
+life_tool = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaLifeTaskSearchHydraTool.kt").read_text()
+life_test = (ROOT / "launcher/app/src/test/java/com/mana/launcher/ManaLifeTaskSearchHydraToolTest.kt").read_text()
 process_owner = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaEngineProcessOwner.kt").read_text()
 
 required_ids = {
@@ -98,6 +100,15 @@ assert 'SecurityCapability("owner", "memory.read", SecurityAction.READ)' in memo
 assert 'it.sensitivity == DataSensitivity.PUBLIC || it.sensitivity == DataSensitivity.PERSONAL' in memory_tool
 assert 'MAX_RESULTS = 5' in memory_tool and 'MAX_OUTPUT_CHARS = 3_500' in memory_tool
 assert 'memory.search' in memory_test and 'private credential' in memory_test
+assert 'override val id: String = "life.tasks.search"' in life_tool
+assert 'SecurityCapability("owner", "life.tasks.read", SecurityAction.READ)' in life_tool
+assert 'includeCompleted = false' in life_tool
+assert 'MAX_RESULTS = 5' in life_tool and 'MAX_OUTPUT_CHARS = 3_500' in life_tool
+assert 'life.tasks.search' in life_test and 'requires confirmation' in life_test
+assert 'EncryptedFileManaLifeTaskStore' in process_owner
+assert '"mana.life.tasks.v1"' in process_owner
+assert 'ManaLifeTaskSearchHydraTool(lifeManager)' in engine_runtime
+assert '"life.tasks.search" -> "Read-only search of pending owner Life Manager tasks; PERSONAL data; input is a short search query"' in engine_runtime
 assert 'android:name=".ManaEngineService"' in manifest
 service_tag = manifest.split('android:name=".ManaEngineService"', 1)[1].split(">", 1)[0]
 assert 'android:exported="false"' in service_tag, "MANA Engine Binder service must remain non-exported"
@@ -106,4 +117,4 @@ assert 'android:exported="false"' in service_tag, "MANA Engine Binder service mu
 for forbidden in ("Runtime.getRuntime().exec", "ProcessBuilder(", "su -c", "setenforce", "mount -o"):
     assert forbidden not in runtime and forbidden not in android, f"Forbidden command execution pattern: {forbidden}"
 
-print(f"Validated {len(required_ids)} registered capabilities, Android grant probes, Shogun owner review UI and fail-closed dispatch.")
+print(f"Validated {len(required_ids)} registered capabilities, Android grant probes, Shogun owner review UI, encrypted Life Manager search and fail-closed dispatch.")
