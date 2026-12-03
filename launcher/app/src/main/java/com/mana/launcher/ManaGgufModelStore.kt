@@ -6,6 +6,9 @@ import android.provider.OpenableColumns
 import com.mana.os.core.ManaModelArtifact
 import com.mana.os.core.ManaModelManagerService
 import java.io.File
+import java.io.FilterInputStream
+import java.net.URL
+import javax.net.ssl.HttpsURLConnection
 import java.security.MessageDigest
 
 /**
@@ -54,6 +57,70 @@ class ManaGgufModelStore(context: Context) {
 
         return verifyActiveModel()
             ?: error("GGUF file was copied but the active model metadata failed verification.")
+    }
+
+    /**
+     * Downloads the pinned, Apache-2.0 Qwen3 1.7B Q4_K_M starter model only after
+     * an explicit owner confirmation. The existing model manager verifies exact
+     * Content-Length and SHA-256 before atomically activating the file.
+     */
+    fun downloadRecommendedQwen3(
+        ownerAcceptedLicense: Boolean,
+        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }
+    ): ActiveModel {
+        require(ownerAcceptedLicense) { "Owner confirmation is required before downloading model weights." }
+        val connection = (URL(RECOMMENDED_MODEL_URL).openConnection() as HttpsURLConnection).apply {
+            connectTimeout = 20_000
+            readTimeout = 60_000
+            instanceFollowRedirects = true
+            useCaches = false
+            setRequestProperty("Accept-Encoding", "identity")
+            setRequestProperty("User-Agent", "MANA-XZ/4.0")
+        }
+        try {
+            connection.connect()
+            require(connection.responseCode == HttpsURLConnection.HTTP_OK) {
+                "Model host returned HTTP ${connection.responseCode}."
+            }
+            require(connection.url.protocol.equals("https", ignoreCase = true)) {
+                "Model download was redirected away from HTTPS."
+            }
+            val expectedBytes = connection.contentLengthLong
+            require(expectedBytes in MIN_RECOMMENDED_MODEL_BYTES..MAX_RECOMMENDED_MODEL_BYTES) {
+                "Unexpected model file size: $expectedBytes bytes."
+            }
+            val artifact = ManaModelArtifact(
+                id = ACTIVE_MODEL_ID,
+                fileName = "mana-${RECOMMENDED_MODEL_SHA256.take(16)}.gguf",
+                expectedBytes = expectedBytes,
+                expectedSha256 = RECOMMENDED_MODEL_SHA256,
+                licenseId = "Apache-2.0",
+                licenseAccepted = true,
+                maxBytes = MAX_RECOMMENDED_MODEL_BYTES
+            )
+            onProgress(0L, expectedBytes)
+            val monitored = object : FilterInputStream(connection.inputStream) {
+                private var downloaded = 0L
+                private var nextUpdate = 16L * 1024L * 1024L
+
+                override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                    val count = super.read(buffer, offset, length)
+                    if (count > 0) {
+                        downloaded += count
+                        if (downloaded >= nextUpdate || downloaded == expectedBytes) {
+                            runCatching { onProgress(downloaded, expectedBytes) }
+                            nextUpdate = downloaded + 16L * 1024L * 1024L
+                        }
+                    }
+                    return count
+                }
+            }
+            manager.install(artifact, monitored)
+            return verifyActiveModel()
+                ?: error("Downloaded GGUF did not pass the active-model integrity check.")
+        } finally {
+            connection.disconnect()
+        }
     }
 
     /** Metadata/length lookup suitable for UI and availability probes; no full re-hash. */
@@ -130,6 +197,14 @@ class ManaGgufModelStore(context: Context) {
     companion object {
         const val MAX_MODEL_BYTES = 16L * 1024L * 1024L * 1024L
         private const val ACTIVE_MODEL_ID = "mana-gguf-active"
+        const val RECOMMENDED_MODEL_NAME = "Qwen3 1.7B Q4_K_M"
+        const val RECOMMENDED_MODEL_BYTES_ESTIMATE = 1_280_000_000L
+        private const val RECOMMENDED_MODEL_URL =
+            "https://huggingface.co/bartowski/Qwen_Qwen3-1.7B-GGUF/resolve/main/Qwen_Qwen3-1.7B-Q4_K_M.gguf"
+        private const val RECOMMENDED_MODEL_SHA256 =
+            "72c5c3cb38fa32d5256e2fe30d03e7a64c6c79e668ad84057e3bd66e250b24fb"
+        private const val MIN_RECOMMENDED_MODEL_BYTES = 1_000_000_000L
+        private const val MAX_RECOMMENDED_MODEL_BYTES = 1_500_000_000L
         private val SHA256_PATTERN = Regex("[a-fA-F0-9]{64}")
         private val MODEL_FILE_PATTERN = Regex("mana-[a-f0-9]{16}\\.gguf")
         private val LICENSE_ID_PATTERN = Regex("[A-Za-z0-9][A-Za-z0-9 ._:/+()\\-]{0,159}")
