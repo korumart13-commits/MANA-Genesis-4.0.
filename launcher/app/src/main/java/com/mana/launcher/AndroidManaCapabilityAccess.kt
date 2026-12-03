@@ -95,7 +95,7 @@ class AndroidManaCapabilityAccess(
             mode == AppOpsManager.MODE_ALLOWED
         }
         token.startsWith("special:notification_listener:") ->
-            enabledSecureComponent(Settings.Secure.ENABLED_NOTIFICATION_LISTENERS, token.substringAfterLast(':'))
+            enabledSecureComponent("enabled_notification_listeners", token.substringAfterLast(':'))
         token.startsWith("accessibility:") ->
             enabledSecureComponent(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, token.removePrefix("accessibility:"))
         token == "adb:debug_session" -> adbDebugSessionActive()
