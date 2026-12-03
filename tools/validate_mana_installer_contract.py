@@ -38,9 +38,9 @@ assert 'abiFilters += setOf("arm64-v8a", "x86_64")' in app_gradle
 assert 'path = file("../../os/native/llama-jni/CMakeLists.txt")' in app_gradle
 assert 'version = "3.22.1"' in app_gradle
 launcher_workflow = (root / ".github/workflows/mana-launcher.yml").read_text()
-for abi in ("arm64-v8a", "x86_64"):
-    for library in ("libmana_llama_jni.so", "libllama.so", "libggml.so", "libggml-cpu.so", "libggml-base.so"):
-        assert f"lib/{abi}/{library}" in launcher_workflow, f"APK verification must require {library} for {abi}"
+assert 'for ABI in arm64-v8a x86_64;' in launcher_workflow
+assert 'for LIB in libmana_llama_jni.so libllama.so libggml.so libggml-cpu.so libggml-base.so;' in launcher_workflow
+assert 'grep -qx "lib/$ABI/$LIB"' in launcher_workflow
 
 native_smoke = (root / "launcher/app/src/androidTest/java/com/mana/launcher/ManaLlamaCppNativeRuntimeSmokeTest.kt").read_text()
 assert "JniManaLlamaCppRuntime" in native_smoke
