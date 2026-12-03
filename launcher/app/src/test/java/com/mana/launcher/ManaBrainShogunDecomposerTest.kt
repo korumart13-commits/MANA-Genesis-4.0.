@@ -3,7 +3,7 @@ package com.mana.launcher
 import com.mana.os.core.DataSensitivity
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFailsWith
+import kotlin.test.assertFailsWith
 import org.junit.Test
 
 class ManaBrainShogunDecomposerTest {
