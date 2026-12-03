@@ -188,3 +188,7 @@
 - [ ] Adaptive policy maps RAM/CPU/thermal/battery pressure to a concurrency ceiling; unknown telemetry and sensor failures fail closed to one worker.
 - [ ] Android resource provider uses supported public APIs and never attempts to override OEM thermal or battery protections.
 - [ ] Validate resource snapshots and test policy boundaries; measure memory, CPU, temperature and battery on the target RMX5566 before raising defaults.
+
+- [ ] Android adapter `ManaAndroidResourceSnapshotProvider` is wired into the Engine composition root; verify RAM, Android thermal status, battery saver/level/charging and process CPU sampling on device.
+- [ ] Confirm CPU metric is process-local (not total device CPU) and first/failed samples fail closed; do not describe it as a system-wide CPU monitor.
+- [ ] Run launcher Gradle tests and Android emulator matrix after telemetry integration; perform a physical RMX5566 thermal/battery benchmark before enabling sustained higher concurrency.
