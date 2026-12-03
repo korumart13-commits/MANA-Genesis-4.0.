@@ -64,6 +64,24 @@ engine_service = (root / "launcher/app/src/main/java/com/mana/launcher/ManaEngin
 assert "Previously verified local model restored" not in engine_service
 assert "Local inference provider status" in engine_service
 assert "Отчёт первого запуска MANA" in activity
+
+setup_coordinator = (root / "launcher/app/src/main/java/com/mana/launcher/ManaOneTapSetupCoordinator.kt").read_text()
+assert '"READY"' in setup_coordinator
+assert '"READY_WITH_LIMITATIONS"' in setup_coordinator
+assert '"OWNER_ACTION_REQUIRED"' in setup_coordinator
+assert 'putString("setup_readiness", reportStatus)' in setup_coordinator
+
+first_boot = (root / "launcher/app/src/main/java/com/mana/launcher/ManaGenesisFirstBootService.kt").read_text()
+first_boot_recovery_test = (root / "launcher/app/src/androidTest/java/com/mana/launcher/ManaGenesisCheckpointRecoveryTest.kt").read_text()
+assert "if (file.exists()) readCheckpoint()" in first_boot
+assert "checkpointReadFailure" in first_boot
+assert "ManaEncryptedDataRecovery.preserve" in first_boot
+assert "unreadableEncryptedCheckpointIsPreservedAndNotOverwritten" in first_boot_recovery_test
+
+engine_runtime = (root / "os/core/src/main/kotlin/com/mana/os/core/ManaEngineRuntime.kt").read_text()
+engine_runtime_test = (root / "os/core/src/test/kotlin/com/mana/os/core/ManaEngineRuntimeTest.kt").read_text()
+assert "parallelism = decision.workers" in engine_runtime
+assert "independentWorkHonorsFailClosedResourceWorkerLimit" in engine_runtime_test
 for workflow_path in (
     ".github/workflows/mana-launcher.yml",
     ".github/workflows/mana-emulator-smoke.yml",
