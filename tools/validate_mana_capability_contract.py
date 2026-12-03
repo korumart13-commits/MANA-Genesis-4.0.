@@ -22,6 +22,8 @@ life_tool = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaLifeTaskSe
 life_test = (ROOT / "launcher/app/src/test/java/com/mana/launcher/ManaLifeTaskSearchHydraToolTest.kt").read_text()
 life_complete_tool = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaLifeTaskCompleteHydraTool.kt").read_text()
 life_complete_test = (ROOT / "launcher/app/src/test/java/com/mana/launcher/ManaLifeTaskCompleteHydraToolTest.kt").read_text()
+life_create_tool = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaLifeTaskCreateHydraTool.kt").read_text()
+life_create_test = (ROOT / "launcher/app/src/test/java/com/mana/launcher/ManaLifeTaskCreateHydraToolTest.kt").read_text()
 process_owner = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaEngineProcessOwner.kt").read_text()
 
 required_ids = {
@@ -131,6 +133,15 @@ assert 'life.tasks.complete' in life_complete_test
 assert 'life.tasks.write' in engine_runtime and 'SecurityAction.WRITE' in engine_runtime
 assert 'ManaLifeTaskCompleteHydraTool(lifeManager)' in engine_runtime
 assert '"life.tasks.complete" ->' in engine_runtime
+assert 'override val id: String = "life.tasks.create"' in life_create_tool
+assert 'SecurityCapability("owner", "life.tasks.write", SecurityAction.WRITE)' in life_create_tool
+assert 'override val parallelSafe: Boolean = false' in life_create_tool
+assert 'requiresConfirmation = true' in life_create_tool
+assert 'MAX_INPUT_CHARS = 1024' in life_create_tool
+assert 'Only title and dueAt are accepted' in life_create_tool
+assert 'life.tasks.create' in life_create_test
+assert 'ManaLifeTaskCreateHydraTool(lifeManager)' in engine_runtime
+assert '"life.tasks.create" ->' in engine_runtime
 assert 'по отдельному подтверждённому плану' in activity
 assert 'android:name=".ManaEngineService"' in manifest
 service_tag = manifest.split('android:name=".ManaEngineService"', 1)[1].split(">", 1)[0]
@@ -140,4 +151,4 @@ assert 'android:exported="false"' in service_tag, "MANA Engine Binder service mu
 for forbidden in ("Runtime.getRuntime().exec", "ProcessBuilder(", "su -c", "setenforce", "mount -o"):
     assert forbidden not in runtime and forbidden not in android, f"Forbidden command execution pattern: {forbidden}"
 
-print(f"Validated {len(required_ids)} registered capabilities, Android grant probes, Shogun owner review UI, encrypted Life Manager search/completion and fail-closed dispatch.")
+print(f"Validated {len(required_ids)} registered capabilities, Android grant probes, Shogun owner review UI, encrypted Life Manager search/create/completion and fail-closed dispatch.")
