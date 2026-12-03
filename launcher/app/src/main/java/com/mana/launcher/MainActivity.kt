@@ -1200,7 +1200,7 @@ class MainActivity : Activity() {
             }, 11, muted, false
         )
         overlay.addView(modelStatus)
-        overlay.addView(action("Проверить локальный Dolphin") {
+        overlay.addView(action("Проверить локальные backend") {
             refreshDolphinAvailability(modelStatus)
         }.apply { setPadding(0, dp(10), 0, dp(8)) })
         overlay.addView(action("Импортировать локальную GGUF-модель") {
@@ -2295,13 +2295,16 @@ class MainActivity : Activity() {
                 }.isNotBlank()
             }.getOrDefault(false)
             val llamaReady = runCatching {
-                ManaEngineProcessOwner.llamaCppProvider()?.isAvailable() == true
+                val provider = ManaEngineProcessOwner.llamaCppProvider()
+                provider != null && provider.isAvailable() && runBlocking {
+                    provider.generate("Проверка локального MANA llama.cpp. Ответь только словом OK.")
+                }.isNotBlank()
             }.getOrDefault(false)
             runOnUiThread {
                 dolphinAvailable = dolphinReady
                 target?.text = when {
                     localRuntime.isReady() -> "Локальный backend: " + localRuntime.modelName()
-                    llamaReady -> "GGUF и JNI доступны; первый inference ещё не проверен"
+                    llamaReady -> "llama.cpp прошёл проверку реальной GGUF-генерации"
                     dolphinReady -> "Dolphin прошёл локальный inference-тест"
                     ManaGgufModelStore(applicationContext).activeModel() != null ->
                         "GGUF импортирована; нативный runtime недоступен или ограничен ресурсами"
