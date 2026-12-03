@@ -1538,19 +1538,22 @@ class MainActivity : Activity() {
             handleUnknownNumbers = handleUnknown
         )
         val policy = ManaSmartReceptionistPolicy(settings)
+        val roleManager = if (Build.VERSION.SDK_INT >= 29) getSystemService(RoleManager::class.java) else null
+        val screeningAvailable = roleManager?.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) == true
+        val screeningEnabled = screeningAvailable && roleManager?.isRoleHeld(RoleManager.ROLE_CALL_SCREENING) == true
 
         content.addView(label("MANA SMART RECEPTIONIST", 22, textColor, true))
-        content.addView(label("Настройки поведения секретаря сохраняются локально. Они задают политику, но сами по себе не дают приложению права отвечать на реальные телефонные вызовы.", 12, muted, false))
+        content.addView(label("Настройки сохраняются локально. При назначении системной роли MANA может пропускать входящий вызов через Android Call Screening и показывать уведомление о неизвестном номере. Автоответ, задержка, запись и расшифровка разговоров не выполняются.", 12, muted, false))
         content.addView(action("Характер: ${if (personality == "playful") "игривый" else "спокойный"}") {
             preferences.edit().putString("personality", if (personality == "playful") "calm" else "playful").apply()
             showSmartReceptionist()
         }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
-        content.addView(action("Задержка: ${delaySeconds} секунд") {
+        content.addView(action("Параметр будущего автоответа: ${delaySeconds} сек. (не применяется к реальным звонкам)") {
             val next = when (delaySeconds) { 10 -> 15; 15 -> 20; 20 -> 10; else -> 10 }
             preferences.edit().putInt("auto_answer_delay_seconds", next).apply()
             showSmartReceptionist()
         }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
-        content.addView(action("Сводки разговоров: ${if (summarize) "включены" else "выключены"}") {
+        content.addView(action("Настройка сводок (функция не подключена): ${if (summarize) "включены" else "выключены"}") {
             preferences.edit().putBoolean("summarize_calls", !summarize).apply()
             showSmartReceptionist()
         }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
@@ -1560,11 +1563,49 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
         content.addView(action("Проверить сценарий неизвестного номера") {
             val decision = policy.onIncomingCall(numberKnown = false)
-            showMessage("Политика MANA: задержка ${decision.delay.seconds} сек.; неизвестный номер: ${if (decision.unknownCaller) "особая обработка" else "обычная обработка"}; сводка: ${if (decision.offerSummary) "предложить" else "не предлагать"}. Любое действие требует подтверждения владельца.")
+            showMessage("Тест политики (реальный звонок не затрагивается): задержка ${decision.delay.seconds} сек.; неизвестный номер: ${if (decision.unknownCaller) "особая обработка" else "обычная обработка"}; настройка сводки: ${if (decision.offerSummary) "включена" else "выключена"}.")
         }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) })
         content.addView(label("СТАТУС ТЕЛЕФОНИИ", 14, accentSoft, true).apply { setPadding(0, dp(18), 0, dp(6)) })
-        content.addView(label("Политика и настройки работают локально. Автоматический ответ, запись/сводка реальных звонков и Call Screening пока не подключены: для них нужны поддерживаемая Android/realme роль, разрешения и отдельная проверка. MANA не выдаёт себе эти права.", 11, muted, false))
+        content.addView(label(
+            when {
+                !screeningAvailable -> "На этой версии Android роль Call Screening недоступна."
+                screeningEnabled -> "Роль MANA назначена. Сервис пропускает вызовы без блокировки, автоответа, задержки или записи; неизвестные номера могут вызывать локальное уведомление."
+                else -> "Роль Call Screening ещё не назначена. Пока MANA не получает события реальных входящих вызовов."
+            }, 11, muted, false
+        ))
+        content.addView(action(
+            when {
+                !screeningAvailable -> "Call Screening недоступен на этом устройстве"
+                screeningEnabled -> "Роль MANA уже назначена Android"
+                else -> "Назначить MANA для фильтрации вызовов Android"
+            }
+        ) { requestCallScreeningRole() }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        content.addView(label(
+            "Сводки разговоров не реализованы: обычное Android-приложение не получает транскрипт или звук вызова через Call Screening. Неизвестный номер обрабатывается локально; номер, имя и содержимое разговора не передаются в сеть.",
+            11, muted, false
+        ).apply { setPadding(0, dp(8), 0, dp(4)) })
     }
+
+    private fun requestCallScreeningRole() {
+        if (Build.VERSION.SDK_INT < 29) {
+            showMessage("Call Screening требует Android 10 или новее.")
+            return
+        }
+        val manager = getSystemService(RoleManager::class.java)
+        if (!manager.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING)) {
+            showMessage("Прошивка Android не предоставляет роль Call Screening.")
+            return
+        }
+        if (manager.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)) {
+            showMessage("MANA уже назначена для Call Screening.")
+            return
+        }
+        startActivityForResult(
+            manager.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING),
+            callScreeningRoleRequestCode
+        )
+    }
+
     private fun showFutureUpdates() {
         val service = futureUpdateService
         if (service == null) { showMessage("Модуль будущих обновлений недоступен."); return }
@@ -2275,6 +2316,7 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         if (isFinishing) return@runOnUiThread
                         result.onSuccess { (model, _) ->
+                            llamaInferenceVerified = true
                             modelStatus?.text = "Qwen3 активна; реальная локальная генерация прошла проверку."
                             showMessage(
                                 "Локальная модель MANA установлена и ответила на тестовый запрос. " +
@@ -2331,23 +2373,28 @@ class MainActivity : Activity() {
                         )
                     }
                     val llamaReady = if (result.isSuccess) {
-                        runCatching { ManaEngineProcessOwner.llamaCppProvider()?.isAvailable() == true }
-                            .getOrDefault(false)
+                        runCatching {
+                            val provider = ManaEngineProcessOwner.llamaCppProvider()
+                            provider != null && provider.isAvailable() && runBlocking {
+                                provider.generate("Проверка импортированной локальной MANA-модели. Ответь только словом OK.")
+                            }.isNotBlank()
+                        }.getOrDefault(false)
                     } else false
                     runOnUiThread {
+                        llamaInferenceVerified = llamaReady
                         val model = result.getOrNull()
                         if (model != null) {
                             modelStatus?.text = if (llamaReady) {
-                                "GGUF и JNI доступны; inference ещё не проверен: " + model.file.name
+                                "GGUF прошла реальную локальную генерацию: " + model.file.name
                             } else {
-                                "GGUF сохранена и проверена; нативный backend пока недоступен или не хватает RAM."
+                                "GGUF сохранена и проверена; реальная генерация пока недоступна или ограничена ресурсами."
                             }
                             showMessage(
                                 "GGUF импортирована. Размер: " + model.bytes +
                                     " байт. SHA-256: " + model.sha256 +
                                     ". Лицензия/источник: " + model.licenseId + ". " +
-                                    if (llamaReady) "JNI библиотека доступна; первый inference ещё не проверен."
-                                    else "Готовность генерации ещё не подтверждена."
+                                    if (llamaReady) "Реальный тест генерации прошёл."
+                                    else "Реальный тест генерации не пройден."
                             )
                         } else {
                             modelStatus?.text = "GGUF не активирована; MANA Engine Core продолжает работать."
@@ -2376,6 +2423,7 @@ class MainActivity : Activity() {
             }.getOrDefault(false)
             runOnUiThread {
                 dolphinAvailable = dolphinReady
+                llamaInferenceVerified = llamaReady
                 target?.text = when {
                     localRuntime.isReady() -> "Локальный backend: " + localRuntime.modelName()
                     llamaReady -> "llama.cpp прошёл проверку реальной GGUF-генерации"
@@ -2563,6 +2611,15 @@ class MainActivity : Activity() {
             } else {
                 "Роль системного ассистента не была предоставлена."
             })
+        }
+        if (requestCode == callScreeningRoleRequestCode && Build.VERSION.SDK_INT >= 29) {
+            val roleManager = getSystemService(RoleManager::class.java)
+            val enabled = roleManager.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)
+            showSmartReceptionist()
+            showMessage(
+                if (enabled) "MANA назначена для Android Call Screening. Звонки будут пропускаться без автоответа и записи."
+                else "Роль Call Screening не была предоставлена. MANA не будет получать события входящих вызовов."
+            )
         }
     }
 
