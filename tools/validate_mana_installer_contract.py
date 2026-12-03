@@ -247,6 +247,10 @@ assert "createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING)" in activity
 assert "setDisallowCall(false)" in call_screening and "setRejectCall(false)" in call_screening
 assert "respondToCall(callDetails, safeResponse)" in call_screening
 assert "не записывался" in call_screening
+assert "handleCallScreeningIntent(intent)" in activity
+assert "showSmartReceptionist()" in activity
+assert "pendingOpenReceptionist" in activity
+assert "ACTION_OPEN_RECEPTIONIST" in call_screening
 
 qwen_store = gguf_store
 qwen_template = (root / "launcher/app/src/main/java/com/mana/launcher/ManaQwen3ChatTemplate.kt").read_text()
