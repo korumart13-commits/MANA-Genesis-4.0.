@@ -34,12 +34,14 @@ class ManaParallelWorkerPool(
 
     suspend fun <I, O> execute(
         items: List<I>,
+        parallelism: Int = maxParallelism,
         worker: suspend (I) -> O
     ): List<ManaParallelTaskResult<O>> {
+        require(parallelism in 1..maxParallelism) { "Requested parallelism exceeds configured limit" }
         require(items.size <= maxBatchSize) { "Parallel batch exceeds limit: $maxBatchSize" }
         if (items.isEmpty()) return emptyList()
 
-        val semaphore = Semaphore(maxParallelism)
+        val semaphore = Semaphore(parallelism)
         return coroutineScope {
             items.mapIndexed { index, item ->
                 async(Dispatchers.Default) {
