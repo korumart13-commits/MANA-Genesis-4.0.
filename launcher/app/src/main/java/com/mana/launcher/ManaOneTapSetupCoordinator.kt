@@ -33,8 +33,16 @@ class ManaOneTapSetupCoordinator(context: Context) {
         val unavailable: List<String>,
         val reportPath: String
     ) {
+        val readiness: String
+            get() = when {
+                !isTargetDevice -> "OWNER_ACTION_REQUIRED"
+                ownerActions.isNotEmpty() || unavailable.isNotEmpty() -> "READY_WITH_LIMITATIONS"
+                else -> "READY"
+            }
+
         fun toReadableText(): String = buildString {
             appendLine("MANA XZ — ПЕРВИЧНАЯ НАСТРОЙКА")
+            appendLine("Итог: $readiness")
             appendLine("$deviceName • Android $androidVersion • API $apiLevel")
             appendLine("Целевой профиль realme C85 4G / RMX5566: ${if (isTargetDevice) "ПОДТВЕРЖДЁН" else "НЕ ПОДТВЕРЖДЁН"}")
             appendLine()
@@ -121,14 +129,21 @@ class ManaOneTapSetupCoordinator(context: Context) {
             .put("apiLevel", Build.VERSION.SDK_INT)
             .put("targetDevice", "realme C85 4G / RMX5566")
             .put("targetDeviceMatch", targetMatch)
+            .put("readiness", reportStatus)
             .put("profile", JSONObject(profile.toJson()))
             .put("completed", JSONArray(completed))
             .put("ownerActions", JSONArray(ownerActions))
             .put("unavailable", JSONArray(unavailable))
 
         publishReport(reportJson.toString(2))
+        val reportStatus = when {
+            !targetMatch -> "OWNER_ACTION_REQUIRED"
+            ownerActions.isNotEmpty() || unavailable.isNotEmpty() -> "READY_WITH_LIMITATIONS"
+            else -> "READY"
+        }
         preferences.edit()
             .putBoolean("bootstrap_attempted", true)
+            .putString("setup_readiness", reportStatus)
             .putLong("last_bootstrap_epoch_ms", System.currentTimeMillis())
             .putString("last_device_fingerprint", Build.FINGERPRINT)
             .apply()
