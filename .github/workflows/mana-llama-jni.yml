@@ -18,10 +18,14 @@ permissions:
   contents: read
 
 jobs:
-  android-arm64:
-    name: Build llama.cpp JNI (arm64-v8a)
+  android-native:
+    name: Build llama.cpp JNI (${{ matrix.abi }})
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, x86_64]
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
@@ -53,19 +57,19 @@ jobs:
       - name: Configure Android ARM64 build
         run: |
           NDK_PATH="$ANDROID_SDK_ROOT/ndk/$ANDROID_NDK_VERSION"
-          cmake -S os/native/llama-jni -B build/llama-jni-arm64 \
+          cmake -S os/native/llama-jni -B build/llama-jni-${{ matrix.abi }} \
             -DCMAKE_TOOLCHAIN_FILE="$NDK_PATH/build/cmake/android.toolchain.cmake" \
-            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_ABI="${{ matrix.abi }}" \
             -DANDROID_PLATFORM=android-29 \
             -DCMAKE_BUILD_TYPE=Release
 
       - name: Compile JNI and pinned llama.cpp
-        run: cmake --build build/llama-jni-arm64 --parallel 2
+        run: cmake --build build/llama-jni-${{ matrix.abi }} --parallel 2
 
       - name: Verify native library
         run: |
           set -euo pipefail
-          LIB="build/llama-jni-arm64/libmana_llama_jni.so"
+          LIB="build/llama-jni-${{ matrix.abi }}/libmana_llama_jni.so"
           test -s "$LIB"
           file "$LIB"
           readelf -h "$LIB" | grep -E 'Class:.*ELF64'
@@ -74,7 +78,7 @@ jobs:
       - name: Publish ARM64 native build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: mana-llama-jni-arm64-v8a
-          path: build/llama-jni-arm64/libmana_llama_jni.so
+          name: mana-llama-jni-${{ matrix.abi }}
+          path: build/llama-jni-${{ matrix.abi }}/libmana_llama_jni.so
           if-no-files-found: error
           retention-days: 14
