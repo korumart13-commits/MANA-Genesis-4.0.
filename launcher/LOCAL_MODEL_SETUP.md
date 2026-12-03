@@ -4,29 +4,25 @@
 
 MANA Engine Core, память, планировщик, дневник, реестр возможностей и детерминированные инструменты не требуют генеративной модели.
 
-В Android-приложении есть интеграция собственного llama.cpp JNI runtime, безопасный импорт GGUF и локальный provider в MANA Brain. CI уже собрал debug/release APK и подтвердил упаковку JNI, libllama и всех GGML-зависимостей для `arm64-v8a` и `x86_64`. Добавлен Android instrumentation-тест прямой загрузки JNI без модельных весов; его результаты по API 29/33/36 ещё ожидаются:
+В Android-приложении есть интеграция собственного llama.cpp JNI runtime, безопасный импорт GGUF и локальный provider в MANA Brain. CI уже собрал debug/release APK и подтвердил упаковку JNI, libllama и всех GGML-зависимостей для `arm64-v8a` и `x86_64`. На родительской ревизии JNI smoke tests загрузки библиотек на API 29/33/36 прошли; повторная сборка новой ветки с загрузчиком Qwen3 выполняется отдельно. Эти тесты не загружают веса и не доказывают генерацию:
 
-- `LocalModelRuntime.kt` использует библиотеку LiteRT-LM Android 0.16.1 и ожидает совместимый файл `.litertlm`. Старая цепочка каталога Gemma и загрузки модели удалена. Текущий интерфейс приложения не предоставляет завершённый путь импорта и активации такой модели.
+- `LocalModelRuntime.kt` сохраняет совместимость с LiteRT-LM Android 0.16.1 и файлами `.litertlm`; это отдельный необязательный путь. Для основного локального пути GGUF импорт и загрузка рекомендуемой Qwen3 уже доступны из панели аватара.
 - `DolphinLocalProvider.kt` — адаптер к OpenAI-совместимому серверу на loopback `127.0.0.1:8080`. Сервер llama.cpp, веса Dolphin и их установщик в приложение не включены. Без уже запущенного локального сервера адаптер недоступен.
 - `os/core/.../ManaLlamaCppConnector.kt` и `os/native/llama-jni/` содержат JNI/C++ runtime для llama.cpp и GGUF. Gradle `externalNativeBuild` настроен на `arm64-v8a` и `x86_64`; `ManaLlamaCppInferenceProvider` зарегистрирован в MANA Brain как локальный provider. Debug и unsigned release APK проверены: JNI, libllama и GGML-библиотеки присутствуют в обеих ABI.
 - `ManaGgufModelStore.kt` предоставляет импорт выбранного владельцем `.gguf` через Android Storage Access Framework и загрузку рекомендуемой Qwen3 1.7B Q4_K_M по отдельному подтверждению владельца. Оба пути используют приватное хранилище, точную длину и SHA-256 до атомарной активации. У рекомендованной модели закреплён SHA-256 `72c5c3cb38fa32d5256e2fe30d03e7a64c6c79e668ad84057e3bd66e250b24fb`; источник весов — Hugging Face, исходная модель Qwen3 1.7B опубликована под Apache-2.0. Скачивание не начинается автоматически при установке APK.
-- CI APK build/packaging подтверждён. Instrumentation загрузки JNI на API 29/33/36 ещё выполняется; реальный запрос к импортированной GGUF-модели на RMX5566 пока не подтверждён. Без импортированной GGUF-модели генеративный provider не доступен.
+- CI APK build/packaging и JNI library-load instrumentation на API 29/33/36 подтверждены на родительской ревизии. Новая ветка с one-tap загрузчиком проходит повторную CI-сборку. Реальный запрос к Qwen3 на физическом RMX5566 пока не подтверждён.
 - Наличие исходников, dependency или теста loopback-подключения не доказывает, что автономная генерация уже работает на RMX5566.
 
 Не считать генеративный inference доступным, пока не выполнены сборка целевой ABI, загрузка проверенной модели, реальный запрос/ответ, повторный запуск и физический тест на целевом телефоне.
 
 One-action setup explicitly reports `READY`, `READY_WITH_LIMITATIONS` or `OWNER_ACTION_REQUIRED`. Encrypted first-boot checkpoint refresh now verifies that an existing checkpoint decrypts before replacing it; unreadable data is copied to app-private recovery storage and the refresh fails closed. Independent Engine work now uses the adaptive resource-derived worker ceiling; missing telemetry falls back to one worker.
 
-## Целевая архитектура собственного MANA Engine
+## Оставшиеся этапы
 
-Следующий приоритет — связать уже существующий MANA Brain и MANA Engine с собственным локальным runtime без обязательного внешнего inference-сервера:
-
-1. Завершить Android instrumentation-проверку загрузки JNI на API 29/33/36 и расследовать сбой самого API 36 эмулятора, если он повторится. Инвентаризировать JNI/C++ API, версии, лицензии и локальные артефакты. Существующие данные не удалять и не перезаписывать.
-2. Подтвердить загрузку JNI-библиотеки в APK и выполнить настоящий end-to-end inference через уже подключённый `ManaLlamaCppInferenceProvider`. Сохранить deterministic fallback, память и остальные функции при отсутствии модели.
-4. Реализовать явный, безопасный owner-approved импорт GGUF в приватное хранилище приложения: проверка размера, свободного места, SHA-256, происхождения и лицензии; временный файл и атомарная активация.
-5. Добавить ресурсные ограничения по RAM, CPU, теплу, батарее и размеру context. Не заявлять поддержку GPU/NPU до отдельного теста.
-6. Добавить host/unit/instrumentation тесты и настоящий end-to-end inference smoke test на Android ARM64.
-7. Только после физической проверки на RMX5566 фиксировать совместимые модели, профили и параметры по умолчанию.
+1. Завершить повторную CI-сборку ветки one-tap model setup и исправить все ошибки Gradle/Android instrumentation.
+2. Проверить на физическом RMX5566 загрузку Qwen3, первый ответ, повторный запуск после закрытия приложения и поведение при нехватке RAM/места.
+3. Измерить RAM/PSS, latency, CPU, температуру, батарею и устойчивость длительного диалога.
+4. После измерений подобрать профиль контекста и потоков именно для RMX5566. GPU/NPU не считать поддержанными без отдельного теста.
 
 ## Безопасность и поставка
 
@@ -41,8 +37,8 @@ One-action setup explicitly reports `READY`, `READY_WITH_LIMITATIONS` or `OWNER_
 ## Критерии готовности локального inference
 
 - [x] JNI собирается для `arm64-v8a` и упаковывается в debug/release APK вместе с libllama/GGML для `arm64-v8a` и `x86_64`.
-- [ ] JNI реально загружается в Android-процессе на API 29/33/36; instrumentation smoke test добавлен, результаты ожидаются.
-- [ ] Native библиотека загружается на Android API 29+ без падения процесса.
+- [x] JNI реально загружается в Android-процессе на API 29/33/36 в smoke tests без модельных весов.
+- [x] Native библиотека загружается на Android API 29+ без падения процесса в эмуляторных проверках.
 - [x] Добавлен отдельный owner-confirmed download Qwen3 1.7B Q4_K_M с закреплённым SHA-256, приватной атомарной установкой и отображением прогресса.
 - [x] После загрузки приложение автоматически выполняет тестовую генерацию через MANA Brain/llama.cpp; результат не считается успешным, если ответ пустой или runtime завершился ошибкой.
 - [ ] Физический end-to-end inference на RMX5566 подтверждён владельцем.
