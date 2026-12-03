@@ -124,6 +124,54 @@ class ManaShogun(private val hydra: ManaHydraRegistry) {
             failure = failures.firstOrNull()?.failure
         )
     }
+
+    /**
+     * Executes Brain-planned dependency waves. A wave runs concurrently only if every
+     * member's Hydra tool explicitly opts in; otherwise the whole wave is serial.
+     * Failure stops dependent waves. Every invocation is re-authorized by Hydra.
+     */
+    suspend fun executePlan(
+        plan: ShogunExecutionPlan,
+        workers: ManaParallelWorkerPool,
+        parallelism: Int = ManaParallelWorkerPool.DEFAULT_MAX_PARALLELISM
+    ): ShogunPlanReport {
+        val results = linkedMapOf<String, ManaHydraResult>()
+        val completed = mutableListOf<String>()
+        for (wave in ShogunExecutionPlan.topologicalWaves(plan.steps)) {
+            val canRunTogether = wave.size > 1 && wave.all { hydra.isParallelSafe(it.call.toolId) }
+            if (canRunTogether) {
+                val outcomes = try {
+                    workers.execute(wave, parallelism) { step -> hydra.invoke(step.call) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    return ShogunPlanReport(plan.id, results, completed, wave.first().id,
+                        failure.message ?: failure::class.java.simpleName)
+                }
+                val failed = outcomes.indexOfFirst { !it.succeeded }
+                outcomes.forEachIndexed { index, outcome ->
+                    outcome.value?.let { results[wave[index].id] = it; completed += wave[index].id }
+                }
+                if (failed >= 0) {
+                    return ShogunPlanReport(plan.id, results, completed, wave[failed].id,
+                        outcomes[failed].failure ?: "Subtask failed")
+                }
+            } else {
+                for (step in wave) {
+                    try {
+                        results[step.id] = hydra.invoke(step.call)
+                        completed += step.id
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        return ShogunPlanReport(plan.id, results, completed, step.id,
+                            failure.message ?: failure::class.java.simpleName)
+                    }
+                }
+            }
+        }
+        return ShogunPlanReport(plan.id, results, completed)
+    }
 }
 
 
