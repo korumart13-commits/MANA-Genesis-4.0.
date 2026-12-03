@@ -1733,6 +1733,32 @@ class MainActivity : Activity() {
                 requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), notificationsPermissionRequestCode)
             }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(4) })
         }
+        val repeatPreferences = getSharedPreferences(ManaLifeReminderScheduler.PREFERENCES_NAME, MODE_PRIVATE)
+        val currentRepeatHours = repeatPreferences.getLong(
+            ManaLifeReminderScheduler.PREFERENCE_REPEAT_HOURS,
+            ManaLifeReminderScheduler.DEFAULT_REPEAT_HOURS
+        ).coerceIn(ManaLifeReminderScheduler.MIN_REPEAT_HOURS, ManaLifeReminderScheduler.MAX_REPEAT_HOURS)
+        lateinit var repeatButton: TextView
+        repeatButton = action("Повтор: каждые $currentRepeatHours ч") {
+            val choices = arrayOf("Каждый час", "Каждые 6 часов", "Каждые 24 часа")
+            val values = longArrayOf(1L, 6L, 24L)
+            val selected = values.indexOf(currentRepeatHours).takeIf { it >= 0 } ?: 2
+            AlertDialog.Builder(this)
+                .setTitle("Повторять напоминание")
+                .setSingleChoiceItems(choices, selected) { dialog, which ->
+                    val hours = values[which]
+                    repeatPreferences.edit()
+                        .putLong(ManaLifeReminderScheduler.PREFERENCE_REPEAT_HOURS, hours)
+                        .apply()
+                    repeatButton.text = "Повтор: каждые $hours ч"
+                    ManaEngineProcessOwner.refreshLifeReminders()
+                    dialog.dismiss()
+                    showMessage("Интервал повторных напоминаний: каждые $hours ч.")
+                }
+                .setNegativeButton("Отмена", null)
+                .show()
+        }
+        content.addView(repeatButton, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(4) })
         val tasksBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         lateinit var refresh: () -> Unit
         content.addView(action("Добавить задачу") {
