@@ -689,11 +689,18 @@ class MainActivity : Activity() {
             setPadding(dp(8), dp(10), dp(8), dp(10))
             setTextColor(textColor)
         })
+        intro.addView(action("ОТКРЫТЬ 3D-АВАТАР  ›") {
+            startActivity(Intent(this, ManaAvatarPreviewActivity::class.java))
+        }.apply {
+            background = rounded(Color.rgb(23, 101, 168), 14)
+            setPadding(dp(8), dp(10), dp(8), dp(10))
+            setTextColor(textColor)
+        })
         hero.addView(intro, LinearLayout.LayoutParams(0, -2, 1f))
         content.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
 
         val statusRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val brain = dashboardCard("MANA BRAIN", if (ready) "Локальный движок готов" else "Нужна локальная модель", "Состояние") {
+        val brain = dashboardCard("MANA BRAIN", if (ready) "Локальный inference доступен" else "Engine Core активен; LLM backend не подключён", "Состояние") {
             startActivity(Intent(this, ManaSystemStatusActivity::class.java))
         }
         val device = dashboardCard("УСТРОЙСТВО", "Android 16 • RMX5566", "Диагностика") {
@@ -738,8 +745,8 @@ class MainActivity : Activity() {
         })
         addDashboardCard(
             "3D-аватар MANA",
-            "Оригинальная 3D-модель, образы, выражения и настройки плавающего аватара.",
-            "Открыть студию аватара"
+            "Полноэкранная 3D-сцена, смена образа и эмоций, плавающий аватар.",
+            "ОТКРЫТЬ 3D-АВАТАР"
         ) { startActivity(Intent(this, ManaAvatarPreviewActivity::class.java)) }
         addDashboardCard(
             "Все модули",
