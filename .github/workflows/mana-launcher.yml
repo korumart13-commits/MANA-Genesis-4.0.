@@ -83,7 +83,7 @@ jobs:
           from pathlib import Path
           import re
           gradle = Path("launcher/app/build.gradle.kts").read_text()
-          match = re.search(r"\\bminSdk\\s*=\\s*(\\d+)", gradle)
+          match = re.search(r"\bminSdk\s*=\s*(\d+)", gradle)
           assert match and int(match.group(1)) == 29, "MANA launcher must target Android 10/API 29+"
           PY
       - name: Validate MANA Engine service ownership boundaries
