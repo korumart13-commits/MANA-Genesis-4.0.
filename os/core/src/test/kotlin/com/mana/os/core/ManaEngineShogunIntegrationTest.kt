@@ -120,7 +120,7 @@ class ManaEngineShogunIntegrationTest {
         val declined = engine.prepareDecomposedTask("Record evidence", decomposer)
         assertEquals(0, executions, "Preparation must never invoke Hydra tools")
         assertFailsWith<SecurityException> {
-            engine.approveAndExecutePlan(declined.approvalId, ownerConfirmed = false)
+            runBlocking { engine.approveAndExecutePlan(declined.approvalId, ownerConfirmed = false) }
         }
         assertEquals(0, executions, "Declined plans must not execute")
 
