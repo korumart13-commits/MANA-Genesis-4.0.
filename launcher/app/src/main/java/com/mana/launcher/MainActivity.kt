@@ -1195,7 +1195,7 @@ class MainActivity : Activity() {
             when {
                 localRuntime.isReady() -> "Локальный backend: " + localRuntime.modelName()
                 dolphinAvailable -> "Dolphin прошёл локальный inference-тест"
-                importedGguf -> "GGUF-модель импортирована; нативная проверка ожидает запроса"
+                importedGguf -> "GGUF импортирована; первый native inference ещё не проверен"
                 else -> "MANA Engine Core работает. Генеративный локальный backend не настроен."
             }, 11, muted, false
         )
@@ -2264,7 +2264,7 @@ class MainActivity : Activity() {
                         val model = result.getOrNull()
                         if (model != null) {
                             modelStatus?.text = if (llamaReady) {
-                                "Локальный llama.cpp backend готов: " + model.file.name
+                                "GGUF и JNI доступны; inference ещё не проверен: " + model.file.name
                             } else {
                                 "GGUF сохранена и проверена; нативный backend пока недоступен или не хватает RAM."
                             }
@@ -2272,7 +2272,7 @@ class MainActivity : Activity() {
                                 "GGUF импортирована. Размер: " + model.bytes +
                                     " байт. SHA-256: " + model.sha256 +
                                     ". Лицензия/источник: " + model.licenseId + ". " +
-                                    if (llamaReady) "Локальный backend прошёл проверку доступности."
+                                    if (llamaReady) "JNI библиотека доступна; первый inference ещё не проверен."
                                     else "Готовность генерации ещё не подтверждена."
                             )
                         } else {
@@ -2301,7 +2301,7 @@ class MainActivity : Activity() {
                 dolphinAvailable = dolphinReady
                 target?.text = when {
                     localRuntime.isReady() -> "Локальный backend: " + localRuntime.modelName()
-                    llamaReady -> "Собственный llama.cpp backend и GGUF доступны"
+                    llamaReady -> "GGUF и JNI доступны; первый inference ещё не проверен"
                     dolphinReady -> "Dolphin прошёл локальный inference-тест"
                     ManaGgufModelStore(applicationContext).activeModel() != null ->
                         "GGUF импортирована; нативный runtime недоступен или ограничен ресурсами"
