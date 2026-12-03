@@ -3,6 +3,14 @@ name: MANA Genesis 4.0 — model-optional bundle
 # Produce a source + APK bundle only from a successful launcher verification run.
 # Model weights are deliberately not mandatory and are not downloaded or bundled here.
 on:
+  push:
+    paths:
+      - ".github/workflows/mana-complete-bundle.yml"
+      - "tools/validate_mana_bundle_workflow.py"
+  pull_request:
+    paths:
+      - ".github/workflows/mana-complete-bundle.yml"
+      - "tools/validate_mana_bundle_workflow.py"
   workflow_dispatch:
   workflow_run:
     workflows:
@@ -21,6 +29,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate-bundle-contract:
+    name: Validate model-optional bundle contract
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that the bundle uses current model-optional artifacts
+        run: python3 tools/validate_mana_bundle_workflow.py
+
   assemble:
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     name: Verify and assemble MANA source + Android APK artifacts
