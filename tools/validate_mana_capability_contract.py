@@ -128,7 +128,7 @@ assert 'EncryptedFileManaLifeTaskStore(' not in activity
 assert 'EncryptedFileManaDiaryStore(File(filesDir, "mana/diary.bin")' not in activity
 assert 'ManaLifeTaskSearchHydraTool(lifeManager)' in engine_runtime
 assert '"life.tasks.search" -> "Read-only search of pending owner Life Manager tasks; PERSONAL data; input is a short search query"' in engine_runtime
-assert 'life.tasks.search' in activity and 'Life Manager' in activity
+assert 'Life Manager' in activity and 'showLifeManager()' in activity
 assert 'override val id: String = "life.tasks.complete"' in life_complete_tool
 assert 'SecurityCapability("owner", "life.tasks.write", SecurityAction.WRITE)' in life_complete_tool
 assert 'override val parallelSafe: Boolean = false' in life_complete_tool
