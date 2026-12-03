@@ -57,7 +57,8 @@ class ManaLifeTaskSearchHydraToolTest {
     fun usesNarrowReadCapabilityAndIsParallelSafe() {
         val tool = ManaLifeTaskSearchHydraTool(ManaLifeManagerService())
         assertEquals("life.tasks.search", tool.id)
-        assertEquals("life.tasks.read", tool.capability.capabilityId)
+        assertEquals("life.tasks.read", tool.capability.resource)
+        assertEquals(com.mana.os.core.SecurityAction.READ, tool.capability.action)
         assertEquals(true, tool.parallelSafe)
     }
 }
