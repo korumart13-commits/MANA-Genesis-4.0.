@@ -122,6 +122,13 @@ class ManaOneTapSetupCoordinator(context: Context) {
                 ownerActions += "При желании назначить MANA цифровым ассистентом в системном диалоге."
             }
         }
+        if (Build.VERSION.SDK_INT >= 29) {
+            val roleManager = app.getSystemService(android.app.role.RoleManager::class.java)
+            if (roleManager?.isRoleAvailable(android.app.role.RoleManager.ROLE_CALL_SCREENING) == true &&
+                !roleManager.isRoleHeld(android.app.role.RoleManager.ROLE_CALL_SCREENING)) {
+                ownerActions += "При желании назначить MANA для Android Call Screening; звонки будут пропускаться, запись и автоответ не включены."
+            }
+        }
 
         profile.capabilities.filter {
             it.status == "UNSUPPORTED_FOR_ORDINARY_APK"
