@@ -60,7 +60,9 @@ class ManaTaskPlanner(
         val generated = runCatching {
             inference.generate(buildPrompt(request), request.allowCloud && !request.sensitive, request.sensitive)
         }.getOrNull()
-        val content = generated?.let { runCatching { parse(it.text) }.getOrNull() } ?: fallback(request.task)
+        val parsed = generated?.let { runCatching { parse(it.text) }.getOrNull() }
+        val usedFallback = parsed == null
+        val content = parsed ?: fallback(request.task)
         val steps = content.steps.take(MAX_STEPS).mapIndexed { index, step ->
             val id = "step-" + (index + 1)
             ManaPlanStep(
@@ -92,8 +94,8 @@ class ManaTaskPlanner(
             request.deadlineDays,
             deadline,
             content.assumptions.take(5).map { clean(it, 200) },
-            generated?.provider?.takeIf { it.isNotBlank() } ?: "mana-rule-engine",
-            generated?.local ?: true,
+            if (usedFallback) "mana-rule-engine" else generated?.provider?.takeIf { it.isNotBlank() } ?: "mana-rule-engine",
+            if (usedFallback) true else generated?.local ?: true,
             clock().toString()
         )
     }
