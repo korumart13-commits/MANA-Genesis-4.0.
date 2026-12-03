@@ -12,7 +12,7 @@ android {
     compileSdk = 36
     defaultConfig {
         applicationId = "com.mana.launcher"
-        minSdk = 26
+        minSdk = 29
         targetSdk = 36
         versionCode = 5
         versionName = "4.0.4"
