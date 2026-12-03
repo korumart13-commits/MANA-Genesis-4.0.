@@ -28,6 +28,8 @@ life_update_tool = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaLif
 life_update_test = (ROOT / "launcher/app/src/test/java/com/mana/launcher/ManaLifeTaskUpdateHydraToolTest.kt").read_text()
 life_services = (ROOT / "os/core/src/main/kotlin/com/mana/os/core/ManaPersonalServices.kt").read_text()
 process_owner = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaEngineProcessOwner.kt").read_text()
+life_reminders = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaLifeReminderScheduler.kt").read_text()
+app_gradle = (ROOT / "launcher/app/build.gradle.kts").read_text()
 
 required_ids = {
     "mana.capabilities.inspect",
@@ -155,6 +157,20 @@ assert 'fun update(' in life_services and 'Explicit owner approval is required t
 assert 'life.tasks.update' in life_update_test
 assert 'ManaLifeTaskUpdateHydraTool(lifeManager)' in engine_runtime
 assert '"life.tasks.update" ->' in engine_runtime
+assert 'onTasksChanged: (List<ManaLifeTask>) -> Unit' in life_services
+assert 'onTasksChanged(snapshot)' in life_services
+assert 'ManaLifeReminderScheduler(app)' in process_owner
+assert 'onTasksChanged = reminderScheduler::sync' in process_owner
+assert 'reminderScheduler.sync(it.list(includeCompleted = true))' in process_owner
+assert 'CoroutineWorker' in life_reminders
+assert 'enqueueUniqueWork(uniqueName, ExistingWorkPolicy.REPLACE, request)' in life_reminders
+assert 'cancelUniqueWork(uniqueName)' in life_reminders
+assert 'setInitialDelay(delay, TimeUnit.MILLISECONDS)' in life_reminders
+assert 'POST_NOTIFICATIONS' in life_reminders
+assert 'android.permission.POST_NOTIFICATIONS' in manifest
+assert 'androidx.work:work-runtime-ktx:2.10.1' in app_gradle
+assert 'DatePickerDialog' in activity and 'TimePickerDialog' in activity
+assert 'notificationsPermissionRequestCode' in activity
 assert 'по отдельному подтверждённому плану' in activity
 assert 'android:name=".ManaEngineService"' in manifest
 service_tag = manifest.split('android:name=".ManaEngineService"', 1)[1].split(">", 1)[0]
@@ -164,4 +180,4 @@ assert 'android:exported="false"' in service_tag, "MANA Engine Binder service mu
 for forbidden in ("Runtime.getRuntime().exec", "ProcessBuilder(", "su -c", "setenforce", "mount -o"):
     assert forbidden not in runtime and forbidden not in android, f"Forbidden command execution pattern: {forbidden}"
 
-print(f"Validated {len(required_ids)} registered capabilities, Android grant probes, Shogun owner review UI, encrypted Life Manager search/create/update/completion and fail-closed dispatch.")
+print(f"Validated {len(required_ids)} registered capabilities, Android grant probes, Shogun owner review UI, encrypted Life Manager search/create/update/completion, WorkManager reminders and fail-closed dispatch.")
