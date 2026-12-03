@@ -13,7 +13,8 @@ import java.util.concurrent.Executors
 class DolphinLocalProviderHttpTest {
     private fun withServer(response: (String) -> Pair<Int, String>, test: (String) -> Unit) {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.executor = Executors.newSingleThreadExecutor()
+        val executor = Executors.newSingleThreadExecutor()
+        server.executor = executor
         server.createContext("/") { exchange ->
             val request = exchange.requestBody.bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
             val (status, body) = response(request)
@@ -27,6 +28,7 @@ class DolphinLocalProviderHttpTest {
             test("http://127.0.0.1:${server.address.port}")
         } finally {
             server.stop(0)
+            executor.shutdownNow()
         }
     }
 
