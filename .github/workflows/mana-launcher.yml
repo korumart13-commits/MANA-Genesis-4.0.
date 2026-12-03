@@ -160,7 +160,9 @@ jobs:
           assert "reconnectController?.onFailure()" in activity
           assert "reconnectController?.onConnected()" in activity
           assert "editor.apply()" in Path("launcher/app/src/main/java/com/mana/launcher/ManaEngineReconnectController.kt").read_text()
-          assert "val brainBridge = ManaBrainBridge(local, listOf(cloudGateway, yandexProvider), listOf(dolphinProvider))" in owner
+          assert "val llamaProvider = ManaLlamaCppInferenceProvider(app, ManaGgufModelStore(app))" in owner
+          assert "val brainBridge = ManaBrainBridge(local, listOf(cloudGateway, yandexProvider), listOf(llamaProvider, dolphinProvider))" in owner
+          assert "llamaCpp = llamaProvider" in owner
           assert "ManaMemoryService(" in owner
           assert "MANA Engine dependencies are already prepared" in owner
           assert "fun isPrepared(): Boolean = synchronized(lock)" in owner
