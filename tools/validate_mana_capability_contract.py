@@ -74,7 +74,8 @@ for required in (
 ):
     assert required in activity, f"Shogun owner review UI is missing: {required}"
 assert "runBlocking { binder.prepareBrainPlannedTask(text) }" in activity
-assert "runBlocking { binder.approveAndExecuteBrainPlannedTask(request.approvalId, true) }" in activity
+assert "binder.approveAndExecuteBrainPlannedTask(request.approvalId, true)" in activity
+assert "binder.approveAndExecuteBrainPlannedTask(request.approvalId, false)" in activity
 assert "return runtime.prepareDecomposedTask(objective, decomposer)" in engine_runtime
 assert "return runtime.approveAndExecutePlan(approvalId, ownerConfirmed)" in engine_runtime
 assert "suspend fun prepareBrainPlannedTask(" in service
