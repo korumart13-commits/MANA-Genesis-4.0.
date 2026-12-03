@@ -102,8 +102,8 @@ for workflow_path in (
     )
 
 for required in (
-    '"УСТАНОВИТЬ MANA XZ"',
-    '"ПРОДОЛЖИТЬ УСТАНОВКУ MANA XZ"',
+    '"УСТАНОВИТЬ MANA"',
+    '"ПРОДОЛЖИТЬ УСТАНОВКУ MANA"',
     "ManaOneTapSetupCoordinator(applicationContext).run()",
     "initializeUiAfterEngineConnected()",
     "startManaOneTapSetup()",
@@ -112,16 +112,29 @@ for required in (
 
 assert "DownloadManager" not in activity, "Legacy automatic model-download flow must stay out of base setup"
 
+base_support = (root / "launcher/app/src/main/java/com/mana/launcher/ManaAndroidBaseSupport.kt").read_text()
+base_support_test = (root / "launcher/app/src/test/java/com/mana/launcher/ManaAndroidBaseSupportTest.kt").read_text()
 for required in (
-    'Build.MANUFACTURER.equals("realme", ignoreCase = true)',
-    'Build.MODEL.contains("RMX5566", ignoreCase = true)',
-    "Build.VERSION.SDK_INT == 36",
-    'it.equals("arm64-v8a", ignoreCase = true)',
+    "ManaAndroidBaseSupport.isSupported(Build.VERSION.SDK_INT, supportedAbis)",
+    "ManaAndroidBaseSupport.isTargetRmx5566(",
 ):
-    assert required in coordinator, f"Target profile guard missing: {required}"
-assert "Build.FINGERPRINT.startsWith" not in coordinator
-assert "Build.DEVICE.equals" not in coordinator
-assert "Build.PRODUCT.equals" not in coordinator
+    assert required in coordinator, f"Universal device compatibility policy missing: {required}"
+for required in (
+    "MIN_API_LEVEL = 29",
+    '"arm64-v8a"',
+    '"x86_64"',
+    "TARGET_API_LEVEL = 36",
+    'manufacturer.equals("realme", ignoreCase = true)',
+    'model.contains("RMX5566", ignoreCase = true)',
+):
+    assert required in base_support, f"Device compatibility rule missing: {required}"
+for required in (
+    "acceptsAndroidTenArm64AsThePortableBaseline",
+    "acceptsPackagedX8664EmulatorAbi",
+    "rejectsAndroidNineEvenWhenAbiIsPackaged",
+    "distinguishesTargetRmx5566FromOtherSupportedPhones",
+):
+    assert required in base_support_test, f"Compatibility unit test missing: {required}"
 
 # Local generative inference is optional: no model catalog/download is required for base setup.
 assert not (root / "launcher/app/src/main/java/com/mana/launcher/ManaModelCatalog.kt").exists()
@@ -149,7 +162,7 @@ assert "Базовая установка MANA не скачивает" in setup
 assert "llama.cpp" in setup_doc
 assert "Gradle `externalNativeBuild` настроен" in setup_doc
 assert "Termux" in requirements
-assert "УСТАНОВИТЬ MANA XZ" in requirements
+assert "УСТАНОВИТЬ MANA" in requirements
 assert "app/build/outputs/apk/debug/*.apk" in workflow
 assert "app/build/outputs/apk/release/app-release-unsigned.apk" in workflow
 assert "MANA-XZ-source.zip" in workflow
@@ -224,10 +237,30 @@ for required in (
     "Локальный поиск сохранённого контакта",
 ):
     assert required in activity, f"Module UI missing: {required}"
+# Android's call-screening role is opt-in. The service passes calls through and never records.
+call_screening = (root / "launcher/app/src/main/java/com/mana/launcher/ManaCallScreeningService.kt").read_text()
+assert 'android:name=".ManaCallScreeningService"' in android_manifest
+assert 'android:permission="android.permission.BIND_SCREENING_SERVICE"' in android_manifest
+assert "android.telecom.CallScreeningService" in android_manifest
+assert "RoleManager.ROLE_CALL_SCREENING" in activity
+assert "createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING)" in activity
+assert "setDisallowCall(false)" in call_screening and "setRejectCall(false)" in call_screening
+assert "respondToCall(callDetails, safeResponse)" in call_screening
+assert "не записывался" in call_screening
+
+qwen_store = gguf_store
+qwen_template = (root / "launcher/app/src/main/java/com/mana/launcher/ManaQwen3ChatTemplate.kt").read_text()
+qwen_template_test = (root / "launcher/app/src/test/java/com/mana/launcher/ManaQwen3ChatTemplateTest.kt").read_text()
+assert "downloadRecommendedQwen3" in qwen_store
+assert "RECOMMENDED_MODEL_SHA256" in qwen_store
+assert "ManaQwen3ChatTemplate.format(prompt)" in llama_provider
+assert "/no_think" in qwen_template
+assert "formatsManaPersonaAndOwnerRequestAsQwenChatMessages" in qwen_template_test
+
 # Release lane intentionally emits the source archive and APK artifacts separately.
 assert "MANA-Martynova-FULL-PACKAGE.zip" not in workflow
 
-print("Validated MANA XZ setup contract for realme C85 4G / RMX5566.")
+print("Validated universal MANA XZ Android 10+ setup; RMX5566 remains a separately qualified target profile.")
 print("This does not prove physical-device compatibility or local generative inference.")
 
 assert 'MANA_SOURCE_REF="${MANA_SOURCE_REF:-Final}"' in bootstrap
