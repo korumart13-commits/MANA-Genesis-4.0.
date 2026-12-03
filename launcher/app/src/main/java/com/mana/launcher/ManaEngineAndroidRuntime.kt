@@ -23,7 +23,6 @@ import com.mana.os.core.ManaSystemContext
 import com.mana.os.core.ManaSystemModule
 import com.mana.os.core.ShogunPlanReport
 import com.mana.os.core.ShogunApprovalRequest
-import com.mana.os.core.ShogunPlanApprovalGate
 import com.mana.os.core.DeviceFacts
 import java.io.File
 
@@ -66,7 +65,6 @@ class ManaEngineAndroidRuntime(
     private val security = ManaSecurityService()
     private val hydra = ManaHydraRegistry(security)
     private val shogun = ManaShogun(hydra)
-    private val planApprovalGate = ShogunPlanApprovalGate()
     private val reasoning = ManaReasoningPort { request ->
         val result = brain.respondDetailed(
             prompt = request.prompt,
@@ -186,7 +184,7 @@ class ManaEngineAndroidRuntime(
         val decomposer = ManaBrainShogunDecomposer(ManaBrainBridgePlanInference(brain), catalog, principal)
         val plan = decomposer.decompose(objective)
         require(plan.objective == objective) { "Planner returned a plan for a different objective" }
-        return planApprovalGate.prepare(plan)
+        return runtime.prepareDecomposedTask(objective, decomposer)
     }
 
     /** Consumes a one-time, expiring owner approval before any planned tool is invoked. */
@@ -194,8 +192,7 @@ class ManaEngineAndroidRuntime(
         approvalId: String,
         ownerConfirmed: Boolean
     ): ShogunPlanReport {
-        val approvedPlan = planApprovalGate.approveAndConsume(approvalId, ownerConfirmed)
-        return runtime.executePlan(approvedPlan)
+        return runtime.approveAndExecutePlan(approvalId, ownerConfirmed)
     }
 
     fun health(): ManaEngineHealth = runtime.health()
