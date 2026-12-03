@@ -926,7 +926,7 @@ class MainActivity : Activity() {
                     } else {
                         "План остановлен на шаге ${report.failedStep ?: "неизвестно"}: ${report.failure ?: "ошибка"}"
                     }
-                    val details = report.resultsByStep.entries.joinToString("\\n") { (id, result) ->
+                    val details = report.resultsByStep.entries.joinToString("\n") { (id, result) ->
                         "$id: ${result.output}"
                     }
                     AlertDialog.Builder(this)
