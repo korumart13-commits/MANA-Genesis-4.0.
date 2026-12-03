@@ -1,0 +1,112 @@
+package com.mana.launcher
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import com.mana.os.core.ManaLifeTask
+import java.time.Duration
+import java.time.Instant
+import java.util.concurrent.TimeUnit
+
+/**
+ * Schedules local, best-effort deadline notifications. WorkManager persists work across process
+ * death and reboot; Android may defer delivery under Doze/battery restrictions.
+ */
+internal class ManaLifeReminderScheduler(context: Context) {
+    private val appContext = context.applicationContext
+    private val workManager = WorkManager.getInstance(appContext)
+
+    init {
+        val manager = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "MANA — напоминания о задачах", NotificationManager.IMPORTANCE_DEFAULT)
+            )
+        }
+    }
+
+    fun sync(tasks: List<ManaLifeTask>) {
+        tasks.forEach { task ->
+            val uniqueName = uniqueWorkName(task.id)
+            if (task.completed || task.dueAt == null) {
+                workManager.cancelUniqueWork(uniqueName)
+            } else {
+                val dueAt = task.dueAt
+                val delay = Duration.between(Instant.now(), dueAt).toMillis().coerceAtLeast(0L)
+                val request = OneTimeWorkRequestBuilder<ManaLifeReminderWorker>()
+                    .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+                    .setInputData(
+                        workDataOf(
+                            ManaLifeReminderWorker.KEY_TASK_ID to task.id,
+                            ManaLifeReminderWorker.KEY_TITLE to task.title,
+                            ManaLifeReminderWorker.KEY_DUE_AT to dueAt.toEpochMilli()
+                        )
+                    )
+                    .build()
+                workManager.enqueueUniqueWork(uniqueName, ExistingWorkPolicy.REPLACE, request)
+            }
+        }
+    }
+
+    companion object {
+        const val CHANNEL_ID = "mana_life_task_reminders_v1"
+        internal fun uniqueWorkName(taskId: String) = "mana-life-reminder-$taskId"
+    }
+}
+
+internal class ManaLifeReminderWorker(
+    appContext: Context,
+    params: WorkerParameters
+) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result {
+        val taskId = inputData.getString(KEY_TASK_ID)?.takeIf { it.isNotBlank() } ?: return Result.failure()
+        val title = inputData.getString(KEY_TITLE)?.takeIf { it.isNotBlank() } ?: return Result.failure()
+        val dueAt = inputData.getLong(KEY_DUE_AT, -1L)
+        if (dueAt < 0L) return Result.failure()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) return Result.success()
+
+        val openIntent = Intent(applicationContext, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val pendingIntent = PendingIntent.getActivity(
+            applicationContext,
+            taskId.hashCode(),
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(applicationContext, ManaLifeReminderScheduler.CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("Напоминание MANA")
+            .setContentText(title)
+            .setStyle(NotificationCompat.BigTextStyle().bigText("Срок задачи наступил: $title"))
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.notify(taskId.hashCode(), notification)
+        return Result.success()
+    }
+
+    companion object {
+        const val KEY_TASK_ID = "task_id"
+        const val KEY_TITLE = "task_title"
+        const val KEY_DUE_AT = "due_at_epoch_ms"
+    }
+}
