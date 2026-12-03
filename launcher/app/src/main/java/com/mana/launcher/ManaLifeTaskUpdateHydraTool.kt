@@ -53,7 +53,7 @@ internal class ManaLifeTaskUpdateHydraTool(
                 "dueAt must be an ISO-8601 string or null"
             }
             try {
-                Instant.parse(element.asString)
+                Instant.parse(element.asString).also { it.toEpochMilli() }
             } catch (error: RuntimeException) {
                 throw IllegalArgumentException("dueAt must be a valid ISO-8601 instant", error)
             }
