@@ -71,7 +71,7 @@ class ManaEngineRuntime(
     private val clock: java.time.Clock = java.time.Clock.systemUTC(),
     private val maxMemoryItems: Int = 8,
     private val maxMemoryChars: Int = 6_000,
-    private val parallelWorkers: ManaParallelWorkerPool = ManaParallelWorkerPool(),
+    private val parallelWorkers: ManaParallelWorkerPool = ManaParallelWorkerPool(\n        maxParallelism = ManaParallelWorkerPool.MAX_PARALLELISM_LIMIT\n    ),
     private val resourceSnapshots: ManaResourceSnapshotProvider = ManaResourceSnapshotProvider {
         ManaResourceSnapshot(0.0, 1.0, ManaThermalLevel.UNKNOWN, batterySaverEnabled = true, batteryFraction = 0.0)
     },
@@ -154,7 +154,7 @@ class ManaEngineRuntime(
         worker: suspend (I) -> O
     ): List<ManaParallelTaskResult<O>> {
         check(engineState == ManaEngineState.READY) { "MANA Engine is not ready" }
-        return parallelWorkers.execute(items, worker = worker)
+        return parallelWorkers.execute(\n            items,\n            parallelism = ManaParallelWorkerPool.DEFAULT_MAX_PARALLELISM,\n            worker = worker\n        )
     }
 
     @Synchronized
