@@ -189,6 +189,8 @@ assert 'goAsync()' in life_reminder_actions
 assert 'snoozeOneHour(taskId)' in life_reminder_actions
 assert 'ACTION_SNOOZE_ONE_HOUR' in life_reminder_actions
 assert 'ACTION_CONFIRM_COMPLETE' in activity
+assert 'pendingLifeReminderIntent' in activity
+assert 'if (!uiInitialized)' in activity
 assert 'setPositiveButton("Да, выполнить")' in activity
 assert 'manager.complete(taskId, approvedByUser = true)' in activity
 assert 'android.permission.POST_NOTIFICATIONS' in manifest
