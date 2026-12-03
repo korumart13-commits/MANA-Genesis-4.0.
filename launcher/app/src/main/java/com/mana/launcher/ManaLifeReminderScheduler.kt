@@ -17,6 +17,10 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.mana.os.core.ManaLifeTask
+import com.mana.os.core.EncryptedFileManaDiaryStore
+import com.mana.os.core.EncryptedFileManaLifeTaskStore
+import com.mana.os.core.ManaLifeManagerService
+import java.io.File
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.TimeUnit
@@ -54,7 +58,6 @@ internal class ManaLifeReminderScheduler(context: Context) {
                     .setInputData(
                         workDataOf(
                             ManaLifeReminderWorker.KEY_TASK_ID to task.id,
-                            ManaLifeReminderWorker.KEY_TITLE to task.title,
                             ManaLifeReminderWorker.KEY_DUE_AT to dueAt.toEpochMilli()
                         )
                     )
@@ -76,10 +79,21 @@ internal class ManaLifeReminderWorker(
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         val taskId = inputData.getString(KEY_TASK_ID)?.takeIf { it.isNotBlank() } ?: return Result.failure()
-        val title = inputData.getString(KEY_TITLE)?.takeIf { it.isNotBlank() } ?: return Result.failure()
         val dueAt = inputData.getLong(KEY_DUE_AT, -1L)
         if (dueAt < 0L) return Result.failure()
         if (System.currentTimeMillis() < dueAt) return Result.success()
+
+        // WorkManager stores its input data in its own database, so only opaque task ID and
+        // deadline are persisted there. Read the actual task title from the encrypted store.
+        val currentTask = runCatching {
+            val file = File(applicationContext.filesDir, "mana/life-tasks.bin")
+            val store = EncryptedFileManaLifeTaskStore(
+                EncryptedFileManaDiaryStore(file, ManaAndroidKeyProvider(), "mana.life.v1")
+            )
+            ManaLifeManagerService(store).list(includeCompleted = true).firstOrNull { it.id == taskId }
+        }.getOrElse { return Result.retry() } ?: return Result.success()
+        if (currentTask.completed || currentTask.dueAt?.toEpochMilli() != dueAt) return Result.success()
+        val title = currentTask.title.takeIf { it.isNotBlank() } ?: return Result.success()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.POST_NOTIFICATIONS) !=
@@ -110,7 +124,6 @@ internal class ManaLifeReminderWorker(
 
     companion object {
         const val KEY_TASK_ID = "task_id"
-        const val KEY_TITLE = "task_title"
         const val KEY_DUE_AT = "due_at_epoch_ms"
     }
 }
