@@ -376,15 +376,9 @@ class MainActivity : Activity() {
             showMessage("Дневник пока недоступен: ${error.message}")
             null
         }
-        lifeManager = try {
-            ManaLifeManagerService(
-                EncryptedFileManaLifeTaskStore(
-                    EncryptedFileManaDiaryStore(File(filesDir, "mana/life.bin"), ManaAndroidKeyProvider(), "mana.life.v1")
-                )
-            )
-        } catch (error: Exception) {
-            showMessage("Планировщик пока недоступен: ${error.message}")
-            null
+        lifeManager = ManaEngineProcessOwner.lifeManagerService()
+        if (lifeManager == null) {
+            showMessage("Life Manager пока недоступен: сервис MANA Engine не предоставил общее хранилище задач.")
         }
         plannerPlanRepository = try {
             val repository = ManaTaskPlanRepository(
