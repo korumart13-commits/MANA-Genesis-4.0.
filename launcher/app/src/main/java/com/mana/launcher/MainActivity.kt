@@ -1055,10 +1055,8 @@ class MainActivity : Activity() {
         })
         if (games.isNotEmpty()) renderGrid(games)
         else content.addView(label("Пока не найдено установленных игр. Установи игру обычным способом, и она появится здесь.", 12, muted, false))
-        addDashboardCard("Game Intelligence", "Проверка доступных функций игрового помощника. Автоматическое управление играми не включается без отдельной реализации и разрешений.", "Проверить") {
-            val monitor = ManaGameSessionMonitor(this)
-            if (!monitor.hasUsageAccess()) showMessage("Для определения активной игры Android может запросить доступ к статистике использования.")
-            else showMessage("Активное приложение: ${monitor.foregroundPackage() ?: "не определено"}")
+        addDashboardCard("Game Intelligence", "Активная игра, разрешение Usage Access и мониторинг ресурсов телефона.", "Открыть монитор") {
+            startActivity(Intent(this, ManaGameIntelligenceActivity::class.java))
         }
     }
 
@@ -1093,7 +1091,7 @@ class MainActivity : Activity() {
 
         content.addView(label("Телефон и связь", 17, accentSoft, true).apply { setPadding(0, dp(12), 0, dp(8)) })
         addDashboardCard("Contact Intelligence", "Локальный поиск сохранённого контакта по номеру с разрешения владельца.", "Найти контакт") { showContactIntelligence() }
-        addDashboardCard("Умный секретарь", "Персональность, задержка 10 секунд, сводки и политика неизвестных номеров. Реальная обработка вызовов зависит от системной роли.", "Настроить секретаря") { showSmartReceptionist() }
+        addDashboardCard("Умный секретарь", "Call Screening: локальное уведомление о неизвестном номере и пропуск звонка. Автоответ, задержка, запись и сводки не включены.", "Настроить секретаря") { showSmartReceptionist() }
         addDashboardCard("Устройства", "Часы, наушники, Bluetooth и автомобильные подключения.", "Управление устройствами") {
             startActivity(Intent(this, ManaDevicesActivity::class.java))
         }
@@ -1103,10 +1101,8 @@ class MainActivity : Activity() {
         addDashboardCard("Облачные AI-провайдеры", "Ключи хранятся локально; передача запроса требует отдельного подтверждения.", "Настройки облака") { showCloudSettings() }
 
         content.addView(label("Игры", 17, accentSoft, true).apply { setPadding(0, dp(12), 0, dp(8)) })
-        addDashboardCard("Game Intelligence", "Определение активного приложения-игры. Это пока мониторинг сеанса, а не управление игрой.", "Проверить возможности") {
-            val monitor = ManaGameSessionMonitor(this)
-            if (!monitor.hasUsageAccess()) showMessage("Для обнаружения активной игры Android попросит разрешение на статистику использования.")
-            else showMessage("Активное приложение: ${monitor.foregroundPackage() ?: "не определено"}")
+        addDashboardCard("Game Intelligence", "Активная игра, Usage Access, RAM, температура, батарея и список установленных игр. Без захвата экрана и автоматических игровых действий.", "Открыть монитор") {
+            startActivity(Intent(this, ManaGameIntelligenceActivity::class.java))
         }
         addDashboardCard("Minecraft Companion", "Экспорт Bedrock Behavior Pack в Downloads и штатный импорт в Minecraft.", "Открыть компаньона") {
             startActivity(Intent(this, ManaMinecraftCompanionActivity::class.java))
