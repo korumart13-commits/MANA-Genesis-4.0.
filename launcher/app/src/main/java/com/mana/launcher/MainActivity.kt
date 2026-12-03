@@ -76,6 +76,7 @@ class MainActivity : Activity() {
     private var appCategory = "Все"
     private var apps: List<ResolveInfo> = emptyList()
     private val voiceRequestCode = 4107
+    private val ggufModelRequestCode = 4127
     private val secureAccessRequestCode = 4114
     private lateinit var localRuntime: LocalModelRuntime
     private lateinit var cloudGateway: ManaCloudGateway
@@ -1189,10 +1190,12 @@ class MainActivity : Activity() {
         overlay.addView(label("MANA • локальный интеллект", 13, textColor, true).apply {
             setPadding(0, dp(12), 0, dp(5))
         })
+        val importedGguf = ManaGgufModelStore(applicationContext).activeModel() != null
         modelStatus = label(
             when {
-                localRuntime.isReady() -> "Локальный backend: ${localRuntime.modelName()}"
+                localRuntime.isReady() -> "Локальный backend: " + localRuntime.modelName()
                 dolphinAvailable -> "Dolphin прошёл локальный inference-тест"
+                importedGguf -> "GGUF-модель импортирована; нативная проверка ожидает запроса"
                 else -> "MANA Engine Core работает. Генеративный локальный backend не настроен."
             }, 11, muted, false
         )
@@ -1200,6 +1203,9 @@ class MainActivity : Activity() {
         overlay.addView(action("Проверить локальный Dolphin") {
             refreshDolphinAvailability(modelStatus)
         }.apply { setPadding(0, dp(10), 0, dp(8)) })
+        overlay.addView(action("Импортировать локальную GGUF-модель") {
+            chooseGgufModel()
+        }.apply { setPadding(0, dp(6), 0, dp(8)) })
         overlay.addView(action("Открыть 3D-аватар MANA") {
             startActivity(Intent(this, ManaAvatarPreviewActivity::class.java))
         })
@@ -2183,7 +2189,8 @@ class MainActivity : Activity() {
             if (cloudGateway.isAvailable()) add(cloudGateway.id to cloudGateway.selectedProvider().title)
             if (yandexProvider.isAvailable()) add(yandexProvider.id to "Yandex AI Studio")
         }
-        val localInferenceAvailable = localRuntime.isReady() || dolphinAvailable
+        val llamaAvailable = runCatching { ManaEngineProcessOwner.llamaCppProvider()?.isAvailable() == true }.getOrDefault(false)
+        val localInferenceAvailable = localRuntime.isReady() || dolphinAvailable || llamaAvailable
         val mayUseCloud = providers.isNotEmpty() && !sensitive && (explicitlyRequestedCloud || !localInferenceAvailable)
         if (explicitlyRequestedCloud && sensitive) {
             showMessage("Этот запрос содержит локальную память или похож на чувствительные данные. Облачная отправка заблокирована.")
