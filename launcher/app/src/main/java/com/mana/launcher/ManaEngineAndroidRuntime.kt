@@ -103,6 +103,7 @@ class ManaEngineAndroidRuntime(
         hydra.register(ManaDiarySearchHydraTool(diary))
         hydra.register(ManaLifeTaskSearchHydraTool(lifeManager))
         hydra.register(ManaLifeTaskCompleteHydraTool(lifeManager))
+        hydra.register(ManaLifeTaskCreateHydraTool(lifeManager))
         hydra.register(object : ManaHydraTool {
             override val id = "system.status"
             override val capability = SecurityCapability("owner", "system.status", SecurityAction.READ)
@@ -199,6 +200,7 @@ class ManaEngineAndroidRuntime(
                 "diary.search" -> "Read-only search of the owner encrypted diary; PERSONAL data; input is a short search query"
                 "life.tasks.search" -> "Read-only search of pending owner Life Manager tasks; PERSONAL data; input is a short search query"
                 "life.tasks.complete" -> "Complete exactly one existing Life Manager task by taskId; PERSONAL data; mutating WRITE action requiring one-time owner approval"
+                "life.tasks.create" -> "Create exactly one Life Manager task with title and optional ISO-8601 dueAt; PERSONAL data; mutating WRITE action requiring one-time owner approval"
                 else -> "Registered MANA capability: $id"
             }
             ShogunToolDescriptor(id, description)
