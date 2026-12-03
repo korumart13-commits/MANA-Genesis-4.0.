@@ -199,3 +199,7 @@
 - [ ] Each step re-enters Hydra authorization and audit; a failed step stops subsequent dependency waves and cancellation propagates.
 - [ ] Add/maintain tests for parallel aggregation, dependency order, unsafe serialization, invalid cycles, authorization denial, and failure handling.
 - [ ] Connect a real Brain planner adapter to the typed decomposer port; do not mark natural-language decomposition complete until that adapter is integrated and exercised.
+
+- [ ] Android composition root connects the local-only Brain bridge to `ManaBrainShogunDecomposer`; Binder path is exercised end-to-end.
+- [ ] Initial Hydra catalog contains only public read-only diagnostics; all write, delete, share, network, memory and system mutation tools remain unavailable until a separate owner-consent flow exists.
+- [ ] Verify on-device model output is valid typed JSON, rejects unknown tools/cycles/oversized input, and never uses cloud fallback for action planning.
