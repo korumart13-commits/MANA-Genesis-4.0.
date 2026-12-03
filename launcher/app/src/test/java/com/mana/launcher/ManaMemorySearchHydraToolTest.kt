@@ -57,6 +57,7 @@ class ManaMemorySearchHydraToolTest {
         val result = ManaMemorySearchHydraTool(memory).execute("needle")
         assertTrue(result.length <= ManaMemorySearchHydraTool.MAX_OUTPUT_CHARS)
         assertTrue(result.isNotBlank())
+        assertTrue(result.lines().size <= ManaMemorySearchHydraTool.MAX_RESULTS)
     }
 
     @Test
