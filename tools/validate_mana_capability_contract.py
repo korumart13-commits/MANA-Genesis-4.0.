@@ -125,6 +125,8 @@ assert 'override val id: String = "life.tasks.complete"' in life_complete_tool
 assert 'SecurityCapability("owner", "life.tasks.write", SecurityAction.WRITE)' in life_complete_tool
 assert 'override val parallelSafe: Boolean = false' in life_complete_tool
 assert 'approvedByUser = true' in life_complete_tool
+assert 'MAX_INPUT_CHARS = 512' in life_complete_tool
+assert 'JsonParser.parseString(input)' in life_complete_tool
 assert 'life.tasks.complete' in life_complete_test
 assert 'life.tasks.write' in engine_runtime and 'SecurityAction.WRITE' in engine_runtime
 assert 'ManaLifeTaskCompleteHydraTool(lifeManager)' in engine_runtime
@@ -134,8 +136,8 @@ assert 'android:name=".ManaEngineService"' in manifest
 service_tag = manifest.split('android:name=".ManaEngineService"', 1)[1].split(">", 1)[0]
 assert 'android:exported="false"' in service_tag, "MANA Engine Binder service must remain non-exported"
 
-# A read-only probe must not introduce shell, root, or hidden privilege execution.
+# Capability integrations must not introduce shell, root, or hidden privilege execution.
 for forbidden in ("Runtime.getRuntime().exec", "ProcessBuilder(", "su -c", "setenforce", "mount -o"):
     assert forbidden not in runtime and forbidden not in android, f"Forbidden command execution pattern: {forbidden}"
 
-print(f"Validated {len(required_ids)} registered capabilities, Android grant probes, Shogun owner review UI, encrypted Life Manager search and fail-closed dispatch.")
+print(f"Validated {len(required_ids)} registered capabilities, Android grant probes, Shogun owner review UI, encrypted Life Manager search/completion and fail-closed dispatch.")
