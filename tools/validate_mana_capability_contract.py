@@ -109,7 +109,9 @@ assert 'EncryptedFileManaLifeTaskStore' in process_owner
 assert '"mana.life.v1"' in process_owner
 assert '"mana/life.bin"' in process_owner
 assert 'ManaEngineProcessOwner.lifeManagerService()' in activity
+assert 'ManaEngineProcessOwner.diaryService()' in activity
 assert 'EncryptedFileManaLifeTaskStore(' not in activity
+assert 'EncryptedFileManaDiaryStore(File(filesDir, "mana/diary.bin")' not in activity
 assert 'ManaLifeTaskSearchHydraTool(lifeManager)' in engine_runtime
 assert '"life.tasks.search" -> "Read-only search of pending owner Life Manager tasks; PERSONAL data; input is a short search query"' in engine_runtime
 assert 'life.tasks.search' in activity and 'Life Manager' in activity
