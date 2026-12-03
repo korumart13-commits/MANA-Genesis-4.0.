@@ -16,7 +16,7 @@ data class ManaPlannerRequest(
         require(task.isNotBlank()) { "Опиши задачу перед анализом." }
         require(task.length <= ManaTaskPlanner.MAX_TASK_CHARS) { "Описание задачи слишком длинное." }
         require(deadlineDays == null || deadlineDays in 1..3650) { "Срок должен быть от 1 до 3650 дней." }
-        require(memoryContext == null || memoryContext.length <= MAX_MEMORY_CONTEXT_CHARS) {
+        require(memoryContext == null || memoryContext.length <= ManaTaskPlanner.MAX_MEMORY_CONTEXT_CHARS) {
             "Контекст памяти слишком большой."
         }
     }
