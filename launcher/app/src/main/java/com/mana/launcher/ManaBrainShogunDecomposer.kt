@@ -91,3 +91,12 @@ class ManaBrainShogunDecomposer(
         const val MAX_TOOL_INPUT_CHARS = 4_000
     }
 }
+
+
+/** Uses the configured Brain bridge in local-only sensitive mode for action planning. */
+class ManaBrainBridgePlanInference(
+    private val bridge: ManaBrainBridge
+) : ShogunPlanInference {
+    override suspend fun generate(prompt: String): String =
+        bridge.respondDetailed(prompt = prompt, allowCloud = false, sensitive = true).text
+}
