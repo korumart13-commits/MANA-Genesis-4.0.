@@ -73,7 +73,9 @@ jobs:
         run: |
           python3 tools/validate_mana_game_pack.py
           python3 tools/validate_mana_installer_contract.py
-          python3 tools/validate_mana_gltf.py launcher/app/src/main/assets/mana_avatar_genesis.gltf
+          for avatar in launcher/app/src/main/assets/mana_avatar_genesis*.gltf; do
+            python3 tools/validate_mana_gltf.py "$avatar"
+          done
 
       - name: Test MANA Brain and OS core, test Android app, build APK
         working-directory: launcher
@@ -97,7 +99,9 @@ jobs:
           grep -Eq '(^|/)libsherpa-onnx-jni\.so$' "$RUNNER_TEMP/mana-apk-files.txt"
           grep -qx 'assets/mana_voice/ru_RU-irina-medium.onnx' "$RUNNER_TEMP/mana-apk-files.txt"
           grep -qx 'assets/mana_voice/tokens.txt' "$RUNNER_TEMP/mana-apk-files.txt"
-          grep -qx 'assets/mana_avatar_genesis.gltf' "$RUNNER_TEMP/mana-apk-files.txt"
+          for avatar in launcher/app/src/main/assets/mana_avatar_genesis*.gltf; do
+            grep -qx "assets/$(basename "$avatar")" "$RUNNER_TEMP/mana-apk-files.txt"
+          done
           grep -q '^assets/mana_voice/espeak-ng-data/' "$RUNNER_TEMP/mana-apk-files.txt"
           sha256sum "$APK"
       - name: Upload verified debug APK
