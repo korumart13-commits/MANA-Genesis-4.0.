@@ -789,6 +789,161 @@ class MainActivity : Activity() {
         }
     }
 
+
+    /**
+     * Owner-facing review screen for Brain -> Shogun plans.
+     * The exact tool IDs, inputs and dependency edges are shown before the one-time approval.
+     */
+    private fun showShogunApprovalScreen() {
+        showingDrawer = false
+        search.setText("")
+        content.removeAllViews()
+        content.addView(label("КОНТРОЛЬ ДЕЙСТВИЙ SHOGUN", 21, textColor, true))
+        content.addView(label(
+            "Сначала MANA подготовит план. Никакие инструменты не запускаются до твоего отдельного подтверждения. Подтверждение действует 5 минут и используется один раз.",
+            12, muted, false
+        ).apply { setPadding(0, dp(6), 0, dp(14)) })
+        content.addView(action("‹ Назад к настройкам") { showSettingsHub() }, LinearLayout.LayoutParams(-1, dp(42)))
+        val objective = EditText(this).apply {
+            hint = "Например: проверь состояние MANA и возможности устройства"
+            setTextColor(textColor)
+            setHintTextColor(muted)
+            background = rounded(panelRaised, 12)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            minLines = 2
+            maxLines = 4
+        }
+        content.addView(label("ЧТО НУЖНО СДЕЛАТЬ", 13, accent, true).apply {
+            setPadding(0, dp(14), 0, dp(6))
+        })
+        content.addView(objective, LinearLayout.LayoutParams(-1, -2))
+        val status = label("Доступный каталог: только чтение системного статуса и характеристик устройства.", 11, muted, false)
+        content.addView(status.apply { setPadding(0, dp(8), 0, dp(8)) })
+        val prepare = action("ПОДГОТОВИТЬ ПЛАН ДЛЯ ПРОВЕРКИ") {
+            val text = objective.text.toString().trim()
+            if (text.isBlank()) {
+                showMessage("Опиши задачу для MANA.")
+            } else {
+                val binder = manaEngineBinder
+                if (binder == null || !binder.isInitialized()) {
+                    showMessage("MANA Engine сейчас не подключён.")
+                } else {
+                    status.text = "Brain готовит план локально…"
+                    Thread {
+                        try {
+                            val request = runBlocking { binder.prepareBrainPlannedTask(text) }
+                            runOnUiThread { renderShogunApprovalRequest(request, status) }
+                        } catch (error: Exception) {
+                            runOnUiThread {
+                                status.text = "План не подготовлен."
+                                showMessage("Ошибка подготовки плана: ${error.message ?: error.javaClass.simpleName}")
+                            }
+                        }
+                    }.start()
+                }
+            }
+        }
+        content.addView(prepare, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+    }
+
+    private fun renderShogunApprovalRequest(
+        request: com.mana.os.core.ShogunApprovalRequest,
+        status: TextView
+    ) {
+        status.text = "План подготовлен. Инструменты ещё не запускались."
+        val review = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = rounded(panel, 14)
+        }
+        review.addView(label("ЦЕЛЬ", 12, accent, true))
+        review.addView(label(request.objective, 13, textColor, false).apply { setPadding(0, dp(4), 0, dp(10)) })
+        review.addView(label("ШАГИ: ${request.steps.size}", 12, accent, true))
+        request.steps.forEachIndexed { index, step ->
+            review.addView(label("${index + 1}. ${step.toolId}", 13, textColor, true).apply {
+                setPadding(0, dp(7), 0, dp(2))
+            })
+            review.addView(label("ID: ${step.id}", 10, muted, false))
+            review.addView(label("Входные данные: ${if (step.input.isBlank()) "пусто" else step.input}", 11, textColor, false))
+            if (step.dependsOn.isNotEmpty()) {
+                review.addView(label("После: ${step.dependsOn.joinToString()}", 10, muted, false))
+            }
+        }
+        review.addView(label("SHA-256: ${request.fingerprint}", 9, muted, false).apply {
+            setPadding(0, dp(10), 0, dp(3))
+        })
+        review.addView(label("Истекает: ${request.expiresAt}", 10, muted, false))
+        content.addView(review, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        content.addView(label(
+            "Проверь цель, инструменты и входные данные. Если что-либо непонятно — отклони план.",
+            11, accentSoft, false
+        ).apply { setPadding(0, dp(10), 0, dp(6)) })
+        content.addView(action("РАЗРЕШИТЬ И ВЫПОЛНИТЬ ЭТОТ ПЛАН") {
+            AlertDialog.Builder(this)
+                .setTitle("Подтвердить выполнение?")
+                .setMessage("MANA выполнит только показанные выше шаги. Подтверждение одноразовое. Продолжить?")
+                .setNegativeButton("Отмена") { _, _ -> declineShogunApproval(request, status) }
+                .setPositiveButton("Подтверждаю") { _, _ -> executeShogunApproval(request, status) }
+                .show()
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+        content.addView(action("ОТКЛОНИТЬ ПЛАН") {
+            declineShogunApproval(request, status)
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(6) })
+    }
+
+    private fun declineShogunApproval(
+        request: com.mana.os.core.ShogunApprovalRequest,
+        status: TextView
+    ) {
+        val binder = manaEngineBinder ?: return showMessage("MANA Engine отключён; подтверждение истечёт автоматически.")
+        Thread {
+            runCatching { runBlocking { binder.approveAndExecuteBrainPlannedTask(request.approvalId, false) } }
+            runOnUiThread {
+                status.text = "План отклонён. Инструменты не запускались."
+                showMessage("План отклонён.")
+            }
+        }.start()
+    }
+
+    private fun executeShogunApproval(
+        request: com.mana.os.core.ShogunApprovalRequest,
+        status: TextView
+    ) {
+        val binder = manaEngineBinder
+        if (binder == null || !binder.isInitialized()) {
+            showMessage("MANA Engine отключён. Подтверждение не будет исполнено.")
+            return
+        }
+        status.text = "Выполняю подтверждённый план…"
+        Thread {
+            try {
+                val report = runBlocking {
+                    binder.approveAndExecuteBrainPlannedTask(request.approvalId, true)
+                }
+                runOnUiThread {
+                    status.text = if (report.completed) {
+                        "План завершён. Шагов выполнено: ${report.completedSteps.size}."
+                    } else {
+                        "План остановлен на шаге ${report.failedStep ?: "неизвестно"}: ${report.failure ?: "ошибка"}"
+                    }
+                    val details = report.resultsByStep.entries.joinToString("\\n") { (id, result) ->
+                        "$id: ${result.output}"
+                    }
+                    AlertDialog.Builder(this)
+                        .setTitle(if (report.completed) "MANA: план завершён" else "MANA: план остановлен")
+                        .setMessage(if (details.isBlank()) report.failure ?: "Нет результата." else details)
+                        .setPositiveButton("Закрыть", null)
+                        .show()
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    status.text = "Выполнение не подтверждено."
+                    showMessage("План не выполнен: ${error.message ?: error.javaClass.simpleName}")
+                }
+            }
+        }.start()
+    }
+
     private fun showSettingsHub() {
         showingDrawer = false
         search.setText("")
@@ -801,6 +956,7 @@ class MainActivity : Activity() {
         addDashboardCard("Аватар и голос", "Внешний вид MANA, голосовой ввод и плавающий аватар.", "Настроить аватар") { startActivity(Intent(this, ManaAvatarPreviewActivity::class.java)) }
         addDashboardCard("Память и приватность", "Локальная память, дневник и управление данными.", "Открыть память") { showMemory() }
         addDashboardCard("Интернет и интеграции", "Yandex, VK и необязательные облачные AI-провайдеры.", "Открыть интеграции") { startActivity(Intent(this, ManaIntegrationSettingsActivity::class.java)) }
+        addDashboardCard("Подтверждение действий Shogun", "Просмотр плана Brain и явное разрешение перед выполнением. Сейчас доступны только диагностические инструменты.", "Открыть контроль действий") { showShogunApprovalScreen() }
         addDashboardCard("Безопасность Android", "Системные разрешения, блокировка экрана и защита устройства.", "Открыть безопасность") {
             startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
         }
