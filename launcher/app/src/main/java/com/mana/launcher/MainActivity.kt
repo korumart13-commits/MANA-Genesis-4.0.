@@ -86,6 +86,7 @@ class MainActivity : Activity() {
     private var chatOutput: TextView? = null
     private var modelStatus: TextView? = null
     @Volatile private var dolphinAvailable: Boolean = false
+    @Volatile private var llamaInferenceVerified: Boolean = false
     private var offlineVoiceEngine: ManaOfflineVoiceEngine? = null
     @Volatile private var voiceReady = false
     private var diaryService: ManaDiaryService? = null
@@ -163,6 +164,7 @@ class MainActivity : Activity() {
     private val contactsPermissionRequestCode = 4112
     private val notificationsPermissionRequestCode = 4113
     private val assistantRoleRequestCode = 4115
+    private val callScreeningRoleRequestCode = 4116
     private lateinit var contactIntelligence: ManaContactIntelligence
 
     private fun startFloatingAvatarService() {
@@ -219,7 +221,7 @@ class MainActivity : Activity() {
             showEngineUnavailableScreen("Настройка MANA уже выполнена. Подключаю центральный Brain…")
         } else {
             // The owner starts the complete app-level bootstrap with one explicit action.
-            showOneTapSetupScreen("Одна кнопка установит и настроит функции MANA, доступные на realme C85 4G.")
+            showOneTapSetupScreen("Одна кнопка подготовит все функции MANA, которые поддерживаются этим устройством и обычным Android-приложением.")
         }
     }
 
@@ -234,7 +236,7 @@ class MainActivity : Activity() {
         screen.addView(label("GENESIS 4.0", 12, accentSoft, true).apply {
             setPadding(0, dp(6), 0, dp(22))
         })
-        screen.addView(label("REALME C85 4G  •  RMX5566  •  ANDROID 16", 11, muted, true).apply {
+        screen.addView(label("${Build.MANUFACTURER} ${Build.MODEL}  •  ANDROID ${Build.VERSION.RELEASE}  •  API ${Build.VERSION.SDK_INT}", 11, muted, true).apply {
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(18))
         })
@@ -242,7 +244,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(24))
         })
-        val launch = action(if (setupRunning) "MANA XZ УСТАНАВЛИВАЕТСЯ…" else if (setupStarted) "ПРОДОЛЖИТЬ УСТАНОВКУ MANA XZ" else "УСТАНОВИТЬ MANA XZ") {
+        val launch = action(if (setupRunning) "НАСТРОЙКА MANA…" else if (setupStarted) "ПРОДОЛЖИТЬ УСТАНОВКУ MANA" else "УСТАНОВИТЬ MANA") {
             startManaOneTapSetup()
         }.apply {
             textSize = 15f
@@ -262,7 +264,7 @@ class MainActivity : Activity() {
             .putBoolean("setup_started", true)
             .putBoolean("setup_completed", false)
             .apply()
-        showOneTapSetupScreen("Проверяю realme C85 4G / RMX5566, хранилище и компоненты MANA…")
+        showOneTapSetupScreen("Проверяю ${Build.MANUFACTURER} ${Build.MODEL}, хранилище и компоненты MANA…")
         Thread({
             var report: ManaOneTapSetupCoordinator.Report? = null
             var failure: Throwable? = null
@@ -277,20 +279,25 @@ class MainActivity : Activity() {
                 setupRunning = false
                 if (failure != null) {
                     showOneTapSetupScreen("Настройка прервалась: ${failure?.message ?: "неизвестная ошибка"}. Нажми одну кнопку, чтобы безопасно повторить.")
-                } else if (report?.isTargetDevice != true) {
+                } else if (report?.readiness == "OWNER_ACTION_REQUIRED") {
                     setupStarted = false
                     getSharedPreferences("mana.one_tap_setup", MODE_PRIVATE).edit()
                         .putBoolean("setup_started", false)
                         .putBoolean("setup_completed", false)
                         .apply()
-                    showOneTapSetupScreen("Не удалось подтвердить realme C85 4G / RMX5566 с Android 16 и ARM64. Настройка целевого устройства остановлена.")
-                    showMessage(report?.toReadableText() ?: "Профиль целевого устройства не подтверждён.")
+                    showOneTapSetupScreen("Это устройство не соответствует базовой поддерживаемой платформе MANA (Android 10+ и ARM64/x86_64).")
+                    showMessage(report.toReadableText())
                 } else {
                     getSharedPreferences("mana.one_tap_setup", MODE_PRIVATE).edit()
                         .putBoolean("setup_started", true)
                         .putBoolean("setup_completed", true)
                         .apply()
-                    showEngineUnavailableScreen("Профиль realme C85 4G / RMX5566 подтверждён. Подключаю MANA Brain…")
+                    val targetNote = if (report?.isTargetDevice == true) {
+                        "Профиль realme C85 4G / RMX5566 подтверждён."
+                    } else {
+                        "Универсальный профиль Android подтверждён; функции, зависящие от OEM/устройства, будут отмечены отдельно."
+                    }
+                    showEngineUnavailableScreen("$targetNote Подключаю MANA Brain…")
                     attemptEngineConnection()
                     report?.toReadableText()?.takeIf { it.isNotBlank() }?.let { details ->
                         showMessage("Отчёт первого запуска MANA\n\n$details")
@@ -337,7 +344,7 @@ class MainActivity : Activity() {
         fallback.addView(label(message, 14, textColor, false).apply {
             setPadding(0, 0, 0, dp(18))
         })
-        fallback.addView(action(if (setupRunning) "MANA XZ УСТАНАВЛИВАЕТСЯ…" else "ПОВТОРИТЬ ЗАПУСК MANA XZ") {
+        fallback.addView(action(if (setupRunning) "НАСТРОЙКА MANA…" else "ПОВТОРИТЬ ЗАПУСК MANA") {
             if (!setupRunning) attemptEngineConnection()
         }, LinearLayout.LayoutParams(-1, dp(56)))
         setContentView(fallback)
@@ -539,7 +546,7 @@ class MainActivity : Activity() {
         brand.addView(label("♛ MANA", 27, accent, true))
         brand.addView(label("GENESIS 4.0  •  КОНСТАНТА Ω", 10, accentSoft, true))
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(label("RMX5566  •  ANDROID 16", 9, muted, true))
+        header.addView(label("${Build.MODEL}  •  ANDROID ${Build.VERSION.RELEASE}", 9, muted, true))
         page.addView(header)
 
         search = EditText(this).apply {
@@ -627,11 +634,13 @@ class MainActivity : Activity() {
         content.removeAllViews()
 
         val dolphinReady = dolphinAvailable
-        val ready = localRuntime.isReady() || dolphinReady
+        val llamaReady = llamaInferenceVerified
+        val ready = localRuntime.isReady() || dolphinReady || llamaReady
         val status = when {
             localRuntime.isReady() -> "Локальный backend активен: ${localRuntime.modelName()}"
+            llamaReady -> "MANA llama.cpp прошёл тест локальной GGUF-генерации"
             dolphinReady -> "Dolphin прошёл локальный inference-тест"
-            else -> "MANA Engine Core активен; генеративный локальный backend не подключён"
+            else -> "MANA Engine Core активен; локальная генерация ещё не проверена"
         }
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -671,7 +680,7 @@ class MainActivity : Activity() {
         val brain = dashboardCard("MANA BRAIN", if (ready) "Локальный inference доступен" else "Engine Core активен; LLM backend не подключён", "Состояние") {
             startActivity(Intent(this, ManaSystemStatusActivity::class.java))
         }
-        val device = dashboardCard("УСТРОЙСТВО", "Android 16 • RMX5566", "Диагностика") {
+        val device = dashboardCard("УСТРОЙСТВО", "Android ${Build.VERSION.RELEASE} • ${Build.MODEL}", "Диагностика") {
             startActivity(Intent(this, ManaSystemStatusActivity::class.java))
         }
         statusRow.addView(brain, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(5) })
@@ -1197,6 +1206,7 @@ class MainActivity : Activity() {
         modelStatus = label(
             when {
                 localRuntime.isReady() -> "Локальный backend: " + localRuntime.modelName()
+                llamaInferenceVerified -> "llama.cpp прошёл проверку реальной GGUF-генерации"
                 dolphinAvailable -> "Dolphin прошёл локальный inference-тест"
                 importedGguf -> "GGUF импортирована; первый native inference ещё не проверен"
                 else -> "MANA Engine Core работает. Генеративный локальный backend не настроен."
