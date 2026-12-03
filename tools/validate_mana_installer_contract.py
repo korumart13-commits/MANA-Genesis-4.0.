@@ -323,6 +323,11 @@ assert "ManaResourceGovernor.snapshot(this)" in game_activity
 assert "getLaunchIntentForPackage(packageName)" in game_activity
 assert "не читает игровой экран" in game_activity
 
+avatar_smoke = (root / "launcher/app/src/androidTest/java/com/mana/launcher/ManaAvatarPreviewActivitySmokeTest.kt").read_text()
+assert "allWardrobeAssetsArePackagedWithFullBodyNodesAndExpressionClips" in avatar_smoke
+assert "mana_avatar_genesis_evening_no_accessory.gltf" in avatar_smoke
+assert "nodes" in avatar_smoke and "animations" in avatar_smoke
+
 # Release lane intentionally emits the source archive and APK artifacts separately.
 assert "MANA-Martynova-FULL-PACKAGE.zip" not in workflow
 
