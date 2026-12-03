@@ -4,7 +4,7 @@ import com.google.gson.JsonParser
 import com.mana.os.core.DataSensitivity
 import com.mana.os.core.ManaHydraCall
 import com.mana.os.core.ShogunExecutionPlan
-import com.mana.os.core.ShogunPlanDecomposer
+import com.mana.os.core.ShogunTaskDecomposer
 import com.mana.os.core.ShogunPlannedCall
 import java.util.UUID
 
@@ -31,7 +31,7 @@ class ManaBrainShogunDecomposer(
     private val inference: ShogunPlanInference,
     tools: List<ShogunToolDescriptor>,
     private val principal: String = "owner"
-) : ShogunPlanDecomposer {
+) : ShogunTaskDecomposer {
     private val catalog = tools.associateBy { it.id }
 
     init {
