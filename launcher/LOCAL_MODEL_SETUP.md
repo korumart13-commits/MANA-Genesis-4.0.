@@ -15,6 +15,8 @@ MANA Engine Core, память, планировщик, дневник, реес
 
 Не считать генеративный inference доступным, пока не выполнены сборка целевой ABI, загрузка проверенной модели, реальный запрос/ответ, повторный запуск и физический тест на целевом телефоне.
 
+One-action setup explicitly reports `READY`, `READY_WITH_LIMITATIONS` or `OWNER_ACTION_REQUIRED`. Encrypted first-boot checkpoint refresh now verifies that an existing checkpoint decrypts before replacing it; unreadable data is copied to app-private recovery storage and the refresh fails closed. Independent Engine work now uses the adaptive resource-derived worker ceiling; missing telemetry falls back to one worker.
+
 ## Целевая архитектура собственного MANA Engine
 
 Следующий приоритет — связать уже существующий MANA Brain и MANA Engine с собственным локальным runtime без обязательного внешнего inference-сервера:
