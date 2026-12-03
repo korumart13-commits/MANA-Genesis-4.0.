@@ -13,7 +13,6 @@ import android.os.Binder
 import com.mana.brain.ManaCapabilityStatus
 import com.mana.brain.ManaTaskPlan
 import com.mana.brain.ManaPlannerRequest
-import com.mana.os.core.DataSensitivity
 
 /**
  * Owns MANA Engine initialization and exposes a narrow local Binder API to app clients.
@@ -31,15 +30,9 @@ class ManaEngineService : Service() {
             sensitive: Boolean = false,
             includePersonalMemory: Boolean = false
         ): ManaTaskPlan {
-            val selectedMemory = if (includePersonalMemory) {
-                ManaEngineProcessOwner.memoryService()?.recall(task)
-                    ?.filter { it.sensitivity == DataSensitivity.PUBLIC || it.sensitivity == DataSensitivity.PERSONAL }
-                    ?.take(4)
-                    .orEmpty()
-            } else emptyList()
-            val memoryContext = selectedMemory.joinToString("\n") { item ->
-                "[${item.category}] ${item.content.take(1_200)}"
-            }.take(com.mana.brain.ManaTaskPlanner.MAX_MEMORY_CONTEXT_CHARS).takeIf { it.isNotBlank() }
+            val memoryContext = if (includePersonalMemory) {
+                ManaPlannerMemoryContext.from(ManaEngineProcessOwner.memoryService()?.recall(task).orEmpty())
+            } else null
             val hasPersonalContext = memoryContext != null
             return checkNotNull(ManaEngineProcessOwner.taskPlanner()) { "MANA Planner is not initialized" }
                 .createPlan(
