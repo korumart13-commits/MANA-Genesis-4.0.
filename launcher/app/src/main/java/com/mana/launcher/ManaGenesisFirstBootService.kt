@@ -39,12 +39,58 @@ class ManaGenesisFirstBootService(
     @Synchronized
     fun refresh(): GenesisDevelopmentPlan {
         // Never replace an existing encrypted checkpoint until it has been read successfully.
-        // A missing/invalid Keystore key or corrupted ciphertext must fail closed, not look like
-        // an empty backlog and silently erase the previous recovery point.
-        if (file.exists()) readCheckpoint()
+        // Carry forward all work statuses by stable ID; missing required evidence reopens work.
+        val previousCheckpoint = if (file.exists()) readCheckpoint() else null
+        val previousStatuses = readWorkStatuses(previousCheckpoint)
         val snapshot = collectSnapshot()
-        val plan = ManaGenesisBacklog.initial().plan(snapshot)
-        persist(snapshot, plan)
+        val backlog = ManaGenesisBacklog.initial()
+        val plan = backlog.plan(snapshot, previousStatuses)
+        persist(snapshot, plan, normalizeStatuses(backlog, plan, previousStatuses))
+        return plan
+    }
+
+    /**
+     * Records the result of an independently verified work item.
+     * Required evidence must already be observed or be explicitly supplied by the verifier.
+     * Hardware-changing work marked ownerApprovalRequired cannot become IMPLEMENTED without
+     * an explicit owner approval.
+     */
+    @Synchronized
+    fun recordWorkStatus(
+        workId: String,
+        status: GenesisWorkStatus,
+        verifiedEvidence: Set<String> = emptySet(),
+        ownerApproved: Boolean = false
+    ): GenesisDevelopmentPlan {
+        val checkpoint = readCheckpoint()
+            ?: throw IllegalStateException("MANA first-boot checkpoint does not exist yet.")
+        val snapshot = readSnapshot(checkpoint)
+        val backlog = ManaGenesisBacklog.initial()
+        val workItem = backlog.allWorkItems().firstOrNull { it.id == workId }
+            ?: throw IllegalArgumentException("Unknown MANA Genesis work item: $workId")
+        require(verifiedEvidence.all { it in workItem.requiredEvidence }) {
+            "Only evidence declared by this work item may be attached."
+        }
+        if (status in setOf(GenesisWorkStatus.IMPLEMENTED, GenesisWorkStatus.SOURCE_TESTED)) {
+            val availableEvidence = snapshot.availableCapabilities + verifiedEvidence
+            val missing = workItem.requiredEvidence - availableEvidence
+            require(missing.isEmpty()) {
+                "Cannot complete $workId; required evidence is missing: ${missing.sorted().joinToString()}"
+            }
+        }
+        if (status == GenesisWorkStatus.IMPLEMENTED && workItem.ownerApprovalRequired) {
+            require(ownerApproved) {
+                "Owner approval is required before marking $workId as implemented."
+            }
+        }
+
+        val updatedSnapshot = snapshot.copy(
+            availableCapabilities = snapshot.availableCapabilities + verifiedEvidence,
+            observedAt = Instant.now()
+        )
+        val statuses = readWorkStatuses(checkpoint).toMutableMap().apply { put(workId, status) }
+        val plan = backlog.plan(updatedSnapshot, statuses)
+        persist(updatedSnapshot, plan, normalizeStatuses(backlog, plan, statuses))
         return plan
     }
 
@@ -110,10 +156,70 @@ class ManaGenesisFirstBootService(
         )
     }
 
-    private fun persist(snapshot: GenesisCapabilitySnapshot, plan: GenesisDevelopmentPlan) {
+    private fun normalizeStatuses(
+        backlog: ManaGenesisBacklog,
+        plan: GenesisDevelopmentPlan,
+        previous: Map<String, GenesisWorkStatus>
+    ): Map<String, GenesisWorkStatus> {
+        val visible = (plan.orderedWork + plan.blockedWork).associate { it.id to it.status }
+        return backlog.allWorkItems().associate { item ->
+            item.id to (visible[item.id] ?: previous[item.id] ?: item.status)
+        }
+    }
+
+    private fun readWorkStatuses(checkpoint: JSONObject?): Map<String, GenesisWorkStatus> {
+        if (checkpoint == null) return emptyMap()
+        val result = linkedMapOf<String, GenesisWorkStatus>()
+        val saved = checkpoint.optJSONObject("workStatuses")
+        if (saved != null) {
+            val keys = saved.keys()
+            while (keys.hasNext()) {
+                val id = keys.next()
+                runCatching { GenesisWorkStatus.valueOf(saved.getString(id)) }
+                    .getOrNull()?.let { result[id] = it }
+            }
+        }
+        // Backward compatibility with schema-1 checkpoints that stored only visible work.
+        for (arrayName in listOf("orderedWork", "blockedWork")) {
+            val array = checkpoint.optJSONArray(arrayName) ?: continue
+            for (index in 0 until array.length()) {
+                val entry = array.optJSONObject(index) ?: continue
+                val id = entry.optString("id")
+                val status = runCatching { GenesisWorkStatus.valueOf(entry.optString("status")) }.getOrNull()
+                if (id.isNotBlank() && status != null) result.putIfAbsent(id, status)
+            }
+        }
+        return result
+    }
+
+    private fun readSnapshot(checkpoint: JSONObject): GenesisCapabilitySnapshot {
+        fun stringSet(name: String): Set<String> {
+            val array = checkpoint.optJSONArray(name) ?: return emptySet()
+            return (0 until array.length()).mapNotNull { index ->
+                array.optString(index).takeIf { it.isNotBlank() }
+            }.toSet()
+        }
+        val observedAt = runCatching {
+            Instant.parse(checkpoint.optString("snapshotObservedAt"))
+        }.getOrDefault(Instant.now())
+        return GenesisCapabilitySnapshot(
+            deviceFingerprint = checkpoint.getString("deviceFingerprint"),
+            androidApi = checkpoint.getInt("androidApi"),
+            installedModules = stringSet("installedModules"),
+            availableCapabilities = stringSet("availableCapabilities"),
+            observedAt = observedAt
+        )
+    }
+
+    private fun persist(
+        snapshot: GenesisCapabilitySnapshot,
+        plan: GenesisDevelopmentPlan,
+        workStatuses: Map<String, GenesisWorkStatus>
+    ) {
         val root = JSONObject()
             .put("schema", 1)
             .put("generatedAt", plan.generatedAt.toString())
+            .put("snapshotObservedAt", snapshot.observedAt.toString())
             .put("deviceFingerprint", snapshot.deviceFingerprint)
             .put("androidApi", snapshot.androidApi)
             .put("installedModules", JSONArray(snapshot.installedModules.toList()))
@@ -137,7 +243,11 @@ class ManaGenesisFirstBootService(
                 .put("status", item.status.name)
                 .put("requiredEvidence", JSONArray(item.requiredEvidence.toList())))
         }
-        root.put("orderedWork", ordered).put("blockedWork", blocked)
+        val statusObject = JSONObject()
+        workStatuses.toSortedMap().forEach { (id, status) -> statusObject.put(id, status.name) }
+        root.put("workStatuses", statusObject)
+            .put("orderedWork", ordered)
+            .put("blockedWork", blocked)
         val plain = root.toString().toByteArray(StandardCharsets.UTF_8)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
