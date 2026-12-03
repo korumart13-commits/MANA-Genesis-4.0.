@@ -101,7 +101,10 @@ class ManaEngineAndroidRuntime(
                 context.services["hydra"] = hydra
             }
         })
-        runtime = ManaEngineRuntime(\n            system, reasoning, memory, microworld, shogun,\n            resourceSnapshots = ManaAndroidResourceSnapshotProvider(appContext)\n        )
+        runtime = ManaEngineRuntime(
+            system, reasoning, memory, microworld, shogun,
+            resourceSnapshots = ManaAndroidResourceSnapshotProvider(appContext)
+        )
     }
 
     fun start(): ManaEngineHealth {
