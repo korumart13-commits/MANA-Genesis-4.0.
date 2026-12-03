@@ -203,3 +203,15 @@
 - [ ] Android composition root connects the local-only Brain bridge to `ManaBrainShogunDecomposer`; Binder path is exercised end-to-end.
 - [ ] Initial Hydra catalog contains only public read-only diagnostics; all write, delete, share, network, memory and system mutation tools remain unavailable until a separate owner-consent flow exists.
 - [ ] Verify on-device model output is valid typed JSON, rejects unknown tools/cycles/oversized input, and never uses cloud fallback for action planning.
+
+
+## Дополнение к контролю полноты: Shogun owner approval gate (2026-12-03)
+
+- [ ] Brain planning must only prepare a typed plan; no tool invocation occurs during preparation.
+- [ ] Show the exact objective, tool IDs, inputs and dependency order to the owner before execution.
+- [ ] Bind approval to a SHA-256 fingerprint covering objective, step IDs, tool IDs, principal, input, sensitivity and dependencies.
+- [ ] Approval expires after 5 minutes by default (hard maximum 15 minutes), is one-time, and is consumed before execution.
+- [ ] Decline, expiry, process restart, unknown approval ID and replay all fail closed.
+- [ ] Engine executes only the exact approved plan; Hydra re-authorizes each call at invocation time.
+- [ ] Add UI confirmation screen, Binder caller identity enforcement, and end-to-end tests before exposing side-effecting Hydra tools.
+- [ ] Current implementation status: core in-memory gate and local Binder prepare/approve methods are present; UI confirmation and Binder identity verification remain NOT_IMPLEMENTED. Existing Hydra catalog remains read-only.
