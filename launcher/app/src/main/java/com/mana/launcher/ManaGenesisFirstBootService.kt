@@ -67,10 +67,17 @@ class ManaGenesisFirstBootService(
         val backlog = ManaGenesisBacklog.initial()
         val workItem = backlog.allWorkItems().firstOrNull { it.id == workId }
             ?: throw IllegalArgumentException("Unknown MANA Genesis work item: $workId")
+        val currentStatuses = readWorkStatuses(checkpoint)
         if (status in setOf(GenesisWorkStatus.IMPLEMENTED, GenesisWorkStatus.SOURCE_TESTED)) {
             val missing = workItem.requiredEvidence - snapshot.availableCapabilities
             require(missing.isEmpty()) {
                 "Cannot complete $workId; required observed evidence is missing: ${missing.sorted().joinToString()}"
+            }
+            val incompleteDependencies = workItem.dependencies.filter { dependency ->
+                currentStatuses[dependency] !in setOf(GenesisWorkStatus.IMPLEMENTED, GenesisWorkStatus.SOURCE_TESTED)
+            }
+            require(incompleteDependencies.isEmpty()) {
+                "Cannot complete $workId before dependencies: ${incompleteDependencies.sorted().joinToString()}"
             }
         }
         if (status == GenesisWorkStatus.IMPLEMENTED && workItem.ownerApprovalRequired) {
@@ -209,7 +216,7 @@ class ManaGenesisFirstBootService(
         workStatuses: Map<String, GenesisWorkStatus>
     ) {
         val root = JSONObject()
-            .put("schema", 1)
+            .put("schema", 2)
             .put("generatedAt", plan.generatedAt.toString())
             .put("snapshotObservedAt", snapshot.observedAt.toString())
             .put("deviceFingerprint", snapshot.deviceFingerprint)
