@@ -257,6 +257,35 @@ assert "ManaQwen3ChatTemplate.format(prompt)" in llama_provider
 assert "/no_think" in qwen_template
 assert "formatsManaPersonaAndOwnerRequestAsQwenChatMessages" in qwen_template_test
 
+# MANA Shield is a read-only posture report, not an antivirus or an exploit scanner.
+shield = (root / "launcher/app/src/main/java/com/mana/launcher/ManaShieldActivity.kt").read_text()
+assert ".ManaShieldActivity" in android_manifest
+for required in (
+    "Build.VERSION.SECURITY_PATCH",
+    "signingInfo",
+    "FLAG_DEBUGGABLE",
+    "FLAG_ALLOW_BACKUP",
+    "KeyguardManager",
+    "Settings.canDrawOverlays",
+    "does not" if False else "MANA Shield не является антивирусом",
+):
+    assert required in shield, f"MANA Shield audit missing: {required}"
+
+# APK updates are validated locally before the standard Android Package Installer is opened.
+updater = (root / "launcher/app/src/main/java/com/mana/launcher/ManaAppUpdateActivity.kt").read_text()
+updater_test = (root / "launcher/app/src/test/java/com/mana/launcher/ManaAppUpdatePolicyTest.kt").read_text()
+file_paths = (root / "launcher/app/src/main/res/xml/mana_file_paths.xml").read_text()
+assert ".ManaAppUpdateActivity" in android_manifest
+assert "android.permission.REQUEST_INSTALL_PACKAGES" in android_manifest
+assert 'name="mana_updates"' in file_paths
+assert "FileProvider.getUriForFile" in updater
+assert "Intent.ACTION_VIEW" in updater
+assert "PackageManager.GET_SIGNING_CERTIFICATES" in updater
+assert "MessageDigest.getInstance(\"SHA-256\")" in updater
+assert "ManaAppUpdatePolicy.validationError" in updater
+assert "Staged APK SHA-256 changed after validation." in updater
+assert "rejectsSignerMismatchAndMissingSigners" in updater_test
+assert "acceptsOnlyNewerSamePackageSameSignerUpdate" in updater_test
 # Release lane intentionally emits the source archive and APK artifacts separately.
 assert "MANA-Martynova-FULL-PACKAGE.zip" not in workflow
 
