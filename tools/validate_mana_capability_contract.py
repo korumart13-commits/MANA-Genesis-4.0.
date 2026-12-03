@@ -104,7 +104,7 @@ assert 'override val id: String = "life.tasks.search"' in life_tool
 assert 'SecurityCapability("owner", "life.tasks.read", SecurityAction.READ)' in life_tool
 assert 'includeCompleted = false' in life_tool
 assert 'MAX_RESULTS = 5' in life_tool and 'MAX_OUTPUT_CHARS = 3_500' in life_tool
-assert 'life.tasks.search' in life_test and 'requires confirmation' in life_test
+assert 'life.tasks.search' in life_test and 'требует подтверждения владельца' in life_test
 assert 'EncryptedFileManaLifeTaskStore' in process_owner
 assert '"mana.life.tasks.v1"' in process_owner
 assert 'ManaLifeTaskSearchHydraTool(lifeManager)' in engine_runtime
