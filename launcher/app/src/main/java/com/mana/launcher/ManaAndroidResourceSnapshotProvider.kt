@@ -63,18 +63,7 @@ class ManaAndroidResourceSnapshotProvider(context: Context) : ManaResourceSnapsh
 
     private fun readThermalLevel(power: PowerManager): ManaThermalLevel {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return ManaThermalLevel.UNKNOWN
-        return thermalLevelForStatus(power.currentThermalStatus)
-    }
-
-    internal fun thermalLevelForStatus(status: Int): ManaThermalLevel = when (status) {
-        PowerManager.THERMAL_STATUS_NONE,
-        PowerManager.THERMAL_STATUS_LIGHT -> ManaThermalLevel.COOL
-        PowerManager.THERMAL_STATUS_MODERATE -> ManaThermalLevel.WARM
-        PowerManager.THERMAL_STATUS_SEVERE -> ManaThermalLevel.HOT
-        PowerManager.THERMAL_STATUS_CRITICAL,
-        PowerManager.THERMAL_STATUS_EMERGENCY,
-        PowerManager.THERMAL_STATUS_SHUTDOWN -> ManaThermalLevel.CRITICAL
-        else -> ManaThermalLevel.UNKNOWN
+        return manaThermalLevelForStatus(power.currentThermalStatus)
     }
 
     private fun readProcessCpuFraction(): Double {
@@ -90,4 +79,15 @@ class ManaAndroidResourceSnapshotProvider(context: Context) : ManaResourceSnapsh
         val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
         return (cpuDelta / (wallDelta * cores)).coerceIn(0.0, 1.0)
     }
+}
+
+internal fun manaThermalLevelForStatus(status: Int): ManaThermalLevel = when (status) {
+    PowerManager.THERMAL_STATUS_NONE,
+    PowerManager.THERMAL_STATUS_LIGHT -> ManaThermalLevel.COOL
+    PowerManager.THERMAL_STATUS_MODERATE -> ManaThermalLevel.WARM
+    PowerManager.THERMAL_STATUS_SEVERE -> ManaThermalLevel.HOT
+    PowerManager.THERMAL_STATUS_CRITICAL,
+    PowerManager.THERMAL_STATUS_EMERGENCY,
+    PowerManager.THERMAL_STATUS_SHUTDOWN -> ManaThermalLevel.CRITICAL
+    else -> ManaThermalLevel.UNKNOWN
 }
