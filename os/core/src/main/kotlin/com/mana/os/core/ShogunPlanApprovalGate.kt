@@ -10,7 +10,9 @@ import java.util.UUID
 data class ShogunApprovalStep(
     val id: String,
     val toolId: String,
+    val principal: String,
     val input: String,
+    val sensitivity: String,
     val dependsOn: List<String>
 )
 
@@ -56,7 +58,14 @@ class ShogunPlanApprovalGate(
             planId = plan.id,
             objective = plan.objective,
             steps = plan.steps.map {
-                ShogunApprovalStep(it.id, it.call.toolId, it.call.input, it.dependsOn.toList())
+                ShogunApprovalStep(
+                    id = it.id,
+                    toolId = it.call.toolId,
+                    principal = it.call.principal,
+                    input = it.call.input,
+                    sensitivity = it.call.sensitivity.name,
+                    dependsOn = it.dependsOn.toList()
+                )
             },
             fingerprint = fingerprint,
             expiresAt = expiresAt
