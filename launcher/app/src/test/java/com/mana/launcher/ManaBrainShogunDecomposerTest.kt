@@ -3,7 +3,7 @@ package com.mana.launcher
 import com.mana.os.core.DataSensitivity
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import kotlin.test.assertFailsWith
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class ManaBrainShogunDecomposerTest {
@@ -33,7 +33,7 @@ class ManaBrainShogunDecomposerTest {
             },
             listOf(ShogunToolDescriptor("readonly.lookup", "Read-only lookup"))
         )
-        assertFailsWith<IllegalArgumentException> { runBlocking { adapter.decompose("Do work") } }
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { adapter.decompose("Do work") } }
     }
 
     @Test fun rejectsCyclicPlanBeforeExecution() = runBlocking {
@@ -46,6 +46,6 @@ class ManaBrainShogunDecomposerTest {
             },
             listOf(ShogunToolDescriptor("readonly.lookup", "Read-only lookup"))
         )
-        assertFailsWith<IllegalArgumentException> { runBlocking { adapter.decompose("Do work") } }
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { adapter.decompose("Do work") } }
     }
 }
