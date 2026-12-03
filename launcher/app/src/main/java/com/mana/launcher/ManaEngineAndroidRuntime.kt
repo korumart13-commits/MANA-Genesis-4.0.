@@ -212,6 +212,10 @@ class ManaEngineAndroidRuntime(
         return runtime.approveAndExecutePlan(approvalId, ownerConfirmed)
     }
 
+    /** Exposes only the bounded worker-count decision for the status UI. */
+    fun currentParallelismDecision(): com.mana.os.core.ManaParallelismDecision =
+        runtime.currentParallelismDecision()
+
     fun health(): ManaEngineHealth = runtime.health()
 
     override fun close() {
