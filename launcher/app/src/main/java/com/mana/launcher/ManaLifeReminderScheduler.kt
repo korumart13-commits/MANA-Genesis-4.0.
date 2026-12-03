@@ -25,8 +25,9 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Schedules local, best-effort deadline notifications. WorkManager persists work across process
- * death and reboot. A pending task repeats every 24 hours after its deadline until completed,
- * rescheduled or cleared; Android may defer delivery under Doze/battery restrictions.
+ * death and reboot. A pending task repeats using the owner's selected 1, 6 or 24-hour interval
+ * after its deadline until completed, rescheduled or cleared. One-hour snooze changes only the
+ * next reminder delay and never changes the task's real dueAt value.
  */
 internal class ManaLifeReminderScheduler(context: Context) {
     private val appContext = context.applicationContext
