@@ -54,7 +54,7 @@ jobs:
           test -f "$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" || \
             test -f "$ANDROID_SDK_ROOT/ndk/$ANDROID_NDK_VERSION/build/cmake/android.toolchain.cmake"
 
-      - name: Configure Android ARM64 build
+      - name: Configure Android ${{ matrix.abi }} build
         run: |
           NDK_PATH="$ANDROID_SDK_ROOT/ndk/$ANDROID_NDK_VERSION"
           cmake -S os/native/llama-jni -B build/llama-jni-${{ matrix.abi }} \
@@ -73,9 +73,13 @@ jobs:
           test -s "$LIB"
           file "$LIB"
           readelf -h "$LIB" | grep -E 'Class:.*ELF64'
-          readelf -h "$LIB" | grep -E 'Machine:.*AArch64'
+          if [[ "${{ matrix.abi }}" == "arm64-v8a" ]]; then
+            readelf -h "$LIB" | grep -E 'Machine:.*AArch64'
+          else
+            readelf -h "$LIB" | grep -E 'Machine:.*X86-64'
+          fi
 
-      - name: Publish ARM64 native build artifact
+      - name: Publish ${{ matrix.abi }} native build artifact
         uses: actions/upload-artifact@v4
         with:
           name: mana-llama-jni-${{ matrix.abi }}
