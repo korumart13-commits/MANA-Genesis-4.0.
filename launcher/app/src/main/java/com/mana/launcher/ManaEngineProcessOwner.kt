@@ -86,18 +86,24 @@ object ManaEngineProcessOwner {
         callback: ((Result<String>) -> Unit)? = null
     ) {
         Thread({
+            val llamaConfigured = runCatching {
+                llamaCpp?.isAvailable() == true
+            }.getOrDefault(false)
             val dolphin = DolphinLocalProvider()
-            val result = if (runCatching {
+            val dolphinPassed = !llamaConfigured && runCatching {
                 dolphin.isAvailable() && kotlinx.coroutines.runBlocking {
                     dolphin.generate("Проверка подключения MANA. Ответь только словом OK.")
                 }.isNotBlank()
-            }.getOrDefault(false)) {
-                Result.success("Dolphin local inference passed at 127.0.0.1:8080")
-            } else {
-                Result.failure(
+            }.getOrDefault(false)
+            val result = when {
+                llamaConfigured -> Result.success(
+                    "MANA llama.cpp native provider is configured; GGUF loading is deferred until the first request."
+                )
+                dolphinPassed -> Result.success("Dolphin local inference passed at 127.0.0.1:8080")
+                else -> Result.failure(
                     IllegalStateException(
-                        "MANA Engine Core готов. Локальный генеративный провайдер не настроен; " +
-                            "Gemma не требуется. Подключи совместимый локальный backend, например Dolphin через llama.cpp."
+                        "MANA Engine Core готов. Локальная генеративная модель не настроена; " +
+                            "Gemma не требуется. Импортируй совместимую GGUF-модель или подключи локальный backend."
                     )
                 )
             }
