@@ -215,3 +215,16 @@
 - [ ] Engine executes only the exact approved plan; Hydra re-authorizes each call at invocation time.
 - [ ] Add UI confirmation screen, Binder caller identity enforcement, and end-to-end tests before exposing side-effecting Hydra tools.
 - [ ] Current implementation status: core in-memory gate and local Binder prepare/approve methods are present; UI confirmation and Binder identity verification remain NOT_IMPLEMENTED. Existing Hydra catalog remains read-only.
+
+
+## Дополнение к контролю полноты: Shogun owner review UI (2026-12-03)
+
+- [x] Add a Settings entry to the owner-facing Shogun review screen.
+- [x] Prepare plans without executing any Hydra tool.
+- [x] Display exact objective, tool IDs, inputs, dependencies, SHA-256 fingerprint and expiry before approval.
+- [x] Require a separate explicit confirmation dialog before execution.
+- [x] Display execution results and stop/failure information.
+- [ ] Add Android instrumentation/UI tests for prepare, decline, approve and replay flows.
+- [ ] Enforce and test Binder caller UID at the approval boundary.
+- [ ] Verify install/launch on Android API 29, 33 and 36 emulators and the target realme device.
+- Current implementation remains diagnostic-only; no side-effecting tools are registered.
