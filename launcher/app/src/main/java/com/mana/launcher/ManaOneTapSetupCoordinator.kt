@@ -28,6 +28,7 @@ class ManaOneTapSetupCoordinator(context: Context) {
         val androidVersion: String,
         val apiLevel: Int,
         val isTargetDevice: Boolean,
+        val isSupportedAndroidBase: Boolean,
         val completed: List<String>,
         val ownerActions: List<String>,
         val unavailable: List<String>,
@@ -35,8 +36,8 @@ class ManaOneTapSetupCoordinator(context: Context) {
     ) {
         val readiness: String
             get() = when {
-                !isTargetDevice -> "OWNER_ACTION_REQUIRED"
-                ownerActions.isNotEmpty() || unavailable.isNotEmpty() -> "READY_WITH_LIMITATIONS"
+                !isSupportedAndroidBase -> "OWNER_ACTION_REQUIRED"
+                ownerActions.isNotEmpty() || unavailable.isNotEmpty() || !isTargetDevice -> "READY_WITH_LIMITATIONS"
                 else -> "READY"
             }
 
@@ -44,6 +45,7 @@ class ManaOneTapSetupCoordinator(context: Context) {
             appendLine("MANA XZ — ПЕРВИЧНАЯ НАСТРОЙКА")
             appendLine("Итог: $readiness")
             appendLine("$deviceName • Android $androidVersion • API $apiLevel")
+            appendLine("Базовая платформа Android 10+ / ARM64 или x86_64: ${if (isSupportedAndroidBase) "ПОДДЕРЖИВАЕТСЯ" else "НЕ ПОДДЕРЖИВАЕТСЯ"}")
             appendLine("Целевой профиль realme C85 4G / RMX5566: ${if (isTargetDevice) "ПОДТВЕРЖДЁН" else "НЕ ПОДТВЕРЖДЁН"}")
             appendLine()
             appendLine("ВЫПОЛНЕНО АВТОМАТИЧЕСКИ")
@@ -70,15 +72,23 @@ class ManaOneTapSetupCoordinator(context: Context) {
         val unavailable = mutableListOf<String>()
 
         val profile = ManaUniversalDeviceProfiler.inspect(app)
+        val supportedAbis = Build.SUPPORTED_ABIS.orEmpty()
+        val isSupportedAndroidBase = Build.VERSION.SDK_INT >= 29 &&
+            supportedAbis.any { it.equals("arm64-v8a", ignoreCase = true) || it.equals("x86_64", ignoreCase = true) }
         val targetMatch = isTargetRmx5566()
         completed += "Автоматически определены производитель, модель, версия Android, ABI, память, хранилище и аппаратные возможности."
+        if (!isSupportedAndroidBase) {
+            unavailable += "Базовая сборка MANA поддерживает Android 10+ и ABI arm64-v8a/x86_64; фактический профиль устройства не подходит."
+        } else {
+            completed += "Базовая совместимость MANA подтверждена: Android 10+ и поддерживаемая ABI."
+        }
         if (targetMatch) {
             completed += "Подтверждена модель realme C85 4G / RMX5566 на Android 16 (API 36, ARM64)."
-        } else {
-            unavailable += "Целевой профиль — realme C85 4G / RMX5566, Android 16 (API 36), ARM64. Фактический профиль устройства не совпал; целевая настройка остановлена."
+        } else if (isSupportedAndroidBase) {
+            unavailable += "Профиль realme C85 4G / RMX5566 не подтверждён. Универсальное ядро приложения запускается; OEM-зависимые функции и локальная производительность требуют отдельной квалификации."
         }
 
-        if (targetMatch) {
+        if (isSupportedAndroidBase) {
             runCatching {
                 ManaGenesisFirstBootService(app).refresh()
                 completed += "Создан или обновлён зашифрованный снимок состояния MANA Genesis."
@@ -119,8 +129,8 @@ class ManaOneTapSetupCoordinator(context: Context) {
         }
 
         val reportStatus = when {
-            !targetMatch -> "OWNER_ACTION_REQUIRED"
-            ownerActions.isNotEmpty() || unavailable.isNotEmpty() -> "READY_WITH_LIMITATIONS"
+            !isSupportedAndroidBase -> "OWNER_ACTION_REQUIRED"
+            ownerActions.isNotEmpty() || unavailable.isNotEmpty() || !targetMatch -> "READY_WITH_LIMITATIONS"
             else -> "READY"
         }
         val reportJson = JSONObject()
@@ -134,6 +144,7 @@ class ManaOneTapSetupCoordinator(context: Context) {
             .put("apiLevel", Build.VERSION.SDK_INT)
             .put("targetDevice", "realme C85 4G / RMX5566")
             .put("targetDeviceMatch", targetMatch)
+            .put("supportedAndroidBase", isSupportedAndroidBase)
             .put("readiness", reportStatus)
             .put("profile", JSONObject(profile.toJson()))
             .put("completed", JSONArray(completed))
@@ -153,6 +164,7 @@ class ManaOneTapSetupCoordinator(context: Context) {
             androidVersion = Build.VERSION.RELEASE ?: "unknown",
             apiLevel = Build.VERSION.SDK_INT,
             isTargetDevice = targetMatch,
+            isSupportedAndroidBase = isSupportedAndroidBase,
             completed = completed,
             ownerActions = ownerActions,
             unavailable = unavailable,
