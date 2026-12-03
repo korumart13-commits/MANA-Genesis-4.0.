@@ -168,6 +168,8 @@ assert 'PeriodicWorkRequestBuilder<ManaLifeReminderWorker>(24, TimeUnit.HOURS)' 
 assert 'cancelUniqueWork(uniqueName)' in life_reminders
 assert 'setInitialDelay(delay, TimeUnit.MILLISECONDS)' in life_reminders
 assert 'System.currentTimeMillis() < dueAt' in life_reminders
+assert 'PREFERENCE_REPEAT_HOURS' in life_reminders
+assert 'PeriodicWorkRequestBuilder<ManaLifeReminderWorker>(repeatHours, TimeUnit.HOURS)' in life_reminders
 assert 'POST_NOTIFICATIONS' in life_reminders
 assert 'EncryptedFileManaLifeTaskStore' in life_reminders
 assert 'EncryptedFileManaDiaryStore(file, ManaAndroidKeyProvider(), "mana.life.v1")' in life_reminders
@@ -178,6 +180,9 @@ assert 'android.permission.POST_NOTIFICATIONS' in manifest
 assert 'androidx.work:work-runtime-ktx:2.10.1' in app_gradle
 assert 'DatePickerDialog' in activity and 'TimePickerDialog' in activity
 assert 'notificationsPermissionRequestCode' in activity
+assert 'Повторять напоминание' in activity
+assert 'ManaEngineProcessOwner.refreshLifeReminders()' in activity
+assert 'fun refreshLifeReminders()' in process_owner
 assert 'по отдельному подтверждённому плану' in activity
 assert 'android:name=".ManaEngineService"' in manifest
 service_tag = manifest.split('android:name=".ManaEngineService"', 1)[1].split(">", 1)[0]
@@ -187,4 +192,4 @@ assert 'android:exported="false"' in service_tag, "MANA Engine Binder service mu
 for forbidden in ("Runtime.getRuntime().exec", "ProcessBuilder(", "su -c", "setenforce", "mount -o"):
     assert forbidden not in runtime and forbidden not in android, f"Forbidden command execution pattern: {forbidden}"
 
-print(f"Validated {len(required_ids)} registered capabilities, Android grant probes, Shogun owner review UI, encrypted Life Manager search/create/update/completion, WorkManager reminders and fail-closed dispatch.")
+print(f"Validated {len(required_ids)} registered capabilities, Android grant probes, Shogun owner review UI, encrypted Life Manager search/create/update/completion, configurable recurring WorkManager reminders and fail-closed dispatch.")
