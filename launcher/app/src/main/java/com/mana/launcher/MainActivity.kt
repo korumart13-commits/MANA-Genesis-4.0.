@@ -1032,6 +1032,12 @@ class MainActivity : Activity() {
         addDashboardCard("MANA App Update", "Проверить локальный APK, package ID, версию, SHA-256 и подпись перед стандартной установкой.", "Проверить обновление") {
             startActivity(Intent(this, ManaAppUpdateActivity::class.java))
         }
+        addDashboardCard("Диагностика MANA", "Фактические статусы Engine, GGUF, голоса, 3D-ресурсов, ролей и модулей; ручной inference test.", "Открыть отчёт") {
+            startActivity(Intent(this, ManaDiagnosticsActivity::class.java))
+        }
+        addDashboardCard("MANA Recovery Hub", "Диагностика приложения и безопасные переходы к штатным инструментам восстановления Android.", "Открыть восстановление") {
+            startActivity(Intent(this, ManaRecoveryHubActivity::class.java))
+        }
         addDashboardCard("Системные настройки телефона", "Открывает штатные настройки Android; MANA не подменяет системные переключатели.", "Открыть Android") {
             startActivity(Intent(Settings.ACTION_SETTINGS))
         }
@@ -1115,6 +1121,12 @@ class MainActivity : Activity() {
         }
         addDashboardCard("MANA App Update", "Проверка сертификата подписи, versionCode и целостности APK; установка только через Android.", "Открыть обновление") {
             startActivity(Intent(this, ManaAppUpdateActivity::class.java))
+        }
+        addDashboardCard("Диагностика MANA", "Состояние локального Engine, модели, голоса, аватара, Android-ролей и Game Intelligence.", "Открыть диагностику") {
+            startActivity(Intent(this, ManaDiagnosticsActivity::class.java))
+        }
+        addDashboardCard("Центр восстановления", "Проверки MANA и безопасные настройки восстановления устройства.", "Открыть Recovery") {
+            startActivity(Intent(this, ManaRecoveryHubActivity::class.java))
         }
         content.addView(label("Некоторые возможности требуют разрешений, подключения или ещё находятся в разработке. MANA не будет показывать их как готовые, пока это не подтверждено тестами.", 11, muted, false).apply {
             setPadding(0, dp(12), 0, dp(18))
