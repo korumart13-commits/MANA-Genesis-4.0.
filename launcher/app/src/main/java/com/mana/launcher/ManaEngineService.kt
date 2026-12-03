@@ -21,7 +21,7 @@ import com.mana.brain.ManaPlannerRequest
 class ManaEngineService : Service() {
     inner class LocalBinder : Binder() {
         fun isInitialized(): Boolean = ManaEngineProcessOwner.isPrepared() && ManaEngineProcessOwner.isInstalled()
-        fun isReady(): Boolean = ManaEngineProcessOwner.isRunning()
+        fun isReady(): Boolean = ManaEngineProcessOwner.isRunning()\n        fun parallelismStatus(): com.mana.os.core.ManaParallelismDecision? =\n            ManaEngineProcessOwner.engineRuntime()?.currentParallelismDecision()
         fun capabilitySnapshot(): List<ManaCapabilityStatus> = capabilityRuntime.snapshot()
         suspend fun createTaskPlan(
             task: String,
