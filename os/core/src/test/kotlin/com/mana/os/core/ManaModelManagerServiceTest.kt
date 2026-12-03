@@ -49,6 +49,26 @@ class ManaModelManagerServiceTest {
         dir.deleteRecursively()
     }
 
+
+    @Test fun installsVerifiedGgufArtifactForNativeRuntime() {
+        val dir = Files.createTempDirectory("mana-model-gguf").toFile()
+        val bytes = "verified gguf test payload".toByteArray()
+        val artifact = ManaModelArtifact(
+            "native-gguf",
+            "mana-native-test.gguf",
+            bytes.size.toLong(),
+            hash(bytes),
+            "Apache-2.0",
+            true
+        )
+        val result = ManaModelManagerService(dir, 0).install(artifact, ByteArrayInputStream(bytes))
+        assertTrue(result.modelFile.isFile)
+        assertTrue(result.modelFile.name.endsWith(".gguf"))
+        assertEquals(hash(bytes), result.sha256)
+        assertTrue(File(dir, "native-gguf.metadata").isFile)
+        dir.deleteRecursively()
+    }
+
     @Test fun rejectsUnsafeFileNameAndOversizedStream() {
         assertFailsWith<IllegalArgumentException> {
             ManaModelArtifact("bad-model", "../escape.litertlm", 1, "0".repeat(64), "license", true)
