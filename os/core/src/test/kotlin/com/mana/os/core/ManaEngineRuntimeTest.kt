@@ -1,11 +1,9 @@
 package com.mana.os.core
 
+import kotlinx.coroutines.runBlocking
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
-import kotlin.coroutines.Continuation
-import kotlin.coroutines.EmptyCoroutineContext
-import kotlin.coroutines.startCoroutine
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -39,14 +37,7 @@ class ManaEngineRuntimeTest {
         val worldStore: WorldStore
     )
 
-    private fun <T> runSuspend(block: suspend () -> T): T {
-        var result: Result<T>? = null
-        block.startCoroutine(object : Continuation<T> {
-            override val context = EmptyCoroutineContext
-            override fun resumeWith(value: Result<T>) { result = value }
-        })
-        return result?.getOrThrow() ?: error("Suspending test operation did not complete synchronously")
-    }
+    private fun <T> runSuspend(block: suspend () -> T): T = runBlocking { block() }
 
     private fun fixture(reasoner: FakeReasoner): Fixture {
         val system = ManaSystemCore(DeviceFacts("RMX5566RU", "bengal", 36, "5.15.197", "arm64-v8a"))
