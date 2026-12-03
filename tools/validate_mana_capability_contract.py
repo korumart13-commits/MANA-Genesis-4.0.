@@ -9,6 +9,9 @@ android = (ROOT / "launcher/app/src/main/java/com/mana/launcher/AndroidManaCapab
 runtime = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaCapabilityRuntime.kt").read_text()
 service = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaEngineService.kt").read_text()
 diagnostics = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaSystemStatusActivity.kt").read_text()
+activity = (ROOT / "launcher/app/src/main/java/com/mana/launcher/MainActivity.kt").read_text()
+engine_runtime = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaEngineAndroidRuntime.kt").read_text()
+manifest = (ROOT / "launcher/app/src/main/AndroidManifest.xml").read_text()
 
 required_ids = {
     "mana.capabilities.inspect",
@@ -52,8 +55,32 @@ assert "ManaCapabilityProbe(" in runtime
 assert "capabilitySnapshot(): List<ManaCapabilityStatus>" in service
 assert "ManaCapabilityRuntime(this).snapshot()" in diagnostics
 assert "status.availability" in diagnostics
+# Shogun owner review UI must expose the exact plan before an explicit one-time approval.
+for required in (
+    'addDashboardCard("Подтверждение действий Shogun"',
+    "private fun showShogunApprovalScreen()",
+    "private fun renderShogunApprovalRequest(",
+    "request.fingerprint",
+    "step.toolId",
+    "step.input",
+    "step.dependsOn",
+    '.setPositiveButton("Подтверждаю")',
+    "executeShogunApproval(request, status)",
+    "private fun declineShogunApproval(",
+):
+    assert required in activity, f"Shogun owner review UI is missing: {required}"
+assert "runBlocking { binder.prepareBrainPlannedTask(text) }" in activity
+assert "runBlocking { binder.approveAndExecuteBrainPlannedTask(request.approvalId, true) }" in activity
+assert "return runtime.prepareDecomposedTask(objective, decomposer)" in engine_runtime
+assert "return runtime.approveAndExecutePlan(approvalId, ownerConfirmed)" in engine_runtime
+assert "suspend fun prepareBrainPlannedTask(" in service
+assert "suspend fun approveAndExecuteBrainPlannedTask(" in service
+assert 'android:name=".ManaEngineService"' in manifest
+service_tag = manifest.split('android:name=".ManaEngineService"', 1)[1].split(">", 1)[0]
+assert 'android:exported="false"' in service_tag, "MANA Engine Binder service must remain non-exported"
+
 # A read-only probe must not introduce shell, root, or hidden privilege execution.
 for forbidden in ("Runtime.getRuntime().exec", "ProcessBuilder(", "su -c", "setenforce", "mount -o"):
     assert forbidden not in runtime and forbidden not in android, f"Forbidden command execution pattern: {forbidden}"
 
-print(f"Validated {len(required_ids)} registered capabilities, Android grant probes, Binder exposure, and fail-closed dispatch.")
+print(f"Validated {len(required_ids)} registered capabilities, Android grant probes, Shogun owner review UI and fail-closed dispatch.")
