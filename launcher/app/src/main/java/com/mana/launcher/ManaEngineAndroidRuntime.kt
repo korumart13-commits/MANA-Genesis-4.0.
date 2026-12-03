@@ -90,6 +90,9 @@ class ManaEngineAndroidRuntime(
         // No personal memory, network, file writes, or system mutation is exposed here.
         security.grant(SecurityGrant(SecurityCapability("owner", "system.status", SecurityAction.READ)))
         security.grant(SecurityGrant(SecurityCapability("owner", "device.capabilities", SecurityAction.READ)))
+        // Personal memory remains read-only and can only be accessed through a reviewed Shogun plan.
+        security.grant(SecurityGrant(SecurityCapability("owner", "memory.read", SecurityAction.READ)))
+        hydra.register(ManaMemorySearchHydraTool(memory))
         hydra.register(object : ManaHydraTool {
             override val id = "system.status"
             override val capability = SecurityCapability("owner", "system.status", SecurityAction.READ)
@@ -177,6 +180,7 @@ class ManaEngineAndroidRuntime(
             val description = when (id) {
                 "system.status" -> "Read-only current MANA Engine phase and Microworld status; input must be empty"
                 "device.capabilities" -> "Read-only Android API, product, ABI and processor information; input must be empty"
+                "memory.search" -> "Read-only search of the owner local encrypted memory; PERSONAL data; input is a short search query"
                 else -> "Registered MANA capability: $id"
             }
             ShogunToolDescriptor(id, description)
