@@ -317,6 +317,13 @@ jobs:
               exit 1
             fi
           done
+          # The native MANA Engine library must be inside BOTH APK variants, not just
+          # compiled by the standalone CMake workflow. Verify device + emulator ABIs.
+          for CANDIDATE in "$APK" "$DEBUG_APK"; do
+            APK_FILES="$(unzip -Z1 "$CANDIDATE")"
+            grep -qx 'lib/arm64-v8a/libmana_llama_jni.so' <<< "$APK_FILES"
+            grep -qx 'lib/x86_64/libmana_llama_jni.so' <<< "$APK_FILES"
+          done
           sha256sum "$APK" > app/build/outputs/apk/release/SHA256SUMS.txt
       # Legacy multi-gigabyte Gemma/Ω packaging is intentionally excluded from the current release lane.
       # The current owner-approved scope ships the app prototype and source bundle separately; local model adapters remain optional.
