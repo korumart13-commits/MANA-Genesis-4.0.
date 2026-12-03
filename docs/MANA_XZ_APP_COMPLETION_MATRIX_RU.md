@@ -1,0 +1,118 @@
+# MANA XZ — карта готовности пользовательского приложения
+
+Дата ревизии: 2026-12-04  
+Рабочая ветка: `chatgpt/mana-local-model-one-tap-20261204`  
+PR: #48 — локальный движок, универсальная настройка, телефонные роли и безопасное обновление APK.
+
+Документ охватывает **только Android-приложение MANA XZ**. AOSP, системный UI, системные службы, ядро, прошивка, OTA и recovery image вынесены в отдельный будущий этап.
+
+## Как читать статусы
+
+- **SOURCE** — код/ресурс существует.
+- **UNIT/CI** — автоматические тесты исходников прошли.
+- **APK** — Gradle собрал APK.
+- **EMULATOR** — проверено на Android emulator.
+- **DEVICE** — проверено на физическом телефоне.
+- **PARTIAL** — работает только ограниченная часть заявленной функции.
+- **BLOCKED** — обычному Android APK недоступно или требуется отдельная системная интеграция.
+- **NOT IMPLEMENTED** — рабочей реализации пока нет.
+
+Наличие экрана, модели, зависимости или исходника само по себе не означает runtime-ready.
+
+## 1. Базовое приложение, лаунчер и first-run
+
+| Область | Реализация | Статус и оставшаяся проверка |
+|---|---|---|
+| Единый UI MANA XZ | `MainActivity.kt`, фирменная тема/ресурсы | SOURCE; проверить макеты и поведение на разных размерах экранов DEVICE |
+| Launcher / список приложений | `MainActivity.kt`, Android Launcher queries | SOURCE; проверить запуск/возврат системных приложений OEM DEVICE |
+| Каталог функций и Settings | `MainActivity.kt`, отдельные Activities | SOURCE; аудит всех карточек и обработчиков клика |
+| Универсальный first-run | `ManaOneTapSetupCoordinator.kt`, `ManaAndroidBaseSupport.kt` | Android 10+ / arm64-v8a и x86_64; новые unit/source tests ожидают CI |
+| Приоритетная квалификация realme | профиль RMX5566 / Android 16 | Отдельный профиль, а не gate для запуска приложения; DEVICE ещё нужен |
+| Background supervisor | WorkManager и Genesis First Boot | SOURCE; Android/OEM может откладывать работу, требуется DEVICE |
+| Settings / Control Center | `ManaControlCenterActivity.kt`, Settings handoffs | PARTIAL: использует штатные панели Android, не подменяет системные переключатели |
+
+## 2. MANA Brain, Engine и память
+
+| Область | Реализация | Статус и оставшаяся проверка |
+|---|---|---|
+| Brain / provider router | `ManaBrainBridge.kt`, `ManaEngineAndroidRuntime.kt` | SOURCE + тесты Brain/Core; итоговый CI текущей ветки ожидается |
+| Engine service lifecycle | `ManaEngineService.kt`, `ManaEngineProcessOwner.kt` | SOURCE; отдельная app-level служба и Binder |
+| Binder guard | `ManaEngineBridgeService.kt`, `ManaBinderCallerGuard.kt` | SOURCE + instrumentation contract; физический запуск не проверен |
+| Encrypted Memory | `ManaMemoryService`, Android Keystore store | SOURCE; требуется тест полного цикла на устройстве |
+| Diary | `ManaDiaryService`, отдельный encrypted store | SOURCE + JVM тесты; DEVICE pending |
+| Planner / Shogun | планы, одноразовое подтверждение, отдельное хранилище | SOURCE; часть инструментов Shogun остаётся read-only |
+| Life Manager | зашифрованные задачи и WorkManager reminders | SOURCE; OEM battery/background поведение требует DEVICE |
+| Genesis Recovery / checkpoints | контрольные снимки, сохранение повреждённого checkpoint | SOURCE + тесты восстановления; DEVICE pending |
+
+## 3. Локальный ИИ и голос
+
+| Область | Реализация | Статус и оставшаяся проверка |
+|---|---|---|
+| llama.cpp JNI | `os/native/llama-jni`, Gradle externalNativeBuild | На родительской ревизии JNI собран для arm64-v8a/x86_64; новая ветка повторно собирается |
+| GGUF storage | `ManaGgufModelStore.kt`, `ManaModelManagerService` | SOURCE: приватное хранилище, размер, свободное место, SHA-256, staged/atomic install |
+| Qwen3 starter model | owner-confirmed download, pinned SHA-256, HTTPS, Qwen ChatML | SOURCE + тесты; новый CI и модельный runtime требуют подтверждения |
+| Local Brain inference | `ManaLlamaCppInferenceProvider.kt` | Не считать готовым, пока тестовый prompt не вернул ответ на физическом устройстве |
+| Облачные провайдеры | Gateway и отдельное согласие на запрос | Опционально; ключи вводит владелец, личная память не отправляется по умолчанию |
+| Offline Russian TTS | pinned Piper/sherpa-onnx voice assets | SOURCE и checksum сборки; реальное воспроизведение/нагрузка на RMX pending |
+| Speech recognition | Android on-device SpeechRecognizer | PARTIAL: зависит от локальных speech services/voice packs прошивки и разрешения микрофона |
+| Floating 3D avatar | SceneView/Filament overlay service | SOURCE; overlay permission и реальный рендер/анимации на RMX требуют DEVICE |
+| Avatar Studio | glTF wardrobe/accessory selection and animations | glTF source validation; полное качество рендера и animation lifecycle требуют DEVICE |
+
+## 4. Пользовательские модули
+
+| Модуль | Что реально делает сейчас | Что не считать готовым |
+|---|---|---|
+| Contact Intelligence | Локальный поиск контакта по номеру | Не передаёт контакты в сеть; требует READ_CONTACTS |
+| Smart Receptionist | Android CallScreeningService: пропускает вызов и может показать уведомление о неизвестном номере | Не отвечает, не задерживает, не записывает и не создаёт transcript/summary |
+| Adaptive Learning | Планируемый/разрешённый локальный сбор знаний через настроенный провайдер | Нельзя отправлять личную память автоматически |
+| Future Updates | Сохранение идей и изменение статусов этапов | Не собирает/устанавливает собственный код автоматически |
+| Engineering Lab | Диагностика, CI/репозиторий workflow и owner-gated инженерные сценарии | Полный автономный patch→review→apply→rollback release loop ещё не закрыт |
+| Game Intelligence | Определение foreground game package и базовый мониторинг с Usage Access | Нет универсального чтения экрана, ввода команд или управления игрой |
+| Minecraft Companion | Bedrock Behavior Pack как отдельный игровой артефакт | Android↔Minecraft live bridge/import UX не реализован |
+| Devices / wearables | Показ уже сопряжённых Bluetooth устройств; переход к системным настройкам | Универсальный watch/earbud/car control и pairing из MANA не реализованы |
+| Vehicle Recovery | Безопасные Bluetooth/settings подсказки | OBD-II диагностики и ECU операций нет |
+| Connectivity Recovery | Переход к штатным Wi-Fi/mobile/Bluetooth settings | Сброс сетей не автоматизируется |
+| System Recovery | Диагностика MANA и безопасные Settings handoffs | Factory reset/root/flash/OS partition recovery не выполняется |
+| Wallpaper Studio | Процедурные локальные lock-screen wallpapers и WorkManager rotation | Это не нейросетевая генерация изображения |
+| Document Storage | Выбор папки SAF, поиск кандидатов, quarantine verified copy | Не удаляет исходники и не сканирует весь телефон |
+
+## 5. MANA Shield и App Update Manager
+
+### MANA Shield
+`ManaShieldActivity.kt` добавляет read-only baseline posture report: security patch, ABI, lockscreen state, app signer SHA-256, debug/backup flags, install source и app permissions. Отчёт можно скопировать.
+
+Ограничения: это не антивирус, не exploit detector и не IOC/spyware scanner; обычное приложение не может доказать отсутствие Pegasus/unknown spyware или проверять память всех других процессов.
+
+### App Update Manager
+`ManaAppUpdateActivity.kt` добавляет локальную проверку выбранного APK:
+- package ID должен совпасть с установленной MANA;
+- versionCode должен быть выше;
+- signer SHA-256 должен совпасть с установленной подписью;
+- файл копируется в приватное staging, SHA-256 повторно проверяется прямо перед установщиком;
+- установка передаётся только штатному Android Package Installer после действия владельца.
+
+Оставшиеся release gates: постоянный production signing key, подписанный release artifact, in-place update с реальной установленной сборки, post-update health checks и rollback. Временный debug certificate нельзя считать стабильным каналом обновления.
+
+## 6. Отдельно исключено из этапа приложения
+
+В рамках этой задачи не строятся и не прошиваются:
+- AOSP/Soong product image, системный UI/Quick Settings на уровне ОС;
+- privileged platform Brain service, системная SELinux policy и platform signing;
+- kernel/device tree/vendor blobs/VINTF/HAL для RMX5566RU;
+- boot/recovery images, OTA и rollback системных разделов.
+
+Эти задачи начнутся после закрытия app-level Definition of Done и проверки совместимого release APK.
+
+## 7. Итоговый Definition of Done приложения
+
+Не объявлять приложение полностью готовым, пока не выполнено:
+
+1. CI проходит на текущем PR: validator, Brain/Core, app unit tests, Android compile/release package, JNI ABI checks.
+2. API 29/33/36 emulator install/launch и instrumentation проходят на точном финальном commit.
+3. APK имеет стабильную release подпись, SHA-256, version, package identity и полный отчёт сборки.
+4. На реальном RMX5566 проверены first-run, avatar rendering/animations, offline TTS/STT, permissions, background work и encrypted memory recovery.
+5. Импортирована/загружена совместимая GGUF и получен реальный ответ MANA Brain локально; измерены RAM, latency, CPU, temperature, battery.
+6. Все неготовые modules явно помечены PARTIAL/BLOCKED/NOT IMPLEMENTED; нет фиктивных кнопок.
+7. App Update Manager проверен на совместимом сертификате, обновлении поверх существующей установки и безопасном отказе при mismatch.
+8. Ключевые функции приложения имеют runtime evidence; прошивка и ОС остаются отдельным будущим этапом.
+
