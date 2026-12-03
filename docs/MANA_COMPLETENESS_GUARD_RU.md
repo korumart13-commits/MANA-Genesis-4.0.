@@ -259,7 +259,7 @@
 
 ## Дополнение: безопасное чтение Life Manager через Shogun (2026-12-03)
 
-- В Android process owner подключён отдельный ManaLifeManagerService с хранилищем mana/life-tasks.bin и отдельным Android Keystore alias mana.life.tasks.v1; файл и ключ отделены от дневника и памяти.
+- В Android process owner подключён единый ManaLifeManagerService, который совместно используют экран приложения и Shogun с хранилищем mana/life.bin и отдельным Android Keystore alias mana.life.v1; файл и ключ отделены от дневника и памяти.
 - В Android runtime зарегистрирован life.tasks.search с отдельным grant life.tasks.read/READ.
 - Инструмент показывает только незавершённые задачи, фильтрует их по короткому запросу и ограничивает выдачу пятью результатами/3500 символами.
 - Чувствительность инструмента — PERSONAL; чтение возможно только в плане Shogun после явного одноразового подтверждения владельца.
