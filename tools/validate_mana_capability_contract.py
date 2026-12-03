@@ -24,6 +24,9 @@ life_complete_tool = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaL
 life_complete_test = (ROOT / "launcher/app/src/test/java/com/mana/launcher/ManaLifeTaskCompleteHydraToolTest.kt").read_text()
 life_create_tool = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaLifeTaskCreateHydraTool.kt").read_text()
 life_create_test = (ROOT / "launcher/app/src/test/java/com/mana/launcher/ManaLifeTaskCreateHydraToolTest.kt").read_text()
+life_update_tool = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaLifeTaskUpdateHydraTool.kt").read_text()
+life_update_test = (ROOT / "launcher/app/src/test/java/com/mana/launcher/ManaLifeTaskUpdateHydraToolTest.kt").read_text()
+life_services = (ROOT / "os/core/src/main/kotlin/com/mana/os/core/ManaPersonalServices.kt").read_text()
 process_owner = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaEngineProcessOwner.kt").read_text()
 
 required_ids = {
@@ -142,6 +145,16 @@ assert 'Only title and dueAt are accepted' in life_create_tool
 assert 'life.tasks.create' in life_create_test
 assert 'ManaLifeTaskCreateHydraTool(lifeManager)' in engine_runtime
 assert '"life.tasks.create" ->' in engine_runtime
+assert 'override val id: String = "life.tasks.update"' in life_update_tool
+assert 'SecurityCapability("owner", "life.tasks.write", SecurityAction.WRITE)' in life_update_tool
+assert 'override val parallelSafe: Boolean = false' in life_update_tool
+assert 'At least one of title or dueAt must be supplied' in life_update_tool
+assert 'Only taskId, title and dueAt are accepted' in life_update_tool
+assert 'approvedByUser = true' in life_update_tool
+assert 'fun update(' in life_services and 'Explicit owner approval is required to edit a task' in life_services
+assert 'life.tasks.update' in life_update_test
+assert 'ManaLifeTaskUpdateHydraTool(lifeManager)' in engine_runtime
+assert '"life.tasks.update" ->' in engine_runtime
 assert 'по отдельному подтверждённому плану' in activity
 assert 'android:name=".ManaEngineService"' in manifest
 service_tag = manifest.split('android:name=".ManaEngineService"', 1)[1].split(">", 1)[0]
@@ -151,4 +164,4 @@ assert 'android:exported="false"' in service_tag, "MANA Engine Binder service mu
 for forbidden in ("Runtime.getRuntime().exec", "ProcessBuilder(", "su -c", "setenforce", "mount -o"):
     assert forbidden not in runtime and forbidden not in android, f"Forbidden command execution pattern: {forbidden}"
 
-print(f"Validated {len(required_ids)} registered capabilities, Android grant probes, Shogun owner review UI, encrypted Life Manager search/create/completion and fail-closed dispatch.")
+print(f"Validated {len(required_ids)} registered capabilities, Android grant probes, Shogun owner review UI, encrypted Life Manager search/create/update/completion and fail-closed dispatch.")
