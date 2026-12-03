@@ -1695,7 +1695,7 @@ class MainActivity : Activity() {
         search.setText("")
         content.removeAllViews()
         content.addView(label("MANA LIFE MANAGER", 23, textColor, true))
-        content.addView(label("Локальные задачи хранятся в зашифрованном файле. Завершение задачи требует нажатия владельца.", 12, muted, false))
+        content.addView(label("Задачи зашифрованы. Напоминания повторяются каждые 24 часа после срока до завершения задачи; Android может задерживать уведомления.", 12, muted, false))
         val input = EditText(this).apply {
             hint = "Новая задача"
             setTextColor(textColor)
