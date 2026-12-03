@@ -210,7 +210,7 @@ object ManaEngineProcessOwner {
             val lifeManagerService = try {
                 ManaLifeManagerService(
                     EncryptedFileManaLifeTaskStore(
-                        EncryptedFileManaDiaryStore(lifeTasksFile, keyProvider, "mana.life.tasks.v1")
+                        EncryptedFileManaDiaryStore(lifeTasksFile, keyProvider, "mana.life.v1")
                     )
                 )
             } catch (error: Exception) {
@@ -270,6 +270,7 @@ object ManaEngineProcessOwner {
     fun brainBridge(): ManaBrainBridge? = brain
     fun localModelRuntime(): LocalModelRuntime? = inference
     fun memoryService(): ManaMemoryService? = memory
+    fun lifeManagerService(): ManaLifeManagerService? = lifeManager
     fun cloudGateway(): ManaCloudGateway? = cloud
     fun yandexProvider(): ManaYandexAiStudioProvider? = yandex
     fun taskPlanner(): ManaTaskPlanner? = planner
