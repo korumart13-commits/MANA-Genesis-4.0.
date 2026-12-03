@@ -1759,6 +1759,12 @@ class MainActivity : Activity() {
                     background = rounded(panelRaised, 12)
                 }
                 item.addView(label(if (task.completed) "✓ ${task.title}" else task.title, 13, textColor, true))
+                task.dueAt?.let { due ->
+                    item.addView(label(
+                        "Срок: " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date.from(due)),
+                        11, muted, false
+                    ))
+                }
                 if (!task.completed) {
                     item.addView(action("Отметить выполненной") {
                         try {
