@@ -57,7 +57,6 @@ import java.util.zip.ZipInputStream
 import kotlin.math.max
 import com.mana.os.core.EncryptedFileManaDiaryStore
 import com.mana.os.core.ManaDiaryService
-import com.mana.os.core.EncryptedFileManaLifeTaskStore
 import com.mana.os.core.ManaLifeManagerService
 import com.mana.os.core.EncryptedFileManaMemoryStore
 import com.mana.os.core.ManaMemoryService
