@@ -258,6 +258,19 @@ assert "binder.think(" in activity
 
 # Text/voice commands must invoke real actions and leave visible error state, not just show a spinner.
 assert 'action("➤") { sendToLocalModel() }' in activity
+assert "private fun executeSimpleLauncherCommand(prompt: String): Boolean" in activity
+assert "if (executeSimpleLauncherCommand(prompt)) return" in activity
+for local_command in (
+    '"покажи приложения"',
+    '"открой модули"',
+    '"открой настройки mana"',
+    '"открой дневник"',
+    '"открой память"',
+    '"открой задачи"',
+    '"открой планировщик"',
+    '"открой приложение "',
+):
+    assert local_command in activity, f"Allowlisted launcher command missing: {local_command}"
 assert 'action("🎙") { startAvatarVoiceCommand() }' in activity
 assert "if (inferenceInProgress)" in activity
 assert "binder.engineStatus()" in activity
