@@ -113,8 +113,7 @@ class ManaEngineAndroidRuntime(
         hydra.register(ManaModuleCatalogHydraTool())
         hydra.register(ManaModuleStatusHydraTool(::moduleRuntimeStatus))
         hydra.register(ManaLocalInferenceHydraTool { prompt ->
-            val response = brain.respondDetailed(prompt, allowCloud = false, sensitive = true)
-            response.text to response.local
+            brain.probeLocalProvider("mana-llama-cpp-local", prompt) to true
         })
         hydra.register(ManaModuleOpenHydraTool(::openMANAFeatureScreen))
         hydra.register(object : ManaHydraTool {
