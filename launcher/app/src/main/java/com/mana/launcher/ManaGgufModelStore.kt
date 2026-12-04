@@ -12,6 +12,7 @@ import javax.net.ssl.HttpsURLConnection
 import java.security.MessageDigest
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.util.zip.ZipInputStream
 
 /**
  * Private, checksum-verified library of owner-approved GGUF models.
@@ -243,6 +244,132 @@ class ManaGgufModelStore(context: Context) {
         return ActiveModel(file, bytes, sha256.lowercase(), licenseId, modelId)
     }
 
+    /**
+     * Imports the offline MANA-XZ-FULL-ENGINE ZIP. GGUF entries are streamed directly
+     * from the ZIP into the atomic model installer, so no second 2.1-GB staging copy
+     * is created. Only the two pinned model paths are accepted.
+     */
+    fun importFullEngineBundle(
+        uri: Uri,
+        ownerAcceptedGemmaTerms: Boolean,
+        ownerAcceptedQwenLicense: Boolean,
+        onStage: (modelName: String, installedBytes: Long) -> Unit = { _, _ -> }
+    ): List<ActiveModel> {
+        require(ownerAcceptedGemmaTerms && ownerAcceptedQwenLicense) {
+            "Both model licenses must be accepted before importing the full engine bundle."
+        }
+        val installed = linkedMapOf<String, ActiveModel>()
+        var manifestSeen = false
+        var gemmaTermsSeen = false
+        var apacheLicenseSeen = false
+        val source = appContext.contentResolver.openInputStream(uri)
+            ?: error("Android could not open the selected MANA engine bundle.")
+        ZipInputStream(source).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                require(!entry.name.startsWith("/") && !entry.name.contains("../") && !entry.name.contains("\\\\")) {
+                    "Unsafe path in MANA engine bundle."
+                }
+                when (entry.name) {
+                    "models/gemma-3-1b-it-Q4_K_M.gguf" -> {
+                        require(GEMMA3_MODEL_ID !in installed) { "Duplicate Gemma 3 entry in engine bundle." }
+                        val bytes = entry.size
+                        require(bytes in MIN_GEMMA3_MODEL_BYTES..MAX_GEMMA3_MODEL_BYTES) {
+                            "Gemma 3 entry has an unexpected uncompressed size: $bytes"
+                        }
+                        val artifact = ManaModelArtifact(
+                            id = GEMMA3_MODEL_ID,
+                            fileName = "mana-${GEMMA3_MODEL_SHA256.take(16)}.gguf",
+                            expectedBytes = bytes,
+                            expectedSha256 = GEMMA3_MODEL_SHA256,
+                            licenseId = GEMMA3_LICENSE_ID,
+                            licenseAccepted = true,
+                            maxBytes = MAX_GEMMA3_MODEL_BYTES
+                        )
+                        manager.install(artifact, nonClosingEntryStream(zip))
+                        installed[GEMMA3_MODEL_ID] = modelById(GEMMA3_MODEL_ID)
+                            ?: error("Gemma 3 model metadata did not pass validation.")
+                        runCatching { onStage(RECOMMENDED_GEMMA3_NAME, bytes) }
+                    }
+                    "models/Qwen3-1.7B-Q4_K_M.gguf" -> {
+                        require(QWEN3_MODEL_ID !in installed) { "Duplicate Qwen3 entry in engine bundle." }
+                        val bytes = entry.size
+                        require(bytes in MIN_RECOMMENDED_MODEL_BYTES..MAX_RECOMMENDED_MODEL_BYTES) {
+                            "Qwen3 entry has an unexpected uncompressed size: $bytes"
+                        }
+                        val artifact = ManaModelArtifact(
+                            id = QWEN3_MODEL_ID,
+                            fileName = "mana-${RECOMMENDED_MODEL_SHA256.take(16)}.gguf",
+                            expectedBytes = bytes,
+                            expectedSha256 = RECOMMENDED_MODEL_SHA256,
+                            licenseId = "Apache-2.0",
+                            licenseAccepted = true,
+                            maxBytes = MAX_RECOMMENDED_MODEL_BYTES
+                        )
+                        manager.install(artifact, nonClosingEntryStream(zip))
+                        installed[QWEN3_MODEL_ID] = modelById(QWEN3_MODEL_ID)
+                            ?: error("Qwen3 model metadata did not pass validation.")
+                        runCatching { onStage(RECOMMENDED_MODEL_NAME, bytes) }
+                    }
+                    "BUNDLE_MANIFEST.json" -> {
+                        require(entry.size in 1..64_000) { "Invalid engine bundle manifest size." }
+                        manifestSeen = readSmallEntry(zip, 64_000).contains("MANA-XZ-FULL-ENGINE")
+                    }
+                    "licenses/GEMMA_TERMS_OF_USE.md" -> {
+                        require(entry.size in 1..256_000) { "Invalid Gemma terms file size." }
+                        gemmaTermsSeen = readSmallEntry(zip, 256_000).contains("Gemma Terms of Use")
+                    }
+                    "licenses/APACHE-2.0.txt" -> {
+                        require(entry.size in 1..64_000) { "Invalid Apache license file size." }
+                        apacheLicenseSeen = readSmallEntry(zip, 64_000).contains("Apache License")
+                    }
+                    "licenses/GEMMA_NOTICE.txt", "README_INSTALL_RU.md", "SHA256SUMS.txt",
+                    "app/MANA-XZ-debug.apk" -> skipEntry(zip, entry.size, MAX_BUNDLE_METADATA_BYTES)
+                    else -> throw IllegalArgumentException("Unrecognized entry in MANA engine bundle: ${entry.name}")
+                }
+                zip.closeEntry()
+            }
+        }
+        require(manifestSeen) { "MANA engine bundle manifest is missing or invalid." }
+        require(gemmaTermsSeen && apacheLicenseSeen) { "Required model license documents are missing." }
+        require(GEMMA3_MODEL_ID in installed && QWEN3_MODEL_ID in installed) {
+            "The complete engine bundle must contain both Gemma 3 and Qwen3 model weights."
+        }
+        activateModel(GEMMA3_MODEL_ID)
+        return installedModels()
+    }
+
+    private fun nonClosingEntryStream(zip: ZipInputStream): FilterInputStream =
+        object : FilterInputStream(zip) {
+            override fun close() = Unit
+        }
+
+    private fun readSmallEntry(zip: ZipInputStream, maximumBytes: Long): String {
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(4096)
+        var copied = 0L
+        while (true) {
+            val count = zip.read(buffer)
+            if (count < 0) break
+            copied += count
+            require(copied <= maximumBytes) { "MANA engine bundle metadata entry exceeded its size limit." }
+            output.write(buffer, 0, count)
+        }
+        return output.toString(Charsets.UTF_8.name())
+    }
+
+    private fun skipEntry(zip: ZipInputStream, declaredBytes: Long, maximumBytes: Long) {
+        require(declaredBytes in 0..maximumBytes) { "Unexpected metadata entry size in MANA engine bundle." }
+        var copied = 0L
+        val buffer = ByteArray(8192)
+        while (true) {
+            val count = zip.read(buffer)
+            if (count < 0) break
+            copied += count
+            require(copied <= maximumBytes) { "MANA engine bundle metadata entry exceeded its size limit." }
+        }
+    }
+
     /** Metadata/length lookup suitable for UI and availability probes; no full re-hash. */
     fun activeModel(): ActiveModel? {
         val id = if (activePointer.isFile) {
@@ -309,6 +436,7 @@ class ManaGgufModelStore(context: Context) {
         private const val MAX_RECOMMENDED_MODEL_BYTES = 1_500_000_000L
         private const val MIN_GEMMA3_MODEL_BYTES = 750_000_000L
         private const val MAX_GEMMA3_MODEL_BYTES = 900_000_000L
+        private const val MAX_BUNDLE_METADATA_BYTES = 512_000L
         private val SHA256_PATTERN = Regex("[a-fA-F0-9]{64}")
         private val MODEL_FILE_PATTERN = Regex("mana-[a-f0-9]{16}\.gguf")
         private val MODEL_ID_PATTERN = Regex("[a-zA-Z0-9][a-zA-Z0-9._-]{1,63}")
