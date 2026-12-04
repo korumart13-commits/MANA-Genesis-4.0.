@@ -28,6 +28,8 @@ for token in (
     '_external_animation_persistent', '_reaction_time_remaining > 0.0',
     '_listening_active', '_thinking_active', '_refresh_external_animation()',
     'if _listening_active or _thinking_active:',
+    'const REQUIRED_ANIMATIONS := [', 'has_animation(clip_name)',
+    'push_error("MANA glTF is missing its AnimationPlayer:',
 ):
     assert token in companion, f"Autonomy/reaction behavior missing: {token}"
 
