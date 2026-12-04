@@ -13,6 +13,17 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class ManaAvatarPreviewActivitySmokeTest {
+    @Test fun avatarExpressionsResolveToTheSameAnimationAcrossAllViews() {
+        assertEquals("Idle", ManaAvatarState.animationFor(speaking = false, expression = 0))
+        assertEquals("Happy", ManaAvatarState.animationFor(speaking = false, expression = 1))
+        assertEquals("Playful", ManaAvatarState.animationFor(speaking = false, expression = 2))
+        assertEquals("Speaking", ManaAvatarState.animationFor(speaking = false, expression = 3))
+        assertEquals("Speaking", ManaAvatarState.animationFor(speaking = true, expression = 0))
+        assertEquals("Speaking", ManaAvatarState.animationFor(speaking = true, expression = 1))
+        assertEquals("Speaking", ManaAvatarState.animationFor(speaking = true, expression = 2))
+        assertEquals("Speaking", ManaAvatarState.animationFor(speaking = true, expression = 3))
+    }
+
     @Test fun wardrobeSelectorMapsEveryOutfitAndAccessoryCombination() {
         assertEquals("mana_avatar_genesis.gltf", ManaAvatarAssetSelector.assetName(0, true))
         assertEquals("mana_avatar_genesis_no_accessory.gltf", ManaAvatarAssetSelector.assetName(0, false))
