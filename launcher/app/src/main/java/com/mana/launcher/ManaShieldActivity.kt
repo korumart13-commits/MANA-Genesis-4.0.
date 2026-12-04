@@ -33,7 +33,7 @@ class ManaShieldActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(20), dp(18), dp(24))
-            setBackgroundColor(background)
+            setBackgroundColor(this@ManaShieldActivity.background)
         }
         root.addView(text("MANA SHIELD", 25, accent, true))
         root.addView(text(
