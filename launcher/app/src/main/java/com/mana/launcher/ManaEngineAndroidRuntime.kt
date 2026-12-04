@@ -241,7 +241,6 @@ class ManaEngineAndroidRuntime(
     private fun moduleRuntimeStatus(): String {
         val health = runtime.health()
         val model = runCatching { ManaGgufModelStore(appContext).activeModel() }.getOrNull()
-        val gemma4 = runCatching { ManaLitertLmModelStore(appContext).installedModel() }.getOrNull()
         fun permission(name: String): String = when {
             name == android.Manifest.permission.BLUETOOTH_CONNECT &&
                 Build.VERSION.SDK_INT < Build.VERSION_CODES.S -> "NOT_REQUIRED"
@@ -262,8 +261,7 @@ class ManaEngineAndroidRuntime(
             "engine.memory_items=${health.activeMemoryItems}",
             "engine.microworld_revision=${health.microworldRevision}",
             "engine.last_failure=${health.lastFailure?.take(240) ?: "none"}",
-            "model.litertlm_gemma4_configured=${gemma4 != null}",
-            "model.litertlm_bytes=${gemma4?.bytes ?: 0L}",
+            "model.qwen3_configured=${model?.modelId == ManaGgufModelStore.QWEN3_MODEL_ID}",
             "model.gguf_configured=${model != null}",
             "model.gguf_bytes=${model?.bytes ?: 0L}",
             "model.inference=${ManaLocalInferenceProbeState.current()}",
