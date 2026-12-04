@@ -79,6 +79,34 @@ def main(path):
         for node in scene.get("nodes", []):
             require(0 <= node < len(nodes), "scene references invalid node")
 
+    # Face and hair must follow the animated head instead of remaining scene-root nodes.
+    node_name_to_index = {node.get("name"): index for index, node in enumerate(nodes)}
+    head_index = node_name_to_index.get("head")
+    require(head_index is not None, "avatar head node is missing")
+    head_children = nodes[head_index].get("children", [])
+    required_head_parts = {
+        "hair_back", "hair_left_lock", "hair_right_lock", "hair_left_glint",
+        "hair_right_glint", "ear_left", "ear_right", "hair_cap", "fringe_left",
+        "fringe_center", "fringe_right", "ornament", "eye_left_white",
+        "eye_right_white", "iris_left", "iris_right", "pupil_left", "pupil_right",
+        "eye_glint_left", "eye_glint_right", "brow_left", "brow_right",
+        "nose", "mouth", "blush_left", "blush_right",
+    }
+    head_child_names = {nodes[index].get("name") for index in head_children}
+    require(len(head_children) == 26 and required_head_parts.issubset(head_child_names),
+            "head must own all 26 face and hair nodes")
+    scene_roots = {node for scene in scenes for node in scene.get("nodes", [])}
+    require(not scene_roots.intersection(head_children),
+            "head child nodes must not also be scene roots")
+    for child_index in head_children:
+        child = nodes[child_index]
+        translation = child.get("translation", [0.0, 0.0, 0.0])
+        scale = child.get("scale", [1.0, 1.0, 1.0])
+        require(len(translation) == 3 and all(math.isfinite(v) for v in translation),
+                f"head child {child_index} has invalid local translation")
+        require(len(scale) == 3 and all(math.isfinite(v) for v in scale),
+                f"head child {child_index} has invalid local scale")
+
     for skin_index, skin in enumerate(document.get("skins", [])):
         joints = skin.get("joints", [])
         require(bool(joints), f"skin {skin_index} has no joints")
