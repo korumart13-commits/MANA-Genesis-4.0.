@@ -19,11 +19,15 @@ object ManaResourceGovernor {
         return state.lowMemory || state.availableRamMb < maxOf(384L, state.totalRamMb / 10L)
     }
 
-    fun canLoadModel(context: Context, modelFile: java.io.File): Boolean {
+    fun canLoadModel(context: Context, modelFile: java.io.File): Boolean =
+        canLoadModelBytes(context, modelFile.length())
+
+    /** Checks the RAM budget from model metadata before a large embedded asset is copied. */
+    fun canLoadModelBytes(context: Context, modelBytes: Long): Boolean {
+        if (modelBytes <= 0L) return false
         val state = snapshot(context)
-        // LiteRT-LM memory-maps a significant part of the quantized weights. Requiring
-        // twice the on-disk file size would incorrectly reject many 8 GB phones.
-        val minimumFreeMb = minimumAvailableRamMbForModel(modelFile.length())
+        // Quantized weights are memory-mapped; reserve model size plus runtime/context headroom.
+        val minimumFreeMb = minimumAvailableRamMbForModel(modelBytes)
         return !state.lowMemory && state.availableRamMb >= minimumFreeMb
     }
 
