@@ -42,8 +42,14 @@ class ManaLocalInferenceHydraTool(
     }
 }
 
-interface ManaLocalInferenceProbeStatePort {\n    fun current(): String\n    fun markVerified()\n}\n\n/** Process-local evidence only; it resets on app process restart and is not persisted as a claim. */\nobject ManaLocalInferenceProbeState : ManaLocalInferenceProbeStatePort {
+interface ManaLocalInferenceProbeStatePort {
+    fun current(): String
+    fun markVerified()
+}
+
+/** Process-local evidence only; it resets on app process restart and is not persisted as a claim. */
+object ManaLocalInferenceProbeState : ManaLocalInferenceProbeStatePort {
     private val state = AtomicReference("NOT_VERIFIED")
-    fun current(): String = state.get()
-    fun markVerified() { state.set("VERIFIED_IN_THIS_PROCESS") }
+    override fun current(): String = state.get()
+    override fun markVerified() { state.set("VERIFIED_IN_THIS_PROCESS") }
 }
