@@ -27,14 +27,18 @@ import kotlin.math.max
 class ManaImeService : InputMethodService() {
     private var keyboard: ManaKeyboardView? = null
 
-    override fun onEvaluateInputViewHeight(): Int = (280f * resources.displayMetrics.density).toInt()
+    private fun desiredKeyboardHeightPx(): Int {
+        val screenDp = resources.displayMetrics.heightPixels / resources.displayMetrics.density
+        val keyboardDp = (screenDp * 0.5f - 20f).coerceIn(320f, 390f)
+        return (keyboardDp * resources.displayMetrics.density).toInt()
+    }
 
     override fun onCreateInputView(): View {
         return ManaKeyboardView().also {
             keyboard = it
             it.layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                (280f * resources.displayMetrics.density).toInt()
+                desiredKeyboardHeightPx()
             )
         }
     }
@@ -86,8 +90,11 @@ class ManaImeService : InputMethodService() {
 
         override fun onDraw(c: Canvas) {
             super.onDraw(c)
+            val scaleY = height / dp(280f)
+            c.save()
+            c.scale(1f, scaleY)
             val w = width.toFloat()
-            val h = height.toFloat()
+            val h = dp(280f)
             c.drawColor(navy)
 
             p.shader = LinearGradient(0f, 0f, w, h, navy, deep, Shader.TileMode.CLAMP)
@@ -106,6 +113,7 @@ class ManaImeService : InputMethodService() {
             drawLetterRow(c, w, rowTop + rowH + gap, rowH, rows[1], 1)
             drawThirdRow(c, w, rowTop + (rowH + gap) * 2f, rowH, rows[2])
             drawBottomBar(c, w, h)
+            c.restore()
         }
 
         private fun drawBackdrop(c: Canvas, w: Float, h: Float) {
@@ -283,7 +291,8 @@ class ManaImeService : InputMethodService() {
         override fun onTouchEvent(event: MotionEvent): Boolean {
             if (event.action != MotionEvent.ACTION_UP) return true
             val x = event.x
-            val y = event.y
+            val scaleY = height / dp(280f)
+            val y = event.y / scaleY
             val w = width.toFloat()
             val input = currentInputConnection ?: return true
 
