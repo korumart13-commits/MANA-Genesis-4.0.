@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.os.IBinder
-import android.os.RemoteException
 import com.mana.immunity.bridge.IImmunityBridge
 
 /**
@@ -31,7 +30,7 @@ class ManaImmunityBridgeClient(context: Context) : AutoCloseable {
 
             val newConnection = object : ServiceConnection {
                 override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
-                    val api = service?.let(IImmunityBridge.Stub::asInterface)
+                    val api = service?.let { IImmunityBridge.Stub.asInterface(it) }
                     synchronized(lock) { remote = api }
                     if (api == null) {
                         onConnectionChanged?.invoke(false, "Immunity returned an empty Binder")
