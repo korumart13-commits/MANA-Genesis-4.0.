@@ -261,3 +261,12 @@ assert 'markVerified()' in local_inference
 assert 'ManaLocalInferenceProbeState.current()' in engine_runtime
 assert 'rejectsCloudFallbackAndDoesNotMarkProbeVerified' in local_inference_test
 assert 'rejectsBlankAndOversizedPromptsBeforeInference' in local_inference_test
+
+brain_bridge = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaBrainBridge.kt").read_text()
+brain_bridge_test = (ROOT / "launcher/app/src/test/java/com/mana/launcher/ManaBrainBridgeTest.kt").read_text()
+assert 'probeLocalProvider("mana-llama-cpp-local", prompt)' in engine_runtime
+assert 'suspend fun probeLocalProvider(providerId: String, prompt: String)' in brain_bridge
+assert 'additionalLocalProviders.firstOrNull { it.id == providerId }' in brain_bridge
+assert 'provider.generate(' in brain_bridge
+assert 'providerSpecificProbeFailsClosedWithoutFallback' in brain_bridge_test
+assert 'providerSpecificProbeUsesOnlyRequestedLocalProvider' in brain_bridge_test
