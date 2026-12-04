@@ -53,10 +53,10 @@ PR: #48 — локальный движок, универсальная наст
 
 | Область | Реализация | Статус и оставшаяся проверка |
 |---|---|---|
-| llama.cpp JNI | `os/native/llama-jni`, Gradle externalNativeBuild | На родительской ревизии JNI собран для arm64-v8a/x86_64; новая ветка повторно собирается |
-| GGUF storage | `ManaGgufModelStore.kt`, `ManaModelManagerService` | SOURCE: приватное хранилище, размер, свободное место, SHA-256, staged/atomic install |
-| Qwen3 starter model | owner-confirmed download, pinned SHA-256, HTTPS, Qwen ChatML | SOURCE + тесты; новый CI и модельный runtime требуют подтверждения |
-| Local Brain inference | `ManaLlamaCppInferenceProvider.kt` | Не считать готовым, пока тестовый prompt не вернул ответ на физическом устройстве |
+| LiteRT-LM primary runtime | `LocalModelRuntime.kt`, `litertlm-android:0.16.1` | SOURCE: GPU→CPU fallback, отдельный рабочий поток, Resource Governor; загрузка Gemma 4 проверяется CI и должна быть подтверждена на RMX5566RU |
+| Gemma 4 model store | `ManaLitertLmModelStore.kt`, `ManaModelManagerService` | SOURCE: Gemma 4 E2B IT `.litertlm`, 2 588 147 712 байт, pinned SHA-256, Apache-2.0, HTTPS download и streaming ZIP import; свободное место и память проверяются до загрузки |
+| llama.cpp / GGUF optional backend | `ManaLlamaCppInferenceProvider.kt`, `ManaGgufModelStore.kt` | SOURCE: дополнительный backend для импортированных GGUF; не является основным полным комплектом |
+| Local Brain inference | `ManaBrainBridge.probePrimaryLiteRtModel`, Shogun `model.infer` | SOURCE: строго primary LiteRT-LM без GGUF/loopback/cloud fallback; Shogun требует одноразового owner approval; реальный ответ на RMX5566RU ещё не подтверждён |
 | Облачные провайдеры | Gateway и отдельное согласие на запрос | Опционально; ключи вводит владелец, личная память не отправляется по умолчанию |
 | Offline Russian TTS | pinned Piper/sherpa-onnx voice assets | SOURCE и checksum сборки; реальное воспроизведение/нагрузка на RMX pending |
 | Speech recognition | Android on-device SpeechRecognizer | PARTIAL: зависит от локальных speech services/voice packs прошивки и разрешения микрофона |
@@ -106,11 +106,11 @@ PR: #48 — локальный движок, универсальная наст
 
 ### MANA Brain: локальный inference probe
 
-- Hydra-инструмент `model.infer` вызывает строго провайдер `mana-llama-cpp-local` через `ManaBrainBridge.probeLocalProvider`; альтернативный локальный провайдер и облачный fallback не используются.
+- Hydra-инструмент `model.infer` вызывает только первичный `LocalModelRuntime` через `ManaBrainBridge.probePrimaryLiteRtModel`, предназначенный для Gemma 4 E2B LiteRT-LM; GGUF, loopback и облачный fallback исключены.
 - Shogun классифицирует запуск как `EXECUTE`: до загрузки модели/генерации требуется одноразовое подтверждение владельца.
 - Вход ограничен 4 000 символами, вывод — 6 000 символами; инструмент выполняется на IO-потоке и не допускает параллельный запуск.
-- Только непустой ответ от точного llama.cpp GGUF-провайдера отмечает `model.inference=VERIFIED_IN_THIS_PROCESS`. Метка сбрасывается при перезапуске процесса; это не доказывает постоянную готовность модели или работу на физическом телефоне.
-- Unit-тесты проверяют успешный локальный ответ, запрет cloud fallback, пустой/слишком большой запрос и ограничение вывода. Реальный GGUF inference остаётся DEVICE gate.
+- Только непустой ответ от первичного LiteRT-LM runtime отмечает `model.inference=VERIFIED_IN_THIS_PROCESS`. Метка сбрасывается при перезапуске процесса; для восстановления Gemma 4 при старте проверяются метаданные приватного файла, затем runtime повторно загружает модель.
+- Unit-тесты проверяют выбор primary LiteRT-LM без fallback, успешный ответ, отказ при пустом/слишком большом запросе и ограничение вывода. Физический LiteRT-LM inference на RMX5566RU остаётся DEVICE gate.
 
 ### Vehicle Diagnostics: read-only OBD-II
 
