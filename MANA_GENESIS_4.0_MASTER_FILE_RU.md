@@ -385,12 +385,16 @@ MANA должна уметь улучшать собственный проек�
 ManaAvatarState управляет SceneView/Filament preview и плавающим аватаром. В шести вариантах
 glTF (базовый, casual, evening, с аксессуаром и без него) присутствуют клипы:
 Idle, Speaking, Happy, Playful, Listening, Thinking, Wave, Walk, Run, Nod, Laugh, Dance,
-Sit и Surprised. Полноэкранный preview предоставляет ручной выбор демонстрационных клипов;
-Godot companion использует Walk для waypoint-перемещения и предоставляет reaction hooks.
+Sit и Surprised. 26 узлов лица и волос вложены в анимируемый head; их локальные
+translation/scale и 22 канала анимации глаз/рта/бровей пересчитаны, чтобы детали лица
+следовали повороту головы при сохранении исходной нейтральной позы. Полноэкранный preview
+предоставляет ручной выбор демонстрационных клипов; Godot companion использует Walk для
+waypoint-перемещения и предоставляет reaction hooks.
 
 Текущий статус: **PARTIAL / NEEDS_CI_AND_DEVICE_TEST**. Реактивное source wiring и JVM unit
-tests добавлены; 14 клипов реализованы как keyframe-преобразования отдельных glTF-узлов,
-но это не production skeletal rig и не захват человеческого движения. Нет weighted skinning,
+tests добавлены; 14 клипов реализованы как keyframe-преобразования glTF-узлов, а лицо и
+волосы следуют за головой через локальную иерархию из 26 дочерних узлов. Это всё ещё не
+production weighted skeletal rig и не захват человеческого движения. Нет weighted skinning,
 IK, facial blendshapes и phoneme-driven lip sync; Walk/Run циклы работают на месте, движение
 по квартире задаётся родительским узлом Godot. Godot-квартира остаётся отдельным проектом
 и не встроена в APK. Реактивность аватара не равна человеческим возможностям: действия
