@@ -28,7 +28,7 @@ class ManaGameIntelligenceActivity : Activity() {
     private val panel = 0xFF102B50.toInt()
     private lateinit var root: LinearLayout
     private lateinit var status: TextView
-    private lateinit var resources: TextView
+    private lateinit var resourceReport: TextView
     private lateinit var games: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,8 +50,8 @@ class ManaGameIntelligenceActivity : Activity() {
             runCatching { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
                 .onFailure { showMessage("Android не открыл Usage Access: ${it.message}") }
         })
-        resources = text("", 12, foreground)
-        root.addView(resources)
+        resourceReport = text("", 12, foreground)
+        root.addView(resourceReport)
         root.addView(text("УСТАНОВЛЕННЫЕ ИГРЫ", 14, accent, true))
         games = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(games)
@@ -81,7 +81,7 @@ class ManaGameIntelligenceActivity : Activity() {
                 "Активное приложение: ${label ?: active}\nПакет: $active"
             }
         }
-        resources.text = buildResourceReport()
+        resourceReport.text = buildResourceReport()
         games.removeAllViews()
         val installed = findGames()
         games.addView(text("Найдено: ${installed.size}", 12, muted, true))
