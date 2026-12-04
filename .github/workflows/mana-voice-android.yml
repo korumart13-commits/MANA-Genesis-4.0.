@@ -40,6 +40,31 @@ jobs:
           AAPT="$(find "$ANDROID_HOME/build-tools" -mindepth 2 -maxdepth 2 -name aapt -type f | sort -V | tail -n 1)"
           test -x "$AAPT"
           "$AAPT" dump badging "$APK" | head -n 1
+      - name: Launch Android emulator and capture keyboard
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: true
+          script: |
+            adb install mana-voice/app/build/outputs/apk/debug/app-debug.apk
+            adb shell ime enable com.mana.voice/.ManaImeService
+            adb shell ime set com.mana.voice/.ManaImeService
+            adb shell am start -n com.mana.voice/.KeyboardPreviewActivity
+            sleep 8
+            adb shell dumpsys input_method > /tmp/mana-ime-state.txt
+            adb exec-out screencap -p > mana-voice-keyboard-preview.png
+            test -s mana-voice-keyboard-preview.png
+      - name: Upload emulator screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mana-Voice-emulator-preview
+          path: mana-voice-keyboard-preview.png
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
