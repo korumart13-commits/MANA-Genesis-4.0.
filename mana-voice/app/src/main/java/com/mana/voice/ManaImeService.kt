@@ -91,7 +91,8 @@ class ManaImeService : InputMethodService() {
     private fun desiredKeyboardHeightPx(): Int {
         val dm = resources.displayMetrics
         val screenDp = dm.heightPixels / dm.density
-        val targetDp = (screenDp * 0.5f - 20f).coerceIn(300f, 390f)
+        // Reduce the existing comfortable keyboard height by about 5 mm (≈19 dp).
+        val targetDp = (screenDp * 0.5f - 38f).coerceIn(280f, 370f)
         return (targetDp * dm.density).toInt()
     }
 
