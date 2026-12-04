@@ -266,7 +266,7 @@ class ManaEngineAndroidRuntime(
             "permission.bluetooth_connect=${permission(android.Manifest.permission.BLUETOOTH_CONNECT)}",
             "android.api=${Build.VERSION.SDK_INT}",
             "android.primary_abi=${Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"}"
-        ).joinToString("\\n")
+        ).joinToString("\n")
     }
 
     /** Opens only an allowlisted first-party MANA screen; no generic intent/component input. */
