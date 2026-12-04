@@ -182,6 +182,13 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
     }
 
+    private fun stopCurrentSpeechForUserInput() {
+        if (ManaAvatarState.isSpeaking) {
+            textToSpeech?.stop()
+            ManaAvatar3DView.isSpeaking = false
+        }
+    }
+
     private fun refreshFloatingAvatarStyle() {
         val preferences = getSharedPreferences("mana.settings", MODE_PRIVATE)
         if (!preferences.getBoolean("floating_avatar_enabled", false)) return
@@ -1582,6 +1589,7 @@ class MainActivity : Activity() {
     private fun sendToLocalModel() {
         val prompt = chatInput?.text?.toString()?.trim().orEmpty()
         if (prompt.isBlank()) return
+        stopCurrentSpeechForUserInput()
         ManaAvatarState.beginThinking()
         chatOutput?.text = "Ты: $prompt\n\nMANA думает…"
         val remembered = memoryService?.recall(prompt)?.take(4).orEmpty()
@@ -1821,6 +1829,7 @@ class MainActivity : Activity() {
     }
 
     private fun startSystemVoiceInput() {
+        stopCurrentSpeechForUserInput()
         ManaAvatarState.beginListening()
         try {
             startActivityForResult(voiceIntent(), voiceRequestCode)
@@ -1832,6 +1841,7 @@ class MainActivity : Activity() {
     }
 
     private fun startOnDeviceVoiceInput() {
+        stopCurrentSpeechForUserInput()
         ManaAvatarState.beginListening()
         try {
             speechRecognizer?.destroy()
