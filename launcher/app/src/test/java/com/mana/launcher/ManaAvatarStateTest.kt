@@ -76,6 +76,32 @@ class ManaAvatarStateTest {
     }
 
     @Test
+    fun staleTtsCallbacksCannotFinishANewerUtterance() {
+        ManaAvatarState.beginUtterance("older")
+        assertTrue(ManaAvatarState.isActiveUtterance("older"))
+
+        ManaAvatarState.beginUtterance("newer")
+        assertTrue(ManaAvatarState.isActiveUtterance("newer"))
+        assertFalse(ManaAvatarState.isActiveUtterance("older"))
+        assertFalse(ManaAvatarState.finishUtterance("older", completedSuccessfully = true))
+        assertEquals("Speaking", ManaAvatarState.animationName)
+
+        assertTrue(ManaAvatarState.finishUtterance("newer", completedSuccessfully = true))
+        assertEquals("Happy", ManaAvatarState.animationName)
+        assertFalse(ManaAvatarState.finishUtterance("newer", completedSuccessfully = false))
+    }
+
+    @Test
+    fun interruptedTtsUtteranceReturnsAvatarToIdle() {
+        ManaAvatarState.beginUtterance("stopped")
+        assertEquals("Speaking", ManaAvatarState.animationName)
+
+        assertTrue(ManaAvatarState.finishUtterance("stopped", completedSuccessfully = false))
+        assertEquals("Idle", ManaAvatarState.animationName)
+        assertFalse(ManaAvatarState.isActiveUtterance("stopped"))
+    }
+
+    @Test
     fun completionAndFailureReturnToExpectedStates() {
         ManaAvatarState.beginThinking()
         ManaAvatarState.responseReady()
