@@ -19,4 +19,5 @@ dependencies {
     implementation 'androidx.core:core-ktx:1.15.0'
     implementation 'com.google.mlkit:translate:17.0.3'
     implementation 'com.google.mlkit:language-id:17.0.6'
+    // On-device translation supports Russian, English and Japanese without sending text to a server.
 }
