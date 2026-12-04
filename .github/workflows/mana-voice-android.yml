@@ -5,6 +5,11 @@ on:
     paths:
       - 'mana-voice/**'
       - '.github/workflows/mana-voice-android.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'mana-voice/**'
+      - '.github/workflows/mana-voice-android.yml'
   workflow_dispatch:
 permissions:
   contents: read
