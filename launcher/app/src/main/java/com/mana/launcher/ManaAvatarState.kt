@@ -81,10 +81,7 @@ object ManaAvatarState {
 
     /** Play an available full-body demonstration clip from the 3D preview. */
     fun playAnimation(name: String): Boolean {
-        if (name !in manualClips) return false
-        isSpeaking = false
-        isListening = false
-        isThinking = false
+        if (name !in manualClips || isSpeaking || isListening || isThinking) return false
         expressionIndex = 0
         manualAnimationName = name
         return true
