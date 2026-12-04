@@ -112,10 +112,12 @@ class ManaImeService : InputMethodService() {
         private val d = resources.displayMetrics.density
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         private val wallpaper: Bitmap by lazy { ManaWallpaper.bitmap }
-        private val bg = Color.rgb(9, 10, 13)
-        private val panel = Color.rgb(20, 21, 25)
-        private val silver = Color.rgb(205, 211, 220)
-        private val ink = Color.rgb(239, 242, 247)
+        private val bg = Color.rgb(3, 8, 24)
+        private val panel = Color.rgb(5, 23, 53)
+        private val silver = Color.rgb(117, 190, 255)
+        private val ink = Color.rgb(241, 248, 255)
+        private val neon = Color.rgb(0, 153, 255)
+        private val deepBlue = Color.rgb(4, 17, 43)
         private val rowsRu = listOf("йцукенгшщзх", "фывапролджэ", "ячсмитьбю")
         private val rowsEn = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
         private val emoji = listOf(
@@ -185,13 +187,13 @@ class ManaImeService : InputMethodService() {
             p.alpha = 72
             c.drawBitmap(wallpaper, null, area, p)
             p.alpha = 255
-            p.color = Color.argb(112, 7, 8, 11)
+            p.color = Color.argb(72, 1, 8, 25)
             c.drawRect(area, p)
             val cx = w * .5f
             val cy = dp(155f)
             p.style = Paint.Style.STROKE
             p.strokeWidth = dp(2f)
-            p.color = Color.argb(18, 220, 225, 232)
+            p.color = Color.argb(34, 0, 142, 255)
             val path = Path().apply {
                 moveTo(cx - dp(100f), cy)
                 cubicTo(cx - dp(100f), cy - dp(45f), cx - dp(25f), cy - dp(45f), cx, cy)
@@ -204,27 +206,54 @@ class ManaImeService : InputMethodService() {
         }
 
         private fun drawToolbar(c: Canvas, w: Float) {
-            // No MANA Voice title/header: only compact, usable controls.
-            val labels = listOf("▤", "☺", "▣", "⚙")
-            val widths = listOf(.19f, .19f, .19f, .19f)
-            val starts = listOf(.025f, .265f, .505f, .745f)
+            // Reference-matched MANA header: identity on the left, quick tools on the right.
+            val header = RectF(dp(3f), dp(3f), w - dp(3f), dp(40f))
+            p.shader = LinearGradient(0f, header.top, 0f, header.bottom,
+                Color.argb(238, 5, 24, 61), Color.argb(218, 2, 9, 28), Shader.TileMode.CLAMP)
+            c.drawRoundRect(header, dp(10f), dp(10f), p)
+            p.shader = null
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = dp(1.3f)
+            p.color = Color.argb(220, 0, 133, 255)
+            c.drawRoundRect(header, dp(10f), dp(10f), p)
+            p.style = Paint.Style.FILL
+            drawText(c, "∞⚡", w * .075f, dp(20f), 23f, neon)
+            drawText(c, "MANA Voice", w * .245f, dp(15f), 15f, ink)
+            drawText(c, "AI  •  Infinity  •  Your Assistant", w * .245f, dp(29f), 6.4f, silver)
+            val labels = listOf("▤", "Aa", "☺", "♧", "⚙")
+            val starts = listOf(.405f, .525f, .645f, .765f, .885f)
             labels.forEachIndexed { i, label ->
-                val r = RectF(w * starts[i], dp(5f), w * (starts[i] + widths[i]), dp(38f))
-                p.color = if ((i == 1 && panelMode == 1) || (i == 2 && panelMode == 2))
-                    Color.rgb(55, 59, 67) else Color.argb(160, 24, 26, 31)
-                c.drawRoundRect(r, dp(9f), dp(9f), p)
-                outline(c, r)
-                drawText(c, label, r.centerX(), r.centerY(), 19f,
-                    if (i == 1 && panelMode == 1 || i == 2 && panelMode == 2) Color.WHITE else silver)
+                val r = RectF(w * starts[i], dp(7f), w * (starts[i] + .105f), dp(35f))
+                val selected = (i == 2 && panelMode == 1) || (i == 3 && panelMode == 2)
+                p.shader = LinearGradient(r.left, r.top, r.right, r.bottom,
+                    if (selected) Color.rgb(10, 65, 126) else Color.rgb(7, 30, 67),
+                    Color.rgb(2, 10, 29), Shader.TileMode.CLAMP)
+                c.drawRoundRect(r, dp(7f), dp(7f), p)
+                p.shader = null
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = dp(1f)
+                p.color = if (selected) Color.rgb(0, 190, 255) else Color.rgb(28, 122, 220)
+                c.drawRoundRect(r, dp(7f), dp(7f), p)
+                p.style = Paint.Style.FILL
+                drawText(c, label, r.centerX(), r.centerY(), if (i == 1) 13f else 17f,
+                    if (selected) Color.WHITE else Color.rgb(195, 226, 255))
             }
-            drawText(c, "MANA", w * .94f, dp(22f), 9f, silver)
+            p.color = neon
+            c.drawRect(dp(5f), dp(40f), w - dp(5f), dp(41f), p)
         }
 
         private fun outline(c: Canvas, r: RectF) {
             p.style = Paint.Style.STROKE
-            p.strokeWidth = dp(1f)
-            p.color = Color.argb(145, 180, 188, 198)
-            c.drawRoundRect(r, dp(9f), dp(9f), p)
+            p.strokeWidth = dp(2.2f)
+            p.color = Color.argb(42, 0, 164, 255)
+            c.drawRoundRect(r, dp(8f), dp(8f), p)
+            p.strokeWidth = dp(1.1f)
+            p.color = Color.argb(235, 44, 166, 255)
+            c.drawRoundRect(r, dp(8f), dp(8f), p)
+            p.strokeWidth = dp(.55f)
+            p.color = Color.argb(190, 190, 231, 255)
+            val inner = RectF(r.left + dp(2f), r.top + dp(2f), r.right - dp(2f), r.bottom - dp(2f))
+            c.drawRoundRect(inner, dp(6f), dp(6f), p)
             p.style = Paint.Style.FILL
         }
 
@@ -232,12 +261,16 @@ class ManaImeService : InputMethodService() {
                         label: String, active: Boolean = false, size: Float = 17f) {
             val r = RectF(x, y, x + ww, y + hh)
             p.shader = LinearGradient(x, y, x + ww, y + hh,
-                if (active) Color.rgb(59, 64, 73) else Color.rgb(28, 30, 36),
-                Color.rgb(10, 11, 14), Shader.TileMode.CLAMP)
+                if (active) Color.rgb(10, 72, 137) else Color.rgb(11, 35, 75),
+                Color.rgb(2, 9, 27), Shader.TileMode.CLAMP)
             c.drawRoundRect(r, dp(8f), dp(8f), p)
             p.shader = null
+            p.color = Color.argb(36, 90, 190, 255)
+            c.drawRoundRect(RectF(r.left + dp(2f), r.top + dp(2f), r.right - dp(2f), r.top + dp(5f)),
+                dp(3f), dp(3f), p)
             outline(c, r)
-            drawText(c, label, r.centerX(), r.centerY(), size)
+            drawText(c, label, r.centerX(), r.centerY(), size,
+                if (active) Color.rgb(89, 205, 255) else ink)
         }
 
         private fun drawKeys(c: Canvas, w: Float, h: Float) {
@@ -288,12 +321,12 @@ class ManaImeService : InputMethodService() {
             val weights = listOf(.9f, .8f, .8f, 2.7f, 1.15f, .9f)
             val total = w - side * 2 - gap * (weights.size - 1)
             val unit = total / weights.sum()
-            val labels = listOf(if (symbols) "ABC" else "?123", "🌐", ",", "Русский / English", "🎙", "↵")
+            val labels = listOf(if (symbols) "ABC" else "?123", "◎", "☺", "∞⚡ MANA Voice  •  RU | EN", "🎙", "↵")
             var x = side
             labels.forEachIndexed { i, label ->
                 val ww = unit * weights[i]
                 key(c, x, y, ww, hh, label, i == 0 || i == 5,
-                    if (i == 3) 9f else 15f)
+                    if (i == 3) 8.2f else 15f)
                 x += ww + gap
             }
         }
@@ -307,7 +340,7 @@ class ManaImeService : InputMethodService() {
                 val col = i % cols
                 val r = RectF(col * cellW + dp(3f), dp(66f) + row * dp(51f),
                     (col + 1) * cellW - dp(3f), dp(111f) + row * dp(51f))
-                p.color = Color.argb(135, 23, 25, 30)
+                p.color = Color.argb(185, 5, 29, 68)
                 c.drawRoundRect(r, dp(9f), dp(9f), p)
                 drawText(c, face, r.centerX(), r.centerY(), 25f)
             }
@@ -334,7 +367,7 @@ class ManaImeService : InputMethodService() {
                 val row = i / cols
                 val r = RectF(col * cellW + dp(3f), dp(79f) + row * dp(55f),
                     (col + 1) * cellW - dp(3f), dp(130f) + row * dp(55f))
-                p.color = Color.argb(175, 27, 29, 35)
+                p.color = Color.argb(190, 5, 28, 65)
                 c.drawRoundRect(r, dp(8f), dp(8f), p)
                 outline(c, r)
                 val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
