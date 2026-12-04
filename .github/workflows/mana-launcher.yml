@@ -30,7 +30,10 @@ on:
       - 'os/core/**'
       - '.github/workflows/mana-launcher.yml'
       - '.github/workflows/mana-emulator-smoke.yml'
+      - 'tools/validate_mana_gltf.py'
+      - 'tools/validate_mana_game_pack.py'
       - 'tools/validate_mana_installer_contract.py'
+      - 'game/mana-xz-world/**'
   workflow_dispatch:
 
 permissions:
