@@ -348,6 +348,19 @@ class MainActivity : androidx.activity.ComponentActivity() {
         }, "MANA-One-Action-Setup").start()
     }
 
+    @Deprecated("Deprecated in Android")
+    override fun onBackPressed() {
+        if (avatarPanel != null) {
+            toggleAvatarPanel(showKeyboard = false)
+            return
+        }
+        if (showingDrawer) {
+            showHome()
+            return
+        }
+        super.onBackPressed()
+    }
+
     override fun onPause() {
         activityResumed = false
         reconnectController?.cancel()
