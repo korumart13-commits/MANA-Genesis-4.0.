@@ -32,6 +32,9 @@ object AgentPrefs {
 
     fun clearToken(context: Context) { prefs(context).edit().remove(TOKEN).apply() }
 
+    fun observationEnabled(context: Context): Boolean = prefs(context).getBoolean("observation_enabled", false)
+    fun setObservationEnabled(context: Context, value: Boolean) { prefs(context).edit().putBoolean("observation_enabled", value).apply() }
+
     fun autonomous(context: Context): Boolean = prefs(context).getBoolean("autonomous", false)
     fun setAutonomous(context: Context, value: Boolean) { prefs(context).edit().putBoolean("autonomous", value).apply() }
 
