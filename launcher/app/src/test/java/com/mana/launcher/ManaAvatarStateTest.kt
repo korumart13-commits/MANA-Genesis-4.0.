@@ -102,6 +102,21 @@ class ManaAvatarStateTest {
     }
 
     @Test
+    fun manualClipCannotOverrideActiveSpeechOrListening() {
+        ManaAvatarState.beginUtterance("voice-active")
+        assertFalse(ManaAvatarState.playAnimation("Dance"))
+        assertEquals("Speaking", ManaAvatarState.animationName)
+
+        ManaAvatarState.beginListening()
+        assertFalse(ManaAvatarState.playAnimation("Wave"))
+        assertEquals("Listening", ManaAvatarState.animationName)
+
+        ManaAvatarState.returnToIdle()
+        assertTrue(ManaAvatarState.playAnimation("Dance"))
+        assertEquals("Dance", ManaAvatarState.animationName)
+    }
+
+    @Test
     fun completionAndFailureReturnToExpectedStates() {
         ManaAvatarState.beginThinking()
         ManaAvatarState.responseReady()
