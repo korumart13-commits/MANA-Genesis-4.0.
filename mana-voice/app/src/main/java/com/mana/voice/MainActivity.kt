@@ -42,7 +42,7 @@ class MainActivity : Activity() {
    }
   })
   box.addView(TextView(this).apply {
-   text="Встроенные стикеры MANA уже находятся в приложении. Новые ZIP-наборы добавляются отдельно и не заменяют их."
+   text="Добавь ZIP с PNG/JPG/WebP-стикерами. Наборы сохраняются внутри приложения и не заменяют друг друга."
    textSize=13f; setTextColor(0xFFB7BBC3.toInt()); setPadding(0,16,0,0)
   })
   setContentView(box)
