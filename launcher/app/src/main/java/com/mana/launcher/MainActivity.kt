@@ -540,7 +540,7 @@ class MainActivity : Activity() {
         avatarButton = AvatarView(this).apply {
             contentDescription = "Открыть аватар MANA"
             elevation = dp(14).toFloat()
-            setOnClickListener { toggleAvatarPanel() }
+            setOnClickListener { ManaAvatarState.onUserInteraction(); toggleAvatarPanel() }
             setOnTouchListener(AvatarDragListener())
         }
         rootFrame.addView(avatarButton, FrameLayout.LayoutParams(dp(66), dp(66), Gravity.END or Gravity.BOTTOM).apply {
@@ -766,6 +766,7 @@ class MainActivity : Activity() {
             avatarPanel = null
             return
         }
+        ManaAvatarState.onUserInteraction()
         val overlay = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(17), dp(18), dp(16))
@@ -833,6 +834,9 @@ class MainActivity : Activity() {
             avatarPanel = null
         }, LinearLayout.LayoutParams(0, dp(42), 1f))
         overlay.addView(controls)
+        overlay.addView(action("ОТКРЫТЬ 3D-АВАТАР") {
+            startActivity(Intent(this, ManaAvatarPreviewActivity::class.java))
+        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
         val lp = FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
             leftMargin = dp(14)
             rightMargin = dp(14)
@@ -1573,6 +1577,7 @@ class MainActivity : Activity() {
     private fun sendToLocalModel() {
         val prompt = chatInput?.text?.toString()?.trim().orEmpty()
         if (prompt.isBlank()) return
+        ManaAvatarState.beginThinking()
         chatOutput?.text = "Ты: $prompt\n\nMANA думает…"
         val remembered = memoryService?.recall(prompt)?.take(4).orEmpty()
         val knowledge = adaptiveKnowledgeService?.search(prompt, 3).orEmpty()
@@ -1606,12 +1611,13 @@ class MainActivity : Activity() {
                         runOnUiThread {
                             chatOutput?.text = "Ты: $prompt\n\n${response.text}"
                             chatInput?.setText("")
+                            ManaAvatarState.responseReady()
                             speakResponse(response.text)
                         }
                     } catch (error: Exception) {
                         runOnUiThread {
                             ManaAvatar3DView.isSpeaking = false
-                            ManaAvatarState.isSpeaking = false
+                            ManaAvatarState.returnToIdle()
                             chatOutput?.append("\n\nОшибка MANA Engine: ${error.message}")
                         }
                     }
@@ -1619,6 +1625,7 @@ class MainActivity : Activity() {
                 return
             }
 
+            ManaAvatarState.returnToIdle()
             chatOutput?.append("\n\nСлужба MANA Engine ещё не готова. Повтори запрос через несколько секунд.")
         }
 
@@ -1679,20 +1686,20 @@ class MainActivity : Activity() {
                 engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
                         ManaAvatar3DView.isSpeaking = true
-                        ManaAvatarState.isSpeaking = true
+                        ManaAvatarState.beginSpeaking()
                     }
                     override fun onDone(utteranceId: String?) {
                         ManaAvatar3DView.isSpeaking = false
-                        ManaAvatarState.isSpeaking = false
+                        ManaAvatarState.finishSpeaking()
                     }
                     @Deprecated("Deprecated in Android")
                     override fun onError(utteranceId: String?) {
                         ManaAvatar3DView.isSpeaking = false
-                        ManaAvatarState.isSpeaking = false
+                        ManaAvatarState.responseReady()
                     }
                     override fun onError(utteranceId: String?, errorCode: Int) {
                         ManaAvatar3DView.isSpeaking = false
-                        ManaAvatarState.isSpeaking = false
+                        ManaAvatarState.responseReady()
                     }
                 })
             }
@@ -1746,11 +1753,18 @@ class MainActivity : Activity() {
 
     private fun speakResponse(text: String) {
         val clean = text.trim()
-        if (!voiceReady || clean.isEmpty()) return
+        if (clean.isEmpty()) return
+        if (!voiceReady) {
+            ManaAvatarState.responseReady()
+            return
+        }
         ManaAvatar3DView.isSpeaking = true
-        ManaAvatarState.isSpeaking = true
+        ManaAvatarState.beginSpeaking()
         val result = textToSpeech?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "mana-response-${System.nanoTime()}")
-        if (result == TextToSpeech.ERROR) { ManaAvatar3DView.isSpeaking = false; ManaAvatarState.isSpeaking = false }
+        if (result == TextToSpeech.ERROR) {
+            ManaAvatar3DView.isSpeaking = false
+            ManaAvatarState.responseReady()
+        }
     }
 
     private fun startVoiceInput() {
@@ -1779,14 +1793,17 @@ class MainActivity : Activity() {
     }
 
     private fun startSystemVoiceInput() {
+        ManaAvatarState.beginListening()
         try {
             startActivityForResult(voiceIntent(), voiceRequestCode)
         } catch (_: ActivityNotFoundException) {
+            ManaAvatarState.returnToIdle()
             showMessage("На устройстве не найден сервис распознавания речи.")
         }
     }
 
     private fun startOnDeviceVoiceInput() {
+        ManaAvatarState.beginListening()
         try {
             speechRecognizer?.destroy()
             val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
@@ -1798,7 +1815,10 @@ class MainActivity : Activity() {
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {}
                 override fun onError(error: Int) {
-                    runOnUiThread { showMessage("Офлайн-распознавание завершилось с ошибкой: $error") }
+                    runOnUiThread {
+                        ManaAvatarState.returnToIdle()
+                        showMessage("Офлайн-распознавание завершилось с ошибкой: $error")
+                    }
                     speechRecognizer?.destroy()
                     speechRecognizer = null
                 }
@@ -1807,10 +1827,14 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         val target = voiceTarget
                         voiceTarget = null
-                        if (!spoken.isNullOrBlank() && target != null) target.setText(spoken)
-                        else if (!spoken.isNullOrBlank()) {
+                        if (!spoken.isNullOrBlank() && target != null) {
+                            target.setText(spoken)
+                            ManaAvatarState.onUserInteraction()
+                        } else if (!spoken.isNullOrBlank()) {
                             chatInput?.setText(spoken)
                             sendToLocalModel()
+                        } else {
+                            ManaAvatarState.returnToIdle()
                         }
                     }
                     speechRecognizer?.destroy()
@@ -1848,12 +1872,21 @@ class MainActivity : Activity() {
         if (requestCode == modelRequestCode && resultCode == RESULT_OK) {
             data?.data?.let(::importModel)
         }
-        if (requestCode == voiceRequestCode && resultCode == RESULT_OK) {
-            val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (requestCode == voiceRequestCode) {
+            val spoken = if (resultCode == RESULT_OK) {
+                data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            } else null
             val target = voiceTarget
             voiceTarget = null
-            if (!spoken.isNullOrBlank() && target != null) target.setText(spoken)
-            else if (!spoken.isNullOrBlank()) { chatInput?.setText(spoken); sendToLocalModel() }
+            if (!spoken.isNullOrBlank() && target != null) {
+                target.setText(spoken)
+                ManaAvatarState.onUserInteraction()
+            } else if (!spoken.isNullOrBlank()) {
+                chatInput?.setText(spoken)
+                sendToLocalModel()
+            } else {
+                ManaAvatarState.returnToIdle()
+            }
         }
         if (requestCode == assistantRoleRequestCode && Build.VERSION.SDK_INT >= 29) {
             val roleManager = getSystemService(RoleManager::class.java)
@@ -1874,7 +1907,7 @@ class MainActivity : Activity() {
         // Local inference is owned exclusively by ManaEngineService.
         // Activity destruction must never shut down service-owned model resources.
         ManaAvatar3DView.isSpeaking = false
-        ManaAvatarState.isSpeaking = false
+        ManaAvatarState.returnToIdle()
         speechRecognizer?.destroy()
         speechRecognizer = null
         textToSpeech?.stop()
