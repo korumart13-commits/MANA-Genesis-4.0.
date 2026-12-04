@@ -5,12 +5,17 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.util.concurrent.atomic.AtomicReference
 
 class ManaLocalInferenceHydraToolTest {
+    private class ProbeState : ManaLocalInferenceProbeStatePort {
+        private var value = "NOT_VERIFIED"
+        override fun current() = value
+        override fun markVerified() { value = "VERIFIED_IN_THIS_PROCESS" }
+    }
+
     @Test
     fun executesRealLocalCallbackAndMarksOnlySuccessfulLocalProbe() {
-        val state = ManaLocalInferenceProbeState
+        val state = ProbeState()
         val tool = ManaLocalInferenceHydraTool(
             infer = { prompt -> "Ответ на: $prompt" to true },
             verifiedState = state
@@ -28,8 +33,8 @@ class ManaLocalInferenceHydraToolTest {
 
     @Test
     fun rejectsCloudFallbackAndDoesNotMarkProbeVerified() {
-        val state = object : ManaLocalInferenceProbeStateAdapter() {}
-        val tool = ManaLocalInferenceHydraTool({ "cloud response" to false }, state.state)
+        val state = ProbeState()
+        val tool = ManaLocalInferenceHydraTool({ "cloud response" to false }, state)
         assertThrows(IllegalArgumentException::class.java) {
             tool.execute("Не отправляй запрос в облако")
         }
@@ -39,7 +44,7 @@ class ManaLocalInferenceHydraToolTest {
     @Test
     fun rejectsBlankAndOversizedPromptsBeforeInference() {
         var called = false
-        val tool = ManaLocalInferenceHydraTool({ called = true; "ok" to true }, TestProbeState())
+        val tool = ManaLocalInferenceHydraTool({ called = true; "ok" to true }, ProbeState())
         assertThrows(IllegalArgumentException::class.java) { tool.execute("  ") }
         assertThrows(IllegalArgumentException::class.java) {
             tool.execute("x".repeat(ManaLocalInferenceHydraTool.MAX_PROMPT_CHARS + 1))
@@ -51,12 +56,10 @@ class ManaLocalInferenceHydraToolTest {
     fun boundsAndSanitizesOutput() {
         val tool = ManaLocalInferenceHydraTool(
             { "a\u0000" + "b".repeat(7_000) to true },
-            TestProbeState()
+            ProbeState()
         )
         val result = tool.execute("test")
         assertTrue(result.length <= 6_050)
         assertFalse(result.contains("\u0000"))
     }
-
-    private class TestProbeState : ManaLocalInferenceProbeStateAdapter().state
 }
