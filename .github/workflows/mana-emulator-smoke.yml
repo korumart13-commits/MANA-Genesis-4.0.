@@ -67,7 +67,8 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 -cores 2
           script: |
             set -euo pipefail
-            DIAG_DIR="$RUNNER_TEMP/mana-emulator-${{ matrix.api-level }}"
+            cd "$GITHUB_WORKSPACE"
+            DIAG_DIR="$PWD/.mana-emulator-${{ matrix.api-level }}"
             mkdir -p "$DIAG_DIR"
             trap 'adb logcat -d -v threadtime > "$DIAG_DIR/logcat.txt" 2>&1 || true; adb shell dumpsys meminfo > "$DIAG_DIR/meminfo.txt" 2>&1 || true; adb shell dumpsys activity activities > "$DIAG_DIR/activities.txt" 2>&1 || true' EXIT
             gradle --no-daemon -p "$GITHUB_WORKSPACE/launcher" :app:connectedDebugAndroidTest 2>&1 | tee "$DIAG_DIR/instrumentation.log"
@@ -112,7 +113,7 @@ jobs:
         with:
           name: MANA-Android-API${{ matrix.api-level }}-diagnostics
           path: |
-            ${{ runner.temp }}/mana-emulator-${{ matrix.api-level }}/
+            .mana-emulator-${{ matrix.api-level }}/
             launcher/app/build/reports/androidTests/connected/debug/
             launcher/app/build/outputs/androidTest-results/connected/debug/
           if-no-files-found: ignore
