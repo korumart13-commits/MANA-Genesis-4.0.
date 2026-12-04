@@ -48,6 +48,47 @@ class ManaBrainBridgeTest {
         assertTrue(prompt.contains("Запрос владельца:\nПроверка локальной личности MANA"))
     }
     @Test
+    fun primaryLiteRtRuntimeIsPreferredOverOptionalLocalProviders() = runBlocking {
+        var primaryCalled = false
+        var optionalCalled = false
+        val primary = object : LocalInferenceRuntime {
+            override fun isReady() = true
+            override fun modelName() = "Gemma 4 E2B LiteRT-LM"
+            override fun load(modelFile: File, callback: (Result<String>) -> Unit) =
+                callback(Result.failure(UnsupportedOperationException()))
+            override fun generate(
+                prompt: String,
+                onChunk: (String) -> Unit,
+                callback: (Result<Unit>) -> Unit
+            ): LocalInferenceCancellation {
+                primaryCalled = true
+                onChunk("Gemma 4 primary answer")
+                callback(Result.success(Unit))
+                return LocalInferenceCancellation()
+            }
+            override fun shutdown() = Unit
+        }
+        val optional = object : InferenceProvider {
+            override val id = "mana-llama-cpp-local"
+            override fun isAvailable() = true
+            override suspend fun generate(prompt: String): String {
+                optionalCalled = true
+                return "optional GGUF answer"
+            }
+        }
+        val bridge = ManaBrainBridge(primary, emptyList(), listOf(optional))
+        try {
+            val response = bridge.respondDetailed("Проверь основной локальный движок")
+            assertTrue(response.local)
+            assertTrue(response.text.contains("Gemma 4 primary answer"))
+            assertTrue(primaryCalled)
+            assertFalse(optionalCalled)
+        } finally {
+            bridge.shutdown()
+        }
+    }
+
+    @Test
     fun providerSpecificProbeUsesOnlyRequestedLocalProvider() = runBlocking {
         val calls = mutableListOf<String>()
         val llama = object : InferenceProvider {
