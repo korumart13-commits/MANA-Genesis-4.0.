@@ -48,6 +48,58 @@ class ManaBrainBridgeTest {
         assertTrue(prompt.contains("Запрос владельца:\nПроверка локальной личности MANA"))
     }
     @Test
+    fun providerSpecificProbeUsesOnlyRequestedLocalProvider() = runBlocking {
+        val calls = mutableListOf<String>()
+        val llama = object : InferenceProvider {
+            override val id = "mana-llama-cpp-local"
+            override fun isAvailable() = true
+            override suspend fun generate(prompt: String): String {
+                calls += id
+                assertTrue(prompt.startsWith(ManaPersona.SYSTEM_PROMPT))
+                return "GGUF local response"
+            }
+        }
+        val fallback = object : InferenceProvider {
+            override val id = "dolphin-local"
+            override fun isAvailable() = true
+            override suspend fun generate(prompt: String): String {
+                calls += id
+                return "fallback response"
+            }
+        }
+        val bridge = ManaBrainBridge(InactiveRuntime(), emptyList(), listOf(llama, fallback))
+        try {
+            assertTrue(bridge.probeLocalProvider("mana-llama-cpp-local", "probe").contains("GGUF"))
+            assertTrue(calls == listOf("mana-llama-cpp-local"))
+        } finally {
+            bridge.shutdown()
+        }
+    }
+
+    @Test
+    fun providerSpecificProbeFailsClosedWithoutFallback() = runBlocking {
+        var fallbackCalled = false
+        val fallback = object : InferenceProvider {
+            override val id = "dolphin-local"
+            override fun isAvailable() = true
+            override suspend fun generate(prompt: String): String {
+                fallbackCalled = true
+                return "fallback"
+            }
+        }
+        val bridge = ManaBrainBridge(InactiveRuntime(), emptyList(), listOf(fallback))
+        try {
+            val failure = runCatching {
+                bridge.probeLocalProvider("mana-llama-cpp-local", "probe")
+            }.exceptionOrNull()
+            assertTrue(failure != null)
+            assertFalse(fallbackCalled)
+        } finally {
+            bridge.shutdown()
+        }
+    }
+
+    @Test
     fun cancellationHandleCancelsOnlyItsOwnInferenceJob() {
         val firstJob = Job()
         val secondJob = Job()
