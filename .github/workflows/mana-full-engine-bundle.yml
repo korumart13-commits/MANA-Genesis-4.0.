@@ -1,4 +1,4 @@
-name: MANA XZ — Full Engine Bundle (Gemma 3 + Qwen3)
+name: MANA XZ — Full Engine Bundle (Gemma 4 LiteRT-LM)
 
 on:
   workflow_dispatch:
@@ -40,11 +40,11 @@ jobs:
         with:
           gradle-version: '8.13'
 
-      - name: Run Android unit tests and build installable MANA XZ APK
+      - name: Run Android tests and build installable MANA XZ APK
         working-directory: launcher
         run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest
 
-      - name: Verify installable APK, JNI engine, LiteRT-LM and offline voice
+      - name: Verify installable APK and embedded inference runtimes
         shell: bash
         run: |
           set -euo pipefail
@@ -61,52 +61,33 @@ jobs:
           done
           grep -qx 'assets/mana_voice/ru_RU-irina-medium.onnx' <<< "$APK_FILES"
           grep -qx 'assets/mana_avatar_genesis.gltf' <<< "$APK_FILES"
-          test "$(du -b "$APK" | cut -f1)" -gt 100000000
-          mkdir -p release/full-engine/models release/full-engine/app release/full-engine/licenses
+          test "$(stat -c%s "$APK")" -gt 100000000
+          mkdir -p release/full-engine/models/Gemma release/full-engine/app release/full-engine/licenses
 
-      - name: Download pinned Gemma 3 1B IT Q4_K_M
+      - name: Download the official Gemma 4 E2B LiteRT-LM model
         shell: bash
         run: |
           set -euo pipefail
-          curl --fail --location --retry 5 --retry-all-errors --connect-timeout 30 \
+          MODEL="release/full-engine/models/Gemma/gemma-4-E2B-it.litertlm"
+          curl --fail --location --retry 6 --retry-all-errors --connect-timeout 30 \
             --proto '=https' --proto-redir '=https' \
-            --output release/full-engine/models/gemma-3-1b-it-Q4_K_M.gguf \
-            'https://huggingface.co/ggml-org/gemma-3-1b-it-GGUF/resolve/main/gemma-3-1b-it-Q4_K_M.gguf'
-          FILE=release/full-engine/models/gemma-3-1b-it-Q4_K_M.gguf
-          SIZE="$(stat -c%s "$FILE")"
-          test "$SIZE" -ge 750000000 && test "$SIZE" -le 900000000
-          echo "8ccc5cd1f1b3602548715ae25a66ed73fd5dc68a210412eea643eb20eb75a135  $FILE" | sha256sum --check -
+            --output "$MODEL" \
+            'https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm'
+          test "$(stat -c%s "$MODEL")" = "2588147712"
+          echo "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c  $MODEL" | sha256sum --check -
 
-      - name: Download pinned Qwen3 1.7B Q4_K_M
+      - name: Include Apache-2.0, install instructions and APK
         shell: bash
         run: |
           set -euo pipefail
-          curl --fail --location --retry 5 --retry-all-errors --connect-timeout 30 \
-            --proto '=https' --proto-redir '=https' \
-            --output release/full-engine/models/Qwen3-1.7B-Q4_K_M.gguf \
-            'https://huggingface.co/bartowski/Qwen_Qwen3-1.7B-GGUF/resolve/main/Qwen_Qwen3-1.7B-Q4_K_M.gguf'
-          FILE=release/full-engine/models/Qwen3-1.7B-Q4_K_M.gguf
-          SIZE="$(stat -c%s "$FILE")"
-          test "$SIZE" -ge 1000000000 && test "$SIZE" -le 1500000000
-          echo "72c5c3cb38fa32d5256e2fe30d03e7a64c6c79e668ad84057e3bd66e250b24fb  $FILE" | sha256sum --check -
-
-      - name: Include exact model licenses and install instructions
-        shell: bash
-        run: |
-          set -euo pipefail
-          cp distribution/Ω/models/GEMMA_NOTICE.txt release/full-engine/licenses/GEMMA_NOTICE.txt
           cp distribution/Ω/models/README_INSTALL_RU.md release/full-engine/README_INSTALL_RU.md
-          curl --fail --location --retry 4 --proto '=https' --proto-redir '=https' \
-            'https://gemma.ai/resources/terms.md.txt' \
-            --output release/full-engine/licenses/GEMMA_TERMS_OF_USE.md
-          curl --fail --location --retry 4 --proto '=https' --proto-redir '=https' \
+          cp launcher/app/build/outputs/apk/debug/app-debug.apk release/full-engine/app/MANA-XZ-debug.apk
+          curl --fail --location --retry 6 --proto '=https' --proto-redir '=https' \
             'https://www.apache.org/licenses/LICENSE-2.0.txt' \
             --output release/full-engine/licenses/APACHE-2.0.txt
-          grep -q 'Gemma Terms of Use' release/full-engine/licenses/GEMMA_TERMS_OF_USE.md
           grep -q 'Apache License' release/full-engine/licenses/APACHE-2.0.txt
-          cp launcher/app/build/outputs/apk/debug/app-debug.apk release/full-engine/app/MANA-XZ-debug.apk
 
-      - name: Create manifest, checksums and uncompressed full engine ZIP
+      - name: Create full-engine manifest and checksums
         shell: bash
         run: |
           set -euo pipefail
@@ -114,8 +95,7 @@ jobs:
           import hashlib, json, os
           from pathlib import Path
           root = Path("release/full-engine")
-          gemma = root / "models/gemma-3-1b-it-Q4_K_M.gguf"
-          qwen = root / "models/Qwen3-1.7B-Q4_K_M.gguf"
+          model = root / "models/Gemma/gemma-4-E2B-it.litertlm"
           apk = root / "app/MANA-XZ-debug.apk"
           def sha(path):
               digest = hashlib.sha256()
@@ -125,9 +105,10 @@ jobs:
               return digest.hexdigest()
           manifest = {
               "bundle": "MANA-XZ-FULL-ENGINE",
-              "schemaVersion": 1,
+              "schemaVersion": 2,
               "sourceCommit": os.environ["GITHUB_SHA"],
-              "minimumUncompressedBytes": 2250000000,
+              "engine": "LiteRT-LM Android 0.16.1",
+              "minimumUncompressedBytes": 2700000000,
               "app": {
                   "file": "app/MANA-XZ-debug.apk",
                   "bytes": apk.stat().st_size,
@@ -136,24 +117,17 @@ jobs:
                   "versionName": "4.0.5",
                   "buildType": "debug-signed-installable-prototype"
               },
-              "models": {
-                  "gemma3": {
-                      "file": "models/gemma-3-1b-it-Q4_K_M.gguf",
-                      "bytes": gemma.stat().st_size,
-                      "sha256": sha(gemma),
-                      "license": "Gemma-Terms-2026-04-01"
-                  },
-                  "qwen3": {
-                      "file": "models/Qwen3-1.7B-Q4_K_M.gguf",
-                      "bytes": qwen.stat().st_size,
-                      "sha256": sha(qwen),
-                      "license": "Apache-2.0"
-                  }
+              "model": {
+                  "id": "mana-gemma4-e2b-it",
+                  "file": "models/Gemma/gemma-4-E2B-it.litertlm",
+                  "bytes": model.stat().st_size,
+                  "sha256": sha(model),
+                  "license": "Apache-2.0"
               }
           }
-          total = apk.stat().st_size + gemma.stat().st_size + qwen.stat().st_size
+          total = model.stat().st_size + apk.stat().st_size
           if total < manifest["minimumUncompressedBytes"]:
-              raise SystemExit(f"Full bundle too small: {total} bytes")
+              raise SystemExit(f"Full engine payload too small: {total} bytes")
           manifest["uncompressedPayloadBytes"] = total
           (root / "BUNDLE_MANIFEST.json").write_text(json.dumps(manifest, indent=2) + "\n")
           rows = []
@@ -161,23 +135,25 @@ jobs:
               if path.is_file() and path.name != "SHA256SUMS.txt":
                   rows.append(f"{sha(path)}  {path.relative_to(root).as_posix()}")
           (root / "SHA256SUMS.txt").write_text("\n".join(rows) + "\n")
-          print(f"Verified payload size: {total:,} bytes")
+          print(f"Verified full engine payload: {total:,} bytes")
           PY
+
+      - name: Build uncompressed full engine ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
           from zipfile import ZipFile, ZIP_STORED
           root = Path("release/full-engine")
-          target = Path("release/MANA-XZ-FULL-ENGINE.zip")
+          target = Path("release/MANA-XZ-FULL-ENGINE-Gemma4.zip")
           order = [
               "BUNDLE_MANIFEST.json",
               "README_INSTALL_RU.md",
               "SHA256SUMS.txt",
-              "licenses/GEMMA_TERMS_OF_USE.md",
-              "licenses/GEMMA_NOTICE.txt",
               "licenses/APACHE-2.0.txt",
               "app/MANA-XZ-debug.apk",
-              "models/gemma-3-1b-it-Q4_K_M.gguf",
-              "models/Qwen3-1.7B-Q4_K_M.gguf",
+              "models/Gemma/gemma-4-E2B-it.litertlm",
           ]
           with ZipFile(target, "w", compression=ZIP_STORED, allowZip64=True) as archive:
               for name in order:
@@ -187,10 +163,10 @@ jobs:
                   archive.write(path, arcname=name, compress_type=ZIP_STORED)
           print(f"Created {target} ({target.stat().st_size:,} bytes)")
           PY
-          unzip -t release/MANA-XZ-FULL-ENGINE.zip
-          ZIP_BYTES="$(stat -c%s release/MANA-XZ-FULL-ENGINE.zip)"
-          test "$ZIP_BYTES" -ge 2250000000
-          sha256sum release/MANA-XZ-FULL-ENGINE.zip > release/MANA-XZ-FULL-ENGINE.zip.sha256
+          unzip -t release/MANA-XZ-FULL-ENGINE-Gemma4.zip
+          ZIP_BYTES="$(stat -c%s release/MANA-XZ-FULL-ENGINE-Gemma4.zip)"
+          test "$ZIP_BYTES" -ge 2700000000
+          sha256sum release/MANA-XZ-FULL-ENGINE-Gemma4.zip > release/MANA-XZ-FULL-ENGINE-Gemma4.zip.sha256
           cp release/full-engine/BUNDLE_MANIFEST.json release/BUNDLE_MANIFEST.json
           cp release/full-engine/SHA256SUMS.txt release/FULL-ENGINE-SHA256SUMS.txt
           echo "MANA_XZ_FULL_ENGINE_BYTES=$ZIP_BYTES" >> "$GITHUB_ENV"
@@ -198,10 +174,10 @@ jobs:
       - name: Upload complete MANA XZ full-engine bundle
         uses: actions/upload-artifact@v4
         with:
-          name: MANA-XZ-FULL-ENGINE-Gemma3-Qwen3
+          name: MANA-XZ-FULL-ENGINE-Gemma4-LiteRT-LM
           path: |
-            release/MANA-XZ-FULL-ENGINE.zip
-            release/MANA-XZ-FULL-ENGINE.zip.sha256
+            release/MANA-XZ-FULL-ENGINE-Gemma4.zip
+            release/MANA-XZ-FULL-ENGINE-Gemma4.zip.sha256
             release/BUNDLE_MANIFEST.json
             release/FULL-ENGINE-SHA256SUMS.txt
           if-no-files-found: error
@@ -214,9 +190,10 @@ jobs:
             echo "## MANA XZ — Full Engine Bundle"
             echo ""
             echo "- Exact source: `$GITHUB_SHA`"
-            echo "- APK, native llama.cpp/GGML, LiteRT-LM JNI and Piper voice: verified"
-            echo "- Gemma 3 1B IT Q4_K_M and Qwen3 1.7B Q4_K_M: SHA-256 verified"
-            echo "- ZIP size: ${MANA_XZ_FULL_ENGINE_BYTES} bytes"
-            echo "- Bundle is an Android app + offline model pack, not a firmware/ROM image"
-            echo "- Gemma Terms and Apache-2.0 documents are included"
+            echo "- LiteRT-LM 0.16.1 Android runtime and native libraries: included in APK"
+            echo "- Gemma 4 E2B IT LiteRT-LM model: exact size and SHA-256 verified"
+            echo "- APK plus model payload exceeds 2.7 decimal GB"
+            echo "- ZIP is a full Android app + offline model pack, not a firmware/ROM image"
+            echo "- License: Apache-2.0"
+            echo "- Target phone runtime and memory performance still require physical-device validation"
           } >> "$GITHUB_STEP_SUMMARY"
