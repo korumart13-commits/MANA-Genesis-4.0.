@@ -166,6 +166,12 @@ class ManaEngineAndroidRuntime(
         )
     }
 
+    /** Constant-time lifecycle probe used by the Android UI; does not inspect encrypted memory. */
+    fun isReady(): Boolean = runtime.isReady()
+
+    /** Constant-time Engine state snapshot for Binder/UI callers. */
+    fun statusSnapshot(): Pair<com.mana.os.core.ManaEngineState, String?> = runtime.statusSnapshot()
+
     fun start(): ManaEngineHealth {
         val health = runtime.start()
         // The encrypted backlog is advisory and must never prevent Brain startup.
