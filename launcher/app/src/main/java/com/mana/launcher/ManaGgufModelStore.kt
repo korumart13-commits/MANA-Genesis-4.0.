@@ -323,8 +323,9 @@ class ManaGgufModelStore(context: Context) {
                         require(entry.size in 1..64_000) { "Invalid Apache license file size." }
                         apacheLicenseSeen = readSmallEntry(zip, 64_000).contains("Apache License")
                     }
-                    "licenses/GEMMA_NOTICE.txt", "README_INSTALL_RU.md", "SHA256SUMS.txt",
-                    "app/MANA-XZ-debug.apk" -> skipEntry(zip, entry.size, MAX_BUNDLE_METADATA_BYTES)
+                    "licenses/GEMMA_NOTICE.txt", "README_INSTALL_RU.md", "SHA256SUMS.txt" ->
+                        skipEntry(zip, entry.size, MAX_BUNDLE_METADATA_BYTES)
+                    "app/MANA-XZ-debug.apk" -> skipEntry(zip, entry.size, MAX_BUNDLE_APK_BYTES)
                     else -> throw IllegalArgumentException("Unrecognized entry in MANA engine bundle: ${entry.name}")
                 }
                 zip.closeEntry()
@@ -437,6 +438,7 @@ class ManaGgufModelStore(context: Context) {
         private const val MIN_GEMMA3_MODEL_BYTES = 750_000_000L
         private const val MAX_GEMMA3_MODEL_BYTES = 900_000_000L
         private const val MAX_BUNDLE_METADATA_BYTES = 512_000L
+        private const val MAX_BUNDLE_APK_BYTES = 500L * 1024L * 1024L
         private val SHA256_PATTERN = Regex("[a-fA-F0-9]{64}")
         private val MODEL_FILE_PATTERN = Regex("mana-[a-f0-9]{16}\.gguf")
         private val MODEL_ID_PATTERN = Regex("[a-zA-Z0-9][a-zA-Z0-9._-]{1,63}")
