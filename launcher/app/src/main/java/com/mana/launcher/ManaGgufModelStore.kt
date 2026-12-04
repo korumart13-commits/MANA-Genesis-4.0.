@@ -68,7 +68,6 @@ class ManaGgufModelStore(context: Context) {
         require(ownerAcceptedLicense) { "Owner confirmation is required before downloading model weights." }
         return downloadPinnedModel(
             modelId = QWEN3_MODEL_ID,
-            fileName = "mana-qwen3-1.7b-q4km.gguf",
             url = RECOMMENDED_MODEL_URL,
             expectedSha256 = RECOMMENDED_MODEL_SHA256,
             licenseId = "Apache-2.0",
@@ -90,7 +89,6 @@ class ManaGgufModelStore(context: Context) {
         require(ownerAcceptedGemmaTerms) { "Owner acceptance of the Gemma Terms is required." }
         return downloadPinnedModel(
             modelId = GEMMA3_MODEL_ID,
-            fileName = "mana-gemma3-1b-it-q4km.gguf",
             url = GEMMA3_MODEL_URL,
             expectedSha256 = GEMMA3_MODEL_SHA256,
             licenseId = GEMMA3_LICENSE_ID,
@@ -134,7 +132,6 @@ class ManaGgufModelStore(context: Context) {
 
     private fun downloadPinnedModel(
         modelId: String,
-        fileName: String,
         url: String,
         expectedSha256: String,
         licenseId: String,
@@ -164,7 +161,7 @@ class ManaGgufModelStore(context: Context) {
             }
             val artifact = ManaModelArtifact(
                 id = modelId,
-                fileName = fileName,
+                fileName = "mana-${expectedSha256.take(16)}.gguf",
                 expectedBytes = expectedBytes,
                 expectedSha256 = expectedSha256,
                 licenseId = licenseId,
