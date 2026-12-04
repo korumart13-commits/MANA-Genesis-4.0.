@@ -85,10 +85,35 @@ object ManaEngineProcessOwner {
         context: Context,
         callback: ((Result<String>) -> Unit)? = null
     ) {
+        synchronized(lock) {
+            callback?.let(modelLoadCallbacks::add)
+            if (modelLoadRequested) return
+            modelLoadRequested = true
+        }
         Thread({
-            val llamaConfigured = runCatching {
-                llamaCpp?.isAvailable() == true
-            }.getOrDefault(false)
+            val app = context.applicationContext
+            val gemma4 = runCatching {
+                ManaLitertLmModelStore(app).verifyInstalledModel()
+            }.getOrNull()
+            if (gemma4 != null) {
+                val runtime = inference
+                if (runtime == null) {
+                    finishModelLoad(Result.failure(IllegalStateException(
+                        "Gemma 4 file is verified, but MANA LiteRT-LM runtime is not initialized."
+                    )))
+                    return@Thread
+                }
+                if (runtime.isReady()) {
+                    finishModelLoad(Result.success("Gemma 4 LiteRT-LM is already loaded: ${runtime.modelName()}"))
+                    return@Thread
+                }
+                runtime.load(gemma4.file) { result ->
+                    finishModelLoad(result.map { "Gemma 4 E2B loaded: $it" })
+                }
+                return@Thread
+            }
+
+            val llamaConfigured = runCatching { llamaCpp?.isAvailable() == true }.getOrDefault(false)
             val dolphin = DolphinLocalProvider()
             val dolphinPassed = !llamaConfigured && runCatching {
                 dolphin.isAvailable() && kotlinx.coroutines.runBlocking {
@@ -97,21 +122,26 @@ object ManaEngineProcessOwner {
             }.getOrDefault(false)
             val result = when {
                 llamaConfigured -> Result.success(
-                    "MANA llama.cpp native provider is configured; GGUF loading is deferred until the first request."
+                    "MANA llama.cpp provider is configured; GGUF weights are loaded on first inference."
                 )
                 dolphinPassed -> Result.success("Dolphin local inference passed at 127.0.0.1:8080")
                 else -> Result.failure(
                     IllegalStateException(
-                        "MANA Engine Core готов. Локальная генеративная модель не настроена; " +
-                            "Gemma не требуется. Импортируй совместимую GGUF-модель или подключи локальный backend."
+                        "MANA Engine Core готов; локальная модель не установлена. " +
+                            "Установи полный пакет Gemma 4 E2B LiteRT-LM или импортируй совместимую GGUF."
                     )
                 )
             }
-            callback?.let { pending -> runCatching { pending(result) } }
-        }, "MANA-Local-Provider-Probe").apply {
-            isDaemon = true
-            start()
+            finishModelLoad(result)
+        }, "MANA-Local-Provider-Probe").apply { isDaemon = true; start() }
+    }
+
+    private fun finishModelLoad(result: Result<String>) {
+        val callbacks = synchronized(lock) {
+            modelLoadRequested = false
+            modelLoadCallbacks.toList().also { modelLoadCallbacks.clear() }
         }
+        callbacks.forEach { callback -> runCatching { callback(result) } }
     }
 
     fun initializeDependenciesFromService(context: Context, keyProvider: ManaAndroidKeyProvider) {
