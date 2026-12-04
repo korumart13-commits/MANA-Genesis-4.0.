@@ -93,7 +93,7 @@ object ManaEngineProcessOwner {
         Thread({
             val app = context.applicationContext
             val gemma4 = runCatching {
-                ManaLitertLmModelStore(app).verifyInstalledModel()
+                ManaLitertLmModelStore(app).installedModel()
             }.getOrNull()
             if (gemma4 != null) {
                 val runtime = inference
