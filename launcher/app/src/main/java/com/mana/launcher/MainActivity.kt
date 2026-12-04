@@ -529,11 +529,8 @@ class MainActivity : androidx.activity.ComponentActivity() {
         }
         loadApps()
         if (::content.isInitialized && !showingDrawer) showHome()
-        val avatarEnabled = getSharedPreferences("mana.settings", MODE_PRIVATE)
-            .getBoolean("floating_avatar_enabled", false)
-        if (avatarEnabled && (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this))) {
-            startFloatingAvatarService()
-        }
+        // The home avatar is rendered in the main window. The separate floating overlay
+        // is never restarted automatically, avoiding a second heavyweight 3D renderer.
     }
 
     private fun loadApps() {
