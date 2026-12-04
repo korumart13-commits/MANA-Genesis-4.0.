@@ -35,6 +35,9 @@
   fourteen animation names and full-screen preview activity startup on an emulator.
 - tools/validate_mana_gltf.py validates all fourteen glTF clips, keyframe accessors and data references.
 - tools/validate_mana_game_pack.py validates the six Godot outfit assets and clip names.
+- The engineering CI downloads the pinned Godot 4.3 editor, imports the project headlessly,
+  checks that the imported AnimationPlayer exposes all required clips and runs the main
+  apartment scene for a short headless smoke test.
 - CI results must be read for the exact feature commit. Historical passing builds do not
   prove the current commit compiles.
 - Emulator instrumentation is still an acceptance requirement. Previous API 29/33/36
