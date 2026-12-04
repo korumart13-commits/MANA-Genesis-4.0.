@@ -182,7 +182,7 @@ class ScreenCaptureService : Service() {
             .setContentTitle("MANA Observer активен")
             .setContentText("Локальное OCR; только разрешённые приложения. Нажмите «Остановить» для завершения.")
             .setOngoing(true)
-            .addAction(Notification.Action.Builder(null, "Остановить", stopPending).build())
+            .addAction(Notification.Action.Builder(android.R.drawable.ic_media_pause, "Остановить", stopPending).build())
             .build()
     }
 
