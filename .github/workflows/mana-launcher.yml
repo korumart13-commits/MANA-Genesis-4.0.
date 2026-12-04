@@ -131,7 +131,7 @@ jobs:
           memory_context = Path("launcher/app/src/main/java/com/mana/launcher/ManaPlannerMemoryContext.kt").read_text()
           assert "DataSensitivity.PUBLIC || it.sensitivity == DataSensitivity.PERSONAL" in memory_context
           recovery = Path("launcher/app/src/main/java/com/mana/launcher/ManaRecoveryHubActivity.kt").read_text()
-          assert "ВОССТАНОВЛЕНИЕ АВТОМОБИЛЯ" in recovery
+          assert "ДИАГНОСТИКА АВТОМОБИЛЯ" in recovery
           assert "ВОССТАНОВЛЕНИЕ СВЯЗИ" in recovery
           assert "ВОССТАНОВЛЕНИЕ СИСТЕМЫ" in recovery
           assert "ACTION_BLUETOOTH_SETTINGS" in recovery
