@@ -247,8 +247,11 @@ assert "Qwen3 1.7B Q4_K_M installed" in engine_owner
 assert "DolphinLocalProvider" in (root / "launcher/app/src/main/java/com/mana/launcher/ManaEngineProcessOwner.kt").read_text()
 assert "startupExecutor.execute" in engine_service
 service_on_create = engine_service[engine_service.index("override fun onCreate"):engine_service.index("private fun startGenesisBootstrapJobs")]
-assert "ManaEngineProcessOwner.acquire(" not in service_on_create
+assert "startupExecutor.execute {" in service_on_create
+assert "ManaEngineProcessOwner.acquire(applicationContext, ManaAndroidKeyProvider())" in service_on_create
+assert "ManaEngineProcessOwner.acquire(this, ManaAndroidKeyProvider())" not in service_on_create
 assert "MANA-Engine-Bootstrap" in engine_service
+assert "binder.think(" in activity
 home_avatar = (root / "launcher/app/src/main/java/com/mana/launcher/ManaAvatarHomeScreen.kt").read_text()
 assert "ManaAvatarHomeScreen(" in activity
 assert "combinedClickable(" in home_avatar
