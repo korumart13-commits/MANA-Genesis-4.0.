@@ -102,7 +102,7 @@ class ManaLitertLmModelStore(context: Context) {
         ZipInputStream(source).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
-                require(!entry.name.startsWith("/") && !entry.name.contains("../") && !entry.name.contains("\\\\")) {
+                require(!entry.name.startsWith("/") && !entry.name.contains("../") && !entry.name.contains(92.toChar())) {
                     "Unsafe path in MANA full-engine archive."
                 }
                 when (entry.name) {
@@ -179,8 +179,8 @@ class ManaLitertLmModelStore(context: Context) {
         require(manifestSeen && modelSeen && apkSeen && licenseSeen) {
             "The archive is incomplete: APK, Gemma 4 model, manifest or Apache-2.0 license is missing."
         }
-        return verifyInstalledModel() ?: completedModel
-            ?: error("Gemma 4 model did not pass its final integrity check.")
+        return installedModel() ?: completedModel
+            ?: error("Gemma 4 model metadata did not pass its final integrity check.")
     }
 
     fun installedModel(): InstalledModel? {
