@@ -95,6 +95,15 @@ PR: #48 — локальный движок, универсальная наст
 - The report can be exported as JSON or shared through Android Sharesheet; it cannot inject itself into this ChatGPT conversation.
 - `ManaRecoveryHubActivity` is now reachable from Settings/Modules and delegates protected recovery controls to Android Settings; it does not wipe user data or flash firmware.
 
+### MANA Brain: управление каталогом модулей
+
+- Hydra получает инструмент `modules.catalog`: Brain может перечислить реальные точки входа MANA, их назначение и известные ограничения.
+- Hydra получает инструмент `modules.open`: Brain может предложить открыть один из allowlist-разделов приложения по точному ID.
+- Shogun показывает владельцу точный план; открытие экрана выполняется только после отдельного одноразового подтверждения владельца.
+- Разрешены только встроенные Activity MANA: launcher, avatar, diagnostics, system status, recovery, Shield, updates, games, Minecraft, vehicle, devices, integrations, engineering, documents, future updates, adaptive learning, wallpaper и control center.
+- Произвольные Android-компоненты, Intent, URI, shell, reflection, root и произвольный запуск кода не принимаются.
+- Каталог честно сообщает ограничения функций; наличие Activity не считается доказательством runtime-ready. Разрешения Android по-прежнему выдаются только владельцем.
+
 ### Vehicle Diagnostics: read-only OBD-II
 
 - Android app exposes a vehicle diagnostics screen in Modules and Recovery.
