@@ -62,7 +62,7 @@ jobs:
         run: python3 tests/source_sanity.py
 
       - name: Validate MANA-Immunity Binder contract
-        run: python3 tools/validate_mana_immunity_integration.py
+        run: python3 tools/validate_mana_immunity_integration.py "$RUNNER_TEMP/mana-immunity-source/Immunity"
 
       - name: Build Immunity APK and run Android Lint
         working-directory: ${{ runner.temp }}/mana-immunity-source/Immunity
