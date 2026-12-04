@@ -58,8 +58,10 @@ original MANA assets and do not reuse extracted MiSide meshes, textures or game 
 
 - ManaAvatarStateTest checks idle, touch, listening, thinking, speech, completion and
   manual clip selection.
-- tools/validate_mana_gltf.py validates embedded buffers, accessors, animation channels
-  and all fourteen required clips for every launcher model variant.
+- ManaAvatarAssetSmokeTest runs on Android instrumentation, reads all six packaged outfits,
+  verifies embedded base64 buffer lengths and fourteen clip names, and launches preview.
+- tools/validate_mana_gltf.py validates embedded buffers, accessors, animation channels,
+  keyframe types/counts/times and all fourteen required clips for every launcher model variant.
 - tools/validate_mana_game_pack.py validates the standalone Godot project, all six outfit
   assets, all fourteen clips and roaming/reaction wiring.
 - Gradle/CI must verify compilation and unit tests after these changes.
