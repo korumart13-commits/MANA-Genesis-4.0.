@@ -203,7 +203,7 @@ assert "downloadRecommendedGemma4" not in activity
 assert "verifyLoadedGemma4" not in activity
 assert "chooseFullEngineBundle" not in activity
 assert "downloadOfficialModel()" not in activity[activity.index("override fun onCreate"):activity.index("override fun onNewIntent")]
-assert "MANA Engine Core готов" in (root / "launcher/app/src/main/java/com/mana/launcher/ManaEngineProcessOwner.kt").read_text()
+assert "Qwen3 1.7B Q4_K_M installed" in engine_owner
 assert "DolphinLocalProvider" in (root / "launcher/app/src/main/java/com/mana/launcher/ManaEngineProcessOwner.kt").read_text()
 assert "ОТКРЫТЬ 3D-АВАТАР" in activity
 assert "SceneView(" in avatar_studio and "rememberModelInstance" in avatar_studio
