@@ -30,7 +30,9 @@
 ## Automated checks and current status
 
 - ManaAvatarStateTest covers automatic state transitions and manual animation selection.
-- tools/validate_mana_gltf.py validates all fourteen glTF clips and their data references.
+- ManaAvatarAssetSmokeTest verifies all six packaged Android assets, embedded buffer lengths,
+  fourteen animation names and full-screen preview activity startup on an emulator.
+- tools/validate_mana_gltf.py validates all fourteen glTF clips, keyframe accessors and data references.
 - tools/validate_mana_game_pack.py validates the six Godot outfit assets and clip names.
 - CI results must be read for the exact feature commit. Historical passing builds do not
   prove the current commit compiles.
