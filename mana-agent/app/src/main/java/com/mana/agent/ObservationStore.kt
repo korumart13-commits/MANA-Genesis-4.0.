@@ -8,11 +8,18 @@ object ObservationStore {
     @Volatile var foregroundPackage: String = ""
         private set
 
-    fun updateText(value: String) {
+    @Synchronized fun updateText(value: String) {
         latestText = value.take(6000)
         capturedAt = System.currentTimeMillis()
     }
 
-    fun updatePackage(value: String) { foregroundPackage = value.take(180) }
-    fun clear() { latestText = ""; capturedAt = 0L; foregroundPackage = "" }
+    @Synchronized fun updatePackage(value: String) {
+        if (foregroundPackage != value) {
+            latestText = ""
+            capturedAt = 0L
+            foregroundPackage = value.take(180)
+        }
+    }
+
+    @Synchronized fun clear() { latestText = ""; capturedAt = 0L; foregroundPackage = "" }
 }
