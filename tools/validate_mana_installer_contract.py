@@ -158,7 +158,8 @@ assert "gguf" in model_manager.lower()
 assert "Подтверждаю права и импорт" in activity
 assert "Intent.ACTION_OPEN_DOCUMENT" in activity
 
-assert "Базовая установка MANA не скачивает" in setup_doc
+assert "УСТАНОВИТЬ GEMMA 4 E2B" in setup_doc
+assert "ownerAcceptedApacheLicense" in litert_store
 assert "llama.cpp" in setup_doc
 assert "Gradle `externalNativeBuild` настроен" in setup_doc
 assert "Termux" in requirements
