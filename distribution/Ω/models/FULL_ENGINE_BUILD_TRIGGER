@@ -1,1 +1,1 @@
-Build MANA-XZ-FULL-ENGINE.zip with the installable Android debug APK, Gemma 3 1B IT Q4_K_M, Qwen3 1.7B Q4_K_M, verified SHA-256, and model license files. This is intentionally a separate CI lane because it downloads more than 2 GB of model weights.
+Build MANA-XZ-FULL-ENGINE-Gemma4.zip for the current feature branch revision. Include installable MANA XZ APK, LiteRT-LM Android runtime, Gemma 4 E2B IT model (.litertlm, 2,588,147,712 bytes), SHA-256, manifest, and Apache-2.0 license. Full uncompressed app+model payload must exceed 2.7 GB.
