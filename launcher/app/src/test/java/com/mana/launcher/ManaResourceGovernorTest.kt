@@ -6,15 +6,15 @@ import org.junit.Test
 
 class ManaResourceGovernorTest {
     @Test
-    fun gemmaE2BUsesMappedWeightMemoryBudgetForEightGbPhones() {
+    fun largeQuantizedModelUsesMappedWeightMemoryBudget() {
         val gemmaBytes = 2_588_147_712L
-        assertEquals(3_548L, ManaResourceGovernor.minimumAvailableRamMbForModel(gemmaBytes))
+        assertEquals(4_086L, ManaResourceGovernor.minimumAvailableRamMbForModel(gemmaBytes))
     }
 
     @Test
-    fun smallModelsKeepAtLeastOneGbRuntimeHeadroom() {
+    fun qwenSizedModelKeepsRuntimeAndContextHeadroom() {
         val oneGbModel = 1_073_741_824L
-        assertEquals(2_048L, ManaResourceGovernor.minimumAvailableRamMbForModel(oneGbModel))
+        assertEquals(2_304L, ManaResourceGovernor.minimumAvailableRamMbForModel(oneGbModel))
     }
 
     @Test
