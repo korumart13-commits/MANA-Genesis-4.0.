@@ -230,6 +230,14 @@ public class MainActivity extends Activity {
     private void handleIncomingIntent(Intent intent) {
         if (intent == null) return;
         Uri uri = null;
+        String taskDescription = intent.getStringExtra(Intent.EXTRA_TEXT);
+        if (taskDescription == null || taskDescription.trim().isEmpty()) {
+            taskDescription = intent.getStringExtra(Intent.EXTRA_SUBJECT);
+        }
+        if (taskDescription == null) taskDescription = "";
+        taskDescription = taskDescription.trim();
+        if (taskDescription.length() > 8000) taskDescription = taskDescription.substring(0, 8000);
+
         if (Intent.ACTION_SEND.equals(intent.getAction())) {
             Object shared = intent.getParcelableExtra(Intent.EXTRA_STREAM);
             if (shared instanceof Uri) uri = (Uri) shared;
@@ -239,7 +247,7 @@ public class MainActivity extends Activity {
 
         if (uri != null) {
             // The sender explicitly selected this app as the recipient.
-            importArchive(uri);
+            importArchive(uri, taskDescription);
         }
     }
 
@@ -263,10 +271,15 @@ public class MainActivity extends Activity {
     }
 
     private void importArchive(Uri uri) {
+        importArchive(uri, "");
+    }
+
+    private void importArchive(Uri uri, String taskDescription) {
         if (uri == null) return;
         importButton.setEnabled(false);
         statusMessage("Принимаю архив проекта…", 0xff9ec9e8);
         final String archiveName = displayName(uri);
+        final String incomingTask = taskDescription == null ? "" : taskDescription.trim();
         workerExecutor.execute(() -> {
             String id = UUID.randomUUID().toString();
             File projectRoot = new File(getFilesDir(), "projects/" + id);
@@ -287,11 +300,14 @@ public class MainActivity extends Activity {
                 record.put("kind", "archive");
                 record.put("id", id);
                 record.put("name", archiveName);
+                record.put("task", incomingTask);
                 record.put("files", result.files);
                 record.put("entries", result.entries);
                 record.put("bytes", result.unpackedBytes);
                 record.put("archiveBytes", copied);
-                record.put("status", "Исходники приняты и распакованы");
+                record.put("status", incomingTask.isEmpty()
+                    ? "Исходники приняты и распакованы"
+                    : "Задача и исходники приняты");
                 record.put("createdAt", System.currentTimeMillis());
 
                 prefs.edit().putString("project_" + id, record.toString()).apply();
@@ -409,6 +425,10 @@ public class MainActivity extends Activity {
         message.append("Файлов: ").append(record.optInt("files"));
         message.append("\nРазмер после распаковки: ").append(formatBytes(record.optLong("bytes")));
         message.append("\nАрхив: ").append(record.optString("name"));
+        String task = record.optString("task", "").trim();
+        if (!task.isEmpty()) {
+            message.append("\n\nЗадание MANA:\n").append(task);
+        }
         message.append("\nПапка создана внутри защищённого хранилища приложения.");
         message.append("\n\nИсходники не запускались. Исполнитель сборки пока не подключён.");
         if (children != null && children.length > 0) {
