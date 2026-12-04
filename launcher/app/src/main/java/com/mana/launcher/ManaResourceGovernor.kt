@@ -34,8 +34,10 @@ object ManaResourceGovernor {
     internal fun minimumAvailableRamMbForModel(modelBytes: Long): Long {
         require(modelBytes > 0L) { "Model file must not be empty" }
         val modelMb = ((modelBytes + 1_048_575L) / 1_048_576L).coerceAtLeast(1L)
-        val runtimeOverheadMb = maxOf(768L, modelMb / 3L)
-        return modelMb + runtimeOverheadMb + 256L
+        // Headroom accounts for llama.cpp context/KV cache, sampler and Android's own
+        // foreground workload. Keep a little extra margin for a 3K-token context.
+        val runtimeOverheadMb = maxOf(896L, modelMb / 2L)
+        return modelMb + runtimeOverheadMb + 384L
     }
 
     fun snapshot(context: Context): Snapshot {
