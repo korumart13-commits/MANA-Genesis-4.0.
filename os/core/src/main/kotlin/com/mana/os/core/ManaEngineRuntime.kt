@@ -204,6 +204,12 @@ class ManaEngineRuntime(
         return health()
     }
 
+    /** Constant-time lifecycle probe for UI/Binder callers. Does not read encrypted memory. */
+    fun isReady(): Boolean = engineState == ManaEngineState.READY
+
+    /** Constant-time status snapshot for non-blocking UI diagnostics. */
+    fun statusSnapshot(): Pair<ManaEngineState, String?> = engineState to lastFailure
+
     fun health(): ManaEngineHealth {
         val now = clock.instant()
         return ManaEngineHealth(

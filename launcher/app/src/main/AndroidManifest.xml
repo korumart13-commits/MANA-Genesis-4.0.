@@ -10,6 +10,7 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
@@ -64,6 +65,14 @@
             </intent-filter>
         </service>
         <service
+            android:name=".ManaCallScreeningService"
+            android:permission="android.permission.BIND_SCREENING_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.telecom.CallScreeningService" />
+            </intent-filter>
+        </service>
+        <service
             android:name=".ManaEngineService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
@@ -87,6 +96,11 @@
         <activity android:name=".ManaSystemStatusActivity" android:exported="false" />
         <activity android:name=".ManaRecoveryHubActivity" android:exported="false" />
         <activity android:name=".ManaDiagnosticsActivity" android:exported="false" />
+        <activity android:name=".ManaShieldActivity" android:exported="false" />
+        <activity android:name=".ManaAppUpdateActivity" android:exported="false" />
+        <activity android:name=".ManaMinecraftCompanionActivity" android:exported="false" />
+        <activity android:name=".ManaGameIntelligenceActivity" android:exported="false" />
+        <activity android:name=".ManaVehicleDiagnosticsActivity" android:exported="false" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

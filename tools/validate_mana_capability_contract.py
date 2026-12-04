@@ -31,6 +31,8 @@ process_owner = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaEngine
 life_reminders = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaLifeReminderScheduler.kt").read_text()
 life_reminder_actions = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaLifeReminderActionReceiver.kt").read_text()
 app_gradle = (ROOT / "launcher/app/build.gradle.kts").read_text()
+module_tools = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaModuleHydraTools.kt").read_text()
+module_test = (ROOT / "launcher/app/src/test/java/com/mana/launcher/ManaModuleHydraToolsTest.kt").read_text()
 
 required_ids = {
     "mana.capabilities.inspect",
@@ -214,4 +216,56 @@ assert 'android:exported="false"' in service_tag, "MANA Engine Binder service mu
 for forbidden in ("Runtime.getRuntime().exec", "ProcessBuilder(", "su -c", "setenforce", "mount -o"):
     assert forbidden not in runtime and forbidden not in android, f"Forbidden command execution pattern: {forbidden}"
 
-print(f"Validated {len(required_ids)} registered capabilities, Android grant probes, Shogun owner review UI, encrypted Life Manager search/create/update/completion, configurable recurring WorkManager reminders with explicit notification actions and fail-closed dispatch.")
+# Brain must know the available MANA screens and may open only exact allowlisted IDs.
+assert 'hydra.register(ManaModuleCatalogHydraTool())' in engine_runtime
+assert 'hydra.register(ManaModuleOpenHydraTool(::openMANAFeatureScreen))' in engine_runtime
+assert '"modules.catalog" ->' in engine_runtime and '"modules.open" ->' in engine_runtime
+assert 'SecurityCapability("owner", "modules.read", SecurityAction.READ)' in module_tools
+assert 'SecurityCapability("owner", "modules.open", SecurityAction.EXECUTE)' in module_tools
+assert 'ManaModuleRoutes.find(input)' in module_tools
+assert 'input == input.trim()' in module_tools
+assert 'appContext.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))' in engine_runtime
+for module_id in (
+    '"main"', '"avatar"', '"diagnostics"', '"system_status"', '"recovery"',
+    '"shield"', '"updates"', '"games"', '"minecraft"', '"vehicle"',
+    '"devices"', '"integrations"', '"engineering"', '"documents"',
+    '"future_updates"', '"adaptive_learning"', '"wallpaper"', '"control_center"',
+):
+    assert module_id in engine_runtime, f"Brain module route is missing: {module_id}"
+assert 'openToolRejectsArbitraryComponentsCommandsAndWhitespace' in module_test
+assert 'catalogueListsOnlyExplicitMANAEntryPointsAndLimitations' in module_test
+assert 'routeIdsAreUniqueAndEveryRouteHasAnEntryPointAndLimitation' in module_test
+
+print(f"Validated {len(required_ids)} registered capabilities, Android grant probes, Shogun owner review UI, encrypted Life Manager search/create/update/completion, configurable recurring WorkManager reminders, Brain module catalogue and allowlisted screen routing.")
+
+# Live module status is a read-only owner-scoped capability.
+assert 'hydra.register(ManaModuleStatusHydraTool(::moduleRuntimeStatus))' in engine_runtime
+assert '"modules.status" ->' in engine_runtime
+assert 'SecurityCapability("owner", "modules.status", SecurityAction.READ)' in module_tools
+assert 'model.inference=${ManaLocalInferenceProbeState.current()}' in engine_runtime
+assert 'statusToolReturnsOnlyProviderObservedSnapshotAndRejectsArguments' in module_test
+assert 'statusToolRejectsEmptyOrOversizedSnapshots' in module_test
+
+# Local-only inference is a costly EXECUTE action and is never allowed to fall back to cloud.
+local_inference = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaLocalInferenceHydraTool.kt").read_text()
+local_inference_test = (ROOT / "launcher/app/src/test/java/com/mana/launcher/ManaLocalInferenceHydraToolTest.kt").read_text()
+assert 'hydra.register(ManaLocalInferenceHydraTool' in engine_runtime
+assert 'SecurityCapability("owner", "model.infer", SecurityAction.EXECUTE)' in local_inference
+assert 'SecurityGrant(SecurityCapability("owner", "model.infer", SecurityAction.EXECUTE))' in engine_runtime
+assert 'brain.probePrimaryQwen3Model(prompt) to true' in engine_runtime
+assert '"model.infer" ->' in engine_runtime
+assert 'MAX_PROMPT_CHARS = 4_000' in local_inference
+assert 'MAX_OUTPUT_CHARS = 6_000' in local_inference
+assert 'require(isLocal)' in local_inference
+assert 'markVerified()' in local_inference
+assert 'ManaLocalInferenceProbeState.current()' in engine_runtime
+assert 'override fun current(): String = state.get()' in local_inference
+assert 'rejectsCloudFallbackAndDoesNotMarkProbeVerified' in local_inference_test
+assert 'rejectsBlankAndOversizedPromptsBeforeInference' in local_inference_test
+
+brain_bridge = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaBrainBridge.kt").read_text()
+brain_bridge_test = (ROOT / "launcher/app/src/test/java/com/mana/launcher/ManaBrainBridgeTest.kt").read_text()
+assert 'suspend fun probePrimaryQwen3Model(prompt: String): String' in brain_bridge
+assert 'probeLocalProvider("mana-llama-cpp-local", prompt)' in brain_bridge
+assert 'primaryQwen3ProbeUsesOnlyTheBundledLlamaProvider' in brain_bridge_test
+assert 'bundledQwen3ProviderIsUsedWhenPrimaryRuntimeIsInactive' in brain_bridge_test

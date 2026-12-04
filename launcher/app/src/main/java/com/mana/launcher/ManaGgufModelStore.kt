@@ -7,25 +7,67 @@ import com.mana.os.core.ManaModelArtifact
 import com.mana.os.core.ManaModelManagerService
 import java.io.File
 import java.security.MessageDigest
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 /**
- * Owner-confirmed import store for one active local GGUF model.
- *
- * The source is read twice: first to compute the expected byte count and SHA-256,
- * then through ManaModelManagerService which verifies both values before atomically
- * replacing the active metadata. No network download or automatic model selection.
+ * Private, checksum-verified library of owner-approved GGUF models.
+ * Model weights are never executed from Downloads or directly from a network stream.
  */
 class ManaGgufModelStore(context: Context) {
     private val appContext = context.applicationContext
     private val modelDirectory = File(appContext.filesDir, "mana/models")
     private val manager = ManaModelManagerService(modelDirectory)
+    private val activePointer = File(modelDirectory, "active-model.txt")
 
     data class ActiveModel(
         val file: File,
         val bytes: Long,
         val sha256: String,
-        val licenseId: String
+        val licenseId: String,
+        val modelId: String = LEGACY_ACTIVE_MODEL_ID
     )
+
+    /**
+     * Installs the Qwen3 model embedded in the signed APK. This is a local asset copy,
+     * not a network download. The model is activated only after exact SHA-256 verification.
+     */
+    /** Returns the uncompressed embedded asset size without copying or hashing the model. */
+    fun bundledQwen3SizeBytes(): Long? = runCatching {
+        appContext.assets.openFd(BUNDLED_QWEN3_ASSET).use { descriptor ->
+            descriptor.length.takeIf { it > 0L }
+        }
+    }.getOrNull()
+
+    fun installBundledQwen3(): ActiveModel {
+        val existing = modelById(QWEN3_MODEL_ID)
+        if (existing != null && ModelArtifactIntegrity.matches(
+                existing.file, existing.bytes, RECOMMENDED_MODEL_SHA256, modelDirectory
+            )
+        ) {
+            return activateModel(QWEN3_MODEL_ID)
+        }
+
+        appContext.assets.openFd(BUNDLED_QWEN3_ASSET).use { descriptor ->
+            val expectedBytes = descriptor.length
+            require(expectedBytes in MIN_RECOMMENDED_MODEL_BYTES..MAX_RECOMMENDED_MODEL_BYTES) {
+                "Bundled Qwen3 asset has an unexpected size: $expectedBytes bytes."
+            }
+            val artifact = ManaModelArtifact(
+                id = QWEN3_MODEL_ID,
+                fileName = "mana-${RECOMMENDED_MODEL_SHA256.take(16)}.gguf",
+                expectedBytes = expectedBytes,
+                expectedSha256 = RECOMMENDED_MODEL_SHA256,
+                licenseId = "Apache-2.0",
+                licenseAccepted = true,
+                maxBytes = MAX_RECOMMENDED_MODEL_BYTES
+            )
+            manager.install(artifact, appContext.assets.open(BUNDLED_QWEN3_ASSET))
+        }
+        activateModel(QWEN3_MODEL_ID)
+        return verifyActiveModel()
+            ?: error("Bundled Qwen3 was copied but failed final SHA-256 verification.")
+    }
 
     fun importFromUri(uri: Uri, licenseId: String, ownerAcceptedLicense: Boolean): ActiveModel {
         require(ownerAcceptedLicense) { "Owner license confirmation is required." }
@@ -40,7 +82,7 @@ class ManaGgufModelStore(context: Context) {
         val (expectedBytes, expectedSha256) = digestSource(uri)
         val fileName = "mana-${expectedSha256.take(16)}.gguf"
         val artifact = ManaModelArtifact(
-            id = ACTIVE_MODEL_ID,
+            id = CUSTOM_MODEL_ID,
             fileName = fileName,
             expectedBytes = expectedBytes,
             expectedSha256 = expectedSha256,
@@ -51,17 +93,41 @@ class ManaGgufModelStore(context: Context) {
         val input = appContext.contentResolver.openInputStream(uri)
             ?: error("Android could not reopen the selected GGUF document.")
         manager.install(artifact, input)
-
+        activateModel(CUSTOM_MODEL_ID)
         return verifyActiveModel()
             ?: error("GGUF file was copied but the active model metadata failed verification.")
     }
 
-    /** Metadata/length lookup suitable for UI and availability probes; no full re-hash. */
-    fun activeModel(): ActiveModel? {
-        val root = modelDirectory.canonicalFile
-        val metadata = File(root, "$ACTIVE_MODEL_ID.metadata")
-        if (!metadata.isFile) return null
+    fun activateModel(modelId: String): ActiveModel {
+        require(modelId.matches(MODEL_ID_PATTERN)) { "Invalid model ID." }
+        val model = modelById(modelId) ?: error("Requested model is not installed.")
+        require(ModelArtifactIntegrity.matches(model.file, model.bytes, model.sha256, modelDirectory)) {
+            "Model SHA-256 verification failed; activation was refused."
+        }
+        val directory = modelDirectory.canonicalFile
+        require(activePointer.canonicalFile.parentFile == directory)
+        val temp = File.createTempFile("mana-active-", ".part", directory)
+        try {
+            temp.writeText(modelId, Charsets.UTF_8)
+            try {
+                Files.move(temp.toPath(), activePointer.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                Files.move(temp.toPath(), activePointer.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        } finally {
+            if (temp.exists()) temp.delete()
+        }
+        return model
+    }
 
+    fun installedModels(): List<ActiveModel> =
+        listOf(QWEN3_MODEL_ID, CUSTOM_MODEL_ID, LEGACY_ACTIVE_MODEL_ID)
+            .mapNotNull(::modelById)
+
+    private fun modelById(modelId: String): ActiveModel? {
+        val root = modelDirectory.canonicalFile
+        val metadata = File(root, "$modelId.metadata")
+        if (!metadata.isFile) return null
         val values = runCatching {
             metadata.readLines().mapNotNull { line ->
                 val separator = line.indexOf('=')
@@ -78,28 +144,25 @@ class ManaGgufModelStore(context: Context) {
         val licenseId = values["license"]?.takeIf { it.matches(LICENSE_ID_PATTERN) } ?: return null
         val file = File(root, fileName).canonicalFile
         if (file.parentFile != root || !file.isFile || file.length() != bytes) return null
-        return ActiveModel(file, bytes, sha256.lowercase(), licenseId)
+        return ActiveModel(file, bytes, sha256.lowercase(), licenseId, modelId)
+    }
+
+    /** Metadata/length lookup suitable for UI and availability probes; no full re-hash. */
+    fun activeModel(): ActiveModel? {
+        val id = if (activePointer.isFile) {
+            activePointer.readText(Charsets.UTF_8).trim().takeIf { it.matches(MODEL_ID_PATTERN) } ?: return null
+        } else LEGACY_ACTIVE_MODEL_ID
+        return modelById(id)
     }
 
     /** Recomputes the full digest immediately before a native model is loaded. */
     fun verifyActiveModel(): ActiveModel? {
         val model = activeModel() ?: return null
-        return if (ModelArtifactIntegrity.matches(
-            model.file,
-            model.bytes,
-            model.sha256,
-            modelDirectory
-        )) model else null
+        return if (ModelArtifactIntegrity.matches(model.file, model.bytes, model.sha256, modelDirectory)) model else null
     }
 
     private fun queryDisplayName(uri: Uri): String {
-        appContext.contentResolver.query(
-            uri,
-            arrayOf(OpenableColumns.DISPLAY_NAME),
-            null,
-            null,
-            null
-        )?.use { cursor ->
+        appContext.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) {
                 val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                 if (index >= 0) cursor.getString(index)?.let { return it }
@@ -129,9 +192,19 @@ class ManaGgufModelStore(context: Context) {
 
     companion object {
         const val MAX_MODEL_BYTES = 16L * 1024L * 1024L * 1024L
-        private const val ACTIVE_MODEL_ID = "mana-gguf-active"
+        const val RECOMMENDED_MODEL_NAME = "Qwen3 1.7B Q4_K_M"
+        const val RECOMMENDED_MODEL_BYTES_ESTIMATE = 1_280_000_000L
+        const val QWEN3_MODEL_ID = "mana-qwen3-1.7b-q4km"
+        private const val CUSTOM_MODEL_ID = "mana-custom-gguf"
+        private const val LEGACY_ACTIVE_MODEL_ID = "mana-gguf-active"
+        const val RECOMMENDED_MODEL_SHA256 =
+            "72c5c3cb38fa32d5256e2fe30d03e7a64c6c79e668ad84057e3bd66e250b24fb"
+        const val BUNDLED_QWEN3_ASSET = "mana/models/Qwen_Qwen3-1.7B-Q4_K_M.gguf"
+        private const val MIN_RECOMMENDED_MODEL_BYTES = 1_000_000_000L
+        private const val MAX_RECOMMENDED_MODEL_BYTES = 1_500_000_000L
         private val SHA256_PATTERN = Regex("[a-fA-F0-9]{64}")
         private val MODEL_FILE_PATTERN = Regex("mana-[a-f0-9]{16}\\.gguf")
-        private val LICENSE_ID_PATTERN = Regex("[A-Za-z0-9][A-Za-z0-9 ._:/+()\\-]{0,159}")
+        private val MODEL_ID_PATTERN = Regex("[a-zA-Z0-9][a-zA-Z0-9._-]{1,63}")
+        private val LICENSE_ID_PATTERN = Regex("[A-Za-z0-9][A-Za-z0-9 ._:/+()-]{0,159}")
     }
 }

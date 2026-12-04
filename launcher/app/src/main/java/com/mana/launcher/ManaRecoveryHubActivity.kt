@@ -65,11 +65,13 @@ private fun ManaRecoveryHubScreen() {
         Spacer(Modifier.height(18.dp))
 
         RecoveryTile(
-            "🚘  ВОССТАНОВЛЕНИЕ АВТОМОБИЛЯ",
-            "Помощь с подключением телефона к мультимедиа, Bluetooth и проверкой совместимого OBD-II адаптера. Запись в ЭБУ, сброс ошибок двигателя и управление автомобилем не выполняются.",
-            "Открыть Bluetooth автомобиля",
+            "🚘  ДИАГНОСТИКА АВТОМОБИЛЯ",
+            "Чтение стандартных датчиков OBD-II через уже сопряжённый ELM327 Bluetooth Classic SPP. Только Mode 01: обороты, скорость, охлаждающая жидкость и напряжение. Никаких сбросов ошибок или команд управления.",
+            "Открыть OBD-II монитор",
             panel, foreground, muted
-        ) { openSettings(Settings.ACTION_BLUETOOTH_SETTINGS) }
+        ) {
+            context.startActivity(Intent(context, ManaVehicleDiagnosticsActivity::class.java))
+        }
 
         Spacer(Modifier.height(10.dp))
         RecoveryTile(

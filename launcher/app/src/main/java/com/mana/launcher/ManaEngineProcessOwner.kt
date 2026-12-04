@@ -79,39 +79,43 @@ object ManaEngineProcessOwner {
     /**
      * Probe optional local inference without downloading or requiring a third-party model.
      * MANA Engine core, memory and deterministic tools remain available when no LLM server
-     * is configured. Gemma/LiteRT-LM is not part of the mandatory startup path.
+     * is configured. The mandatory offline path is the bundled Qwen3 GGUF via llama.cpp.
      */
     fun ensureSavedModelLoaded(
         context: Context,
         callback: ((Result<String>) -> Unit)? = null
     ) {
-        Thread({
-            val llamaConfigured = runCatching {
-                llamaCpp?.isAvailable() == true
-            }.getOrDefault(false)
-            val dolphin = DolphinLocalProvider()
-            val dolphinPassed = !llamaConfigured && runCatching {
-                dolphin.isAvailable() && kotlinx.coroutines.runBlocking {
-                    dolphin.generate("Проверка подключения MANA. Ответь только словом OK.")
-                }.isNotBlank()
-            }.getOrDefault(false)
-            val result = when {
-                llamaConfigured -> Result.success(
-                    "MANA llama.cpp native provider is configured; GGUF loading is deferred until the first request."
-                )
-                dolphinPassed -> Result.success("Dolphin local inference passed at 127.0.0.1:8080")
-                else -> Result.failure(
-                    IllegalStateException(
-                        "MANA Engine Core готов. Локальная генеративная модель не настроена; " +
-                            "Gemma не требуется. Импортируй совместимую GGUF-модель или подключи локальный backend."
-                    )
-                )
-            }
-            callback?.let { pending -> runCatching { pending(result) } }
-        }, "MANA-Local-Provider-Probe").apply {
-            isDaemon = true
-            start()
+        synchronized(lock) {
+            callback?.let(modelLoadCallbacks::add)
+            if (modelLoadRequested) return
+            modelLoadRequested = true
         }
+        Thread({
+            val app = context.applicationContext
+            val result = runCatching {
+                val model = ManaGgufModelStore(app).installBundledQwen3()
+                val provider = checkNotNull(llamaCpp) {
+                    "MANA llama.cpp provider was not initialized."
+                }
+                check(provider.isAvailable()) {
+                    "Bundled Qwen3 is installed, but llama.cpp could not initialize on this device."
+                }
+                val answer = kotlinx.coroutines.runBlocking {
+                    provider.generate("Ответь одним словом: OK")
+                }.trim()
+                check(answer.isNotBlank()) { "Qwen3 returned an empty response during the offline startup test." }
+                "Qwen3 1.7B Q4_K_M installed (${model.bytes} bytes), SHA-256 verified, llama.cpp offline test passed."
+            }
+            finishModelLoad(result)
+        }, "MANA-Qwen3-FirstBoot").apply { isDaemon = true; start() }
+    }
+
+    private fun finishModelLoad(result: Result<String>) {
+        val callbacks = synchronized(lock) {
+            modelLoadRequested = false
+            modelLoadCallbacks.toList().also { modelLoadCallbacks.clear() }
+        }
+        callbacks.forEach { callback -> runCatching { callback(result) } }
     }
 
     fun initializeDependenciesFromService(context: Context, keyProvider: ManaAndroidKeyProvider) {
@@ -241,7 +245,7 @@ object ManaEngineProcessOwner {
     fun yandexProvider(): ManaYandexAiStudioProvider? = yandex
     fun llamaCppProvider(): ManaLlamaCppInferenceProvider? = llamaCpp
     fun taskPlanner(): ManaTaskPlanner? = planner
-    fun isRunning(): Boolean = engine?.health()?.state == com.mana.os.core.ManaEngineState.READY
+    fun isRunning(): Boolean = engine?.isReady() == true
 
     fun shutdown() {
         synchronized(lock) {

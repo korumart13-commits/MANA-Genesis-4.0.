@@ -9,5 +9,12 @@ import androidx.compose.runtime.setValue
 object ManaAvatarState {
     var isSpeaking by mutableStateOf(false)
     var expressionIndex by mutableIntStateOf(0)
-}
 
+    /** One mapping for the home screen, Avatar Studio and floating SceneView overlay. */
+    fun animationFor(speaking: Boolean, expression: Int): String = when {
+        speaking || expression == 3 -> "Speaking"
+        expression == 1 -> "Happy"
+        expression == 2 -> "Playful"
+        else -> "Idle"
+    }
+}

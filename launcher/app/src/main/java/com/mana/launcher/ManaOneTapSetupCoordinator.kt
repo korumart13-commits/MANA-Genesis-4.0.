@@ -28,6 +28,7 @@ class ManaOneTapSetupCoordinator(context: Context) {
         val androidVersion: String,
         val apiLevel: Int,
         val isTargetDevice: Boolean,
+        val isSupportedAndroidBase: Boolean,
         val completed: List<String>,
         val ownerActions: List<String>,
         val unavailable: List<String>,
@@ -35,8 +36,8 @@ class ManaOneTapSetupCoordinator(context: Context) {
     ) {
         val readiness: String
             get() = when {
-                !isTargetDevice -> "OWNER_ACTION_REQUIRED"
-                ownerActions.isNotEmpty() || unavailable.isNotEmpty() -> "READY_WITH_LIMITATIONS"
+                !isSupportedAndroidBase -> "OWNER_ACTION_REQUIRED"
+                ownerActions.isNotEmpty() || unavailable.isNotEmpty() || !isTargetDevice -> "READY_WITH_LIMITATIONS"
                 else -> "READY"
             }
 
@@ -44,6 +45,7 @@ class ManaOneTapSetupCoordinator(context: Context) {
             appendLine("MANA XZ — ПЕРВИЧНАЯ НАСТРОЙКА")
             appendLine("Итог: $readiness")
             appendLine("$deviceName • Android $androidVersion • API $apiLevel")
+            appendLine("Базовая платформа Android 10+ / ARM64 или x86_64: ${if (isSupportedAndroidBase) "ПОДДЕРЖИВАЕТСЯ" else "НЕ ПОДДЕРЖИВАЕТСЯ"}")
             appendLine("Целевой профиль realme C85 4G / RMX5566: ${if (isTargetDevice) "ПОДТВЕРЖДЁН" else "НЕ ПОДТВЕРЖДЁН"}")
             appendLine()
             appendLine("ВЫПОЛНЕНО АВТОМАТИЧЕСКИ")
@@ -70,15 +72,24 @@ class ManaOneTapSetupCoordinator(context: Context) {
         val unavailable = mutableListOf<String>()
 
         val profile = ManaUniversalDeviceProfiler.inspect(app)
-        val targetMatch = isTargetRmx5566()
+        val supportedAbis = Build.SUPPORTED_ABIS.orEmpty()
+        val isSupportedAndroidBase = ManaAndroidBaseSupport.isSupported(Build.VERSION.SDK_INT, supportedAbis)
+        val targetMatch = ManaAndroidBaseSupport.isTargetRmx5566(
+            Build.MANUFACTURER, Build.MODEL, Build.VERSION.SDK_INT, supportedAbis
+        )
         completed += "Автоматически определены производитель, модель, версия Android, ABI, память, хранилище и аппаратные возможности."
+        if (!isSupportedAndroidBase) {
+            unavailable += "Базовая сборка MANA поддерживает Android 10+ и ABI arm64-v8a/x86_64; фактический профиль устройства не подходит."
+        } else {
+            completed += "Базовая совместимость MANA подтверждена: Android 10+ и поддерживаемая ABI."
+        }
         if (targetMatch) {
             completed += "Подтверждена модель realme C85 4G / RMX5566 на Android 16 (API 36, ARM64)."
-        } else {
-            unavailable += "Целевой профиль — realme C85 4G / RMX5566, Android 16 (API 36), ARM64. Фактический профиль устройства не совпал; целевая настройка остановлена."
+        } else if (isSupportedAndroidBase) {
+            unavailable += "Профиль realme C85 4G / RMX5566 не подтверждён. Универсальное ядро приложения запускается; OEM-зависимые функции и локальная производительность требуют отдельной квалификации."
         }
 
-        if (targetMatch) {
+        if (isSupportedAndroidBase) {
             runCatching {
                 ManaGenesisFirstBootService(app).refresh()
                 completed += "Создан или обновлён зашифрованный снимок состояния MANA Genesis."
@@ -111,6 +122,13 @@ class ManaOneTapSetupCoordinator(context: Context) {
                 ownerActions += "При желании назначить MANA цифровым ассистентом в системном диалоге."
             }
         }
+        if (Build.VERSION.SDK_INT >= 29) {
+            val roleManager = app.getSystemService(android.app.role.RoleManager::class.java)
+            if (roleManager?.isRoleAvailable(android.app.role.RoleManager.ROLE_CALL_SCREENING) == true &&
+                !roleManager.isRoleHeld(android.app.role.RoleManager.ROLE_CALL_SCREENING)) {
+                ownerActions += "При желании назначить MANA для Android Call Screening; звонки будут пропускаться, запись и автоответ не включены."
+            }
+        }
 
         profile.capabilities.filter {
             it.status == "UNSUPPORTED_FOR_ORDINARY_APK"
@@ -119,8 +137,8 @@ class ManaOneTapSetupCoordinator(context: Context) {
         }
 
         val reportStatus = when {
-            !targetMatch -> "OWNER_ACTION_REQUIRED"
-            ownerActions.isNotEmpty() || unavailable.isNotEmpty() -> "READY_WITH_LIMITATIONS"
+            !isSupportedAndroidBase -> "OWNER_ACTION_REQUIRED"
+            ownerActions.isNotEmpty() || unavailable.isNotEmpty() || !targetMatch -> "READY_WITH_LIMITATIONS"
             else -> "READY"
         }
         val reportJson = JSONObject()
@@ -134,6 +152,7 @@ class ManaOneTapSetupCoordinator(context: Context) {
             .put("apiLevel", Build.VERSION.SDK_INT)
             .put("targetDevice", "realme C85 4G / RMX5566")
             .put("targetDeviceMatch", targetMatch)
+            .put("supportedAndroidBase", isSupportedAndroidBase)
             .put("readiness", reportStatus)
             .put("profile", JSONObject(profile.toJson()))
             .put("completed", JSONArray(completed))
@@ -153,22 +172,12 @@ class ManaOneTapSetupCoordinator(context: Context) {
             androidVersion = Build.VERSION.RELEASE ?: "unknown",
             apiLevel = Build.VERSION.SDK_INT,
             isTargetDevice = targetMatch,
+            isSupportedAndroidBase = isSupportedAndroidBase,
             completed = completed,
             ownerActions = ownerActions,
             unavailable = unavailable,
             reportPath = reportFile.absolutePath
         )
-    }
-
-    private fun isTargetRmx5566(): Boolean {
-        // Retail firmware may expose different internal product/device/fingerprint
-        // aliases for the same model. Match the user-confirmed model and platform
-        // without requiring one undocumented alias.
-        val manufacturerMatches = Build.MANUFACTURER.equals("realme", ignoreCase = true)
-        val modelMatches = Build.MODEL.contains("RMX5566", ignoreCase = true)
-        val androidMatches = Build.VERSION.SDK_INT == 36
-        val arm64Matches = Build.SUPPORTED_ABIS?.any { it.equals("arm64-v8a", ignoreCase = true) } == true
-        return manufacturerMatches && modelMatches && androidMatches && arm64Matches
     }
 
     private fun publishReport(contents: String) {

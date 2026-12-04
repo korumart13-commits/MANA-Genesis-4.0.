@@ -117,7 +117,7 @@ class ManaBrain(
     }
     companion object {
         const val MAX_PROMPT_CHARS = 32_000
-        const val DEFAULT_LOCAL_TIMEOUT_MS = 90_000L
+        const val DEFAULT_LOCAL_TIMEOUT_MS = 150_000L
         const val DEFAULT_CLOUD_TIMEOUT_MS = 60_000L
     }
 }

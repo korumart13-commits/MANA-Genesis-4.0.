@@ -96,8 +96,13 @@ jobs:
           owner = Path("launcher/app/src/main/java/com/mana/launcher/ManaEngineProcessOwner.kt").read_text()
           catalog = Path("launcher/app/src/main/java/com/mana/launcher/ManaModelCatalog.kt")
           manifest = Path("launcher/app/src/main/AndroidManifest.xml").read_text()
-          assert "ManaEngineProcessOwner.acquire(this, ManaAndroidKeyProvider())" in service
+          assert "startupExecutor.execute" in service
+          assert "ManaEngineProcessOwner.acquire(applicationContext, ManaAndroidKeyProvider())" in service
           assert "ManaEngineProcessOwner.release()" in service
+          on_create = service[service.index("override fun onCreate"):service.index("private fun startGenesisBootstrapJobs")]
+          assert "startupExecutor.execute {" in on_create, "Engine initialization must use the dedicated background executor"
+          assert "ManaEngineProcessOwner.acquire(applicationContext, ManaAndroidKeyProvider())" in on_create
+          assert "ManaEngineProcessOwner.acquire(this, ManaAndroidKeyProvider())" not in on_create
           assert "IManaEngineBackend.Stub()" in bridge
           assert "ManaEngineProcessOwner.acquire(this, ManaAndroidKeyProvider())" in bridge
           assert "ManaEngineProcessOwner.release()" in bridge
@@ -110,8 +115,10 @@ jobs:
           assert "if (serviceOwners == 0) shutdownResourcesLocked()" in owner
           assert "fun ensureSavedModelLoaded(" in owner
           assert "ManaEngineProcessOwner.ensureSavedModelLoaded(this)" in bridge
-          assert "MANA-Local-Provider-Probe" in owner
-          assert "Gemma не требуется" in owner
+          assert "MANA-Qwen3-FirstBoot" in owner
+          assert "installBundledQwen3()" in owner
+          assert "Qwen3 1.7B Q4_K_M installed" in owner
+          assert "Gemma 4 E2B LiteRT-LM" not in owner
           assert "DolphinLocalProvider" in owner
           assert "MANA-Model-Bootstrap" not in owner
           assert "Локальная модель ещё не установлена" not in owner
@@ -131,10 +138,10 @@ jobs:
           memory_context = Path("launcher/app/src/main/java/com/mana/launcher/ManaPlannerMemoryContext.kt").read_text()
           assert "DataSensitivity.PUBLIC || it.sensitivity == DataSensitivity.PERSONAL" in memory_context
           recovery = Path("launcher/app/src/main/java/com/mana/launcher/ManaRecoveryHubActivity.kt").read_text()
-          assert "ВОССТАНОВЛЕНИЕ АВТОМОБИЛЯ" in recovery
+          assert "ДИАГНОСТИКА АВТОМОБИЛЯ" in recovery
           assert "ВОССТАНОВЛЕНИЕ СВЯЗИ" in recovery
           assert "ВОССТАНОВЛЕНИЕ СИСТЕМЫ" in recovery
-          assert "ACTION_BLUETOOTH_SETTINGS" in recovery
+          assert "ACTION_BLUETOOTH_SETTINGS" in Path("launcher/app/src/main/java/com/mana/launcher/ManaVehicleDiagnosticsActivity.kt").read_text()
           assert "ACTION_WIRELESS_SETTINGS" in recovery
           assert "ManaRecoveryHubActivity" in manifest
           assert "initializeFromService(" not in activity
@@ -146,7 +153,7 @@ jobs:
           assert "binder.isInitialized()" in activity
           assert "binder.memoryService()" in activity
           assert "localRuntime.shutdown()" not in activity
-          assert "engineBinder.think(" in activity
+          assert "binder.think(" in activity
           assert "manaBrain.respond(" not in activity
           assert activity.count("override fun onResume()") == 1
           assert activity.count("override fun onPause()") == 1
@@ -312,10 +319,14 @@ jobs:
             MANIFEST="$("$APKANALYZER" manifest print "$CANDIDATE")"
             grep -q 'ManaEngineBridgeService' <<< "$MANIFEST"
             grep -q 'com.mana.permission.BIND_BRAIN' <<< "$MANIFEST"
-            if grep -E 'android.permission.(CALL_PHONE|READ_CALL_LOG)|android.intent.action.(DIAL|CALL)|ManaDialerActivity|ManaInCallService|ManaCallScreeningService|ManaCallActionReceiver|ROLE_DIALER|ROLE_CALL_SCREENING' <<< "$MANIFEST"; then
+            if grep -E 'android.permission.(CALL_PHONE|READ_CALL_LOG)|android.intent.action.(DIAL|CALL)|ManaDialerActivity|ManaInCallService|ManaCallActionReceiver|ROLE_DIALER' <<< "$MANIFEST"; then
               echo "Forbidden built-in dialer/call handling declaration found in $CANDIDATE" >&2
               exit 1
             fi
+            # A narrowly scoped CallScreeningService is allowed: it immediately passes calls
+            # through and must never be treated as a replacement dialer or call controller.
+            grep -q 'ManaCallScreeningService' <<< "$MANIFEST"
+            grep -q 'android.permission.BIND_SCREENING_SERVICE' <<< "$MANIFEST"
           done
           # The native MANA Engine library must be inside BOTH APK variants, not just
           # compiled by the standalone CMake workflow. Verify device + emulator ABIs.

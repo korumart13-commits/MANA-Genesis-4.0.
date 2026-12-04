@@ -74,6 +74,9 @@ class ManaEngineRuntimeTest {
         val health = fixture.engine.start()
         assertEquals(ManaEngineState.READY, health.state)
         assertEquals(BootPhase.READY, health.systemPhase)
+        assertTrue(fixture.engine.isReady())
+        assertEquals(ManaEngineState.READY, fixture.engine.statusSnapshot().first)
+        assertEquals(null, fixture.engine.statusSnapshot().second)
     }
 
     @Test fun personalMemoryRequiresRequestOptIn() {
@@ -223,6 +226,9 @@ class ManaEngineRuntimeTest {
         val engine = ManaEngineRuntime(system, FakeReasoner(), memory, world, ManaShogun(ManaHydraRegistry(ManaSecurityService())))
         val health = engine.start()
         assertEquals(ManaEngineState.DEGRADED, health.state)
+        assertFalse(engine.isReady())
+        assertEquals(ManaEngineState.DEGRADED, engine.statusSnapshot().first)
+        assertNotNull(engine.statusSnapshot().second)
         assertNotNull(health.lastFailure)
     }
 }

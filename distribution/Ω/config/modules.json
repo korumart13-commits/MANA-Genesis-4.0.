@@ -25,10 +25,10 @@
       "name": "Optional MANA local inference adapters",
       "required": false,
       "mode": "optional-offline-adapter",
-      "status": "LiteRT_LM_adapter_source_present_Dolphin_loopback_adapter_source_present_llama_cpp_JNI_Gradle_ARM64_x86_64_APK_and_all_GGML_dependencies_verified_GGUF_import_and_persona_local_routing_integrated_Android_JNI_load_instrumentation_added_API36_emulator_ADB_offline_retry_pending_first_boot_checkpoint_fail_closed_recovery_and_full_work_status_resume_with_evidence_and_dependency_gates_added_CI_validation_pending_real_model_inference_pending_no_model_bundled",
-      "engine": "Optional adapters: LiteRT-LM source; Dolphin loopback API; owner-confirmed GGUF SAF import store; llama.cpp JNI Brain provider with shared MANA persona; ARM64/x86_64 APK dependencies verified; Android JNI-load instrumentation added; API36 emulator ADB retry; encrypted checkpoint fail-closed recovery, resumable Genesis work status map with evidence/dependency gates, adaptive worker limit added; CI pending; real GGUF inference pending",
-      "model": "No model bundled or required; owner-selected compatible weights require provenance, SHA-256, license and on-device inference validation",
-      "delivery": "base MANA Engine works without model weights; optional model/runtime activation remains a separate owner-approved step"
+      "status": "Qwen3_1.7B_Q4_K_M_GGUF_bundled_in_single_APK_SHA256_verified_on_build_private_copy_and_hash_verification_on_first_use_llama_cpp_JNI_ARM64_x86_64_GGML_dependencies_included_real_device_inference_validation_pending",
+      "engine": "Bundled Qwen3 1.7B Q4_K_M GGUF, staged private install with SHA-256 verification, llama.cpp JNI Brain provider, ARM64/x86_64 native libraries; real RMX5566RU inference and performance validation pending",
+      "model": "Qwen3 1.7B Q4_K_M GGUF bundled in MANA XZ APK (~1.28 GB); no Gemma weights or Gemma install flow",
+      "delivery": "The single APK contains Qwen3 weights and llama.cpp runtime; first-use activation copies and verifies the model locally. If activation fails, base launcher remains usable and reports inference unavailable."
     },
     {
       "id": "brain.internet_research",

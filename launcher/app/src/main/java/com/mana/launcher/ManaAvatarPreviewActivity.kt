@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,7 +68,7 @@ private fun AvatarStudioScreen() {
     var outfit by remember { mutableIntStateOf(prefs.getInt("avatar_outfit_index", 0).coerceIn(0, 2)) }
     var accessory by remember { mutableStateOf(prefs.getBoolean("avatar_accessory_enabled", true)) }
     var floating by remember { mutableStateOf(prefs.getBoolean("floating_avatar_enabled", false)) }
-    var expression by remember { mutableIntStateOf(0) }
+    var expression by remember { mutableIntStateOf(ManaAvatarState.expressionIndex.coerceIn(0, 3)) }
     val asset = remember(outfit, accessory) { ManaAvatarAssetSelector.assetName(outfit, accessory) }
     val engine = rememberEngine()
     val modelLoader = rememberModelLoader(engine)
@@ -101,19 +102,19 @@ private fun AvatarStudioScreen() {
                 modelLoader = modelLoader,
                 cameraManipulator = rememberCameraManipulator()
             ) {
-                rememberModelInstance(modelLoader, asset)?.let { instance ->
-                    ModelNode(
-                        modelInstance = instance,
-                        scaleToUnits = 2.25f,
-                        autoAnimate = false,
-                        animationName = when (expression) {
-                            1 -> "Happy"
-                            2 -> "Playful"
-                            3 -> "Speaking"
-                            else -> "Idle"
-                        },
-                        animationLoop = true
-                    )
+                key(asset) {
+                    rememberModelInstance(modelLoader, asset)?.let { instance ->
+                        ModelNode(
+                            modelInstance = instance,
+                            scaleToUnits = 2.25f,
+                            autoAnimate = false,
+                            animationName = ManaAvatarState.animationFor(
+                                speaking = ManaAvatarState.isSpeaking,
+                                expression = expression
+                            ),
+                            animationLoop = true
+                        )
+                    }
                 }
             }
             Text(
@@ -151,7 +152,10 @@ private fun AvatarStudioScreen() {
                 Box(
                     modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
                         .background(if (expression == index) Color(0xFF1765A8) else panel)
-                        .clickable { expression = index }.padding(vertical = 9.dp),
+                        .clickable {
+                            expression = index
+                            ManaAvatarState.expressionIndex = index
+                        }.padding(vertical = 9.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(name, color = foreground, fontSize = 9.sp)

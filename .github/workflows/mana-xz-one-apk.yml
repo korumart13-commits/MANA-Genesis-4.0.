@@ -1,0 +1,135 @@
+name: MANA XZ — single installable APK
+
+on:
+  push:
+    branches:
+      - chatgpt/mana-local-model-one-tap-20261204
+    paths:
+      - 'launcher/**'
+      - '.github/workflows/mana-xz-one-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mana-xz-one-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-single-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout exact source revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK, NDK and CMake
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0 ndk;27.2.12479018 cmake;3.22.1'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Run unit tests and build one installable APK
+        working-directory: launcher
+        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug --stacktrace
+
+      - name: Verify APK signature, package and embedded runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="launcher/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -n "$APKSIGNER" && test -n "$AAPT"
+          "$APKSIGNER" verify --verbose "$APK"
+          "$AAPT" dump badging "$APK" | grep -q "package: name='com.mana.launcher'"
+          APK_FILES="$(unzip -Z1 "$APK")"
+          for ABI in arm64-v8a x86_64; do
+            for LIB in libmana_llama_jni.so libllama.so libggml.so libggml-cpu.so libggml-base.so; do
+              grep -qx "lib/$ABI/$LIB" <<< "$APK_FILES"
+            done
+          done
+          grep -qx 'assets/mana/models/Qwen_Qwen3-1.7B-Q4_K_M.gguf' <<< "$APK_FILES"
+          grep -qx 'assets/mana_avatar_genesis.gltf' <<< "$APK_FILES"
+          grep -qx 'assets/mana_voice/ru_RU-irina-medium.onnx' <<< "$APK_FILES"
+          APK_BYTES="$(stat -c%s "$APK")"
+          test "$APK_BYTES" -gt 1300000000
+          test "$APK_BYTES" -lt 2000000000
+          unzip -p "$APK" assets/mana/models/Qwen_Qwen3-1.7B-Q4_K_M.gguf | sha256sum | grep -q '^72c5c3cb38fa32d5256e2fe30d03e7a64c6c79e668ad84057e3bd66e250b24fb '
+          mkdir -p release
+          cp "$APK" release/MANA-XZ.apk
+          sha256sum release/MANA-XZ.apk > release/MANA-XZ.apk.sha256
+          {
+            echo "## MANA XZ single APK"
+            echo "- Source commit: $GITHUB_SHA"
+            echo "- Package: com.mana.launcher"
+            echo "- APK signature: verified (debug key)"
+            echo "- APK size: $(stat -c%s release/MANA-XZ.apk) bytes"
+            echo "- llama.cpp/GGML runtime, Qwen3 1.7B Q4_K_M, offline voice and avatar assets: packaged"
+            echo "- Qwen3 weights are embedded in the APK; first boot copies them locally and verifies SHA-256 without internet"
+            echo "- Android installation confirmation remains controlled by Android"
+            echo "- Realme RMX5566 Android 16 hardware inference still requires physical-device validation"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload single installable APK
+        id: apk_artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-XZ-single-APK
+          path: |
+            release/MANA-XZ.apk
+            release/MANA-XZ.apk.sha256
+          compression-level: 0
+          retention-days: 30
+
+      - name: Publish direct APK download (requires repository release permission)
+        id: publish_release
+        continue-on-error: true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: MANA-XZ-v4.0.8-qwen3-${{ github.sha }}
+          target_commitish: ${{ github.sha }}
+          name: MANA XZ 4.0.8 — offline Qwen3
+          body: |
+            One-file Android installer for MANA XZ.
+
+            - Package: com.mana.launcher
+            - Bundled local model: Qwen3 1.7B Q4_K_M GGUF
+            - Model weights are embedded; no model download is needed after APK installation.
+            - APK is debug-signed; Android will show its normal installation confirmation.
+            - Physical RMX5566RU inference validation remains a separate device test.
+          files: |
+            release/MANA-XZ.apk
+            release/MANA-XZ.apk.sha256
+          fail_on_unmatched_files: true
+          draft: false
+          prerelease: true
+          make_latest: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Report artifact link when release publishing is restricted
+        if: steps.publish_release.outcome == 'failure'
+        shell: bash
+        run: |
+          {
+            echo "## Direct APK release publishing restricted"
+            echo "The repository Actions token could not create a GitHub Release."
+            echo "The signed APK and its SHA-256 file were uploaded as a workflow artifact:"
+            echo "${{ steps.apk_artifact.outputs.artifact-url }}"
+          } >> "$GITHUB_STEP_SUMMARY"

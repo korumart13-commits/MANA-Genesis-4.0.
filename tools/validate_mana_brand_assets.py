@@ -24,6 +24,16 @@ AVATARS = {
     "mana_avatar_genesis_evening_no_accessory.gltf",
 }
 ANIMATIONS = {"Idle", "Speaking", "Happy", "Playful"}
+SCULPTED_MESHES = {
+    "MANA_Sculpted_BackHair",
+    "MANA_Sculpted_LeftSideLock",
+    "MANA_Sculpted_RightSideLock",
+    "MANA_Sculpted_HairCap",
+    "MANA_Sculpted_LeftFringe",
+    "MANA_Sculpted_CenterFringe",
+    "MANA_Sculpted_RightFringe",
+    "MANA_Sculpted_Face",
+}
 
 
 def fail(message: str) -> None:
@@ -58,11 +68,64 @@ def check_gltf(name: str) -> None:
             fail(f"{name}: invalid base64 buffer {index}: {exc}")
         if len(raw) != buffer.get("byteLength"):
             fail(f"{name}: buffer {index} byteLength mismatch")
+    # Validate the complete self-contained glTF graph, not just its JSON header.
+    for view_index, view in enumerate(model.get("bufferViews", [])):
+        buffer_index = view.get("buffer")
+        if not isinstance(buffer_index, int) or buffer_index < 0 or buffer_index >= len(buffers):
+            fail(f"{name}: bufferView {view_index} references invalid buffer {buffer_index}")
+        start = view.get("byteOffset", 0)
+        end = start + view.get("byteLength", -1)
+        if start < 0 or end < start or end > len(base64.b64decode(buffers[buffer_index]["uri"].split(",", 1)[1])):
+            fail(f"{name}: bufferView {view_index} exceeds its binary buffer")
+    for accessor_index, accessor in enumerate(model.get("accessors", [])):
+        view_index = accessor.get("bufferView")
+        if view_index is not None and (not isinstance(view_index, int) or view_index < 0 or view_index >= len(model["bufferViews"])):
+            fail(f"{name}: accessor {accessor_index} references invalid bufferView {view_index}")
+    for mesh_index, mesh in enumerate(model["meshes"]):
+        for primitive in mesh.get("primitives", []):
+            for semantic, accessor_index in primitive.get("attributes", {}).items():
+                if not isinstance(accessor_index, int) or accessor_index < 0 or accessor_index >= len(model["accessors"]):
+                    fail(f"{name}: mesh {mesh_index} attribute {semantic} references invalid accessor")
+            index_accessor = primitive.get("indices")
+            if index_accessor is not None and (not isinstance(index_accessor, int) or index_accessor < 0 or index_accessor >= len(model["accessors"])):
+                fail(f"{name}: mesh {mesh_index} references invalid index accessor")
+    for node_index, node in enumerate(model["nodes"]):
+        mesh_index = node.get("mesh")
+        if mesh_index is not None and (not isinstance(mesh_index, int) or mesh_index < 0 or mesh_index >= len(model["meshes"])):
+            fail(f"{name}: node {node_index} references invalid mesh {mesh_index}")
     for scene in model["scenes"]:
         for node_index in scene.get("nodes", []):
             if not isinstance(node_index, int) or node_index < 0 or node_index >= len(model["nodes"]):
                 fail(f"{name}: scene references invalid node {node_index}")
-    print(f"OK avatar {name}: {len(model['nodes'])} nodes, {len(model['meshes'])} meshes, {len(animations)} animations")
+    for animation in model.get("animations", []):
+        for channel in animation.get("channels", []):
+            target = channel.get("target", {}).get("node")
+            if not isinstance(target, int) or target < 0 or target >= len(model["nodes"]):
+                fail(f"{name}: animation {animation.get('name')} references invalid target node {target}")
+    mesh_names = {mesh.get("name") for mesh in model["meshes"]}
+    if not SCULPTED_MESHES.issubset(mesh_names):
+        fail(f"{name}: missing sculpted hair geometry {sorted(SCULPTED_MESHES - mesh_names)}")
+    if len(model["meshes"]) < 20:
+        fail(f"{name}: sculpted full-body avatar should contain at least 20 mesh parts")
+    expected_node_meshes = {
+        "hair_back": "MANA_Sculpted_BackHair",
+        "hair_left_lock": "MANA_Sculpted_LeftSideLock",
+        "hair_right_lock": "MANA_Sculpted_RightSideLock",
+        "head": "MANA_Sculpted_Face",
+        "hair_cap": "MANA_Sculpted_HairCap",
+        "fringe_left": "MANA_Sculpted_LeftFringe",
+        "fringe_center": "MANA_Sculpted_CenterFringe",
+        "fringe_right": "MANA_Sculpted_RightFringe",
+    }
+    nodes_by_name = {node.get("name"): node for node in model["nodes"]}
+    meshes = model["meshes"]
+    for node_name, mesh_name in expected_node_meshes.items():
+        node = nodes_by_name.get(node_name)
+        if node is None or node.get("mesh") is None or node["mesh"] >= len(meshes):
+            fail(f"{name}: missing or invalid sculpted geometry binding for node {node_name}")
+        if meshes[node["mesh"]].get("name") != mesh_name:
+            fail(f"{name}: {node_name} must use {mesh_name}, got {meshes[node['mesh']].get('name')}")
+    print(f"OK avatar {name}: {len(model['nodes'])} nodes, {len(model['meshes'])} meshes, {len(animations)} animations, sculpted face/hair geometry and node bindings verified")
 
 
 def check_icon() -> None:

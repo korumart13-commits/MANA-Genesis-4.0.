@@ -19,19 +19,25 @@ object ManaResourceGovernor {
         return state.lowMemory || state.availableRamMb < maxOf(384L, state.totalRamMb / 10L)
     }
 
-    fun canLoadModel(context: Context, modelFile: java.io.File): Boolean {
+    fun canLoadModel(context: Context, modelFile: java.io.File): Boolean =
+        canLoadModelBytes(context, modelFile.length())
+
+    /** Checks the RAM budget from model metadata before a large embedded asset is copied. */
+    fun canLoadModelBytes(context: Context, modelBytes: Long): Boolean {
+        if (modelBytes <= 0L) return false
         val state = snapshot(context)
-        // LiteRT-LM memory-maps a significant part of the quantized weights. Requiring
-        // twice the on-disk file size would incorrectly reject many 8 GB phones.
-        val minimumFreeMb = minimumAvailableRamMbForModel(modelFile.length())
+        // Quantized weights are memory-mapped; reserve model size plus runtime/context headroom.
+        val minimumFreeMb = minimumAvailableRamMbForModel(modelBytes)
         return !state.lowMemory && state.availableRamMb >= minimumFreeMb
     }
 
     internal fun minimumAvailableRamMbForModel(modelBytes: Long): Long {
         require(modelBytes > 0L) { "Model file must not be empty" }
         val modelMb = ((modelBytes + 1_048_575L) / 1_048_576L).coerceAtLeast(1L)
-        val runtimeOverheadMb = maxOf(768L, modelMb / 3L)
-        return modelMb + runtimeOverheadMb + 256L
+        // Headroom accounts for llama.cpp context/KV cache, sampler and Android's own
+        // foreground workload. Keep a little extra margin for a 3K-token context.
+        val runtimeOverheadMb = maxOf(896L, modelMb / 2L)
+        return modelMb + runtimeOverheadMb + 384L
     }
 
     fun snapshot(context: Context): Snapshot {

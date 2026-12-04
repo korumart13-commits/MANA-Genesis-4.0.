@@ -111,7 +111,7 @@ class ManaCallScreeningService : CallScreeningService() {
         val notification = builder
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle("MANA • неизвестный номер")
-            .setContentText("Вызов пропущен штатной фильтрацией. Автоответ и запись не выполнялись.")
+            .setContentText("Неизвестный входящий номер. Звонок не блокировался и не записывался.")
             .setContentIntent(pending)
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_CALL)

@@ -14,6 +14,7 @@ import android.os.Process
 import com.mana.brain.ManaCapabilityStatus
 import com.mana.brain.ManaTaskPlan
 import com.mana.brain.ManaPlannerRequest
+import java.util.concurrent.Executors
 
 /**
  * Owns MANA Engine initialization and exposes a narrow local Binder API to app clients.
@@ -27,6 +28,8 @@ class ManaEngineService : Service() {
 
         fun isInitialized(): Boolean = ManaEngineProcessOwner.isPrepared() && ManaEngineProcessOwner.isInstalled()
         fun isReady(): Boolean = ManaEngineProcessOwner.isRunning()
+        fun engineStatus(): Pair<com.mana.os.core.ManaEngineState, String?>? =
+            ManaEngineProcessOwner.engineRuntime()?.statusSnapshot()
         fun parallelismStatus(): com.mana.os.core.ManaParallelismDecision? =
             ManaEngineProcessOwner.engineRuntime()?.currentParallelismDecision()
         suspend fun prepareBrainPlannedTask(objective: String): com.mana.os.core.ShogunApprovalRequest {
@@ -85,6 +88,12 @@ class ManaEngineService : Service() {
 
     private val localBinder = LocalBinder()
     private lateinit var capabilityRuntime: ManaCapabilityRuntime
+    private val startupExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "MANA-Engine-Bootstrap").apply { isDaemon = true }
+    }
+    private val ownershipLock = Any()
+    private var destroyed = false
+    private var ownerAcquired = false
 
     override fun onCreate() {
         super.onCreate()
@@ -118,13 +127,28 @@ class ManaEngineService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
-        try {
-            capabilityRuntime = ManaCapabilityRuntime(this)
-            ManaEngineProcessOwner.acquire(this, ManaAndroidKeyProvider())
-            startGenesisBootstrapJobs()
-        } catch (error: Exception) {
-            android.util.Log.e("MANA", "Unable to initialize MANA Engine in service", error)
-            stopSelf()
+        // Do not open encrypted stores, initialize adapters or touch WorkManager on the
+        // Service main thread. The Binder is available immediately; UI polls readiness off-thread.
+        startupExecutor.execute {
+            try {
+                capabilityRuntime = ManaCapabilityRuntime(applicationContext)
+                ManaEngineProcessOwner.acquire(applicationContext, ManaAndroidKeyProvider())
+                val keepOwner = synchronized(ownershipLock) {
+                    if (destroyed) false else {
+                        ownerAcquired = true
+                        true
+                    }
+                }
+                if (!keepOwner) {
+                    ManaEngineProcessOwner.release()
+                    return@execute
+                }
+                startGenesisBootstrapJobs()
+                android.util.Log.i("MANA", "MANA Engine startup finished on background executor.")
+            } catch (error: Exception) {
+                android.util.Log.e("MANA", "Unable to initialize MANA Engine in service", error)
+                if (!synchronized(ownershipLock) { destroyed }) stopSelf()
+            }
         }
     }
 
@@ -133,13 +157,12 @@ class ManaEngineService : Service() {
      * to the real Engine startup path. Checkpoint failure must not prevent scheduling.
      */
     private fun startGenesisBootstrapJobs() {
-        ManaEngineProcessOwner.ensureSavedModelLoaded(this) { result ->
-            result.onSuccess { modelName ->
-                android.util.Log.i("MANA-Model", "Local inference provider status: $modelName")
-            }.onFailure { error ->
-                android.util.Log.w("MANA-Model", "Optional local inference provider is not ready", error)
-            }
-        }
+        // Qwen3 is deliberately activated on the first owner prompt, not at service startup.
+        // This avoids duplicate heavyweight inference probes and startup memory pressure.
+        android.util.Log.i(
+            "MANA-Model",
+            "Bundled Qwen3 activation deferred until the first owner prompt."
+        )
 
         runCatching {
             val plan = ManaGenesisFirstBootService(this).refresh()
@@ -168,7 +191,14 @@ class ManaEngineService : Service() {
     override fun onBind(intent: Intent?): IBinder = localBinder
 
     override fun onDestroy() {
-        ManaEngineProcessOwner.release()
+        val releaseOwner = synchronized(ownershipLock) {
+            destroyed = true
+            val acquired = ownerAcquired
+            ownerAcquired = false
+            acquired
+        }
+        startupExecutor.shutdownNow()
+        if (releaseOwner) ManaEngineProcessOwner.release()
         super.onDestroy()
     }
 

@@ -81,7 +81,7 @@ class ManaBrainBridge(
                 )
             }
         }
-        val localCandidates = personaLocalProviders + localProvider
+        val localCandidates = listOf(localProvider) + personaLocalProviders
         val combinedLocalProvider = object : InferenceProvider {
             override val id: String = "mana-local-router"
             override fun isAvailable(): Boolean = localCandidates.any { runCatching { it.isAvailable() }.getOrDefault(false) }
@@ -111,6 +111,32 @@ class ManaBrainBridge(
         if (!response.local) onChunk(response.text)
         return response
     }
+
+    /**
+     * Runs exactly one selected local provider with the MANA persona. There is deliberately
+     * no router fallback: callers use this for provider-specific health probes.
+     */
+    suspend fun probeLocalProvider(providerId: String, prompt: String): String {
+        check(!closed.get()) { "MANA Brain bridge is shut down" }
+        require(providerId.isNotBlank() && providerId.length <= 96)
+        require(prompt.isNotBlank() && prompt.length <= 4_000)
+        val provider = additionalLocalProviders.firstOrNull { it.id == providerId }
+            ?: error("Requested local provider is not registered.")
+        check(runCatching { provider.isAvailable() }.getOrDefault(false)) {
+            "Requested local provider is not currently available."
+        }
+        return provider.generate(
+            ManaPersona.SYSTEM_PROMPT + "\n\nЗапрос владельца:\n" + prompt
+        )
+    }
+
+    /**
+     * Executes only the bundled Qwen3 GGUF provider for an owner-approved local health probe.
+     * It never falls back to a cloud provider or an external loopback service.
+     */
+    suspend fun probePrimaryQwen3Model(prompt: String): String =
+        probeLocalProvider("mana-llama-cpp-local", prompt)
+
 
     fun respond(
         prompt: String,

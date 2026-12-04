@@ -1,6 +1,7 @@
 package com.mana.launcher
 
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import com.mana.os.core.EncryptedFileMicroworldStore
 import com.mana.os.core.ManaEngineHealth
@@ -99,12 +100,22 @@ class ManaEngineAndroidRuntime(
         security.grant(SecurityGrant(SecurityCapability("owner", "diary.read", SecurityAction.READ)))
         security.grant(SecurityGrant(SecurityCapability("owner", "life.tasks.read", SecurityAction.READ)))
         security.grant(SecurityGrant(SecurityCapability("owner", "life.tasks.write", SecurityAction.WRITE)))
+        security.grant(SecurityGrant(SecurityCapability("owner", "modules.read", SecurityAction.READ)))
+        security.grant(SecurityGrant(SecurityCapability("owner", "modules.status", SecurityAction.READ)))
+        security.grant(SecurityGrant(SecurityCapability("owner", "modules.open", SecurityAction.EXECUTE)))
+        security.grant(SecurityGrant(SecurityCapability("owner", "model.infer", SecurityAction.EXECUTE)))
         hydra.register(ManaMemorySearchHydraTool(memory))
         hydra.register(ManaDiarySearchHydraTool(diary))
         hydra.register(ManaLifeTaskSearchHydraTool(lifeManager))
         hydra.register(ManaLifeTaskCompleteHydraTool(lifeManager))
         hydra.register(ManaLifeTaskCreateHydraTool(lifeManager))
         hydra.register(ManaLifeTaskUpdateHydraTool(lifeManager))
+        hydra.register(ManaModuleCatalogHydraTool())
+        hydra.register(ManaModuleStatusHydraTool(::moduleRuntimeStatus))
+        hydra.register(ManaLocalInferenceHydraTool(infer = { prompt ->
+            brain.probePrimaryQwen3Model(prompt) to true
+        }))
+        hydra.register(ManaModuleOpenHydraTool(::openMANAFeatureScreen))
         hydra.register(object : ManaHydraTool {
             override val id = "system.status"
             override val capability = SecurityCapability("owner", "system.status", SecurityAction.READ)
@@ -155,6 +166,12 @@ class ManaEngineAndroidRuntime(
         )
     }
 
+    /** Constant-time lifecycle probe used by the Android UI; does not inspect encrypted memory. */
+    fun isReady(): Boolean = runtime.isReady()
+
+    /** Constant-time Engine state snapshot for Binder/UI callers. */
+    fun statusSnapshot(): Pair<com.mana.os.core.ManaEngineState, String?> = runtime.statusSnapshot()
+
     fun start(): ManaEngineHealth {
         val health = runtime.start()
         // The encrypted backlog is advisory and must never prevent Brain startup.
@@ -203,6 +220,10 @@ class ManaEngineAndroidRuntime(
                 "life.tasks.complete" -> "Complete exactly one existing Life Manager task by taskId; PERSONAL data; mutating WRITE action requiring one-time owner approval"
                 "life.tasks.create" -> "Create exactly one Life Manager task with title and optional ISO-8601 dueAt; PERSONAL data; mutating WRITE action requiring one-time owner approval"
                 "life.tasks.update" -> "Edit exactly one pending Life Manager task by taskId; only title and/or dueAt may change; exact JSON diff is shown in owner-reviewed plan; PERSONAL data; mutating WRITE action requiring one-time owner approval"
+                "modules.catalog" -> "Read-only catalogue of MANA app screens, entry points and known limitations; input must be empty"
+                "modules.status" -> "Read-only live snapshot of observed Engine state, model metadata, bundled voice/avatar assets and Android permission grants; inference evidence is scoped to the current process; input must be empty"
+                "model.infer" -> "Run one real Qwen3 1.7B GGUF inference probe through the bundled llama.cpp provider; no cloud fallback; max 4000 prompt chars and 6000 output chars; resource-intensive EXECUTE requiring one-time owner approval"
+                "modules.open" -> "Open one allowlisted MANA screen by exact module id; no arbitrary component or intent; requires one-time owner approval"
                 else -> "Registered MANA capability: $id"
             }
             ShogunToolDescriptor(id, description)
@@ -217,6 +238,73 @@ class ManaEngineAndroidRuntime(
         ownerConfirmed: Boolean
     ): ShogunPlanReport {
         return runtime.approveAndExecutePlan(approvalId, ownerConfirmed)
+    }
+
+    /**
+     * Reports only facts observable from this app process. A configured GGUF is not
+     * reported as inference-ready until a real generation probe succeeds.
+     */
+    private fun moduleRuntimeStatus(): String {
+        val health = runtime.health()
+        val model = runCatching { ManaGgufModelStore(appContext).activeModel() }.getOrNull()
+        fun permission(name: String): String = when {
+            name == android.Manifest.permission.BLUETOOTH_CONNECT &&
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.S -> "NOT_REQUIRED"
+            name == android.Manifest.permission.POST_NOTIFICATIONS &&
+                Build.VERSION.SDK_INT < 33 -> "NOT_REQUIRED"
+            appContext.checkSelfPermission(name) == android.content.pm.PackageManager.PERMISSION_GRANTED -> "GRANTED"
+            else -> "NOT_GRANTED"
+        }
+        val voiceAsset = runCatching {
+            appContext.assets.open("mana_voice/ru_RU-irina-medium.onnx").use { true }
+        }.getOrDefault(false)
+        val avatarAsset = runCatching {
+            appContext.assets.open("mana_avatar_genesis.gltf").use { true }
+        }.getOrDefault(false)
+        return listOf(
+            "engine.state=${health.state}",
+            "engine.system_phase=${health.systemPhase}",
+            "engine.memory_items=${health.activeMemoryItems}",
+            "engine.microworld_revision=${health.microworldRevision}",
+            "engine.last_failure=${health.lastFailure?.take(240) ?: "none"}",
+            "model.qwen3_configured=${model?.modelId == ManaGgufModelStore.QWEN3_MODEL_ID}",
+            "model.gguf_configured=${model != null}",
+            "model.gguf_bytes=${model?.bytes ?: 0L}",
+            "model.inference=${ManaLocalInferenceProbeState.current()}",
+            "voice.piper_asset=${if (voiceAsset) "PRESENT" else "MISSING"}",
+            "avatar.gltf_asset=${if (avatarAsset) "PRESENT" else "MISSING"}",
+            "permission.record_audio=${permission(android.Manifest.permission.RECORD_AUDIO)}",
+            "permission.read_contacts=${permission(android.Manifest.permission.READ_CONTACTS)}",
+            "permission.bluetooth_connect=${permission(android.Manifest.permission.BLUETOOTH_CONNECT)}",
+            "android.api=${Build.VERSION.SDK_INT}",
+            "android.primary_abi=${Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"}"
+        ).joinToString("\n")
+    }
+
+    /** Opens only an allowlisted first-party MANA screen; no generic intent/component input. */
+    private fun openMANAFeatureScreen(moduleId: String) {
+        val intent = when (moduleId) {
+            "main" -> Intent(appContext, MainActivity::class.java)
+            "avatar" -> Intent(appContext, ManaAvatarPreviewActivity::class.java)
+            "diagnostics" -> Intent(appContext, ManaDiagnosticsActivity::class.java)
+            "system_status" -> Intent(appContext, ManaSystemStatusActivity::class.java)
+            "recovery" -> Intent(appContext, ManaRecoveryHubActivity::class.java)
+            "shield" -> Intent(appContext, ManaShieldActivity::class.java)
+            "updates" -> Intent(appContext, ManaAppUpdateActivity::class.java)
+            "games" -> Intent(appContext, ManaGameIntelligenceActivity::class.java)
+            "minecraft" -> Intent(appContext, ManaMinecraftCompanionActivity::class.java)
+            "vehicle" -> Intent(appContext, ManaVehicleDiagnosticsActivity::class.java)
+            "devices" -> Intent(appContext, ManaDevicesActivity::class.java)
+            "integrations" -> Intent(appContext, ManaIntegrationSettingsActivity::class.java)
+            "engineering" -> Intent(appContext, ManaEngineeringActivity::class.java)
+            "documents" -> Intent(appContext, ManaDocumentStorageActivity::class.java)
+            "future_updates" -> Intent(appContext, ManaFutureUpdatesActivity::class.java)
+            "adaptive_learning" -> Intent(appContext, ManaAdaptiveLearningActivity::class.java)
+            "wallpaper" -> Intent(appContext, ManaWallpaperStudioActivity::class.java)
+            "control_center" -> Intent(appContext, ManaControlCenterActivity::class.java)
+            else -> throw IllegalArgumentException("Unknown MANA module id.")
+        }
+        appContext.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     /** Exposes only the bounded worker-count decision for the status UI. */
