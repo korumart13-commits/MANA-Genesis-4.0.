@@ -3,6 +3,8 @@ name: MANA Universal Android Emulator — install and launch matrix
 on:
   workflow_dispatch:
   push:
+    branches-ignore:
+      - 'chatgpt/**'
     paths:
       - 'launcher/**'
       - 'engine/mana-brain/**'
