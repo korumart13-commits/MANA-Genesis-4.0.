@@ -2,6 +2,12 @@ package com.mana.agent
 
 object AgentTaskPolicy {
     private val supportedActions = setOf("tap_text", "go_back")
+    private val safeNavigationLabels = listOf(
+        "open", "settings", "menu", "home", "back", "search", "library", "profile",
+        "map", "inventory", "pause", "resume", "play", "start",
+        "открыть", "настройки", "меню", "главная", "назад", "поиск",
+        "библиотека", "профиль", "карта", "инвентарь", "пауза", "играть", "старт"
+    )
     private val sensitiveWords = listOf(
         "delete", "remove", "erase", "purchase", "buy", "pay", "payment",
         "send", "transfer", "post", "publish", "confirm", "subscribe", "unsubscribe",
@@ -28,7 +34,11 @@ object AgentTaskPolicy {
         if (sensitivePackages.any { targetPackage.lowercase().contains(it) }) return "Финансовые и аутентификационные приложения запрещены."
         if (action == "tap_text") {
             if (targetText.isBlank() || targetText.length > 120) return "Недопустимая цель на экране."
-            if (sensitiveWords.any { targetText.lowercase().contains(it) }) return "Действие похоже на отправку, оплату, публикацию или удаление."
+            val normalized = targetText.trim().lowercase()
+            if (sensitiveWords.any { normalized.contains(it) }) return "Действие похоже на отправку, оплату, публикацию или удаление."
+            if (safeNavigationLabels.none { normalized == it || normalized.startsWith("$it ") }) {
+                return "Автоматическое нажатие разрешено только для ограниченных навигационных элементов."
+            }
         }
         return null
     }
