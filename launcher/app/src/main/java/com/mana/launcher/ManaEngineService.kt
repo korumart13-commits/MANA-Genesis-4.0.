@@ -133,13 +133,12 @@ class ManaEngineService : Service() {
      * to the real Engine startup path. Checkpoint failure must not prevent scheduling.
      */
     private fun startGenesisBootstrapJobs() {
-        ManaEngineProcessOwner.ensureSavedModelLoaded(this) { result ->
-            result.onSuccess { modelName ->
-                android.util.Log.i("MANA-Model", "Local inference provider status: $modelName")
-            }.onFailure { error ->
-                android.util.Log.w("MANA-Model", "Optional local inference provider is not ready", error)
-            }
-        }
+        // Qwen3 is deliberately activated on the first owner prompt, not at service startup.
+        // This avoids duplicate heavyweight inference probes and startup memory pressure.
+        android.util.Log.i(
+            "MANA-Model",
+            "Bundled Qwen3 activation deferred until the first owner prompt."
+        )
 
         runCatching {
             val plan = ManaGenesisFirstBootService(this).refresh()
