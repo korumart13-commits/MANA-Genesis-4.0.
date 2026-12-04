@@ -1,33 +1,61 @@
-# MANA avatar and voice prototype
+# MANA avatar and voice — Android integration status
 
-## Current source implementation
+## Current Android app implementation
 
-- `ManaAvatar3DView.kt` renders a full-body stylized character using OpenGL ES 2.0 lit sphere meshes.
-- Character design: long dark hair, blue highlights/eyes, dark navy clothing, face, hands/arms, legs and boots.
-- Idle animation: body bob, head/hair sway, subtle articulated arm and leg swing, periodic blinking.
-- Appearance controls: three outfit palettes, accessory toggle and three facial expression states; body/face/hair identity remains fixed.
-- Speaking animation: mouth movement is toggled by the Android TextToSpeech utterance listener.
-- `ManaFloatingAvatarService.kt` hosts the renderer in a draggable overlay window. The owner must explicitly grant Android's special “display over other apps” permission. The launcher stores an explicit enable/disable preference, starts a foreground service with a persistent stop action, and resumes the GL surface when attached.
-- The overlay does not capture keyboard focus or inject touches into the foreground application.
-- The launcher has Russian speech recognition through Android's recognizer intent and Russian TextToSpeech output. It tries a Russian voice whose engine-provided name looks female; actual voice gender and offline availability depend on the installed TTS engine and installed voice data.
+- The user-facing full-body avatar is rendered by ManaFloatingAvatarService and
+  ManaAvatarPreviewActivity through SceneView 4.18.0 / Filament and the bundled glTF
+  variants. ManaAvatar3DView.kt is a separate procedural OpenGL prototype; it is not
+  the current SceneView renderer used by the floating avatar.
+- The same original MANA character identity is kept across base, casual and evening outfits.
+- ManaAvatarState is the shared Compose-observable interaction state. The available
+  glTF clips are Idle, Speaking, Happy and Playful; UI state is deliberately
+  mapped only to those existing clips.
+- Text chat drives a thinking status, successful response/happy state and TTS state.
+- Android speech recognition drives a listening state; on-device recognition is preferred
+  when available. System recognition is only launched through the documented consent/fallback.
+- Android TextToSpeech drives the speaking clip through utterance start/done/error callbacks.
+- Tapping or dragging the floating avatar acknowledges user interaction; tapping opens
+  the assistant. The full-screen 3D preview also reacts to a tap and displays a live status.
+- The overlay is non-focusable and does not inject touch input into the foreground app.
+  The user must explicitly grant Android's “display over other apps” permission. A
+  persistent foreground notification exposes a stop action.
 
-## Important limitations
+## Automated checks and current status
 
-This is a real-time procedural 3D prototype, not yet the final high-detail character asset. It uses parametric primitive meshes rather than a skinned GLB/ glTF model with a proper skeleton, inverse-kinematics, facial blendshapes, detailed hair strands, clothing physics and interchangeable wardrobe. It has not yet been verified on the owner's RMX5566RU GPU, display cutouts, battery use, overlay behavior after process death, or Android 16 vendor firmware.
+- ManaAvatarStateTest adds JVM tests for idle/touch, listening/thinking, speaking and
+  completion transitions.
+- tools/validate_mana_gltf.py checks glTF structure and the four animation clips.
+- tools/validate_mana_game_pack.py checks the standalone Godot companion project.
+- CI results must be read for the exact feature commit. Historical passing builds do not
+  prove the current commit compiles.
+- Emulator instrumentation is still an acceptance requirement. Previous API 29/33/36
+  emulator runs failed because the Android emulator did not expose a working package
+  manager service; unit/build success on the preceding step is not instrumentation success.
+- Physical testing on the realme RMX5566RU / RE645F is still required for GPU rendering,
+  frame rate, battery, thermal behavior, touch, speech and process lifecycle.
 
-The overlay lives in the legacy Gradle launcher prototype. It is not yet part of the Soong MANA OS product or privileged System UI. The Android permission is granted by the user; the app does not bypass Android security.
+## Honest limitations
 
-## Build and validation
+This avatar is a digital character, not a human and not a guarantee of human-equivalent
+abilities. It can only reflect supported phone/app events and act through Android APIs,
+installed apps and permissions. Calls, messages, contacts, purchases and other meaningful
+actions remain permission- and confirmation-gated.
 
-Workflow: [MANA Launcher — Gradle source verification](https://github.com/korumart13-commits/MANA-Genesis-4.0./actions/workflows/mana-launcher.yml)
-
-The integrated launcher, Brain source mirror, local memory, diary and Life Manager source compiled successfully in earlier runs. The OpenGL renderer, TTS, outfit/accessory/expression controls and foreground overlay source also compiled in earlier runs. The current foreground-service lifecycle and latest articulation refinements are being recompiled now. A successful Gradle compile validates Kotlin/Android packaging only, not GPU rendering or device behavior.
+The packaged model is an articulated glTF node model, not a production weighted skeleton
+with facial blendshapes or inverse kinematics. Speaking is a looping clip selected while
+TTS speaks; phoneme-level viseme synchronisation is not implemented. The model contains
+no dedicated listening/thinking/walking/running/waving/sitting/dancing clips. Listening
+currently reuses Playful; thinking uses Idle with a separate status label. The
+standalone Godot apartment and waypoint roaming are not bundled in the Android APK and
+do not establish real-world autonomy.
 
 ## Next acceptance gates
 
-1. Pass Gradle compile after the 3D renderer and TTS commits.
-2. Add emulator/instrumentation coverage for shader initialization, overlay permission flow, touch drag/tap, and service teardown.
-3. Install and test on the realme RMX5566RU with the owner's consent; measure frame time, thermal and battery cost.
-4. Replace primitive meshes with an original rigged glTF/GLB character asset with documented licensing and stable identity; add a proper skeleton and facial blendshapes.
-5. Add outfit/accessory variants, expression states, speech visemes and animation controls.
-6. Move the renderer and service contract into the integrated Soong MANA OS product after the target AOSP product is available.
+1. Pass Gradle compile and JVM unit tests on the exact feature commit.
+2. Resolve emulator boot/package-manager instability and pass instrumentation for avatar
+   preview, overlay permission, interaction and teardown.
+3. Install on the owner's realme device and measure runtime behavior.
+4. Add a rigged character, facial blendshapes, phoneme-driven visemes, richer motion clips
+   and accessible reduced-motion fallback.
+5. Port the app-level avatar service into the integrated Soong MANA OS only after the
+   target platform build exists.
