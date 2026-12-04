@@ -252,6 +252,31 @@ assert "ManaEngineProcessOwner.acquire(applicationContext, ManaAndroidKeyProvide
 assert "ManaEngineProcessOwner.acquire(this, ManaAndroidKeyProvider())" not in service_on_create
 assert "MANA-Engine-Bootstrap" in engine_service
 assert "binder.think(" in activity
+
+# Text/voice commands must invoke real actions and leave visible error state, not just show a spinner.
+assert 'action("➤") { sendToLocalModel() }' in activity
+assert 'action("🎙") { startAvatarVoiceCommand() }' in activity
+assert "if (inferenceInProgress)" in activity
+assert "binder.engineHealth()" in activity
+assert "binder.isReady()" in activity
+
+# SpeechRecognizer is destroyed only through the main-thread lifecycle helper.
+assert "private fun destroySpeechRecognizer(" in activity
+assert "runOnUiThread { destroySpeechRecognizer(recognizer, cancel) }" in activity
+assert "SpeechRecognizer.isRecognitionAvailable(this)" in activity
+assert "TextToSpeech(applicationContext)" in activity
+voice_engine = (root / "launcher/app/src/main/java/com/mana/launcher/ManaOfflineVoiceEngine.kt").read_text()
+assert "AudioFormat.ENCODING_PCM_16BIT" in voice_engine
+assert "RejectedExecutionException" in voice_engine
+assert "AudioTrack.STATE_INITIALIZED" in voice_engine
+
+# The mobile CPU inference profile is intentionally bounded but no longer capped at two cores.
+assert "private const val CONTEXT_SIZE = 3_072" in llama_provider
+assert "private const val MAX_THREADS = 4" in llama_provider
+assert "private const val MAX_OUTPUT_TOKENS = 256" in llama_provider
+brain_source = (root / "engine/mana-brain/src/main/kotlin/com/mana/brain/ManaBrain.kt").read_text()
+assert "DEFAULT_LOCAL_TIMEOUT_MS = 150_000L" in brain_source
+assert "runtimeOverheadMb = maxOf(896L, modelMb / 2L)" in (root / "launcher/app/src/main/java/com/mana/launcher/ManaResourceGovernor.kt").read_text()
 home_avatar = (root / "launcher/app/src/main/java/com/mana/launcher/ManaAvatarHomeScreen.kt").read_text()
 assert "ManaAvatarHomeScreen(" in activity
 assert "combinedClickable(" in home_avatar
