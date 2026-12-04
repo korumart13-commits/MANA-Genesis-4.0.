@@ -2,8 +2,10 @@
 """Contract checks for the MANA <-> Immunity signature-protected Binder link."""
 from pathlib import Path
 import xml.etree.ElementTree as ET
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+IMMUNITY_ROOT = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / "apps/Immunity"
 manifest_path = ROOT / "launcher/app/src/main/AndroidManifest.xml"
 manifest_text = manifest_path.read_text()
 manifest = ET.parse(manifest_path).getroot()
@@ -39,7 +41,7 @@ assert "../../system/mana/interfaces/src" in gradle
 
 # The Immunity permission is signature-protected; debug APKs may communicate only
 # when the two apps are built on the same runner with the same debug keystore.
-immunity_manifest = ET.parse(ROOT / "apps/Immunity/app/src/main/AndroidManifest.xml").getroot()
+immunity_manifest = ET.parse(IMMUNITY_ROOT / "app/src/main/AndroidManifest.xml").getroot()
 immunity_permissions = [p for p in immunity_manifest.findall("permission")
                         if p.attrib.get(android + "name") == "com.mana.immunity.permission.BRAIN_ACCESS"]
 assert len(immunity_permissions) == 1
