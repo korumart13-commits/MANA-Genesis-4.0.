@@ -110,6 +110,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
     private var uiInitialized = false
     @Volatile private var uiInitializationStarted = false
     @Volatile private var engineInitializationPolling = false
+    @Volatile private var appInventoryLoading = false
     @Volatile private var setupStarted = false
     @Volatile private var setupRunning = false
     private var setupReport: ManaOneTapSetupCoordinator.Report? = null
@@ -207,6 +208,13 @@ class MainActivity : androidx.activity.ComponentActivity() {
         reconnectController = ManaEngineReconnectController(this) {
             if (activityResumed && setupStarted) attemptEngineConnection()
         }
+
+        // Launcher HOME must be usable while the Brain is still starting or temporarily offline.
+        // Construct the avatar and app drawer immediately; Engine readiness is not a UI dependency.
+        buildShell()
+        showHome()
+        loadApps()
+
         val setupPreferences = getSharedPreferences("mana.one_tap_setup", MODE_PRIVATE)
         val wasStarted = setupPreferences.getBoolean("setup_started", false)
         val wasCompleted = setupPreferences.getBoolean("setup_completed", false)
@@ -275,25 +283,9 @@ class MainActivity : androidx.activity.ComponentActivity() {
     }
 
     private fun showOneTapSetupScreen(message: String) {
+        // Keep the installed launcher visible during first-boot checks; never replace HOME with
+        // a setup/debug screen. Details are available in logs and in the conversation status.
         android.util.Log.i("MANA-Setup", message)
-        val frame = FrameLayout(this).apply { setBackgroundColor(bg) }
-        val avatar = androidx.compose.ui.platform.ComposeView(this).apply {
-            setViewCompositionStrategy(
-                androidx.compose.ui.platform.ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
-            )
-            setContent {
-                ManaAvatarHomeScreen(
-                    onAvatarTap = {
-                        toggleAvatarPanel()
-                        if (setupStarted && !setupRunning && !manaEngineBound) attemptEngineConnection()
-                    },
-                    onAvatarLongPress = { startAvatarVoiceCommand() }
-                )
-            }
-        }
-        frame.addView(avatar, FrameLayout.LayoutParams(-1, -1))
-        rootFrame = frame
-        setContentView(frame)
     }
 
     private fun startManaOneTapSetup() {
@@ -385,26 +377,12 @@ class MainActivity : androidx.activity.ComponentActivity() {
     }
 
     private fun showEngineUnavailableScreen(message: String) {
-        val fallback = FrameLayout(this).apply { setBackgroundColor(bg) }
-        val avatar = androidx.compose.ui.platform.ComposeView(this).apply {
-            setViewCompositionStrategy(
-                androidx.compose.ui.platform.ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
-            )
-            setContent {
-                ManaAvatarHomeScreen(
-                    onAvatarTap = {
-                        toggleAvatarPanel()
-                        chatOutput?.text = message
-                        chatOutput?.visibility = View.VISIBLE
-                        if (setupStarted && !manaEngineBound) attemptEngineConnection()
-                    },
-                    onAvatarLongPress = { startAvatarVoiceCommand() }
-                )
-            }
+        // A failed Brain connection must not replace or disable the HOME launcher.
+        android.util.Log.w("MANA-Engine", message)
+        if (avatarPanel != null && ::chatOutput.isInitialized) {
+            chatOutput?.text = message
+            chatOutput?.visibility = View.VISIBLE
         }
-        fallback.addView(avatar, FrameLayout.LayoutParams(-1, -1))
-        rootFrame = fallback
-        setContentView(fallback)
     }
 
     private fun initializeUiAfterEngineConnected() {
@@ -493,8 +471,6 @@ class MainActivity : androidx.activity.ComponentActivity() {
                 uiInitialized = true
                 errors.distinct().forEach(::showMessage)
                 loadApps()
-                buildShell()
-                showHome()
                 openAvatarIfRequested(intent)
                 val reminderIntent = pendingLifeReminderIntent ?: intent
                 pendingLifeReminderIntent = null
@@ -613,11 +589,28 @@ class MainActivity : androidx.activity.ComponentActivity() {
     }
 
     private fun loadApps() {
-        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        apps = packageManager.queryIntentActivities(intent, 0)
-            .filter { it.activityInfo.packageName != packageName }
-            .distinctBy { it.activityInfo.packageName }
-            .sortedBy { it.loadLabel(packageManager).toString().lowercase(Locale.getDefault()) }
+        if (appInventoryLoading) return
+        appInventoryLoading = true
+        Thread({
+            val discovered = runCatching {
+                val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                packageManager.queryIntentActivities(query, 0)
+                    .filter { it.activityInfo.packageName != packageName }
+                    .distinctBy { it.activityInfo.packageName }
+                    .sortedBy { it.loadLabel(packageManager).toString().lowercase(Locale.getDefault()) }
+            }.getOrElse { error ->
+                android.util.Log.w("MANA-Launcher", "App inventory unavailable", error)
+                emptyList()
+            }
+            runOnUiThread {
+                appInventoryLoading = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                apps = discovered
+                if (showingDrawer && ::content.isInitialized) {
+                    renderApps(search.text?.toString().orEmpty())
+                }
+            }
+        }, "MANA-App-Inventory").apply { isDaemon = true; start() }
     }
 
     /**
@@ -657,8 +650,14 @@ class MainActivity : androidx.activity.ComponentActivity() {
             )
             setContent {
                 ManaAvatarHomeScreen(
-                    onAvatarTap = { toggleAvatarPanel() },
-                    onAvatarLongPress = { startAvatarVoiceCommand() },
+                    onAvatarTap = {
+                        toggleAvatarPanel()
+                        if (setupStarted && !setupRunning && !manaEngineBound) attemptEngineConnection()
+                    },
+                    onAvatarLongPress = {
+                        startAvatarVoiceCommand()
+                        if (setupStarted && !setupRunning && !manaEngineBound) attemptEngineConnection()
+                    },
                     onSwipeUp = { showDrawer() },
                     onSwipeDown = { showHome() }
                 )
