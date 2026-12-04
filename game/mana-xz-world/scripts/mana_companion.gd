@@ -24,6 +24,9 @@ var _target := Vector3.ZERO
 var _moods := ["calm", "playful", "focused", "happy"]
 var _mood_index := 0
 var _life_timer: Timer
+var _external_animation := ""
+var _external_animation_persistent := false
+var _reaction_time_remaining := 0.0
 
 func _ready() -> void:
     randomize()
@@ -45,6 +48,16 @@ func _process(delta: float) -> void:
         if direction.length() > 0.01:
             var desired_yaw := atan2(direction.x, direction.z)
             rotation.y = lerp_angle(rotation.y, desired_yaw, minf(delta * 4.0, 1.0))
+
+    if _reaction_time_remaining > 0.0:
+        _reaction_time_remaining = maxf(0.0, _reaction_time_remaining - delta)
+    if not _external_animation.is_empty():
+        if _external_animation_persistent or _reaction_time_remaining > 0.0:
+            _play_mood_animation(_external_animation)
+            return
+        _external_animation = ""
+
+    if distance > 0.12:
         _play_mood_animation("walk")
     else:
         _play_mood_animation(_moods[_mood_index])
@@ -112,10 +125,25 @@ func _play_mood_animation(mood: String) -> void:
 
 ## Public reaction hooks for a future native/game bridge.
 func react_to_user() -> void:
-    _play_mood_animation("wave")
+    _external_animation = "wave"
+    _external_animation_persistent = false
+    _reaction_time_remaining = 1.8
+    _play_mood_animation(_external_animation)
 
 func set_listening_state(active: bool) -> void:
-    _play_mood_animation("listening" if active else _moods[_mood_index])
+    if active:
+        _external_animation = "listening"
+        _external_animation_persistent = true
+        _reaction_time_remaining = 0.0
+    elif _external_animation == "listening":
+        _external_animation = ""
+        _external_animation_persistent = false
 
 func set_thinking_state(active: bool) -> void:
-    _play_mood_animation("thinking" if active else _moods[_mood_index])
+    if active:
+        _external_animation = "thinking"
+        _external_animation_persistent = true
+        _reaction_time_remaining = 0.0
+    elif _external_animation == "thinking":
+        _external_animation = ""
+        _external_animation_persistent = false
