@@ -224,6 +224,15 @@ def main(path):
             expected_type = "VEC4" if path == "rotation" else "SCALAR" if path == "weights" else "VEC3"
             require(output_accessor.get("type") == expected_type,
                     f"animation channel for {path} must output {expected_type}")
+            if path == "rotation":
+                rotation_values = read_float_accessor(samplers[sampler_index]["output"])
+                require(len(rotation_values) % 4 == 0,
+                        "rotation output must contain quaternion VEC4 samples")
+                for offset in range(0, len(rotation_values), 4):
+                    length = math.sqrt(sum(value * value
+                                           for value in rotation_values[offset:offset + 4]))
+                    require(abs(length - 1.0) <= 1e-3,
+                            f"animation rotation quaternion is not normalized (length={length})")
 
     print(
         f"glTF OK: {len(nodes)} nodes, {len(meshes)} meshes, {len(materials)} materials, "
