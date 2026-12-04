@@ -61,6 +61,11 @@ assert "mana-emulator-diagnostics" in emulator_workflow
 assert "MANA-Android-API${{ matrix.api-level }}-diagnostics" in emulator_workflow
 
 engine_service = (root / "launcher/app/src/main/java/com/mana/launcher/ManaEngineService.kt").read_text()
+assert "startupExecutor.execute" in engine_service
+assert "MANA-Engine-Bootstrap" in engine_service
+service_on_create = engine_service[engine_service.index("override fun onCreate"):engine_service.index("private fun startGenesisBootstrapJobs")]
+assert "ManaEngineProcessOwner.acquire(applicationContext, ManaAndroidKeyProvider())" in service_on_create
+assert "ManaEngineProcessOwner.acquire(this, ManaAndroidKeyProvider())" not in service_on_create
 assert "Previously verified local model restored" not in engine_service
 assert "Bundled Qwen3 activation deferred until the first owner prompt" in engine_service
 assert "ensureSavedModelLoaded(this)" not in engine_service
