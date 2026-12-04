@@ -154,6 +154,7 @@ class ScreenCaptureService : Service() {
         val full = Bitmap.createBitmap(paddedWidth, image.height, Bitmap.Config.ARGB_8888)
         buffer.rewind()
         full.copyPixelsFromBuffer(buffer)
+        if (paddedWidth == image.width) return full
         val cropped = Bitmap.createBitmap(full, 0, 0, image.width, image.height)
         full.recycle()
         return cropped
