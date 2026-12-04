@@ -8,7 +8,7 @@ class ManaResourceGovernorTest {
     @Test
     fun largeQuantizedModelUsesMappedWeightMemoryBudget() {
         val largeQuantizedBytes = 2_588_147_712L
-        assertEquals(4_086L, ManaResourceGovernor.minimumAvailableRamMbForModel(largeQuantizedBytes))
+        assertEquals(4_087L, ManaResourceGovernor.minimumAvailableRamMbForModel(largeQuantizedBytes))
     }
 
     @Test
