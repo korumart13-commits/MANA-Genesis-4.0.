@@ -27,7 +27,6 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.os.Bundle
-import android.widget.Toast
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
