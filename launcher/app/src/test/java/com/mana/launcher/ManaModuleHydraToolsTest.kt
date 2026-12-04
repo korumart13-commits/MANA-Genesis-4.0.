@@ -29,7 +29,7 @@ class ManaModuleHydraToolsTest {
 
         assertEquals(listOf("vehicle"), opened)
         assertTrue(result.contains("Vehicle Diagnostics"))
-        assertTrue(result.contains("read-only"))
+        assertTrue(result.contains("Read-only"))
     }
 
     @Test
