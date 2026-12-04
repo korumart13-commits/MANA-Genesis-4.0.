@@ -66,9 +66,45 @@ class ManaAvatarAssetSmokeTest {
                 "nose", "mouth", "blush_left", "blush_right"
             )
             assertTrue("$assetName has detached face/hair nodes", childNames.containsAll(requiredHeadParts))
+            val bodyRootIndex = (0 until nodes.length()).firstOrNull { index ->
+                nodes.getJSONObject(index).optString("name") == "upper_body"
+            }
+            assertNotNull("$assetName has no upper_body root", bodyRootIndex)
+            val rootIndex = requireNotNull(bodyRootIndex)
+            val bodyChildren = nodes.getJSONObject(rootIndex).getJSONArray("children")
+            assertEquals("$assetName body child count", 22, bodyChildren.length())
+
             val sceneRoots = json.getJSONArray("scenes").getJSONObject(0).getJSONArray("nodes")
             val rootIds = (0 until sceneRoots.length()).map { sceneRoots.getInt(it) }.toSet()
+            assertEquals("$assetName must have one upper_body scene root", setOf(rootIndex), rootIds)
             assertTrue("$assetName head children are duplicated as scene roots", childIds.intersect(rootIds).isEmpty())
+
+            val parentCounts = IntArray(nodes.length())
+            for (parentIndex in 0 until nodes.length()) {
+                val children = nodes.getJSONObject(parentIndex).optJSONArray("children") ?: continue
+                for (index in 0 until children.length()) {
+                    val childIndex = children.getInt(index)
+                    assertTrue("$assetName has an invalid child index", childIndex in 0 until nodes.length())
+                    parentCounts[childIndex] += 1
+                    assertEquals("$assetName node $childIndex has multiple parents", 1, parentCounts[childIndex])
+                }
+            }
+            assertEquals("$assetName root has a parent", 0, parentCounts[rootIndex])
+            for (index in 0 until nodes.length()) {
+                if (index != rootIndex) {
+                    assertEquals("$assetName node $index is detached", 1, parentCounts[index])
+                }
+            }
+
+            val visited = mutableSetOf<Int>()
+            val pending = mutableListOf(rootIndex)
+            while (pending.isNotEmpty()) {
+                val current = pending.removeAt(pending.lastIndex)
+                assertTrue("$assetName hierarchy has a cycle or duplicate node $current", visited.add(current))
+                val children = nodes.getJSONObject(current).optJSONArray("children") ?: continue
+                for (index in 0 until children.length()) pending.add(children.getInt(index))
+            }
+            assertEquals("$assetName has unreachable nodes", nodes.length(), visited.size)
         }
     }
 
