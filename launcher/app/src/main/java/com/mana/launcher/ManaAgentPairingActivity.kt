@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.os.Build
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
@@ -25,6 +26,11 @@ class ManaAgentPairingActivity : Activity() {
         }
 
         pairingToken = ManaAgentCredentials.getOrCreateToken(this)
+        runCatching {
+            val engineIntent = Intent(this, ManaEngineService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(engineIntent)
+            else startService(engineIntent)
+        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
