@@ -825,6 +825,9 @@ class MainActivity : Activity() {
             textSize = 14f
             setPadding(dp(12), dp(5), dp(12), dp(5))
             background = rounded(panelRaised, 12)
+            setOnFocusChangeListener { _, hasFocus ->
+                if (hasFocus) ManaAvatarState.onUserInteraction()
+            }
         }
         overlay.addView(chatInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
         val controls = LinearLayout(this).apply {
