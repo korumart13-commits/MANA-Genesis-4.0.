@@ -51,6 +51,9 @@ jobs:
           tar -xJf "$RUNNER_TEMP/mana-immunity.tar.xz" -C "$RUNNER_TEMP/mana-immunity-source"
           test -f "$RUNNER_TEMP/mana-immunity-source/Immunity/app/src/main/AndroidManifest.xml"
 
+      - name: Apply AGP AIDL source fix
+        run: python3 apps/Immunity/source/apply_source_fixes.py "$RUNNER_TEMP/mana-immunity-source/Immunity"
+
       - name: Run source contract checks
         working-directory: ${{ runner.temp }}/mana-immunity-source/Immunity
         run: python3 tests/source_sanity.py
