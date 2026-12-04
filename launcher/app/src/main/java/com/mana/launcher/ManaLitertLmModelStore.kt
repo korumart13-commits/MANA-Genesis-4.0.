@@ -95,6 +95,8 @@ class ManaLitertLmModelStore(context: Context) {
         var apkSeen = false
         var licenseSeen = false
         var manifestModelBytes = -1L
+        var manifestApkBytes = -1L
+        var manifestApkSha256: String? = null
         var completedModel: InstalledModel? = null
 
         ZipInputStream(source).use { zip ->
@@ -117,7 +119,13 @@ class ManaLitertLmModelStore(context: Context) {
                         require(model.getString("license") == "Apache-2.0")
                         manifestModelBytes = model.getLong("bytes")
                         require(manifestModelBytes == MODEL_BYTES)
-                        require(manifest.getJSONObject("app").getString("package") == "com.mana.launcher")
+                        val appManifest = manifest.getJSONObject("app")
+                        require(appManifest.getString("file") == "app/MANA-XZ-debug.apk")
+                        require(appManifest.getString("package") == "com.mana.launcher")
+                        manifestApkBytes = appManifest.getLong("bytes")
+                        manifestApkSha256 = appManifest.getString("sha256")
+                        require(manifestApkBytes in 1..MAX_APK_BYTES)
+                        require(manifestApkSha256.matches(SHA256_PATTERN))
                         preflightStorage(manifestModelBytes)
                         manifestSeen = true
                     }
@@ -153,8 +161,8 @@ class ManaLitertLmModelStore(context: Context) {
                         modelSeen = true
                     }
                     "app/MANA-XZ-debug.apk" -> {
-                        require(manifestSeen && !apkSeen && entry.size in 1..MAX_APK_BYTES)
-                        skipEntry(zip, MAX_APK_BYTES)
+                        require(manifestSeen && !apkSeen && entry.size == manifestApkBytes)
+                        verifyEntryDigest(zip, manifestApkBytes, checkNotNull(manifestApkSha256), MAX_APK_BYTES)
                         apkSeen = true
                     }
                     "licenses/APACHE-2.0.txt" -> {
@@ -235,6 +243,32 @@ class ManaLitertLmModelStore(context: Context) {
         return output.toString(Charsets.UTF_8.name())
     }
 
+    private fun verifyEntryDigest(
+        zip: ZipInputStream,
+        expectedBytes: Long,
+        expectedSha256: String,
+        maximumBytes: Long
+    ) {
+        require(expectedBytes in 1..maximumBytes)
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(1024 * 1024)
+        var copied = 0L
+        while (true) {
+            val count = zip.read(buffer)
+            if (count < 0) break
+            copied += count
+            require(copied <= maximumBytes && copied <= expectedBytes) {
+                "APK entry exceeded the declared full-engine bundle size."
+            }
+            digest.update(buffer, 0, count)
+        }
+        require(copied == expectedBytes) { "APK entry length does not match the bundle manifest." }
+        val actual = digest.digest().joinToString("") { "%02x".format(it) }
+        require(actual.equals(expectedSha256, ignoreCase = true)) {
+            "APK SHA-256 verification failed inside MANA full-engine bundle."
+        }
+    }
+
     private fun skipEntry(zip: ZipInputStream, limit: Long) {
         var copied = 0L
         val buffer = ByteArray(8192)
@@ -261,5 +295,6 @@ class ManaLitertLmModelStore(context: Context) {
         private const val STORAGE_RESERVE_BYTES = 512L * 1024L * 1024L
         private const val MAX_APK_BYTES = 500L * 1024L * 1024L
         private const val MAX_METADATA_BYTES = 512_000L
+        private val SHA256_PATTERN = Regex("[a-fA-F0-9]{64}")
     }
 }
