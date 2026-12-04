@@ -91,6 +91,7 @@ class MainActivity : Activity() {
     private var chatOutput: TextView? = null
     private var modelStatus: TextView? = null
     private var textToSpeech: TextToSpeech? = null
+    @Volatile private var activeTtsUtteranceId: String? = null
     @Volatile private var voiceReady = false
     private var diaryService: ManaDiaryService? = null
     private var lifeManager: ManaLifeManagerService? = null
@@ -1692,21 +1693,49 @@ class MainActivity : Activity() {
                     languageResult != TextToSpeech.LANG_NOT_SUPPORTED
                 engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
-                        ManaAvatar3DView.isSpeaking = true
-                        ManaAvatarState.beginSpeaking()
+                        runOnUiThread {
+                            if (utteranceId != null && utteranceId == activeTtsUtteranceId) {
+                                ManaAvatar3DView.isSpeaking = true
+                                ManaAvatarState.beginSpeaking()
+                            }
+                        }
                     }
                     override fun onDone(utteranceId: String?) {
-                        ManaAvatar3DView.isSpeaking = false
-                        ManaAvatarState.finishSpeaking()
+                        runOnUiThread {
+                            if (utteranceId != null && utteranceId == activeTtsUtteranceId) {
+                                activeTtsUtteranceId = null
+                                ManaAvatar3DView.isSpeaking = false
+                                ManaAvatarState.finishSpeaking()
+                            }
+                        }
                     }
                     @Deprecated("Deprecated in Android")
                     override fun onError(utteranceId: String?) {
-                        ManaAvatar3DView.isSpeaking = false
-                        ManaAvatarState.responseReady()
+                        runOnUiThread {
+                            if (utteranceId != null && utteranceId == activeTtsUtteranceId) {
+                                activeTtsUtteranceId = null
+                                ManaAvatar3DView.isSpeaking = false
+                                ManaAvatarState.responseReady()
+                            }
+                        }
                     }
                     override fun onError(utteranceId: String?, errorCode: Int) {
-                        ManaAvatar3DView.isSpeaking = false
-                        ManaAvatarState.responseReady()
+                        runOnUiThread {
+                            if (utteranceId != null && utteranceId == activeTtsUtteranceId) {
+                                activeTtsUtteranceId = null
+                                ManaAvatar3DView.isSpeaking = false
+                                ManaAvatarState.responseReady()
+                            }
+                        }
+                    }
+                    override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                        runOnUiThread {
+                            if (utteranceId != null && utteranceId == activeTtsUtteranceId) {
+                                activeTtsUtteranceId = null
+                                ManaAvatar3DView.isSpeaking = false
+                                ManaAvatarState.responseReady()
+                            }
+                        }
                     }
                 })
             }
@@ -1765,10 +1794,13 @@ class MainActivity : Activity() {
             ManaAvatarState.responseReady()
             return
         }
+        val utteranceId = "mana-response-${System.nanoTime()}"
+        activeTtsUtteranceId = utteranceId
         ManaAvatar3DView.isSpeaking = true
         ManaAvatarState.beginSpeaking()
-        val result = textToSpeech?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "mana-response-${System.nanoTime()}")
+        val result = textToSpeech?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
         if (result == null || result == TextToSpeech.ERROR) {
+            if (activeTtsUtteranceId == utteranceId) activeTtsUtteranceId = null
             ManaAvatar3DView.isSpeaking = false
             ManaAvatarState.responseReady()
         }
@@ -1917,6 +1949,7 @@ class MainActivity : Activity() {
         }
         // Local inference is owned exclusively by ManaEngineService.
         // Activity destruction must never shut down service-owned model resources.
+        activeTtsUtteranceId = null
         ManaAvatar3DView.isSpeaking = false
         ManaAvatarState.returnToIdle()
         speechRecognizer?.destroy()
