@@ -33,6 +33,7 @@ class ManaAgentBridgeServer(context: Context) {
     private val clients: ExecutorService = Executors.newFixedThreadPool(2)
     @Volatile private var latestObservation: String = ""
     @Volatile private var latestObservationPackage: String = ""
+    @Volatile private var latestObservationAt: Long = 0L
 
     @Synchronized fun start() {
         if (running) return
@@ -170,8 +171,14 @@ class ManaAgentBridgeServer(context: Context) {
             if (payload.optString("protocol") != "mana-agent/1") return 400 to error("unsupported_protocol")
             val text = payload.optString("text", "").take(6000)
             if (text.isBlank()) return 400 to error("empty_observation")
+            val observedAt = runCatching { Instant.parse(payload.optString("observed_at", "")) }.getOrNull()
+                ?.toEpochMilli() ?: System.currentTimeMillis()
+            if (System.currentTimeMillis() - observedAt > 5 * 60 * 1000L || observedAt > System.currentTimeMillis() + 30_000L) {
+                return 400 to error("stale_observation")
+            }
             latestObservation = text
             latestObservationPackage = payload.optString("target_package", "").take(180)
+            latestObservationAt = observedAt
             Log.i(TAG, "Received an owner-authorized Agent observation (${text.length} chars)")
             return 200 to JSONObject().put("protocol", "mana-agent/1").put("accepted", true)
         }
@@ -184,16 +191,28 @@ class ManaAgentBridgeServer(context: Context) {
             if (observationAllowed && foregroundPackage != latestObservationPackage) {
                 latestObservation = ""
                 latestObservationPackage = foregroundPackage
+                latestObservationAt = 0L
             }
             if (inlineObservation.isNotBlank()) {
-                latestObservation = inlineObservation
-                latestObservationPackage = foregroundPackage
+                val capturedAt = payload.optLong("observation_captured_at", 0L)
+                if (capturedAt > 0L && System.currentTimeMillis() - capturedAt <= 5 * 60 * 1000L &&
+                    capturedAt <= System.currentTimeMillis() + 30_000L) {
+                    latestObservation = inlineObservation
+                    latestObservationPackage = foregroundPackage
+                    latestObservationAt = capturedAt
+                } else {
+                    latestObservation = ""
+                    latestObservationAt = 0L
+                }
             }
             if (!observationAllowed) {
                 latestObservation = ""
                 latestObservationPackage = ""
+                latestObservationAt = 0L
             }
-            val observation = if (observationAllowed) latestObservation else ""
+            val fresh = latestObservationAt > 0L &&
+                System.currentTimeMillis() - latestObservationAt <= 5 * 60 * 1000L
+            val observation = if (observationAllowed && fresh) latestObservation else ""
             val packages = parseStringArray(payload.optJSONArray("allowed_packages"))
             val automaticActions = payload.optBoolean("automatic_actions_enabled", false)
             val task = decideTask(observation, latestObservationPackage, packages, automaticActions)
