@@ -6,7 +6,9 @@ The original MANA character is stored as embedded-buffer glTF 2.0 assets under
 launcher/app/src/main/assets/. Six variants preserve the same 49 named body/face/hair
 parts and stable character identity: base, casual and evening outfits, each with and
 without the accessory. The Godot project contains byte-identical copies under
-game/mana-xz-world/assets/characters/.
+game/mana-xz-world/assets/characters. The 26 face and hair parts are parented under the
+animated head node; their local transforms and facial animation keys are recalculated so
+eyes, mouth, ears and hair follow head turns without moving the neutral bind pose.
 
 The bundled animation library now contains fourteen clips:
 
@@ -23,8 +25,10 @@ The bundled animation library now contains fourteen clips:
 - Sit — seated/standing pose transition.
 - Surprised — widened eyes, raised brows and open mouth.
 
-These are glTF node-transform keyframes over the existing articulated meshes. They are
-original MANA assets and do not reuse extracted MiSide meshes, textures or game assets.
+These are glTF node-transform keyframes over the existing articulated meshes. Head turns
+now carry all attached face and hair pieces as one local hierarchy; the clips still use
+rigid node transforms rather than weighted skin deformation. They are original MANA
+assets and do not reuse extracted MiSide meshes, textures or game assets.
 
 ## Android renderers and interaction
 
