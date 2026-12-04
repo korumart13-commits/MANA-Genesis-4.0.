@@ -42,6 +42,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.compose.ui.platform.setContent
 import java.util.Locale
 import java.util.Calendar
 import java.time.Instant
@@ -342,7 +343,10 @@ class MainActivity : androidx.activity.ComponentActivity() {
                 androidx.compose.ui.platform.ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
             )
             setContent {
-                ManaAvatarHomeScreen(onAvatarTap = { showMessage(message) })
+                ManaAvatarHomeScreen(onAvatarTap = {
+                    showMessage(message)
+                    if (setupStarted && !manaEngineBound) attemptEngineConnection()
+                })
             }
         }
         fallback.addView(avatar, FrameLayout.LayoutParams(-1, -1))
