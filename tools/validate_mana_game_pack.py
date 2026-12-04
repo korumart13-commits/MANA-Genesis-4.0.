@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Static sanity checks for the MANA XZ Godot companion-world package."""
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[1] / "game" / "mana-xz-world"
 required = [
     "project.godot", "scenes/mana_apartment.tscn",
     "scripts/mana_apartment.gd", "scripts/mana_companion.gd",
