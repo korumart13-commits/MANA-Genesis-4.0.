@@ -224,7 +224,13 @@ class MainActivity : Activity() {
         statusView.text = "ПРОВЕРКА СОЕДИНЕНИЯ…"
         statusView.setTextColor(cyan)
         io.execute {
-            val reply = BridgeClient(this).health()
+            var reply = BridgeClient(this).health()
+            var attempts = 0
+            while (!reply.ok && attempts < 5) {
+                try { Thread.sleep(450) } catch (_: InterruptedException) { break }
+                reply = BridgeClient(this).health()
+                attempts++
+            }
             runOnUiThread {
                 statusView.text = if (reply.ok) "BRAIN BRIDGE ПОДКЛЮЧЁН" else "BRIDGE: ${reply.message}"
                 statusView.setTextColor(if (reply.ok) cyan else warning)
