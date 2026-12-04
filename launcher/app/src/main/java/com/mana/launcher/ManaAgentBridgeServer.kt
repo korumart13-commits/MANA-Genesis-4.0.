@@ -239,6 +239,9 @@ class ManaAgentBridgeServer(context: Context) {
             requires_confirmation. Allowed actions: idle, status_report, tap_text, go_back.
             If there is no clear useful low-risk action, return {"action":"idle"}.
             If automatic actions are false, do not choose tap_text or go_back.
+            Include optional learning_note: a short generalized, reusable interface/game-mechanics skill.
+            Never include personal data, names, account details, message contents, passwords, codes,
+            phone numbers, emails, or transaction data in learning_note.
             Set requires_confirmation=true unless an action is clearly reversible and low risk.
         """.trimIndent()
         return try {
@@ -248,15 +251,16 @@ class ManaAgentBridgeServer(context: Context) {
                     allowCloud = false,
                     sensitive = true,
                     preferredCloudProvider = null,
-                    includePersonalMemory = false,
-                    memoryQuery = ""
+                    includePersonalMemory = true,
+                    memoryQuery = "agent-ui-skill"
                 )
             }
             val decision = extractJson(result.text) ?: return null
+            val targetPackage = decision.optString("target_package", foregroundPackage).ifBlank { foregroundPackage }
+            rememberLearningNote(decision.optString("learning_note", ""), targetPackage)
             val action = decision.optString("action", "idle")
             if (action == "idle") return null
             if (action !in setOf("status_report", "tap_text", "go_back")) return null
-            val targetPackage = decision.optString("target_package", "")
             val targetText = decision.optString("target_text", "").take(120)
             if (action == "tap_text" || action == "go_back") {
                 if (!automaticActions || targetPackage !in allowedPackages || isSensitivePackage(targetPackage)) return null
@@ -276,6 +280,26 @@ class ManaAgentBridgeServer(context: Context) {
             Log.w(TAG, "MANA Brain could not produce a valid Agent task", error)
             null
         }
+    }
+
+    private fun rememberLearningNote(raw: String, packageName: String) {
+        val note = raw.trim().take(500)
+        if (note.length < 12 || packageName.isBlank()) return
+        val forbidden = Regex("(?i)(@|password|passcode|otp|verification code|phone number|email|account number|card number|парол|код подтверж|номер телефона|почт|карта|сч[её]т)")
+        if (forbidden.containsMatchIn(note) || Regex("\\d{5,}").containsMatchIn(note)) return
+        val memory = ManaEngineProcessOwner.memoryService() ?: return
+        val category = "agent-ui-skill:$packageName"
+        if (memory.recall(category).any { it.category == category && it.content == note }) return
+        runCatching {
+            memory.remember(
+                category = category,
+                content = note,
+                sensitivity = com.mana.os.core.DataSensitivity.PERSONAL,
+                expiresAt = Instant.now().plusSeconds(30L * 24L * 60L * 60L),
+                pinned = false
+            )
+            Log.i(TAG, "Saved a generalized Agent skill note in encrypted MANA memory.")
+        }.onFailure { Log.w(TAG, "Could not save an Agent skill note", it) }
     }
 
     private fun extractJson(text: String): JSONObject? {
