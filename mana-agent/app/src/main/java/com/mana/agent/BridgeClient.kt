@@ -22,10 +22,21 @@ class BridgeClient(private val context: Context) {
         else BridgeReply(false, reply.code, "Сервер ответил, но контракт mana-agent/1 не подтверждён.", reply.body)
     }
 
-    fun claimTask(): BridgeReply = request(
-        "POST", "/v1/agent/tasks/claim",
-        JSONObject().put("protocol", "mana-agent/1").put("agent_version", "0.2.0")
-    )
+    fun claimTask(): BridgeReply {
+        val allowed = org.json.JSONArray()
+        AgentPrefs.allowedPackages(context).sorted().forEach { allowed.put(it) }
+        val payload = JSONObject()
+            .put("protocol", "mana-agent/1")
+            .put("agent_version", "0.2.0")
+            .put("automatic_actions_enabled", AgentPrefs.automaticActions(context))
+            .put("share_observations", AgentPrefs.shareObservations(context))
+            .put("foreground_package", ObservationStore.foregroundPackage)
+            .put("allowed_packages", allowed)
+        if (AgentPrefs.shareObservations(context) && ObservationStore.latestText.isNotBlank()) {
+            payload.put("last_observation", ObservationStore.latestText.take(6000))
+        }
+        return request("POST", "/v1/agent/tasks/claim", payload)
+    }
 
     fun submitResult(taskId: String, status: String, summary: String, needsConfirmation: Boolean = false): BridgeReply {
         val safeId = Uri.encode(taskId)
@@ -45,6 +56,7 @@ class BridgeClient(private val context: Context) {
             .put("kind", "screen_ocr")
             .put("observed_at", java.time.Instant.now().toString())
             .put("text", text.take(6000))
+            .put("target_package", ObservationStore.foregroundPackage)
         return request("POST", "/v1/agent/observations", payload)
     }
 
