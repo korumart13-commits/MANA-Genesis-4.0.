@@ -273,7 +273,8 @@ class MainActivity : androidx.activity.ComponentActivity() {
             runOnUiThread {
                 setupRunning = false
                 if (failure != null) {
-                    showOneTapSetupScreen("Настройка прервалась: ${failure?.message ?: "неизвестная ошибка"}. Нажми одну кнопку, чтобы безопасно повторить.")
+                    showOneTapSetupScreen("Первичная настройка MANA прервалась.")
+                    showMessage("Первичная настройка MANA прервалась: ${failure?.message ?: "неизвестная ошибка"}. Повторю её при следующем открытии.")
                 } else if (report?.readiness == "OWNER_ACTION_REQUIRED") {
                     setupStarted = false
                     getSharedPreferences("mana.one_tap_setup", MODE_PRIVATE).edit()
@@ -517,7 +518,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
             startManaOneTapSetup()
         } else if (setupStarted && manaEngineBound && manaEngineBinder?.isInitialized() == true) {
             reconnectController?.onConnected()
-        } else if (setupStarted && !manaEngineBound && manaEngineBinder == null) {
+        } else if (setupStarted && !setupRunning && !manaEngineBound && manaEngineBinder == null) {
             attemptEngineConnection()
         }
         loadApps()
