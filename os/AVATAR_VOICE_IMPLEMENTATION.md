@@ -9,8 +9,9 @@
 - ManaAvatarState is the shared Compose-observable interaction state. The fourteen
   available clips are Idle, Speaking, Happy, Playful, Listening, Thinking, Wave, Walk,
   Run, Nod, Laugh, Dance, Sit and Surprised.
-- Text chat drives Thinking, answer completion drives Happy, and TTS callbacks drive
-  Speaking and completion state.
+- Text chat drives Thinking, answer completion drives Happy, and TTS start/done/error/stop
+  callbacks drive Speaking and completion state. Utterance IDs reject stale callbacks;
+  a new user text or voice request stops the previous response before switching states.
 - Android speech recognition drives Listening; on-device recognition is preferred when
   available. System recognition uses the explicit Android recognizer flow.
 - Tapping/dragging the floating avatar acknowledges the user with Wave; tapping opens
