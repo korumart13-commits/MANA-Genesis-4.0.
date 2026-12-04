@@ -15,8 +15,8 @@
   available. System recognition uses the explicit Android recognizer flow.
 - Tapping/dragging the floating avatar acknowledges the user with Wave; tapping opens
   the assistant. The full-screen preview supports camera gestures and exposes manual
-  clip controls for greeting, walking, running, nodding, laughing, dancing, sitting,
-  surprise and idle.
+  clip controls for idle, happy/playful expression, greeting, walking, running, nodding,
+  laughing, dancing, sitting and surprise.
 - Microphone permission denial, recognizer failure/cancellation, cloud-confirmation
   cancellation, TTS failure and engine failure reset the shared state instead of leaving
   the avatar stuck in a listening/thinking/speaking mode.
