@@ -19,7 +19,10 @@ import android.widget.TextView
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
-    companion object { private const val REQUEST_CAPTURE = 4108 }
+    companion object {
+        private const val REQUEST_CAPTURE = 4108
+        private const val REQUEST_MANA_PAIR = 4109
+    }
 
     private val io = Executors.newSingleThreadExecutor()
     private lateinit var endpointField: EditText
@@ -64,7 +67,8 @@ class MainActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
         root.addView(tokenField)
-        root.addView(button("Сохранить и проверить Bridge") { saveAndCheckBridge() })
+        root.addView(button("Подключить MANA Brain на этом телефоне") { openLocalManaPairing() })
+        root.addView(button("Сохранить и проверить Bridge вручную") { saveAndCheckBridge() })
         root.addView(button("Удалить сохранённый токен") {
             AgentPrefs.clearToken(this)
             tokenField.setText("")
@@ -187,6 +191,16 @@ class MainActivity : Activity() {
         setContentView(scroll)
     }
 
+    private fun openLocalManaPairing() {
+        val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("mana://agent/pair"))
+        try {
+            startActivityForResult(intent, REQUEST_MANA_PAIR)
+        } catch (_: Exception) {
+            statusView.text = "MANA OS не найдена. Установите и запустите основное приложение MANA."
+            statusView.setTextColor(warning)
+        }
+    }
+
     private fun saveAndCheckBridge() {
         val base = endpointField.text.toString().trim()
         val policy = BridgeUrlPolicy.validate(base)
@@ -284,7 +298,27 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Android; used to receive the MediaProjection consent result.")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQUEST_CAPTURE) {
+        if (requestCode == REQUEST_MANA_PAIR) {
+            if (resultCode == RESULT_OK && data != null) {
+                val pairedEndpoint = data.getStringExtra("mana_agent_endpoint").orEmpty()
+                val pairedToken = data.getStringExtra("mana_agent_token").orEmpty()
+                if (pairedEndpoint.isNotBlank() && pairedToken.isNotBlank() &&
+                    AgentPrefs.saveToken(this, pairedToken)) {
+                    AgentPrefs.setEndpoint(this, pairedEndpoint)
+                    endpointField.setText(pairedEndpoint)
+                    tokenField.setText("")
+                    statusView.text = "ТОКЕН ПОЛУЧЕН И ЗАШИФРОВАН — ПРОВЕРКА BRAIN…"
+                    statusView.setTextColor(cyan)
+                    saveAndCheckBridge()
+                } else {
+                    statusView.text = "Не удалось сохранить данные сопряжения."
+                    statusView.setTextColor(warning)
+                }
+            } else {
+                statusView.text = "Сопряжение отменено."
+                statusView.setTextColor(warning)
+            }
+        } else if (requestCode == REQUEST_CAPTURE) {
             if (resultCode == RESULT_OK && data != null) {
                 val start = Intent(this, ScreenCaptureService::class.java).apply {
                     action = ScreenCaptureService.ACTION_START
