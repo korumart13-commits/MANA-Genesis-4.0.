@@ -10,7 +10,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * Local-only inference adapter for an owner-imported GGUF model.
+ * Local-only inference adapter for the bundled, checksum-pinned Qwen3 GGUF model.
  * The native runtime is loaded lazily; no weights are downloaded or bundled.
  */
 class ManaLlamaCppInferenceProvider(
@@ -68,13 +68,9 @@ class ManaLlamaCppInferenceProvider(
             checkNotNull(connector)
         }
 
-        val inferencePrompt = when {
-            model.sha256.equals(ManaGgufModelStore.RECOMMENDED_MODEL_SHA256, ignoreCase = true) ->
-                ManaQwen3ChatTemplate.format(prompt)
-            model.sha256.equals(ManaGgufModelStore.GEMMA3_MODEL_SHA256, ignoreCase = true) ->
-                ManaGemma3ChatTemplate.format(prompt)
-            else -> prompt
-        }
+        val inferencePrompt = if (
+            model.sha256.equals(ManaGgufModelStore.RECOMMENDED_MODEL_SHA256, ignoreCase = true)
+        ) ManaQwen3ChatTemplate.format(prompt) else prompt
         val envelope = buildString {
             append("MANA-REASONING/1\n")
             append("sensitive=false\n")
