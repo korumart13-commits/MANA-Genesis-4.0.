@@ -32,6 +32,13 @@ class ManaGgufModelStore(context: Context) {
      * Installs the Qwen3 model embedded in the signed APK. This is a local asset copy,
      * not a network download. The model is activated only after exact SHA-256 verification.
      */
+    /** Returns the uncompressed embedded asset size without copying or hashing the model. */
+    fun bundledQwen3SizeBytes(): Long? = runCatching {
+        appContext.assets.openFd(BUNDLED_QWEN3_ASSET).use { descriptor ->
+            descriptor.length.takeIf { it > 0L }
+        }
+    }.getOrNull()
+
     fun installBundledQwen3(): ActiveModel {
         val existing = modelById(QWEN3_MODEL_ID)
         if (existing != null && ModelArtifactIntegrity.matches(
