@@ -112,6 +112,24 @@ class ManaBrainBridge(
         return response
     }
 
+    /**
+     * Runs exactly one selected local provider with the MANA persona. There is deliberately
+     * no router fallback: callers use this for provider-specific health probes.
+     */
+    suspend fun probeLocalProvider(providerId: String, prompt: String): String {
+        check(!closed.get()) { "MANA Brain bridge is shut down" }
+        require(providerId.isNotBlank() && providerId.length <= 96)
+        require(prompt.isNotBlank() && prompt.length <= 4_000)
+        val provider = additionalLocalProviders.firstOrNull { it.id == providerId }
+            ?: error("Requested local provider is not registered.")
+        check(runCatching { provider.isAvailable() }.getOrDefault(false)) {
+            "Requested local provider is not currently available."
+        }
+        return provider.generate(
+            ManaPersona.SYSTEM_PROMPT + "\n\nЗапрос владельца:\n" + prompt
+        )
+    }
+
     fun respond(
         prompt: String,
         allowCloud: Boolean = false,
