@@ -77,7 +77,6 @@ class MainActivity : Activity() {
     private var apps: List<ResolveInfo> = emptyList()
     private val voiceRequestCode = 4107
     private val ggufModelRequestCode = 4127
-    private val fullEngineBundleRequestCode = 4128
     private val secureAccessRequestCode = 4114
     private lateinit var localRuntime: LocalModelRuntime
     private lateinit var cloudGateway: ManaCloudGateway
@@ -1289,11 +1288,8 @@ class MainActivity : Activity() {
         overlay.addView(action("Импортировать локальную GGUF-модель") {
             chooseGgufModel()
         }.apply { setPadding(0, dp(6), 0, dp(8)) })
-        overlay.addView(action("УСТАНОВИТЬ GEMMA 4 E2B · 2,59 ГБ") {
-            confirmRecommendedModelDownload()
-        }.apply { setPadding(0, dp(6), 0, dp(8)) })
-        overlay.addView(action("Импортировать полный офлайн-пакет MANA XZ (.zip)") {
-            chooseFullEngineBundle()
+        overlay.addView(action("Qwen3 1.7B · модель уже встроена в установщик") {
+            showMessage("Qwen3 1.7B Q4_K_M входит в APK. При первом запуске MANA перенесёт модель в закрытое хранилище и проверит SHA-256. Интернет для модели не нужен.")
         }.apply { setPadding(0, dp(6), 0, dp(8)) })
         overlay.addView(action("Открыть 3D-аватар MANA") {
             startActivity(Intent(this, ManaAvatarPreviewActivity::class.java))
@@ -2346,201 +2342,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun confirmRecommendedModelDownload() {
-        val store = ManaLitertLmModelStore(applicationContext)
-        val existing = store.installedModel()
-        if (existing != null) {
-            if (!::localRuntime.isInitialized) {
-                showMessage("Gemma 4 найдена, но служба MANA Engine пока не подключена.")
-                return
-            }
-            modelStatus?.text = "Загружаю проверенную Gemma 4 в LiteRT-LM…"
-            verifyLoadedGemma4(existing.file) { result ->
-                runOnUiThread {
-                    if (isFinishing) return@runOnUiThread
-                    result.onSuccess { answer ->
-                        llamaInferenceVerified = true
-                        modelStatus?.text = "Gemma 4 E2B загружена; реальная офлайн-генерация подтверждена."
-                        showMessage("Gemma 4 уже установлена и ответила на реальный локальный запрос: $answer")
-                    }.onFailure { error ->
-                        modelStatus?.text = "Gemma 4 установлена, но runtime не прошёл проверку."
-                        showMessage("Не удалось запустить Gemma 4: ${error.message}")
-                    }
-                }
-            }
-            return
-        }
-
-        AlertDialog.Builder(this)
-            .setTitle("Установить основной движок MANA — Gemma 4 E2B?")
-            .setMessage(
-                "Официальная Gemma 4 E2B IT в формате LiteRT-LM · 2 588 147 712 байт (2,59 ГБ). " +
-                    "В APK уже встроены LiteRT-LM Android 0.16.1, llama.cpp/GGML, офлайн-голос Piper и 3D-аватар. " +
-                    "Сейчас MANA скачает Gemma 4 напрямую с litert-community по HTTPS, проверит точный размер и SHA-256, " +
-                    "сохранит файл в приватном хранилище и запустит реальную локальную генерацию. " +
-                    "Лицензия модели — Apache-2.0. Нужны стабильный Wi-Fi и не менее 3,1 ГБ свободного места для безопасной установки. " +
-                    "Модельные веса не отправляются в облако."
-            )
-            .setNegativeButton("Отмена", null)
-            .setPositiveButton("Скачать и установить 2,59 ГБ") { _, _ ->
-                modelStatus?.text = "Подготавливаю загрузку Gemma 4 E2B…"
-                Thread({
-                    val result = runCatching {
-                        store.downloadRecommendedGemma4(ownerAcceptedApacheLicense = true) { downloaded, total ->
-                            runOnUiThread {
-                                if (!isFinishing && total > 0L) {
-                                    val percent = (downloaded * 100L / total).coerceIn(0L, 100L)
-                                    val downloadedMb = downloaded / (1024L * 1024L)
-                                    val totalMb = total / (1024L * 1024L)
-                                    modelStatus?.text = "Скачиваю Gemma 4: $percent% · $downloadedMb / $totalMb МБ"
-                                }
-                            }
-                        }
-                    }
-                    result.fold(
-                        onSuccess = { model ->
-                            if (!::localRuntime.isInitialized) {
-                                runOnUiThread {
-                                    modelStatus?.text = "Gemma 4 сохранена и проверена; служба Engine не подключена для запуска."
-                                    showMessage("Модель сохранена: ${model.bytes} байт. Подключи MANA Engine и повтори запуск.")
-                                }
-                            } else {
-                                verifyLoadedGemma4(model.file) { probe ->
-                                    runOnUiThread {
-                                        if (isFinishing) return@runOnUiThread
-                                        probe.onSuccess { answer ->
-                                            llamaInferenceVerified = true
-                                            modelStatus?.text = "Gemma 4 E2B установлена и ответила локально."
-                                            showMessage(
-                                                "Полный локальный движок MANA установлен. Размер модели: ${model.bytes} байт. " +
-                                                    "SHA-256 проверен; реальный офлайн-ответ: $answer"
-                                            )
-                                        }.onFailure { error ->
-                                            llamaInferenceVerified = false
-                                            modelStatus?.text = "Модель сохранена, но реальная генерация не пройдена."
-                                            showMessage(
-                                                "Gemma 4 сохранена и проверена по SHA-256, но LiteRT-LM не смог запустить генерацию: " +
-                                                    (error.message ?: error.javaClass.simpleName)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        },
-                        onFailure = { error ->
-                            runOnUiThread {
-                                if (isFinishing) return@runOnUiThread
-                                modelStatus?.text = "Gemma 4 не установлена."
-                                showMessage("Не удалось загрузить Gemma 4: ${error.message}")
-                            }
-                        }
-                    )
-                }, "MANA-Gemma4-Download").apply { isDaemon = true; start() }
-            }
-            .show()
-    }
-
-    private fun verifyLoadedGemma4(modelFile: File, callback: (Result<String>) -> Unit) {
-        localRuntime.load(modelFile) { loaded ->
-            loaded.fold(
-                onSuccess = {
-                    val output = StringBuilder()
-                    localRuntime.generate(
-                        "Ответь одним словом: ГОТОВО",
-                        onChunk = { chunk ->
-                            synchronized(output) { output.append(chunk) }
-                        },
-                        callback = { generated ->
-                            val result = generated.fold(
-                                onSuccess = {
-                                    val answer = synchronized(output) { output.toString().trim() }
-                                    if (answer.isNotBlank()) Result.success(answer)
-                                    else Result.failure(IllegalStateException("Gemma 4 returned an empty answer."))
-                                },
-                                onFailure = { error -> Result.failure(error) }
-                            )
-                            callback(result)
-                        }
-                    )
-                },
-                onFailure = { error -> callback(Result.failure(error)) }
-            )
-        }
-    }
-
-        private fun chooseFullEngineBundle() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "application/zip"
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        startActivityForResult(intent, fullEngineBundleRequestCode)
-    }
-
-    private fun confirmFullEngineBundleImport(uri: Uri) {
-        AlertDialog.Builder(this)
-            .setTitle("Импорт полного офлайн-движка MANA?")
-            .setMessage(
-                "ZIP должен содержать MANA XZ APK, официальный файл Gemma 4 E2B IT LiteRT-LM (2,59 ГБ), " +
-                    "манифест с точным размером/SHA-256 и Apache-2.0. MANA прочитает модель прямо из ZIP-потока, " +
-                    "проверит SHA-256 и сохранит её в приватное хранилище без ручной распаковки."
-            )
-            .setNegativeButton("Отмена", null)
-            .setPositiveButton("Подтверждаю Apache-2.0, импортировать") { _, _ ->
-                modelStatus?.text = "Проверяю офлайн-пакет Gemma 4…"
-                Thread({
-                    val store = ManaLitertLmModelStore(applicationContext)
-                    val result = runCatching {
-                        store.importFullEngineBundle(
-                            uri = uri,
-                            ownerAcceptedApacheLicense = true
-                        ) { downloaded, total ->
-                            runOnUiThread {
-                                if (!isFinishing && total > 0L) {
-                                    val percent = (downloaded * 100L / total).coerceIn(0L, 100L)
-                                    modelStatus?.text = "Импортирую Gemma 4 из ZIP: $percent% · ${downloaded / (1024L * 1024L)} / ${total / (1024L * 1024L)} МБ"
-                                }
-                            }
-                        }
-                    }
-                    result.fold(
-                        onSuccess = { model ->
-                            if (!::localRuntime.isInitialized) {
-                                runOnUiThread {
-                                    modelStatus?.text = "Gemma 4 импортирована; служба Engine ещё не подключена."
-                                    showMessage("Gemma 4 сохранена: ${model.bytes} байт. Открой MANA снова для запуска модели.")
-                                }
-                            } else {
-                                verifyLoadedGemma4(model.file) { probe ->
-                                    runOnUiThread {
-                                        if (isFinishing) return@runOnUiThread
-                                        probe.onSuccess { answer ->
-                                            llamaInferenceVerified = true
-                                            modelStatus?.text = "Полный офлайн-движок установлен; Gemma 4 ответила."
-                                            showMessage("Пакет импортирован. SHA-256 проверен; Gemma 4 вернула локальный ответ: $answer")
-                                        }.onFailure { error ->
-                                            llamaInferenceVerified = false
-                                            modelStatus?.text = "Gemma 4 импортирована, но LiteRT-LM не запустил генерацию."
-                                            showMessage("Модель сохранена; запуск не подтверждён: ${error.message}")
-                                        }
-                                    }
-                                }
-                            }
-                        },
-                        onFailure = { error ->
-                            runOnUiThread {
-                                if (isFinishing) return@runOnUiThread
-                                modelStatus?.text = "Полный пакет не импортирован."
-                                showMessage("Ошибка импорта MANA XZ: ${error.message}")
-                            }
-                        }
-                    )
-                }, "MANA-Gemma4-Bundle-Import").apply { isDaemon = true; start() }
-            }
-            .show()
-    }
-
-        private fun chooseGgufModel() {
+    private fun chooseGgufModel() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
@@ -2799,12 +2601,6 @@ class MainActivity : Activity() {
             val uri = data?.data
             if (resultCode == RESULT_OK && uri != null) confirmGgufImport(uri)
             else showMessage("Импорт GGUF-модели отменён.")
-            return
-        }
-        if (requestCode == fullEngineBundleRequestCode) {
-            val uri = data?.data
-            if (resultCode == RESULT_OK && uri != null) confirmFullEngineBundleImport(uri)
-            else showMessage("Импорт полного пакета MANA XZ отменён.")
             return
         }
         if (requestCode == voiceRequestCode && resultCode == RESULT_OK) {
