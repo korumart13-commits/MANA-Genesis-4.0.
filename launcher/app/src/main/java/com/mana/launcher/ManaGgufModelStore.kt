@@ -112,11 +112,21 @@ class ManaGgufModelStore(context: Context) {
         require(ownerAcceptedGemmaTerms && ownerAcceptedQwenLicense) {
             "Both model licenses must be accepted by the owner before installation."
         }
-        downloadRecommendedGemma3(true) { downloaded, total ->
-            runCatching { onStage(RECOMMENDED_GEMMA3_NAME, downloaded, total) }
+        val gemmaReady = modelById(GEMMA3_MODEL_ID)?.let { model ->
+            ModelArtifactIntegrity.matches(model.file, model.bytes, GEMMA3_MODEL_SHA256, modelDirectory)
+        } == true
+        if (!gemmaReady) {
+            downloadRecommendedGemma3(true) { downloaded, total ->
+                runCatching { onStage(RECOMMENDED_GEMMA3_NAME, downloaded, total) }
+            }
         }
-        downloadRecommendedQwen3(true) { downloaded, total ->
-            runCatching { onStage(RECOMMENDED_MODEL_NAME, downloaded, total) }
+        val qwenReady = modelById(QWEN3_MODEL_ID)?.let { model ->
+            ModelArtifactIntegrity.matches(model.file, model.bytes, RECOMMENDED_MODEL_SHA256, modelDirectory)
+        } == true
+        if (!qwenReady) {
+            downloadRecommendedQwen3(true) { downloaded, total ->
+                runCatching { onStage(RECOMMENDED_MODEL_NAME, downloaded, total) }
+            }
         }
         activateModel(GEMMA3_MODEL_ID)
         return installedModels()
