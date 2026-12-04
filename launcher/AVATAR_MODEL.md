@@ -88,9 +88,10 @@ permissions; consequential actions still require the appropriate user confirmati
 The model is a stylized articulated node-transform hierarchy, not yet a production
 weighted skeletal rig with skinning, inverse kinematics, detailed hair strands or clothing
 physics. The upper_body root carries torso movement through the connected body tree and
-the head carries its facial/hair hierarchy. Limb clips still animate rigid mesh-part
-transforms rather than deforming a weighted skeleton, so they do not have physical joint
-constraints. Speaking is a general mouth loop selected during TTS, not phoneme-level
+the head carries its facial/hair hierarchy. Limb clips animate rigid mesh-part transforms;
+when the torso rotates, child rotation keys are converted to local quaternions so the
+world-space limb poses are preserved. The model still lacks weighted mesh deformation and
+physical joint constraints. Speaking is a general mouth loop selected during TTS, not phoneme-level
 viseme/lip synchronisation. Walk and Run are in-place cycles; the Godot parent node moves
 between waypoints separately. Sit is a stylized pose transition rather than a physically
 accurate chair interaction. The Godot apartment remains a separate source project and is
