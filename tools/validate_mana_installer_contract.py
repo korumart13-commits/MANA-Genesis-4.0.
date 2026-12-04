@@ -170,7 +170,7 @@ assert "MANA-Omega-FULL-INSTALLER.zip" not in workflow
 full_engine_workflow = (root / ".github/workflows/mana-full-engine-bundle.yml").read_text()
 litert_store = (root / "launcher/app/src/main/java/com/mana/launcher/ManaLitertLmModelStore.kt").read_text()
 litert_runtime = (root / "launcher/app/src/main/java/com/mana/launcher/LocalModelRuntime.kt").read_text()
-assert "Gemma 4 E2B IT" in full_engine_workflow
+assert "Gemma 4 E2B LiteRT-LM model" in full_engine_workflow
 assert "gemma-4-E2B-it.litertlm" in full_engine_workflow
 assert "2588147712" in full_engine_workflow
 assert "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c" in full_engine_workflow
@@ -286,7 +286,7 @@ assert "ZipInputStream" in litert_store
 assert "preflightStorage" in litert_store
 assert "private fun createEngineWithFallback(modelFile: File)" in litert_runtime
 assert 'modelFile.extension.equals("litertlm", ignoreCase = true)' in litert_runtime
-assert "ManaLitertLmModelStore(app).verifyInstalledModel()" in engine_owner
+assert "ManaLitertLmModelStore(app).installedModel()" in engine_owner
 assert "runtime.load(gemma4.file)" in engine_owner
 assert "ManaLitertLmModelStore(appContext).installedModel()" in (root / "launcher/app/src/main/java/com/mana/launcher/ManaEngineAndroidRuntime.kt").read_text()
 assert "MANA-XZ-FULL-ENGINE" in litert_store
