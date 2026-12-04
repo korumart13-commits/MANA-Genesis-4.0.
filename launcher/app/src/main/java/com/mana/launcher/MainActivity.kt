@@ -374,8 +374,7 @@ class MainActivity : Activity() {
                         sensitive = true,
                         preferredCloudProvider = null,
                         includePersonalMemory = false,
-                        memoryQuery = null,
-                        allowPersonalMemoryToCloud = false
+                        memoryQuery = prompt
                     )
                 }
                 runOnUiThread {
