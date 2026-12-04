@@ -15,6 +15,11 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.inputmethodservice.InputMethodService
 import android.provider.Settings
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.os.Bundle
+import android.widget.Toast
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -28,6 +33,53 @@ import kotlin.math.floor
  */
 class ManaImeService : InputMethodService() {
     private var keyboard: ManaKeyboardView? = null
+    private var speechRecognizer: SpeechRecognizer? = null
+
+    fun startVoiceRecognition(useEnglish: Boolean) {
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(this, "Разреши доступ к микрофону в приложении Mana Voice", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            Toast.makeText(this, "На устройстве нет доступного сервиса распознавания речи", Toast.LENGTH_LONG).show()
+            return
+        }
+        try {
+            speechRecognizer?.destroy()
+            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).also { recognizer ->
+                recognizer.setRecognitionListener(object : RecognitionListener {
+                    override fun onReadyForSpeech(params: Bundle?) { Toast.makeText(this@ManaImeService, "Слушаю…", Toast.LENGTH_SHORT).show() }
+                    override fun onBeginningOfSpeech() {}
+                    override fun onRmsChanged(rmsdB: Float) {}
+                    override fun onBufferReceived(buffer: ByteArray?) {}
+                    override fun onEndOfSpeech() {}
+                    override fun onError(error: Int) {
+                        Toast.makeText(this@ManaImeService, "Не удалось распознать речь (код $error)", Toast.LENGTH_SHORT).show()
+                    }
+                    override fun onResults(results: Bundle?) {
+                        val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                        if (!spoken.isNullOrBlank()) currentInputConnection?.commitText(spoken, 1)
+                    }
+                    override fun onPartialResults(partialResults: Bundle?) {}
+                    override fun onEvent(eventType: Int, params: Bundle?) {}
+                })
+                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (useEnglish) "en-US" else "ru-RU")
+                    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                }
+                recognizer.startListening(intent)
+            }
+        } catch (_: Exception) {
+            Toast.makeText(this, "Не удалось запустить голосовой ввод", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    override fun onDestroy() {
+        speechRecognizer?.destroy()
+        speechRecognizer = null
+        super.onDestroy()
+    }
 
     private fun desiredKeyboardHeightPx(): Int {
         val dm = resources.displayMetrics
@@ -374,7 +426,7 @@ class ManaImeService : InputMethodService() {
                 1 -> { english = !english; invalidate() }
                 2 -> input.commitText(",", 1)
                 3 -> input.commitText(" ", 1)
-                4 -> { /* Voice capture is not wired in this build. */ }
+                4 -> startVoiceRecognition(english)
                 5 -> {
                     val opts = currentInputEditorInfo?.imeOptions ?: 0
                     val action = opts and EditorInfo.IME_MASK_ACTION
