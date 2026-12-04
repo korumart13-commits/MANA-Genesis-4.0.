@@ -1716,19 +1716,15 @@ class MainActivity : Activity() {
                     }
                     override fun onError(utteranceId: String?, errorCode: Int) {
                         runOnUiThread {
-                            if (utteranceId != null && utteranceId == activeTtsUtteranceId) {
-                                activeTtsUtteranceId = null
+                            if (ManaAvatarState.finishUtterance(utteranceId, completedSuccessfully = false)) {
                                 ManaAvatar3DView.isSpeaking = false
-                                ManaAvatarState.responseReady()
                             }
                         }
                     }
                     override fun onStop(utteranceId: String?, interrupted: Boolean) {
                         runOnUiThread {
-                            if (utteranceId != null && utteranceId == activeTtsUtteranceId) {
-                                activeTtsUtteranceId = null
+                            if (ManaAvatarState.finishUtterance(utteranceId, completedSuccessfully = false)) {
                                 ManaAvatar3DView.isSpeaking = false
-                                ManaAvatarState.responseReady()
                             }
                         }
                     }
@@ -1786,7 +1782,6 @@ class MainActivity : Activity() {
         val clean = text.trim()
         if (clean.isEmpty()) return
         if (!voiceReady) {
-            activeTtsUtteranceId = null
             ManaAvatarState.responseReady()
             return
         }
