@@ -2344,7 +2344,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
                                     if (chatOutput === output && !isFinishing && !isDestroyed) {
                                         output?.text = answer
                                         chatInput?.setText("")
-                                        if (response.local) speakResponse(answer)
+                                        speakResponse(answer)
                                     }
                                     inferenceInProgress = false
                                 }
