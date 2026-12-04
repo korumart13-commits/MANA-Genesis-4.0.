@@ -61,6 +61,7 @@ assert "mana-emulator-diagnostics" in emulator_workflow
 assert "MANA-Android-API${{ matrix.api-level }}-diagnostics" in emulator_workflow
 
 engine_service = (root / "launcher/app/src/main/java/com/mana/launcher/ManaEngineService.kt").read_text()
+engine_runtime = (root / "os/core/src/main/kotlin/com/mana/os/core/ManaEngineRuntime.kt").read_text()
 assert "startupExecutor.execute" in engine_service
 assert "MANA-Engine-Bootstrap" in engine_service
 service_on_create = engine_service[engine_service.index("override fun onCreate"):engine_service.index("private fun startGenesisBootstrapJobs")]
@@ -259,7 +260,9 @@ assert "binder.think(" in activity
 assert 'action("➤") { sendToLocalModel() }' in activity
 assert 'action("🎙") { startAvatarVoiceCommand() }' in activity
 assert "if (inferenceInProgress)" in activity
-assert "binder.engineHealth()" in activity
+assert "binder.engineStatus()" in activity
+assert "statusSnapshot(): Pair<ManaEngineState, String?>" in engine_runtime
+assert "fun isReady(): Boolean = engineState == ManaEngineState.READY" in engine_runtime
 assert "binder.isReady()" in activity
 
 # SpeechRecognizer is destroyed only through the main-thread lifecycle helper.
