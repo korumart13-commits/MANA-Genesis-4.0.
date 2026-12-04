@@ -131,39 +131,12 @@ class ManaBrainBridge(
     }
 
     /**
-     * Executes only the installed LiteRT-LM runtime (the primary MANA model path).
-     * This is used by Shogun's explicit local-inference probe and cannot fall back
-     * to GGUF, loopback services or cloud providers.
+     * Executes only the bundled Qwen3 GGUF provider for an owner-approved local health probe.
+     * It never falls back to a cloud provider or an external loopback service.
      */
-    suspend fun probePrimaryLiteRtModel(prompt: String): String {
-        check(!closed.get()) { "MANA Brain bridge is shut down" }
-        require(prompt.isNotBlank() && prompt.length <= 4_000)
-        check(localRuntime.isReady()) { "Gemma 4 LiteRT-LM is not loaded in the primary local runtime." }
-        return suspendCancellableCoroutine { continuation ->
-            val output = StringBuilder()
-            val cancellation = localRuntime.generate(
-                prompt,
-                onChunk = { chunk -> synchronized(output) { output.append(chunk) } },
-                callback = { result ->
-                    result.fold(
-                        onSuccess = {
-                            val answer = synchronized(output) { output.toString().trim() }
-                            if (continuation.isActive) {
-                                if (answer.isNotBlank()) continuation.resume(answer)
-                                else continuation.resumeWithException(
-                                    IllegalStateException("Gemma 4 LiteRT-LM returned an empty response.")
-                                )
-                            }
-                        },
-                        onFailure = { error ->
-                            if (continuation.isActive) continuation.resumeWithException(error)
-                        }
-                    )
-                }
-            )
-            continuation.invokeOnCancellation { cancellation.cancel() }
-        }
-    }
+    suspend fun probePrimaryQwen3Model(prompt: String): String =
+        probeLocalProvider("mana-llama-cpp-local", prompt)
+
 
     fun respond(
         prompt: String,
