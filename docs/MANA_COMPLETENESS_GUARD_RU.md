@@ -152,6 +152,7 @@
 - [ ] Unit tests проверяют автоматические переходы, ручной выбор клипов, приоритет живого разговора над демонстрационной анимацией, stale TTS callback rejection и interrupted utterance reset; ManaAvatarAssetSmokeTest проверяет шесть Android assets, embedded buffer length и запуск preview; tools/validate_mana_gltf.py проверяет buffer/accessors/channels и 14 имён анимаций всех launcher glTF.
 - [ ] У всех шести Android outfit variants и шести Godot copies должны совпадать имена и структура клипов: Idle, Speaking, Happy, Playful, Listening, Thinking, Wave, Walk, Run, Nod, Laugh, Dance, Sit, Surprised.
 - [ ] Все 26 face/hair nodes должны быть дочерними узлами анимируемого head; локальные bind transforms и animation keyframes проверяются Python glTF validator и Android APK instrumentation для всех шести вариантов.
+- [ ] Полный glTF-граф должен быть одним деревом: единственный scene root upper_body, 22 прямых дочерних body/limb nodes, 26 head children; все 49 узлов достижимы ровно один раз и не имеют циклов/нескольких родителей.
 - [ ] Документировать честно: клипы — keyframe-преобразования отдельных glTF-узлов, а не weighted skeleton/IK/facial blendshapes; lip sync пока не фонемный, Walk/Run — циклы на месте.
 - [ ] Полноэкранный preview предоставляет ручные controls; Godot-компаньон играет Walk при waypoint-перемещении и предоставляет reaction hooks.
 - [ ] Godot world не считать частью APK, пока он явно не встроен и не проходит отдельный Android export/runtime test.
