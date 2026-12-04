@@ -2264,12 +2264,14 @@ class MainActivity : androidx.activity.ComponentActivity() {
             return
         }
         if (!runCatching { binder.isReady() }.getOrDefault(false)) {
-            val health = runCatching { binder.engineHealth() }.getOrNull()
+            // Constant-time Binder snapshot only; never call health() here because its
+            // detailed report reads encrypted memory and can stall the UI on slow storage.
+            val status = runCatching { binder.engineStatus() }.getOrNull()
             output?.text = buildString {
                 append("Запрос не отправлен: MANA Engine не достиг состояния READY.")
-                if (health != null) {
-                    append("\nСостояние: ").append(health.state)
-                    health.lastFailure?.takeIf { it.isNotBlank() }?.let {
+                if (status != null) {
+                    append("\nСостояние: ").append(status.first)
+                    status.second?.takeIf { it.isNotBlank() }?.let {
                         append("\nПричина запуска: ").append(it.take(500))
                     }
                 }
