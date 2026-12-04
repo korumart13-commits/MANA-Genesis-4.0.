@@ -27,6 +27,8 @@ var _life_timer: Timer
 var _external_animation := ""
 var _external_animation_persistent := false
 var _reaction_time_remaining := 0.0
+var _listening_active := false
+var _thinking_active := false
 
 func _ready() -> void:
     randomize()
@@ -91,7 +93,10 @@ func _load_outfit(asset_path: String) -> void:
     add_child(_model)
     _animation_player = _model.find_child("AnimationPlayer", true, false) as AnimationPlayer
     outfit_changed.emit(asset_path)
-    _play_mood_animation(_moods[_mood_index])
+    if not _external_animation.is_empty() and (_external_animation_persistent or _reaction_time_remaining > 0.0):
+        _play_mood_animation(_external_animation)
+    else:
+        _play_mood_animation(_moods[_mood_index])
 
 func _play_mood_animation(mood: String) -> void:
     if _animation_player == null:
@@ -125,25 +130,32 @@ func _play_mood_animation(mood: String) -> void:
 
 ## Public reaction hooks for a future native/game bridge.
 func react_to_user() -> void:
+    # Persistent conversation states take priority over a brief greeting reaction.
+    if _listening_active or _thinking_active:
+        return
     _external_animation = "wave"
     _external_animation_persistent = false
     _reaction_time_remaining = 1.8
     _play_mood_animation(_external_animation)
 
 func set_listening_state(active: bool) -> void:
-    if active:
-        _external_animation = "listening"
-        _external_animation_persistent = true
-        _reaction_time_remaining = 0.0
-    elif _external_animation == "listening":
-        _external_animation = ""
-        _external_animation_persistent = false
+    _listening_active = active
+    _refresh_external_animation()
 
 func set_thinking_state(active: bool) -> void:
-    if active:
+    _thinking_active = active
+    _refresh_external_animation()
+
+func _refresh_external_animation() -> void:
+    if _thinking_active:
         _external_animation = "thinking"
         _external_animation_persistent = true
         _reaction_time_remaining = 0.0
-    elif _external_animation == "thinking":
+    elif _listening_active:
+        _external_animation = "listening"
+        _external_animation_persistent = true
+        _reaction_time_remaining = 0.0
+    else:
         _external_animation = ""
         _external_animation_persistent = false
+        _reaction_time_remaining = 0.0
