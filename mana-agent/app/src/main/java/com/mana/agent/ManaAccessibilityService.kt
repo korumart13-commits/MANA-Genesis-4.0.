@@ -29,6 +29,19 @@ class ManaAccessibilityService : AccessibilityService() {
         }
         if (packageName !in AgentPrefs.allowedPackages(this) || isSensitivePackage(packageName)) return
         if (passwordFieldFocused) return
+        val interactionKind = when (event.eventType) {
+            AccessibilityEvent.TYPE_VIEW_CLICKED -> "click"
+            AccessibilityEvent.TYPE_VIEW_FOCUSED -> "focus"
+            AccessibilityEvent.TYPE_VIEW_SELECTED -> "select"
+            AccessibilityEvent.TYPE_VIEW_SCROLLED -> "scroll"
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> "window"
+            else -> null
+        }
+        if (interactionKind != null) {
+            val elementId = source?.viewIdResourceName.orEmpty()
+            val elementClass = event.className?.toString().orEmpty()
+            ObservationStore.recordInteraction(packageName, interactionKind, elementId, elementClass)
+        }
         val root = rootInActiveWindow ?: return
         val collected = StringBuilder()
         collectVisibleText(root, collected, 0)
