@@ -114,14 +114,22 @@ class ManaGgufModelStore(context: Context) {
         val gemmaReady = modelById(GEMMA3_MODEL_ID)?.let { model ->
             ModelArtifactIntegrity.matches(model.file, model.bytes, GEMMA3_MODEL_SHA256, modelDirectory)
         } == true
+        val qwenReady = modelById(QWEN3_MODEL_ID)?.let { model ->
+            ModelArtifactIntegrity.matches(model.file, model.bytes, RECOMMENDED_MODEL_SHA256, modelDirectory)
+        } == true
+        val requiredBytes =
+            (if (gemmaReady) 0L else RECOMMENDED_GEMMA3_BYTES_ESTIMATE) +
+            (if (qwenReady) 0L else RECOMMENDED_MODEL_BYTES_ESTIMATE) +
+            512L * 1024L * 1024L
+        require(modelDirectory.exists() || modelDirectory.mkdirs()) { "Cannot create MANA model directory." }
+        require(modelDirectory.usableSpace >= requiredBytes) {
+            "Недостаточно места для полного движка MANA и безопасной установки. Нужно примерно ${requiredBytes / (1024L * 1024L)} МБ свободного места."
+        }
         if (!gemmaReady) {
             downloadRecommendedGemma3(true) { downloaded, total ->
                 runCatching { onStage(RECOMMENDED_GEMMA3_NAME, downloaded, total) }
             }
         }
-        val qwenReady = modelById(QWEN3_MODEL_ID)?.let { model ->
-            ModelArtifactIntegrity.matches(model.file, model.bytes, RECOMMENDED_MODEL_SHA256, modelDirectory)
-        } == true
         if (!qwenReady) {
             downloadRecommendedQwen3(true) { downloaded, total ->
                 runCatching { onStage(RECOMMENDED_MODEL_NAME, downloaded, total) }
@@ -260,6 +268,8 @@ class ManaGgufModelStore(context: Context) {
         }
         val installed = linkedMapOf<String, ActiveModel>()
         var manifestSeen = false
+        var manifestGemmaBytes = -1L
+        var manifestQwenBytes = -1L
         var gemmaTermsSeen = false
         var apacheLicenseSeen = false
         val source = appContext.contentResolver.openInputStream(uri)
@@ -272,9 +282,10 @@ class ManaGgufModelStore(context: Context) {
                 }
                 when (entry.name) {
                     "models/gemma-3-1b-it-Q4_K_M.gguf" -> {
+                        require(manifestSeen) { "MANA engine manifest must precede model files." }
                         require(GEMMA3_MODEL_ID !in installed) { "Duplicate Gemma 3 entry in engine bundle." }
                         val bytes = entry.size
-                        require(bytes in MIN_GEMMA3_MODEL_BYTES..MAX_GEMMA3_MODEL_BYTES) {
+                        require(bytes == manifestGemmaBytes && bytes in MIN_GEMMA3_MODEL_BYTES..MAX_GEMMA3_MODEL_BYTES) {
                             "Gemma 3 entry has an unexpected uncompressed size: $bytes"
                         }
                         val artifact = ManaModelArtifact(
@@ -292,9 +303,10 @@ class ManaGgufModelStore(context: Context) {
                         runCatching { onStage(RECOMMENDED_GEMMA3_NAME, bytes) }
                     }
                     "models/Qwen3-1.7B-Q4_K_M.gguf" -> {
+                        require(manifestSeen) { "MANA engine manifest must precede model files." }
                         require(QWEN3_MODEL_ID !in installed) { "Duplicate Qwen3 entry in engine bundle." }
                         val bytes = entry.size
-                        require(bytes in MIN_RECOMMENDED_MODEL_BYTES..MAX_RECOMMENDED_MODEL_BYTES) {
+                        require(bytes == manifestQwenBytes && bytes in MIN_RECOMMENDED_MODEL_BYTES..MAX_RECOMMENDED_MODEL_BYTES) {
                             "Qwen3 entry has an unexpected uncompressed size: $bytes"
                         }
                         val artifact = ManaModelArtifact(
@@ -312,8 +324,30 @@ class ManaGgufModelStore(context: Context) {
                         runCatching { onStage(RECOMMENDED_MODEL_NAME, bytes) }
                     }
                     "BUNDLE_MANIFEST.json" -> {
-                        require(entry.size in 1..64_000) { "Invalid engine bundle manifest size." }
-                        manifestSeen = readSmallEntry(zip, 64_000).contains("MANA-XZ-FULL-ENGINE")
+                        require(!manifestSeen && entry.size in 1..64_000) { "Invalid or duplicate engine bundle manifest." }
+                        val manifestText = readSmallEntry(zip, 64_000)
+                        val manifest = org.json.JSONObject(manifestText)
+                        require(manifest.optString("bundle") == "MANA-XZ-FULL-ENGINE") { "Wrong MANA engine bundle type." }
+                        require(manifest.optInt("schemaVersion") == 1) { "Unsupported MANA engine bundle schema." }
+                        val models = manifest.getJSONObject("models")
+                        val gemma = models.getJSONObject("gemma3")
+                        val qwen = models.getJSONObject("qwen3")
+                        require(gemma.getString("file") == "models/gemma-3-1b-it-Q4_K_M.gguf")
+                        require(gemma.getString("sha256").equals(GEMMA3_MODEL_SHA256, ignoreCase = true))
+                        require(gemma.getString("license") == GEMMA3_LICENSE_ID)
+                        require(qwen.getString("file") == "models/Qwen3-1.7B-Q4_K_M.gguf")
+                        require(qwen.getString("sha256").equals(RECOMMENDED_MODEL_SHA256, ignoreCase = true))
+                        require(qwen.getString("license") == "Apache-2.0")
+                        manifestGemmaBytes = gemma.getLong("bytes")
+                        manifestQwenBytes = qwen.getLong("bytes")
+                        require(manifestGemmaBytes in MIN_GEMMA3_MODEL_BYTES..MAX_GEMMA3_MODEL_BYTES)
+                        require(manifestQwenBytes in MIN_RECOMMENDED_MODEL_BYTES..MAX_RECOMMENDED_MODEL_BYTES)
+                        val requiredBytes = manifestGemmaBytes + manifestQwenBytes + 512L * 1024L * 1024L
+                        require(modelDirectory.exists() || modelDirectory.mkdirs()) { "Cannot create MANA model directory." }
+                        require(modelDirectory.usableSpace >= requiredBytes) {
+                            "Недостаточно места для импорта полного движка. Требуется около ${requiredBytes / (1024L * 1024L)} МБ свободного места."
+                        }
+                        manifestSeen = true
                     }
                     "licenses/GEMMA_TERMS_OF_USE.md" -> {
                         require(entry.size in 1..256_000) { "Invalid Gemma terms file size." }
