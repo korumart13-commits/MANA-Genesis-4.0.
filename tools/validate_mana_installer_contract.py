@@ -106,7 +106,12 @@ for required in (
     "ManaOneTapSetupCoordinator(applicationContext).run()",
     "initializeUiAfterEngineConnected()",
     "startManaOneTapSetup()",
-    "ManaAvatarHomeScreen(onAvatarTap",
+    "ManaAvatarHomeScreen(",
+    "onAvatarLongPress = { startAvatarVoiceCommand() }",
+    "onSwipeUp = { showDrawer() }",
+    "private fun enterLauncherPage()",
+    "page.visibility = View.VISIBLE",
+    'hint = "Скажи или напиши MANA…"',
 ):
     assert required in activity, f"Automatic setup/avatar flow missing: {required}"
 on_create = activity[activity.index("override fun onCreate"):activity.index("private fun showOneTapSetupScreen")]
@@ -172,7 +177,23 @@ assert "JniManaLlamaCppRuntime" in llama_provider
 assert "gguf" in model_manager.lower()
 assert "Подтверждаю права и импорт" in activity
 assert "Intent.ACTION_OPEN_DOCUMENT" in activity
-assert "Qwen3 1.7B · модель уже встроена в установщик" in activity
+assert "ManaGgufModelStore(app).installBundledQwen3()" in engine_owner
+
+# The avatar interaction surface is conversational, not a model-management/debug dashboard.
+composer_start = activity.index("    private fun toggleAvatarPanel(")
+composer_end = activity.index("    private fun showPlanner()", composer_start)
+composer_source = activity[composer_start:composer_end]
+for forbidden in (
+    "Проверить локальные backend",
+    "Импортировать локальную GGUF-модель",
+    "Открыть 3D-аватар MANA",
+    "Голос Маны",
+    "Отправить",
+    "Закрыть"
+):
+    assert forbidden not in composer_source, f"Developer control leaked into avatar composer: {forbidden}"
+assert "rootFrame.addView(page, FrameLayout.LayoutParams(-1, -1))" in activity
+assert "private fun startAvatarVoiceCommand()" in activity
 assert "prepareManaOfflineQwen" in build_gradle
 assert "assets.srcDir(layout.buildDirectory.dir(\"generated/manaQwenAssets\"))" in build_gradle
 assert "noCompress += setOf(\"onnx\", \"gguf\")" in build_gradle
@@ -209,8 +230,17 @@ assert "chooseFullEngineBundle" not in activity
 assert "downloadOfficialModel()" not in activity[activity.index("override fun onCreate"):activity.index("override fun onNewIntent")]
 assert "Qwen3 1.7B Q4_K_M installed" in engine_owner
 assert "DolphinLocalProvider" in (root / "launcher/app/src/main/java/com/mana/launcher/ManaEngineProcessOwner.kt").read_text()
+assert "startupExecutor.execute" in engine_service
+service_on_create = engine_service[engine_service.index("override fun onCreate"):engine_service.index("private fun startGenesisBootstrapJobs")]
+assert "ManaEngineProcessOwner.acquire(" not in service_on_create
+assert "MANA-Engine-Bootstrap" in engine_service
 home_avatar = (root / "launcher/app/src/main/java/com/mana/launcher/ManaAvatarHomeScreen.kt").read_text()
-assert "ManaAvatarHomeScreen(onAvatarTap" in activity
+assert "ManaAvatarHomeScreen(" in activity
+assert "combinedClickable(" in home_avatar
+assert "onLongClick = onAvatarLongPress" in home_avatar
+assert "detectVerticalDragGestures(" in home_avatar
+assert "onSwipeUp = { showDrawer() }" in activity
+assert "private fun enterLauncherPage()" in activity
 assert "SceneView(" in home_avatar and "rememberModelInstance" in home_avatar
 assert "БЫСТРЫЕ ВИДЖЕТЫ" not in activity
 assert 'navItems = listOf(' not in activity
