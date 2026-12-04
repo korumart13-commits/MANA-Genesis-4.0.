@@ -6,6 +6,11 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -30,11 +35,25 @@ internal fun ManaAvatarHomeScreen(
     onSwipeDown: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val assetName = remember { ManaAvatarAssetSelector.assetName(context) }
+    val preferences = remember(context) {
+        context.getSharedPreferences("mana.settings", android.content.Context.MODE_PRIVATE)
+    }
+    var assetName by remember(preferences) {
+        mutableStateOf(ManaAvatarAssetSelector.assetName(context))
+    }
+    DisposableEffect(preferences) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "avatar_outfit_index" || key == "avatar_accessory_enabled") {
+                assetName = ManaAvatarAssetSelector.assetName(context)
+            }
+        }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
     val engine = rememberEngine()
     val modelLoader = rememberModelLoader(engine)
     val animationName = when {
-        ManaAvatarState.isSpeaking -> "Speaking"
+        ManaAvatarState.isSpeaking || ManaAvatarState.expressionIndex == 3 -> "Speaking"
         ManaAvatarState.expressionIndex == 1 -> "Happy"
         ManaAvatarState.expressionIndex == 2 -> "Playful"
         else -> "Idle"
@@ -50,14 +69,16 @@ internal fun ManaAvatarHomeScreen(
             engine = engine,
             modelLoader = modelLoader
         ) {
-            rememberModelInstance(modelLoader, assetName)?.let { instance ->
-                ModelNode(
-                    modelInstance = instance,
-                    scaleToUnits = 2.25f,
-                    autoAnimate = false,
-                    animationName = animationName,
-                    animationLoop = true
-                )
+            key(assetName) {
+                rememberModelInstance(modelLoader, assetName)?.let { instance ->
+                    ModelNode(
+                        modelInstance = instance,
+                        scaleToUnits = 2.25f,
+                        autoAnimate = false,
+                        animationName = animationName,
+                        animationLoop = true
+                    )
+                }
             }
         }
 
