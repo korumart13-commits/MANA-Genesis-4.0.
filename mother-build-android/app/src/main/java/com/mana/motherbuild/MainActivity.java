@@ -434,8 +434,8 @@ public class MainActivity extends Activity {
             message.append("\n\nЗадание MANA:\n").append(task);
         }
         message.append("\nПапка создана внутри защищённого хранилища приложения.");
-        message.append("\\n\\n").append(record.optString("analysisReport", "Предварительный анализ не сохранён."));
-        message.append("\\nИсходники не запускались. Исполнитель сборки пока не подключён.");
+        message.append("\n\n").append(record.optString("analysisReport", "Предварительный анализ не сохранён."));
+        message.append("\nИсходники не запускались. Исполнитель сборки пока не подключён.");
         if (children != null && children.length > 0) {
             message.append("\n\nКорневые элементы:");
             int shown = 0;
@@ -457,11 +457,11 @@ public class MainActivity extends Activity {
         String report = record.optString("analysisReport", "Отчёт анализа отсутствует.");
         String task = record.optString("task", "").trim();
         StringBuilder content = new StringBuilder();
-        content.append("MANA PROJECT REPORT\\n");
-        content.append("Проект: ").append(record.optString("name", "Без названия")).append("\\n");
-        if (!task.isEmpty()) content.append("Задание MANA: ").append(task).append("\\n");
-        content.append("\\n").append(report);
-        content.append("\\nОтчёт создан без запуска кода проекта.");
+        content.append("MANA PROJECT REPORT\n");
+        content.append("Проект: ").append(record.optString("name", "Без названия")).append("\n");
+        if (!task.isEmpty()) content.append("Задание MANA: ").append(task).append("\n");
+        content.append("\n").append(report);
+        content.append("\nОтчёт создан без запуска кода проекта.");
         Intent send = new Intent(Intent.ACTION_SEND);
         send.setType("text/plain");
         send.putExtra(Intent.EXTRA_SUBJECT, "Отчёт проекта: " + record.optString("name", "MANA"));
