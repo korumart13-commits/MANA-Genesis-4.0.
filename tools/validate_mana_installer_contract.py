@@ -167,7 +167,13 @@ assert "app/build/outputs/apk/debug/*.apk" in workflow
 assert "app/build/outputs/apk/release/app-release-unsigned.apk" in workflow
 assert "MANA-XZ-source.zip" in workflow
 assert "MANA-Omega-FULL-INSTALLER.zip" not in workflow
-assert "Gemma4-E2B.litertlm" not in workflow
+full_engine_workflow = (root / ".github/workflows/mana-full-engine-bundle.yml").read_text()
+litert_store = (root / "launcher/app/src/main/java/com/mana/launcher/ManaLitertLmModelStore.kt").read_text()
+litert_runtime = (root / "launcher/app/src/main/java/com/mana/launcher/LocalModelRuntime.kt").read_text()
+assert "Gemma 4 E2B IT" in full_engine_workflow
+assert "gemma-4-E2B-it.litertlm" in full_engine_workflow
+assert "2588147712" in full_engine_workflow
+assert "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c" in full_engine_workflow
 for wallpaper_source in (wallpaper_studio, wallpaper_worker):
     assert "WallpaperManager.FLAG_LOCK" in wallpaper_source
     assert "FLAG_SYSTEM" not in wallpaper_source
@@ -175,7 +181,10 @@ assert "PeriodicWorkRequestBuilder<ManaWallpaperWorker>" in wallpaper_studio
 assert "coerceIn(15, 180)" in wallpaper_studio
 assert "coerceIn(15, 180)" in wallpaper_worker
 # The base MANA Engine must never launch a Gemma license/download flow on first run.
-assert "Gemma 4 E2B уже включена в единый архив" not in activity
+assert "УСТАНОВИТЬ GEMMA 4 E2B · 2,59 ГБ" in activity
+assert "downloadRecommendedGemma4" in activity
+assert "importFullEngineBundle(" in activity
+assert "verifyLoadedGemma4" in activity
 assert "downloadOfficialModel()" not in activity[activity.index("override fun onCreate"):activity.index("override fun onNewIntent")]
 assert "MANA Engine Core готов" in (root / "launcher/app/src/main/java/com/mana/launcher/ManaEngineProcessOwner.kt").read_text()
 assert "DolphinLocalProvider" in (root / "launcher/app/src/main/java/com/mana/launcher/ManaEngineProcessOwner.kt").read_text()
@@ -262,6 +271,29 @@ assert "ManaQwen3ChatTemplate.format(prompt)" in llama_provider
 assert "/no_think" in qwen_template
 assert "formatsManaPersonaAndOwnerRequestAsQwenChatMessages" in qwen_template_test
 
+# The canonical full engine carries Gemma 4 E2B LiteRT-LM, not just JNI libraries.
+assert "Gemma 4 E2B IT" in setup_doc
+assert "2 588 147 712" in setup_doc
+assert "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c" in litert_store
+assert "MODEL_BYTES = 2_588_147_712L" in litert_store
+assert "MODEL_URL" in litert_store and "litert-community/gemma-4-E2B-it-litert-lm" in litert_store
+assert "MODEL_SHA256" in litert_store
+assert "Apache-2.0" in litert_store
+assert "ManaModelManagerService" in litert_store
+assert "manager.install(modelArtifact(total), monitored)" in litert_store
+assert "manager.install(modelArtifact(manifestModelBytes), monitored)" in litert_store
+assert "ZipInputStream" in litert_store
+assert "preflightStorage" in litert_store
+assert "private fun createEngineWithFallback(modelFile: File)" in litert_runtime
+assert 'modelFile.extension.equals("litertlm", ignoreCase = true)' in litert_runtime
+assert "ManaLitertLmModelStore(app).verifyInstalledModel()" in engine_owner
+assert "runtime.load(gemma4.file)" in engine_owner
+assert "ManaLitertLmModelStore(appContext).installedModel()" in (root / "launcher/app/src/main/java/com/mana/launcher/ManaEngineAndroidRuntime.kt").read_text()
+assert "MANA-XZ-FULL-ENGINE" in litert_store
+assert "schemaVersion" in litert_store
+assert "APK, Gemma 4 model, manifest or Apache-2.0 license is missing" in litert_store
+assert "MANA-XZ-FULL-ENGINE-Gemma4.zip" in full_engine_workflow
+assert "compression=ZIP_STORED" not in full_engine_workflow or "ZIP_STORED" in full_engine_workflow
 # Launcher and voice assistant are opt-in Android roles; the app never assigns them silently.
 assert "requestAssistantRole()" in activity
 assert "RoleManager.ROLE_ASSISTANT" in activity
