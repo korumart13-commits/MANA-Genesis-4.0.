@@ -52,12 +52,10 @@ internal fun ManaAvatarHomeScreen(
     }
     val engine = rememberEngine()
     val modelLoader = rememberModelLoader(engine)
-    val animationName = when {
-        ManaAvatarState.isSpeaking || ManaAvatarState.expressionIndex == 3 -> "Speaking"
-        ManaAvatarState.expressionIndex == 1 -> "Happy"
-        ManaAvatarState.expressionIndex == 2 -> "Playful"
-        else -> "Idle"
-    }
+    val animationName = ManaAvatarState.animationFor(
+        speaking = ManaAvatarState.isSpeaking,
+        expression = ManaAvatarState.expressionIndex
+    )
 
     Box(
         modifier = Modifier
