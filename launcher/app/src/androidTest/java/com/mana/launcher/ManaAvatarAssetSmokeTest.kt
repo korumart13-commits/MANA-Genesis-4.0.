@@ -110,6 +110,13 @@ class ManaAvatarAssetSmokeTest {
             val rootIndex = requireNotNull(bodyRootIndex)
             val bodyChildren = nodes.getJSONObject(rootIndex).getJSONArray("children")
             assertEquals("$assetName body child count", 22, bodyChildren.length())
+            val bodyChildIds = (0 until bodyChildren.length()).map { bodyChildren.getInt(it) }.toSet()
+            assertTrue("$assetName head is not attached to upper_body", bodyChildIds.contains(requireNotNull(headIndex)))
+            assertEquals("$assetName node count", 49, nodes.length())
+            val totalChannels = (0 until animations.length()).sumOf { index ->
+                animations.getJSONObject(index).getJSONArray("channels").length()
+            }
+            assertEquals("$assetName animation channel count", 78, totalChannels)
 
             val sceneRoots = json.getJSONArray("scenes").getJSONObject(0).getJSONArray("nodes")
             val rootIds = (0 until sceneRoots.length()).map { sceneRoots.getInt(it) }.toSet()
