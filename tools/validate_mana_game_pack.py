@@ -24,6 +24,7 @@ for token in (
     "mood_interval_seconds", "_choose_target", "_load_outfit", "mood_changed",
     '_play_mood_animation("walk")', 'preferred = "Walk"', 'react_to_user()',
     'set_listening_state(active: bool)', 'set_thinking_state(active: bool)',
+    '_external_animation_persistent', '_reaction_time_remaining > 0.0',
 ):
     assert token in companion, f"Autonomy/reaction behavior missing: {token}"
 
