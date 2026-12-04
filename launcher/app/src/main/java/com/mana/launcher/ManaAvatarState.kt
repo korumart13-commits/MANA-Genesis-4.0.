@@ -6,42 +6,70 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /**
- * Observable interaction state shared by the assistant screen, preview and floating avatar.
- * The model only uses clips that are present in the shipped glTF assets.
+ * Observable interaction and animation state shared by Android avatar renderers.
+ * Every selected clip is present in all six bundled MANA glTF outfits.
  */
 object ManaAvatarState {
+    private val manualClips = setOf("Wave", "Walk", "Run", "Nod", "Laugh", "Dance", "Sit", "Surprised")
+
+    private val manualLabels = mapOf(
+        "Wave" to "Привет!",
+        "Walk" to "Иду",
+        "Run" to "Бегу",
+        "Nod" to "Киваю",
+        "Laugh" to "Смеюсь",
+        "Dance" to "Танцую",
+        "Sit" to "Сижу",
+        "Surprised" to "Удивилась"
+    )
+
     var isSpeaking by mutableStateOf(false)
     var isListening by mutableStateOf(false)
     var isThinking by mutableStateOf(false)
     var expressionIndex by mutableIntStateOf(0)
+    var manualAnimationName by mutableStateOf<String?>(null)
+        private set
 
-    /** Current glTF clip; kept in one place so all renderers react identically. */
+    /** Current glTF clip; manual choices override automatic conversation states. */
     val animationName: String
-        get() = when {
+        get() = manualAnimationName ?: when {
             isSpeaking -> "Speaking"
-            isListening -> "Playful"
+            isListening -> "Listening"
+            isThinking -> "Thinking"
             expressionIndex == 1 -> "Happy"
-            expressionIndex == 2 -> "Playful"
+            expressionIndex == 2 -> "Wave"
             else -> "Idle"
         }
 
-    /** Short status for UI/accessibility; thinking deliberately uses the available Idle clip. */
     val statusLabel: String
-        get() = when {
+        get() = manualAnimationName?.let { manualLabels[it] ?: it } ?: when {
             isSpeaking -> "Говорю"
             isListening -> "Слушаю тебя"
             isThinking -> "Обдумываю ответ"
             expressionIndex == 1 -> "Рада тебя видеть"
-            expressionIndex == 2 -> "Я здесь"
+            expressionIndex == 2 -> "Привет!"
             else -> "Рядом"
         }
 
-    /** Touch, tap or drag: acknowledge the user without interrupting active speech. */
+    /** Play an available full-body demonstration clip from the 3D preview. */
+    fun playAnimation(name: String): Boolean {
+        if (name !in manualClips) return false
+        isSpeaking = false
+        isListening = false
+        isThinking = false
+        expressionIndex = 0
+        manualAnimationName = name
+        return true
+    }
+
+    /** Touch, tap, drag or focus: acknowledge the user without interrupting active speech. */
     fun onUserInteraction() {
+        manualAnimationName = null
         if (!isSpeaking && !isListening && !isThinking) expressionIndex = 2
     }
 
     fun beginListening() {
+        manualAnimationName = null
         isSpeaking = false
         isThinking = false
         isListening = true
@@ -49,6 +77,7 @@ object ManaAvatarState {
     }
 
     fun beginThinking() {
+        manualAnimationName = null
         isSpeaking = false
         isListening = false
         isThinking = true
@@ -56,6 +85,7 @@ object ManaAvatarState {
     }
 
     fun responseReady() {
+        manualAnimationName = null
         isListening = false
         isThinking = false
         isSpeaking = false
@@ -63,6 +93,7 @@ object ManaAvatarState {
     }
 
     fun beginSpeaking() {
+        manualAnimationName = null
         isListening = false
         isThinking = false
         isSpeaking = true
@@ -74,6 +105,7 @@ object ManaAvatarState {
     }
 
     fun returnToIdle() {
+        manualAnimationName = null
         isSpeaking = false
         isListening = false
         isThinking = false
