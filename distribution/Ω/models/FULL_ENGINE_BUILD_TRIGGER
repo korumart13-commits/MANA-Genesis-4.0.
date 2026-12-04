@@ -1,1 +1,10 @@
-Build MANA-XZ-FULL-ENGINE-Gemma4.zip for the current feature branch revision. Include installable MANA XZ APK, LiteRT-LM Android runtime, Gemma 4 E2B IT model (.litertlm, 2,588,147,712 bytes), SHA-256, manifest, and Apache-2.0 license. Full uncompressed app+model payload must exceed 2.7 GB.
+MANA XZ full-engine bundle build trigger
+Source branch: chatgpt/mana-local-model-one-tap-20261204
+Primary local model: Gemma 4 E2B IT LiteRT-LM
+File: gemma-4-E2B-it.litertlm
+Expected bytes: 2588147712
+SHA-256: 181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c
+License: Apache-2.0
+Bundle must include the installable Android APK and model weights in one ZIP archive.
+Uncompressed application + model payload must be at least 2.7 GB.
+Do not claim a physical RMX5566RU inference pass until real device evidence is supplied.
