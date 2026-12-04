@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicReference
  */
 class ManaLocalInferenceHydraTool(
     private val infer: suspend (String) -> Pair<String, Boolean>,
-    private val verifiedState: ManaLocalInferenceProbeState = ManaLocalInferenceProbeState
+    private val verifiedState: ManaLocalInferenceProbeStatePort = ManaLocalInferenceProbeState
 ) : ManaHydraTool {
     override val id: String = "model.infer"
     override val capability = SecurityCapability("owner", "model.infer", SecurityAction.EXECUTE)
@@ -42,8 +42,7 @@ class ManaLocalInferenceHydraTool(
     }
 }
 
-/** Process-local evidence only; it resets on app process restart and is not persisted as a claim. */
-object ManaLocalInferenceProbeState {
+interface ManaLocalInferenceProbeStatePort {\n    fun current(): String\n    fun markVerified()\n}\n\n/** Process-local evidence only; it resets on app process restart and is not persisted as a claim. */\nobject ManaLocalInferenceProbeState : ManaLocalInferenceProbeStatePort {
     private val state = AtomicReference("NOT_VERIFIED")
     fun current(): String = state.get()
     fun markVerified() { state.set("VERIFIED_IN_THIS_PROCESS") }
