@@ -4,7 +4,6 @@ import android.content.Context
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
-import com.mana.os.core.ManaEngineRequest
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.net.InetAddress
@@ -248,13 +247,12 @@ class ManaAgentBridgeServer(context: Context) {
         return try {
             val result = runBlocking {
                 engine.think(
-                    ManaEngineRequest(
-                        text = prompt,
-                        allowCloud = false,
-                        sensitive = true,
-                        includePersonalMemory = true,
-                        memoryQuery = "agent-ui-skill"
-                    )
+                    text = prompt,
+                    allowCloud = false,
+                    sensitive = true,
+                    preferredCloudProvider = null,
+                    includePersonalMemory = true,
+                    memoryQuery = "agent-ui-skill"
                 )
             }
             val decision = extractJson(result.text) ?: return null
