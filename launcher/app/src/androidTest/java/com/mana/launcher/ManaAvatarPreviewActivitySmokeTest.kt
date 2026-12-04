@@ -35,9 +35,9 @@ class ManaAvatarPreviewActivitySmokeTest {
             "mana_ankle_left", "mana_ankle_right"
         )
         val expectedAnimationTargets = mapOf(
-            "Idle" to setOf("mana_torso_rig", "mana_shoulder_left", "mana_shoulder_right", "mana_hip_left", "mana_hip_right"),
-            "Speaking" to setOf("mana_shoulder_left", "mana_shoulder_right", "mana_elbow_left", "mana_elbow_right"),
-            "Happy" to setOf("mana_torso_rig", "mana_shoulder_left", "mana_shoulder_right", "mana_elbow_left", "mana_elbow_right"),
+            "Idle" to setOf("mana_torso_rig", "mana_head_rig", "mana_shoulder_left", "mana_shoulder_right", "mana_hip_left", "mana_hip_right"),
+            "Speaking" to setOf("mana_head_rig", "mana_shoulder_left", "mana_shoulder_right", "mana_elbow_left", "mana_elbow_right"),
+            "Happy" to setOf("mana_head_rig", "mana_torso_rig", "mana_shoulder_left", "mana_shoulder_right", "mana_elbow_left", "mana_elbow_right"),
             "Playful" to setOf("mana_head_rig", "mana_shoulder_right", "mana_wrist_right")
         )
 
@@ -117,6 +117,8 @@ class ManaAvatarPreviewActivitySmokeTest {
             val extras = document.getJSONObject("asset").getJSONObject("extras")
             assertEquals("$assetName must declare the transform-driven articulation contract",
                 "hierarchical-transform-v1", extras.getString("manaAvatarRig"))
+            assertEquals("$assetName must declare the exact animation channel count", 34,
+                extras.getInt("manaAnimationChannels"))
             assertEquals("$assetName must not claim weighted skin deformation",
                 "not-weighted", extras.getString("manaSkinning"))
 
