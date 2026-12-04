@@ -2235,6 +2235,115 @@ class MainActivity : androidx.activity.ComponentActivity() {
             .show()
     }
 
+    private fun executeSimpleLauncherCommand(prompt: String): Boolean {
+        val normalized = prompt.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
+        val confirmation: String? = when (normalized) {
+            "домой", "на главный экран", "открой главный экран", "вернись домой" -> {
+                showHome()
+                showMessage("Открываю главный экран MANA.")
+                return true
+            }
+            "покажи приложения", "открой приложения", "открой список приложений", "список приложений" -> {
+                showDrawer()
+                "Открыла список установленных приложений."
+            }
+            "покажи модули", "открой модули", "модули" -> {
+                showModules()
+                "Открыла модули MANA."
+            }
+            "открой настройки mana", "настройки mana", "открой настройки маны" -> {
+                showSettingsHub()
+                "Открыла настройки MANA."
+            }
+            "открой дневник", "покажи дневник", "дневник" -> {
+                showDiary()
+                "Открыла дневник."
+            }
+            "открой память", "покажи память", "память mana" -> {
+                showMemory()
+                "Открыла локальную память MANA."
+            }
+            "открой задачи", "покажи задачи", "список задач" -> {
+                showLifeManager()
+                "Открыла список задач."
+            }
+            "открой планировщик", "создай план", "открой планы" -> {
+                showPlanner()
+                "Открыла планировщик MANA. Опиши цель, и я подготовлю план для проверки."
+            }
+            "открой игровой центр", "покажи игры", "игровой центр" -> {
+                showGameHub()
+                "Открыла игровой центр."
+            }
+            "открой секретаря", "умный секретарь", "открой smart receptionist" -> {
+                showSmartReceptionist()
+                "Открыла настройки умного секретаря."
+            }
+            "открой диагностику", "проверь mana", "диагностика mana" -> {
+                startActivity(Intent(this, ManaDiagnosticsActivity::class.java))
+                "Открываю диагностику MANA."
+            }
+            "открой интеграции", "настрой подключения", "интеграции" -> {
+                startActivity(Intent(this, ManaIntegrationSettingsActivity::class.java))
+                "Открываю настройки интеграций."
+            }
+            "открой восстановление", "центр восстановления", "recovery" -> {
+                startActivity(Intent(this, ManaRecoveryHubActivity::class.java))
+                "Открываю центр восстановления MANA."
+            }
+            else -> null
+        }
+        if (confirmation != null) {
+            chatOutput?.text = confirmation
+            chatOutput?.visibility = View.VISIBLE
+            chatInput?.setText("")
+            speakResponse(confirmation)
+            return true
+        }
+
+        val prefix = listOf("открой приложение ", "запусти приложение ", "открой app ", "запусти app ")
+            .firstOrNull(normalized::startsWith) ?: return false
+        val requestedName = normalized.removePrefix(prefix).trim()
+        if (requestedName.isBlank()) {
+            showMessage("Назови приложение после команды «открой приложение».")
+            return true
+        }
+        fun normalizeName(value: String): String =
+            value.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "")
+        val key = normalizeName(requestedName)
+        val candidates = apps.filter { info ->
+            normalizeName(info.loadLabel(packageManager).toString()).contains(key)
+        }
+        val exact = candidates.filter { normalizeName(it.loadLabel(packageManager).toString()) == key }
+        val matches = if (exact.isNotEmpty()) exact else candidates
+        when (matches.size) {
+            0 -> {
+                showMessage("Не нашла установленное приложение «$requestedName». Открой список приложений MANA, чтобы проверить название.")
+            }
+            1 -> {
+                val info = matches.single()
+                val launch = packageManager.getLaunchIntentForPackage(info.activityInfo.packageName)
+                if (launch == null) {
+                    showMessage("У приложения «${info.loadLabel(packageManager)}» нет доступного Android-компонента запуска.")
+                } else {
+                    val label = info.loadLabel(packageManager).toString()
+                    showHome()
+                    runCatching {
+                        startActivity(launch)
+                        showMessage("Открываю $label.")
+                    }.onFailure { error ->
+                        showMessage("Не удалось открыть $label: ${error.message ?: error.javaClass.simpleName}")
+                    }
+                }
+            }
+            else -> {
+                showDrawer()
+                showMessage("Нашла несколько подходящих приложений для «$requestedName». Выбери нужное в списке.")
+            }
+        }
+        return true
+    }
+
     private fun isLikelySensitive(prompt: String): Boolean {
         val value = prompt.lowercase(Locale.ROOT)
         val markers = listOf(
@@ -2249,6 +2358,9 @@ class MainActivity : androidx.activity.ComponentActivity() {
     private fun sendToLocalModel() {
         val prompt = chatInput?.text?.toString()?.trim().orEmpty()
         if (prompt.isBlank()) return
+        // Explicitly allowlisted launcher actions execute immediately; other requests go through
+        // MANA Brain and its permission/approval boundaries.
+        if (executeSimpleLauncherCommand(prompt)) return
         val output = chatOutput
         if (inferenceInProgress) {
             output?.text = "MANA уже выполняет предыдущий запрос. Дождись ответа или ошибки."
