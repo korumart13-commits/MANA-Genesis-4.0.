@@ -393,7 +393,9 @@ waypoint-перемещения и предоставляет reaction hooks.
 
 Текущий статус: **PARTIAL / NEEDS_CI_AND_DEVICE_TEST**. Реактивное source wiring и JVM unit
 tests добавлены; 14 клипов реализованы как keyframe-преобразования glTF-узлов в единой иерархии
-upper_body/head; это всё ещё не production weighted skeletal rig и не захват человеческого движения. Нет weighted skinning,
+upper_body/head; вращения рук и ног в Dance пересчитаны в локальные quaternion относительно
+вращающегося корпуса, с проверкой обратного преобразования мировых поз. Это всё ещё не
+production weighted skeletal rig и не захват человеческого движения. Нет weighted skinning,
 IK, facial blendshapes и phoneme-driven lip sync; Walk/Run циклы работают на месте, движение
 по квартире задаётся родительским узлом Godot. Godot-квартира остаётся отдельным проектом
 и не встроена в APK. Реактивность аватара не равна человеческим возможностям: действия
