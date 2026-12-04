@@ -42,6 +42,7 @@ class ScreenCaptureService : Service() {
     private var workerThread: HandlerThread? = null
     private var worker: Handler? = null
     private val processing = AtomicBoolean(false)
+    @Volatile private var stopping = false
     private var lastFrameAt = 0L
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
 
@@ -63,6 +64,7 @@ class ScreenCaptureService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        stopping = false
         createNotificationChannel()
         val notification = buildNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -131,14 +133,12 @@ class ScreenCaptureService : Service() {
         recognizer.process(InputImage.fromBitmap(bitmap, 0))
             .addOnSuccessListener { result ->
                 val text = result.text.trim()
-                if (text.isNotBlank()) {
+                if (text.isNotBlank() && packageName == ObservationStore.foregroundPackage) {
                     ObservationStore.updateText(text)
                     AgentLog.add(this, "Обновлено локальное OCR-наблюдение для разрешённого приложения.")
                 }
             }
-            .addOnFailureListener {
-                AgentLog.add(this, "OCR не смог распознать кадр.")
-            }
+            .addOnFailureListener { AgentLog.add(this, "OCR не смог распознать кадр.") }
             .addOnCompleteListener {
                 bitmap.recycle()
                 processing.set(false)
@@ -174,10 +174,8 @@ class ScreenCaptureService : Service() {
 
     private fun buildNotification(): Notification {
         val stopIntent = Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP)
-        val stopPending = PendingIntent.getService(
-            this, 1, stopIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        val stopPending = PendingIntent.getService(this, 1, stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             Notification.Builder(this, CHANNEL_ID) else Notification.Builder(this)
         return builder.setSmallIcon(android.R.drawable.ic_menu_view)
@@ -189,12 +187,15 @@ class ScreenCaptureService : Service() {
     }
 
     private fun stopCapture() {
+        if (stopping) return
+        stopping = true
+        val oldProjection = projection
+        projection = null
         try { virtualDisplay?.release() } catch (_: Exception) {}
         virtualDisplay = null
         try { imageReader?.close() } catch (_: Exception) {}
         imageReader = null
-        try { projection?.stop() } catch (_: Exception) {}
-        projection = null
+        try { oldProjection?.stop() } catch (_: Exception) {}
         try { recognizer.close() } catch (_: Exception) {}
         try { workerThread?.quitSafely() } catch (_: Exception) {}
         workerThread = null
