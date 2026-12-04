@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.key
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -117,14 +118,16 @@ class ManaFloatingAvatarService : LifecycleService() {
                         modelLoader = modelLoader,
                         isOpaque = false
                     ) {
-                        rememberModelInstance(modelLoader, avatarAsset)?.let { instance ->
-                            ModelNode(
-                                modelInstance = instance,
-                                scaleToUnits = 2.25f,
-                                autoAnimate = false,
-                                animationName = animationName,
-                                animationLoop = true
-                            )
+                        key(avatarAsset) {
+                            rememberModelInstance(modelLoader, avatarAsset)?.let { instance ->
+                                ModelNode(
+                                    modelInstance = instance,
+                                    scaleToUnits = 2.25f,
+                                    autoAnimate = false,
+                                    animationName = animationName,
+                                    animationLoop = true
+                                )
+                            }
                         }
                     }
                 }
