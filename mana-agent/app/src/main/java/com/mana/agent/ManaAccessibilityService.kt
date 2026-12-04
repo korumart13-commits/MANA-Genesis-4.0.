@@ -8,6 +8,8 @@ class ManaAccessibilityService : AccessibilityService() {
     companion object {
         @Volatile var active: ManaAccessibilityService? = null
             private set
+        @Volatile var passwordFieldFocused: Boolean = false
+            private set
     }
 
     override fun onServiceConnected() {
@@ -18,8 +20,11 @@ class ManaAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val packageName = event?.packageName?.toString() ?: return
+        val source = event.source
+        passwordFieldFocused = source?.isPassword == true
         ObservationStore.updatePackage(packageName)
-        if (packageName !in AgentPrefs.allowedPackages(this)) return
+        if (packageName !in AgentPrefs.allowedPackages(this) || isSensitivePackage(packageName)) return
+        if (passwordFieldFocused) return
         val root = rootInActiveWindow ?: return
         val collected = StringBuilder()
         collectVisibleText(root, collected, 0)
@@ -27,30 +32,30 @@ class ManaAccessibilityService : AccessibilityService() {
     }
 
     private fun collectVisibleText(node: AccessibilityNodeInfo?, output: StringBuilder, depth: Int) {
-        if (node == null || depth > 18 || output.length >= 6000) return
+        if (node == null || depth > 18 || output.length >= 6000 || node.isPassword) return
         if (node.isVisibleToUser) {
             val value = node.text?.toString()?.trim().orEmpty()
             val description = node.contentDescription?.toString()?.trim().orEmpty()
-            if (value.isNotEmpty()) output.append(value).append('\n')
-            if (description.isNotEmpty() && description != value) output.append(description).append('\n')
+            if (value.isNotEmpty()) output.append(value).append('\\n')
+            if (description.isNotEmpty() && description != value) output.append(description).append('\\n')
         }
         for (i in 0 until node.childCount) collectVisibleText(node.getChild(i), output, depth + 1)
     }
 
     fun tapText(targetPackage: String, targetText: String): Boolean {
-        if (targetPackage !in AgentPrefs.allowedPackages(this)) return false
-        if (ObservationStore.foregroundPackage != targetPackage) return false
+        if (targetPackage !in AgentPrefs.allowedPackages(this) || isSensitivePackage(targetPackage)) return false
+        if (ObservationStore.foregroundPackage != targetPackage || passwordFieldFocused) return false
         val normalized = targetText.trim()
         if (normalized.isBlank() || normalized.length > 120 || isSensitiveTarget(normalized)) return false
         val root = rootInActiveWindow ?: return false
         val matches = try { root.findAccessibilityNodeInfosByText(normalized) } catch (_: Exception) { emptyList() }
-        val node = matches.firstOrNull { it.isVisibleToUser && it.isEnabled } ?: return false
+        val node = matches.firstOrNull { it.isVisibleToUser && it.isEnabled && !it.isPassword } ?: return false
         return clickNodeOrParent(node)
     }
 
     fun goBack(targetPackage: String): Boolean {
-        if (targetPackage !in AgentPrefs.allowedPackages(this)) return false
-        if (ObservationStore.foregroundPackage != targetPackage) return false
+        if (targetPackage !in AgentPrefs.allowedPackages(this) || isSensitivePackage(targetPackage)) return false
+        if (ObservationStore.foregroundPackage != targetPackage || passwordFieldFocused) return false
         return performGlobalAction(GLOBAL_ACTION_BACK)
     }
 
@@ -75,12 +80,19 @@ class ManaAccessibilityService : AccessibilityService() {
         return forbidden.any { v.contains(it) }
     }
 
+    private fun isSensitivePackage(name: String): Boolean {
+        val value = name.lowercase()
+        return listOf("bank", "banking", "wallet", "payment", "pay", "password",
+            "authenticator", "bitwarden", "keepass", "1password").any { value.contains(it) }
+    }
+
     override fun onInterrupt() {
         AgentLog.add(this, "Accessibility прерван Android.")
     }
 
     override fun onDestroy() {
         if (active === this) active = null
+        passwordFieldFocused = false
         super.onDestroy()
     }
 }
