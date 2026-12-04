@@ -149,7 +149,9 @@
 - [ ] Единое состояние аватара связывает idle, touch/drag, listening, thinking, speaking и response-complete для всех Android renderers.
 - [ ] Chat, Android speech recognition и TTS callbacks обновляют состояние; отмена/ошибка/отказ микрофона корректно возвращают аватар в idle.
 - [ ] 3D preview доступен из чата; status text и animation state читаются из общего состояния.
-- [ ] Unit tests проверяют переходы состояний; tools/validate_mana_gltf.py проверяет только структурные имена доступных клипов.
-- [ ] Не выдавать отсутствие Listening/Thinking/Walk/Run/Wave/Sit/Dance clips, facial blendshapes, skeleton/IK и phoneme visemes за реализованную анимацию.
+- [ ] Unit tests проверяют автоматические переходы и ручной выбор клипов; tools/validate_mana_gltf.py проверяет embedded buffer/accessors/channels и 14 имён анимаций всех launcher glTF.
+- [ ] У всех шести Android outfit variants и шести Godot copies должны совпадать имена и структура клипов: Idle, Speaking, Happy, Playful, Listening, Thinking, Wave, Walk, Run, Nod, Laugh, Dance, Sit, Surprised.
+- [ ] Документировать честно: клипы — keyframe-преобразования отдельных glTF-узлов, а не weighted skeleton/IK/facial blendshapes; lip sync пока не фонемный, Walk/Run — циклы на месте.
+- [ ] Полноэкранный preview предоставляет ручные controls; Godot-компаньон играет Walk при waypoint-перемещении и предоставляет reaction hooks.
 - [ ] Godot world не считать частью APK, пока он явно не встроен и не проходит отдельный Android export/runtime test.
-- [ ] Проверить renderer lifecycle, touch, permission flow и производительность на эмуляторе и физическом RMX5566; до этого статус — NEEDS_DEVICE_TEST.
+- [ ] Проверить renderer lifecycle, clip playback, touch, permission flow и производительность на эмуляторе и физическом RMX5566; до этого статус — NEEDS_DEVICE_TEST.
