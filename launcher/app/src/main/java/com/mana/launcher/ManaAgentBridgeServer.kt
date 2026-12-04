@@ -179,10 +179,15 @@ class ManaAgentBridgeServer(context: Context) {
         if (method == "POST" && path == "/v1/agent/tasks/claim") {
             if (payload.optString("protocol") != "mana-agent/1") return 400 to error("unsupported_protocol")
             val observationAllowed = payload.optBoolean("share_observations", false)
+            val foregroundPackage = payload.optString("foreground_package", "").take(180)
             val inlineObservation = if (observationAllowed) payload.optString("last_observation", "").take(6000) else ""
+            if (observationAllowed && foregroundPackage != latestObservationPackage) {
+                latestObservation = ""
+                latestObservationPackage = foregroundPackage
+            }
             if (inlineObservation.isNotBlank()) {
                 latestObservation = inlineObservation
-                latestObservationPackage = payload.optString("foreground_package", "").take(180)
+                latestObservationPackage = foregroundPackage
             }
             val observation = if (observationAllowed) latestObservation else ""
             val packages = parseStringArray(payload.optJSONArray("allowed_packages"))
