@@ -1791,6 +1791,7 @@ class MainActivity : Activity() {
         val clean = text.trim()
         if (clean.isEmpty()) return
         if (!voiceReady) {
+            activeTtsUtteranceId = null
             ManaAvatarState.responseReady()
             return
         }
@@ -1836,6 +1837,7 @@ class MainActivity : Activity() {
         try {
             startActivityForResult(voiceIntent(), voiceRequestCode)
         } catch (_: ActivityNotFoundException) {
+            voiceTarget = null
             ManaAvatarState.returnToIdle()
             showMessage("На устройстве не найден сервис распознавания речи.")
         }
@@ -1855,6 +1857,7 @@ class MainActivity : Activity() {
                 override fun onEndOfSpeech() {}
                 override fun onError(error: Int) {
                     runOnUiThread {
+                        voiceTarget = null
                         ManaAvatarState.returnToIdle()
                         showMessage("Офлайн-распознавание завершилось с ошибкой: $error")
                     }
@@ -1886,6 +1889,7 @@ class MainActivity : Activity() {
         } catch (error: Exception) {
             speechRecognizer?.destroy()
             speechRecognizer = null
+            voiceTarget = null
             ManaAvatarState.returnToIdle()
             showMessage("Не удалось запустить офлайн-распознавание: ${error.message}")
         }
@@ -1896,6 +1900,7 @@ class MainActivity : Activity() {
         if (requestCode == audioPermissionRequestCode) {
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startVoiceInput()
             else {
+                voiceTarget = null
                 ManaAvatarState.returnToIdle()
                 showMessage("Доступ к микрофону не предоставлен.")
             }
