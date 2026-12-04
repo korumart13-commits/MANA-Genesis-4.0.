@@ -10,9 +10,12 @@ import androidx.compose.runtime.setValue
  * Every selected clip is present in all six bundled MANA glTF outfits.
  */
 object ManaAvatarState {
-    private val manualClips = setOf("Wave", "Walk", "Run", "Nod", "Laugh", "Dance", "Sit", "Surprised")
+    private val manualClips = setOf("Idle", "Happy", "Playful", "Wave", "Walk", "Run", "Nod", "Laugh", "Dance", "Sit", "Surprised")
 
     private val manualLabels = mapOf(
+        "Idle" to "Рядом",
+        "Happy" to "Рада тебя видеть",
+        "Playful" to "Игривое настроение",
         "Wave" to "Привет!",
         "Walk" to "Иду",
         "Run" to "Бегу",
