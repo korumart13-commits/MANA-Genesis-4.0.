@@ -1287,8 +1287,11 @@ class MainActivity : Activity() {
         overlay.addView(action("Импортировать локальную GGUF-модель") {
             chooseGgufModel()
         }.apply { setPadding(0, dp(6), 0, dp(8)) })
-        overlay.addView(action("Загрузить Qwen3 1.7B для автономной работы · 1,28 ГБ") {
+        overlay.addView(action("УСТАНОВИТЬ ПОЛНЫЙ ЛОКАЛЬНЫЙ ДВИЖОК · 2,1 ГБ") {
             confirmRecommendedModelDownload()
+        }.apply { setPadding(0, dp(6), 0, dp(8)) })
+        overlay.addView(action("Переключить активную модель Gemma 3 / Qwen3") {
+            switchRecommendedLocalModel()
         }.apply { setPadding(0, dp(6), 0, dp(8)) })
         overlay.addView(action("Открыть 3D-аватар MANA") {
             startActivity(Intent(this, ManaAvatarPreviewActivity::class.java))
@@ -2342,65 +2345,113 @@ class MainActivity : Activity() {
     }
 
     private fun confirmRecommendedModelDownload() {
-        val existing = ManaGgufModelStore(applicationContext).activeModel()
-        if (existing != null) {
-            showMessage("В MANA уже активирована GGUF-модель: ${existing.file.name}. Для замены используй импорт другой GGUF.")
+        val store = ManaGgufModelStore(applicationContext)
+        val installed = store.installedModels()
+        val gemmaReady = installed.any { it.modelId == ManaGgufModelStore.GEMMA3_MODEL_ID }
+        val qwenReady = installed.any { it.modelId == ManaGgufModelStore.QWEN3_MODEL_ID }
+        if (gemmaReady && qwenReady) {
+            store.activateModel(ManaGgufModelStore.GEMMA3_MODEL_ID)
+            showMessage("Полный комплект уже установлен: Gemma 3 и Qwen3. Gemma 3 выбрана активной моделью.")
             return
         }
         AlertDialog.Builder(this)
-            .setTitle("Загрузить локальную модель MANA?")
+            .setTitle("Установить полный локальный движок MANA?")
             .setMessage(
-                "Qwen3 1.7B Q4_K_M · около 1,28 ГБ. " +
-                    "Загрузка идёт напрямую по HTTPS с Hugging Face; после загрузки MANA проверит SHA-256 " +
-                    "и попробует выполнить реальную локальную генерацию. " +
-                    "Лицензия исходной модели — Apache-2.0. Нужны стабильный Wi-Fi и примерно 1,6 ГБ свободного места. " +
-                    "Модельные веса сохраняются приватно на устройстве; запросы к этому движку выполняются локально."
+                "В комплект входят две локальные модели: Gemma 3 1B IT Q4_K_M (~806 МБ) и Qwen3 1.7B Q4_K_M (~1,28 ГБ). " +
+                    "Общий объём весов — около 2,1 ГБ. В APK уже входят llama.cpp JNI, libllama, GGML, LiteRT-LM JNI и офлайн-голос. " +
+                    "Обе модели будут загружены напрямую по HTTPS, проверены по закреплённым SHA-256 и сохранены в приватном хранилище MANA. " +
+                    "По умолчанию активируется Gemma 3; модель можно переключить на Qwen3. Для продолжения нужно принять " +
+                    "Gemma Terms of Use (https://gemma.ai/resources/terms/) и Apache-2.0 для Qwen3. " +
+                    "Подготовь стабильный Wi-Fi и не менее 3 ГБ свободного места. Модельные запросы остаются локальными."
             )
             .setNegativeButton("Не сейчас", null)
-            .setPositiveButton("Скачать и проверить") { _, _ ->
-                modelStatus?.text = "Подготавливаю загрузку Qwen3…"
+            .setPositiveButton("Согласен, установить 2,1 ГБ") { _, _ ->
+                modelStatus?.text = "Подготавливаю полный комплект Gemma 3 + Qwen3…"
                 Thread({
-                    val store = ManaGgufModelStore(applicationContext)
                     val result = runCatching {
-                        store.downloadRecommendedQwen3(ownerAcceptedLicense = true) { downloaded, total ->
+                        store.downloadFullEngineSuite(
+                            ownerAcceptedGemmaTerms = true,
+                            ownerAcceptedQwenLicense = true
+                        ) { modelName, downloaded, total ->
                             runOnUiThread {
                                 if (!isFinishing && total > 0L) {
                                     val percent = (downloaded * 100L / total).coerceIn(0L, 100L)
                                     val downloadedMb = downloaded / (1024L * 1024L)
                                     val totalMb = total / (1024L * 1024L)
-                                    modelStatus?.text = "Загружаю Qwen3: $percent% · $downloadedMb / $totalMb МБ"
+                                    modelStatus?.text = "Загружаю $modelName: $percent% · $downloadedMb / $totalMb МБ"
                                 }
                             }
                         }
-                    }.mapCatching { model ->
+                    }.mapCatching { models ->
+                        val gemma = models.firstOrNull { it.modelId == ManaGgufModelStore.GEMMA3_MODEL_ID }
+                            ?: error("Gemma 3 model was not installed.")
+                        val qwen = models.firstOrNull { it.modelId == ManaGgufModelStore.QWEN3_MODEL_ID }
+                            ?: error("Qwen3 model was not installed.")
                         val provider = ManaEngineProcessOwner.llamaCppProvider()
                             ?: error("MANA llama.cpp provider is not initialized.")
                         val answer = runBlocking {
                             provider.generate("Ответь одним словом: ГОТОВО")
                         }
-                        require(answer.isNotBlank()) { "Local inference returned an empty response." }
-                        model to answer
+                        require(answer.isNotBlank()) { "Gemma 3 local inference returned an empty response." }
+                        Triple(gemma, qwen, answer)
                     }
                     runOnUiThread {
                         if (isFinishing) return@runOnUiThread
-                        result.onSuccess { (model, _) ->
+                        result.onSuccess { (gemma, qwen, _) ->
                             llamaInferenceVerified = true
-                            modelStatus?.text = "Qwen3 активна; реальная локальная генерация прошла проверку."
+                            modelStatus?.text = "Полный движок установлен. Gemma 3 активна; локальная генерация прошла проверку."
                             showMessage(
-                                "Локальная модель MANA установлена и ответила на тестовый запрос. " +
-                                    "Размер: ${model.bytes} байт; SHA-256 проверен."
+                                "Полный локальный движок MANA установлен. " +
+                                    "Gemma 3: ${gemma.bytes} байт; Qwen3: ${qwen.bytes} байт. " +
+                                    "SHA-256 обеих моделей проверен. Реальный тест генерации Gemma 3 прошёл."
                             )
                         }.onFailure { error ->
-                            modelStatus?.text = "Модель не активирована или тест генерации не пройден."
-                            showMessage("Не удалось подготовить локальный ИИ: ${error.message}")
+                            val currentModels = store.installedModels()
+                            modelStatus?.text = if (currentModels.isNotEmpty()) {
+                                "Модели частично установлены; реальная генерация не подтверждена."
+                            } else {
+                                "Локальные модели не установлены."
+                            }
+                            showMessage("Не удалось завершить установку полного движка: ${error.message}")
                         }
                     }
-                }, "MANA-Recommended-Model-Download").apply { isDaemon = true; start() }
+                }, "MANA-Full-Engine-Install").apply { isDaemon = true; start() }
             }
             .show()
     }
 
-    private fun chooseGgufModel() {
+    private fun switchRecommendedLocalModel() {
+        val store = ManaGgufModelStore(applicationContext)
+        val current = store.activeModel()
+        val targetId = if (current?.modelId == ManaGgufModelStore.GEMMA3_MODEL_ID) {
+            ManaGgufModelStore.QWEN3_MODEL_ID
+        } else {
+            ManaGgufModelStore.GEMMA3_MODEL_ID
+        }
+        Thread({
+            val result = runCatching {
+                val model = store.activateModel(targetId)
+                val provider = ManaEngineProcessOwner.llamaCppProvider()
+                    ?: error("MANA llama.cpp provider is not initialized.")
+                val answer = runBlocking { provider.generate("Проверка активной локальной модели MANA. Ответь словом OK.") }
+                require(answer.isNotBlank()) { "The active model returned an empty response." }
+                model
+            }
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                result.onSuccess { model ->
+                    llamaInferenceVerified = true
+                    modelStatus?.text = "Активная локальная модель: ${model.file.name}; тест генерации пройден."
+                    showMessage("Активирована модель ${model.file.name}. Реальный локальный ответ получен.")
+                }.onFailure { error ->
+                    llamaInferenceVerified = false
+                    showMessage("Не удалось переключить модель: ${error.message}")
+                }
+            }
+        }, "MANA-Model-Switch").apply { isDaemon = true; start() }
+    }
+
+        private fun chooseGgufModel() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
