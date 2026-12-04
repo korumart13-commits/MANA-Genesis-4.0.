@@ -1647,6 +1647,7 @@ class MainActivity : Activity() {
                     submit(true, providers[which].first)
                 }
                 .setNegativeButton("Только локально") { _, _ -> submit(false) }
+                .setOnCancelListener { ManaAvatarState.returnToIdle() }
                 .show()
         } else if (mayUseCloud) {
             AlertDialog.Builder(this)
@@ -1654,6 +1655,7 @@ class MainActivity : Activity() {
                 .setMessage("Локальная модель сейчас недоступна. Отправить текст в ${providers.first().second}? Запрос может тарифицироваться. Без подтверждения данные не покинут телефон.")
                 .setNegativeButton("Только локально") { _, _ -> submit(false) }
                 .setPositiveButton("Разрешить этот запрос") { _, _ -> submit(true, providers.first().first) }
+                .setOnCancelListener { ManaAvatarState.returnToIdle() }
                 .show()
         } else {
             submit(false)
