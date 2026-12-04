@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: mana-emulator-smoke-${{ github.ref }}
+  group: mana-emulator-smoke-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
