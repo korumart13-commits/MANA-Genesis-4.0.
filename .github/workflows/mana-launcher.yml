@@ -100,7 +100,9 @@ jobs:
           assert "ManaEngineProcessOwner.acquire(applicationContext, ManaAndroidKeyProvider())" in service
           assert "ManaEngineProcessOwner.release()" in service
           on_create = service[service.index("override fun onCreate"):service.index("private fun startGenesisBootstrapJobs")]
-          assert "ManaEngineProcessOwner.acquire(" not in on_create, "Engine initialization must stay off Service main thread"
+          assert "startupExecutor.execute {" in on_create, "Engine initialization must use the dedicated background executor"
+          assert "ManaEngineProcessOwner.acquire(applicationContext, ManaAndroidKeyProvider())" in on_create
+          assert "ManaEngineProcessOwner.acquire(this, ManaAndroidKeyProvider())" not in on_create
           assert "IManaEngineBackend.Stub()" in bridge
           assert "ManaEngineProcessOwner.acquire(this, ManaAndroidKeyProvider())" in bridge
           assert "ManaEngineProcessOwner.release()" in bridge
