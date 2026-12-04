@@ -108,12 +108,10 @@ private fun AvatarStudioScreen() {
                             modelInstance = instance,
                             scaleToUnits = 2.25f,
                             autoAnimate = false,
-                            animationName = when (expression) {
-                                1 -> "Happy"
-                                2 -> "Playful"
-                                3 -> "Speaking"
-                                else -> "Idle"
-                            },
+                            animationName = ManaAvatarState.animationFor(
+                                speaking = false,
+                                expression = expression
+                            ),
                             animationLoop = true
                         )
                     }
