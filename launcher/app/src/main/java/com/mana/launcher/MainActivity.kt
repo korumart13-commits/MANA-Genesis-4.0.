@@ -77,6 +77,7 @@ class MainActivity : Activity() {
     private var apps: List<ResolveInfo> = emptyList()
     private val voiceRequestCode = 4107
     private val ggufModelRequestCode = 4127
+    private val fullEngineBundleRequestCode = 4128
     private val secureAccessRequestCode = 4114
     private lateinit var localRuntime: LocalModelRuntime
     private lateinit var cloudGateway: ManaCloudGateway
@@ -1293,6 +1294,9 @@ class MainActivity : Activity() {
         overlay.addView(action("Переключить активную модель Gemma 3 / Qwen3") {
             switchRecommendedLocalModel()
         }.apply { setPadding(0, dp(6), 0, dp(8)) })
+        overlay.addView(action("Импортировать офлайн-пакет MANA XZ Full Engine (.zip)") {
+            chooseFullEngineBundle()
+        }.apply { setPadding(0, dp(6), 0, dp(8)) })
         overlay.addView(action("Открыть 3D-аватар MANA") {
             startActivity(Intent(this, ManaAvatarPreviewActivity::class.java))
         })
@@ -2451,7 +2455,75 @@ class MainActivity : Activity() {
         }, "MANA-Model-Switch").apply { isDaemon = true; start() }
     }
 
-        private fun chooseGgufModel() {
+        private fun chooseFullEngineBundle() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/zip"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivityForResult(intent, fullEngineBundleRequestCode)
+    }
+
+    private fun confirmFullEngineBundleImport(uri: Uri) {
+        AlertDialog.Builder(this)
+            .setTitle("Импорт полного офлайн-движка MANA?")
+            .setMessage(
+                "Архив MANA-XZ-FULL-ENGINE содержит APK, Gemma 3 1B IT Q4_K_M и Qwen3 1.7B Q4_K_M. " +
+                    "Импорт будет потоковым: модели проверяются по закреплённым SHA-256 и сохраняются в приватное хранилище MANA, " +
+                    "не распаковывая их в общую папку. Для использования Gemma 3 необходимо принять Gemma Terms of Use; " +
+                    "Qwen3 предоставляется по Apache-2.0. После импорта активируется Gemma 3, а Qwen3 останется доступна для переключения."
+            )
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Принимаю условия, импортировать") { _, _ ->
+                modelStatus?.text = "Проверяю архив полного движка…"
+                Thread({
+                    val store = ManaGgufModelStore(applicationContext)
+                    val result = runCatching {
+                        store.importFullEngineBundle(
+                            uri = uri,
+                            ownerAcceptedGemmaTerms = true,
+                            ownerAcceptedQwenLicense = true
+                        ) { modelName, bytes ->
+                            runOnUiThread {
+                                if (!isFinishing) {
+                                    modelStatus?.text = "Проверен и импортирован $modelName · ${bytes / (1024L * 1024L)} МБ"
+                                }
+                            }
+                        }
+                    }.mapCatching { models ->
+                        val gemma = models.firstOrNull { it.modelId == ManaGgufModelStore.GEMMA3_MODEL_ID }
+                            ?: error("Gemma 3 model missing after bundle import.")
+                        val qwen = models.firstOrNull { it.modelId == ManaGgufModelStore.QWEN3_MODEL_ID }
+                            ?: error("Qwen3 model missing after bundle import.")
+                        val provider = ManaEngineProcessOwner.llamaCppProvider()
+                            ?: error("MANA llama.cpp provider is not initialized.")
+                        val answer = runBlocking {
+                            provider.generate("Проверка локального движка MANA. Ответь одним словом: ГОТОВО")
+                        }
+                        require(answer.isNotBlank()) { "Gemma 3 returned an empty inference response." }
+                        Triple(gemma, qwen, answer)
+                    }
+                    runOnUiThread {
+                        if (isFinishing) return@runOnUiThread
+                        result.onSuccess { (gemma, qwen, _) ->
+                            llamaInferenceVerified = true
+                            modelStatus?.text = "Полный офлайн-движок установлен; Gemma 3 ответила на реальный запрос."
+                            showMessage(
+                                "Офлайн-пакет установлен. Gemma 3: ${gemma.bytes} байт; Qwen3: ${qwen.bytes} байт. " +
+                                    "SHA-256 проверен для обеих моделей. Реальная локальная генерация Gemma 3 прошла."
+                            )
+                        }.onFailure { error ->
+                            llamaInferenceVerified = false
+                            modelStatus?.text = "Импорт полного движка не завершён."
+                            showMessage("Не удалось импортировать офлайн-движок: ${error.message}")
+                        }
+                    }
+                }, "MANA-Full-Engine-Bundle-Import").apply { isDaemon = true; start() }
+            }
+            .show()
+    }
+
+    private fun chooseGgufModel() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
@@ -2710,6 +2782,12 @@ class MainActivity : Activity() {
             val uri = data?.data
             if (resultCode == RESULT_OK && uri != null) confirmGgufImport(uri)
             else showMessage("Импорт GGUF-модели отменён.")
+            return
+        }
+        if (requestCode == fullEngineBundleRequestCode) {
+            val uri = data?.data
+            if (resultCode == RESULT_OK && uri != null) confirmFullEngineBundleImport(uri)
+            else showMessage("Импорт полного пакета MANA XZ отменён.")
             return
         }
         if (requestCode == voiceRequestCode && resultCode == RESULT_OK) {
