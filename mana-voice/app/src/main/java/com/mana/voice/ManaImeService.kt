@@ -22,7 +22,7 @@ import kotlin.math.max
 
 /**
  * Mana Voice custom IME.
- * Compact, responsive neon-on-navy design based on the user's approved reference.
+ * Compact, responsive monochrome graphite design based on the user's approved reference.
  */
 class ManaImeService : InputMethodService() {
     private var keyboard: ManaKeyboardView? = null
@@ -53,8 +53,8 @@ class ManaImeService : InputMethodService() {
         private val d = resources.displayMetrics.density
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         private val wallpaper: Bitmap by lazy { ManaWallpaper.bitmap }
-        private val navy = Color.rgb(3, 8, 22)
-        private val deep = Color.rgb(5, 15, 37)
+        private val navy = Color.rgb(9, 10, 13)
+        private val deep = Color.rgb(20, 21, 25)
         private val electric = Color.rgb(205, 211, 220)
         private val cyan = Color.rgb(224, 228, 234)
         private val pale = Color.rgb(225, 242, 255)
@@ -115,7 +115,7 @@ class ManaImeService : InputMethodService() {
             c.drawBitmap(wallpaper, null, artArea, p)
             p.alpha = 255
             p.style = Paint.Style.FILL
-            p.color = Color.argb(82, 2, 7, 18)
+            p.color = Color.argb(82, 8, 8, 10)
             c.drawRect(artArea, p)
             // Restrained dark infinity motif; no flat light-blue key backgrounds.
             val cx = w * .5f
@@ -137,9 +137,9 @@ class ManaImeService : InputMethodService() {
         private fun drawHeader(c: Canvas, w: Float) {
             val height = dp(43f)
             p.style = Paint.Style.FILL
-            p.color = Color.argb(235, 4, 12, 31)
+            p.color = Color.argb(235, 17, 18, 22)
             c.drawRoundRect(dp(5f), dp(3f), w - dp(5f), height, dp(10f), dp(10f), p)
-            neonOutline(c, RectF(dp(5f), dp(3f), w - dp(5f), height), dp(10f), 1f)
+            metallicOutline(c, RectF(dp(5f), dp(3f), w - dp(5f), height), dp(10f), 1f)
 
             drawInfinity(c, dp(28f), dp(22f), dp(16f))
             text(c, "MANA Voice", dp(115f), dp(18f), 16f, Color.WHITE)
@@ -161,9 +161,9 @@ class ManaImeService : InputMethodService() {
         private fun drawHeaderPill(c: Canvas, x: Float, y: Float, ww: Float, hh: Float, icon: String, label: String) {
             val r = RectF(x, y, x + ww, y + hh)
             p.style = Paint.Style.FILL
-            p.color = Color.argb(150, 8, 27, 57)
+            p.color = Color.argb(150, 29, 30, 35)
             c.drawRoundRect(r, dp(8f), dp(8f), p)
-            neonOutline(c, r, dp(8f), .8f)
+            metallicOutline(c, r, dp(8f), .8f)
             text(c, icon, x + dp(13f), y + hh / 2, 12f)
             text(c, label, x + ww * .62f, y + hh / 2, 7f)
         }
@@ -196,7 +196,7 @@ class ManaImeService : InputMethodService() {
             c.drawPath(bolt, p)
         }
 
-        private fun neonOutline(c: Canvas, r: RectF, radius: Float, stroke: Float) {
+        private fun metallicOutline(c: Canvas, r: RectF, radius: Float, stroke: Float) {
             p.style = Paint.Style.STROKE
             p.strokeWidth = dp(stroke)
             p.color = Color.argb(150, 190, 198, 208)
@@ -211,7 +211,7 @@ class ManaImeService : InputMethodService() {
             p.style = Paint.Style.FILL
             p.shader = LinearGradient(x, y, x + ww, y + hh,
                 if (bright) Color.argb(185, 56, 61, 70) else Color.argb(155, 20, 23, 29),
-                Color.argb(125, 3, 11, 27), Shader.TileMode.CLAMP)
+                Color.argb(125, 10, 11, 14), Shader.TileMode.CLAMP)
             c.drawRoundRect(r, dp(8f), dp(8f), p)
             p.shader = null
             // A fine inner highlight gives the glass key its dimensional edge.
