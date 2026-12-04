@@ -31,6 +31,7 @@ class BridgeClient(private val context: Context) {
             .put("automatic_actions_enabled", AgentPrefs.automaticActions(context))
             .put("share_observations", AgentPrefs.shareObservations(context))
             .put("foreground_package", ObservationStore.foregroundPackage)
+            .put("observation_captured_at", ObservationStore.capturedAt)
             .put("allowed_packages", allowed)
         if (AgentPrefs.shareObservations(context) && ObservationStore.latestText.isNotBlank()) {
             payload.put("last_observation", ObservationStore.latestText.take(6000))
