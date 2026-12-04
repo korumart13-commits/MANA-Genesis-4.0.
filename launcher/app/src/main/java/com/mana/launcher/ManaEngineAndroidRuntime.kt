@@ -113,7 +113,7 @@ class ManaEngineAndroidRuntime(
         hydra.register(ManaModuleCatalogHydraTool())
         hydra.register(ManaModuleStatusHydraTool(::moduleRuntimeStatus))
         hydra.register(ManaLocalInferenceHydraTool(infer = { prompt ->
-            brain.probeLocalProvider("mana-llama-cpp-local", prompt) to true
+            brain.probePrimaryLiteRtModel(prompt) to true
         }))
         hydra.register(ManaModuleOpenHydraTool(::openMANAFeatureScreen))
         hydra.register(object : ManaHydraTool {
@@ -216,7 +216,7 @@ class ManaEngineAndroidRuntime(
                 "life.tasks.update" -> "Edit exactly one pending Life Manager task by taskId; only title and/or dueAt may change; exact JSON diff is shown in owner-reviewed plan; PERSONAL data; mutating WRITE action requiring one-time owner approval"
                 "modules.catalog" -> "Read-only catalogue of MANA app screens, entry points and known limitations; input must be empty"
                 "modules.status" -> "Read-only live snapshot of observed Engine state, model metadata, bundled voice/avatar assets and Android permission grants; inference evidence is scoped to the current process; input must be empty"
-                "model.infer" -> "Run exactly one local llama.cpp GGUF inference probe; no alternate provider or cloud fallback; max 4000 prompt chars and 6000 output chars; resource-intensive EXECUTE requiring one-time owner approval"
+                "model.infer" -> "Run one real Gemma 4 E2B LiteRT-LM inference probe through the primary local Engine; no GGUF, loopback or cloud fallback; max 4000 prompt chars and 6000 output chars; resource-intensive EXECUTE requiring one-time owner approval"
                 "modules.open" -> "Open one allowlisted MANA screen by exact module id; no arbitrary component or intent; requires one-time owner approval"
                 else -> "Registered MANA capability: $id"
             }
@@ -241,6 +241,7 @@ class ManaEngineAndroidRuntime(
     private fun moduleRuntimeStatus(): String {
         val health = runtime.health()
         val model = runCatching { ManaGgufModelStore(appContext).activeModel() }.getOrNull()
+        val gemma4 = runCatching { ManaLitertLmModelStore(appContext).installedModel() }.getOrNull()
         fun permission(name: String): String = when {
             name == android.Manifest.permission.BLUETOOTH_CONNECT &&
                 Build.VERSION.SDK_INT < Build.VERSION_CODES.S -> "NOT_REQUIRED"
@@ -261,6 +262,8 @@ class ManaEngineAndroidRuntime(
             "engine.memory_items=${health.activeMemoryItems}",
             "engine.microworld_revision=${health.microworldRevision}",
             "engine.last_failure=${health.lastFailure?.take(240) ?: "none"}",
+            "model.litertlm_gemma4_configured=${gemma4 != null}",
+            "model.litertlm_bytes=${gemma4?.bytes ?: 0L}",
             "model.gguf_configured=${model != null}",
             "model.gguf_bytes=${model?.bytes ?: 0L}",
             "model.inference=${ManaLocalInferenceProbeState.current()}",
