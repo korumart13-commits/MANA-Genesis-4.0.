@@ -64,8 +64,7 @@ class ManaVehicleDiagnosticsActivity : Activity() {
                 .onFailure { showMessage("Не удалось открыть Bluetooth настройки: ${it.message}") }
         })
         root.addView(button("Отключить адаптер") { disconnect() })
-        root.addView(ScrollView(this).apply { addView(root) })
-        setContentView(root)
+        setContentView(ScrollView(this).apply { addView(root) })
         refreshDevices()
     }
 
