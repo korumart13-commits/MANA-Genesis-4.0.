@@ -47,6 +47,28 @@ class ManaAvatarAssetSmokeTest {
             val decoded = Base64.decode(encoded, Base64.DEFAULT)
             assertEquals("$assetName embedded buffer length mismatch",
                 buffer.getInt("byteLength"), decoded.size)
+
+            val nodes = json.getJSONArray("nodes")
+            val headIndex = (0 until nodes.length()).firstOrNull { index ->
+                nodes.getJSONObject(index).optString("name") == "head"
+            }
+            assertNotNull("$assetName has no head node", headIndex)
+            val headChildren = nodes.getJSONObject(requireNotNull(headIndex)).getJSONArray("children")
+            assertEquals("$assetName head child count", 26, headChildren.length())
+            val childIds = (0 until headChildren.length()).map { headChildren.getInt(it) }.toSet()
+            val childNames = childIds.map { nodes.getJSONObject(it).getString("name") }.toSet()
+            val requiredHeadParts = setOf(
+                "hair_back", "hair_left_lock", "hair_right_lock", "hair_left_glint",
+                "hair_right_glint", "ear_left", "ear_right", "hair_cap", "fringe_left",
+                "fringe_center", "fringe_right", "ornament", "eye_left_white",
+                "eye_right_white", "iris_left", "iris_right", "pupil_left", "pupil_right",
+                "eye_glint_left", "eye_glint_right", "brow_left", "brow_right",
+                "nose", "mouth", "blush_left", "blush_right"
+            )
+            assertTrue("$assetName has detached face/hair nodes", childNames.containsAll(requiredHeadParts))
+            val sceneRoots = json.getJSONArray("scenes").getJSONObject(0).getJSONArray("nodes")
+            val rootIds = (0 until sceneRoots.length()).map { sceneRoots.getInt(it) }.toSet()
+            assertTrue("$assetName head children are duplicated as scene roots", childIds.intersect(rootIds).isEmpty())
         }
     }
 
