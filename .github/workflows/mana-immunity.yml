@@ -1,0 +1,97 @@
+name: MANA Immunity Android CI
+
+on:
+  push:
+    branches:
+      - feat/mana-immunity-alpha-ci
+    paths:
+      - "apps/Immunity/**"
+      - "launcher/app/**"
+      - "system/mana/interfaces/src/com/mana/immunity/**"
+      - "tools/validate_mana_immunity_integration.py"
+      - ".github/workflows/mana-immunity.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: mana-immunity-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-debug-apk:
+    name: Build, lint and package debug APK
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools"
+
+      - name: Install Android 16 SDK
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+
+      - name: Set up Gradle 9.6.0
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.6.0"
+
+      - name: Reassemble source archive
+        run: |
+          cat apps/Immunity/source/part-*.b64 | base64 --decode > "$RUNNER_TEMP/mana-immunity.tar.xz"
+          xz --test "$RUNNER_TEMP/mana-immunity.tar.xz"
+          mkdir -p "$RUNNER_TEMP/mana-immunity-source"
+          tar -xJf "$RUNNER_TEMP/mana-immunity.tar.xz" -C "$RUNNER_TEMP/mana-immunity-source"
+          test -f "$RUNNER_TEMP/mana-immunity-source/Immunity/app/src/main/AndroidManifest.xml"
+
+      - name: Apply AGP AIDL source fix
+        run: python3 apps/Immunity/source/apply_source_fixes.py "$RUNNER_TEMP/mana-immunity-source/Immunity"
+
+      - name: Run source contract checks
+        working-directory: ${{ runner.temp }}/mana-immunity-source/Immunity
+        run: python3 tests/source_sanity.py
+
+      - name: Validate MANA-Immunity Binder contract
+        run: python3 tools/validate_mana_immunity_integration.py "$RUNNER_TEMP/mana-immunity-source/Immunity"
+
+      - name: Build Immunity APK and run Android Lint
+        working-directory: ${{ runner.temp }}/mana-immunity-source/Immunity
+        run: gradle --no-daemon :app:assembleDebug :app:lintDebug
+
+      - name: Set up Gradle 8.13 for the existing MANA app
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+
+      - name: Build MANA launcher APK with the same debug signer
+        working-directory: launcher
+        run: gradle --no-daemon :app:assembleDebug
+
+      - name: Stage and checksum APKs
+        run: |
+          mkdir -p "$RUNNER_TEMP/mana-immunity-artifacts"
+          cp "$RUNNER_TEMP/mana-immunity-source/Immunity/app/build/outputs/apk/debug/app-debug.apk" "$RUNNER_TEMP/mana-immunity-artifacts/MANA-Immunity-debug.apk"
+          cp launcher/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/mana-immunity-artifacts/MANA-Launcher-debug.apk"
+          (cd "$RUNNER_TEMP/mana-immunity-artifacts" && sha256sum *.apk > SHA256SUMS.txt)
+          test -s "$RUNNER_TEMP/mana-immunity-artifacts/MANA-Immunity-debug.apk"
+          test -s "$RUNNER_TEMP/mana-immunity-artifacts/MANA-Launcher-debug.apk"
+
+      - name: Upload debug APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: mana-immunity-and-launcher-debug-apks
+          path: |
+            ${{ runner.temp }}/mana-immunity-artifacts/*.apk
+            ${{ runner.temp }}/mana-immunity-artifacts/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
