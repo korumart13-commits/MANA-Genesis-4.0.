@@ -12,13 +12,21 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import android.net.Uri
+import androidx.activity.result.contract.ActivityResultContracts
+import java.io.File
+import java.util.zip.ZipInputStream
 
 class MainActivity : Activity() {
+ private val importPack = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+  if (uri != null) importStickerZip(uri)
+ }
+
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
   val box=LinearLayout(this).apply { orientation=1; setPadding(32,48,32,32); setBackgroundColor(0xFF101114.toInt()) }
   box.addView(TextView(this).apply { text="MANA VOICE"; textSize=28f; setTextColor(0xFFE0E3E8.toInt()) })
-  box.addView(TextView(this).apply { text="Клавиатура MANA • голосовой ввод"; textSize=16f; setTextColor(0xFFEAF4FF.toInt()); setPadding(0,12,0,28) })
+  box.addView(TextView(this).apply { text="Клавиатура MANA • голос и стикеры"; textSize=16f; setTextColor(0xFFEAF4FF.toInt()); setPadding(0,12,0,28) })
   box.addView(Button(this).apply { text="1. Добавить Mana Voice"; setOnClickListener { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) } })
   box.addView(Button(this).apply { text="2. Выбрать Mana Voice"; setOnClickListener { (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker() } })
   box.addView(Button(this).apply {
@@ -29,8 +37,54 @@ class MainActivity : Activity() {
     else Toast.makeText(this@MainActivity,"Микрофон уже разрешён",Toast.LENGTH_SHORT).show()
    }
   })
+  box.addView(Button(this).apply {
+   text="Импортировать стикерпак (ZIP)"
+   setOnClickListener { importPack.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }
+  })
+  box.addView(TextView(this).apply {
+   text="Добавь ZIP с PNG/JPG/WebP-стикерами. Изображения сохраняются только внутри приложения."
+   textSize=13f; setTextColor(0xFFB7BBC3.toInt()); setPadding(0,16,0,0)
+  })
   setContentView(box)
  }
+
+ private fun importStickerZip(uri: Uri) {
+  try {
+   val dir=File(filesDir,"stickers").apply { mkdirs() }
+   var count=0
+   var total=0L
+   contentResolver.openInputStream(uri)?.use { raw ->
+    ZipInputStream(raw).use { zip ->
+     while(true) {
+      val entry=zip.nextEntry ?: break
+      if(!entry.isDirectory) {
+       val name=entry.name.substringAfterLast('/').substringAfterLast('\\')
+       val ext=name.substringAfterLast('.', "").lowercase()
+       if(ext in setOf("png","jpg","jpeg","webp") && count<100) {
+        val out=File(dir,"sticker_${System.currentTimeMillis()}_${count}.${ext}")
+        out.outputStream().use { dest ->
+         val buffer=ByteArray(8192)
+         var size=0L
+         while(true) {
+          val n=zip.read(buffer); if(n<=0) break
+          size+=n; total+=n
+          if(size>8L*1024*1024 || total>30L*1024*1024) throw IllegalArgumentException("Стикерпак превышает лимит 30 МБ")
+          dest.write(buffer,0,n)
+         }
+        }
+        count++
+       }
+      }
+      zip.closeEntry()
+     }
+    }
+   } ?: throw IllegalStateException("Не удалось открыть ZIP")
+   Toast.makeText(this,"Импортировано изображений: $count",Toast.LENGTH_LONG).show()
+  } catch(e: Exception) {
+   Toast.makeText(this,"Ошибка импорта: ${e.message ?: "неверный ZIP"}",Toast.LENGTH_LONG).show()
+  }
+ }
+
  override fun onRequestPermissionsResult(requestCode:Int, permissions:Array<out String>, grantResults:IntArray) {
   super.onRequestPermissionsResult(requestCode,permissions,grantResults)
   if(requestCode==41) Toast.makeText(this,if(grantResults.firstOrNull()==PackageManager.PERMISSION_GRANTED) "Голосовой ввод разрешён" else "Разрешение не выдано",Toast.LENGTH_LONG).show()
