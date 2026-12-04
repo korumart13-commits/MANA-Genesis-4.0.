@@ -292,7 +292,7 @@ public class MainActivity extends Activity {
         if ("https".equalsIgnoreCase(scheme)) {
             // Remote servers must use HTTPS.
         } else if ("http".equalsIgnoreCase(scheme)
-            && ("127.0.0.1".equals(host) || "localhost".equalsIgnoreCase(host) || "::1".equals(host))) {
+            && ("127.0.0.1".equals(host) || "localhost".equalsIgnoreCase(host))) {
             // Plain HTTP is permitted only for this device's loopback Bridge.
         } else {
             throw new IllegalArgumentException("Для внешнего адреса нужен HTTPS. HTTP разрешён только для localhost.");
