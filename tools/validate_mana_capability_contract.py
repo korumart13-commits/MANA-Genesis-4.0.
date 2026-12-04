@@ -237,3 +237,11 @@ assert 'catalogueListsOnlyExplicitMANAEntryPointsAndLimitations' in module_test
 assert 'routeIdsAreUniqueAndEveryRouteHasAnEntryPointAndLimitation' in module_test
 
 print(f"Validated {len(required_ids)} registered capabilities, Android grant probes, Shogun owner review UI, encrypted Life Manager search/create/update/completion, configurable recurring WorkManager reminders, Brain module catalogue and allowlisted screen routing.")
+
+# Live module status is a read-only owner-scoped capability.
+assert 'hydra.register(ManaModuleStatusHydraTool(::moduleRuntimeStatus))' in engine_runtime
+assert '"modules.status" ->' in engine_runtime
+assert 'SecurityCapability("owner", "modules.status", SecurityAction.READ)' in module_tools
+assert 'model.inference=NOT_VERIFIED' in engine_runtime
+assert 'statusToolReturnsOnlyProviderObservedSnapshotAndRejectsArguments' in module_test
+assert 'statusToolRejectsEmptyOrOversizedSnapshots' in module_test
