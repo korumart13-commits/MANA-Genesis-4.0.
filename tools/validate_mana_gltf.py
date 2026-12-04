@@ -116,6 +116,8 @@ def main(path):
     head_index = node_name_to_index.get("head")
     require(head_index is not None, "avatar head node is missing")
     head_children = nodes[head_index].get("children", [])
+    require(head_index in body_children,
+            "head must be a direct child of upper_body")
     required_head_parts = {
         "hair_back", "hair_left_lock", "hair_right_lock", "hair_left_glint",
         "hair_right_glint", "ear_left", "ear_right", "hair_cap", "fringe_left",
@@ -234,9 +236,14 @@ def main(path):
                     require(abs(length - 1.0) <= 1e-3,
                             f"animation rotation quaternion is not normalized (length={length})")
 
+    total_channels = sum(len(animation.get("channels", [])) for animation in animations)
+    require(total_channels == 78,
+            f"avatar must have 78 animation channels, found {total_channels}")
+
     print(
         f"glTF OK: {len(nodes)} nodes, {len(meshes)} meshes, {len(materials)} materials, "
-        f"{len(animations)} animations, {sum(map(len, decoded))} embedded bytes"
+        f"{len(animations)} animations, {total_channels} channels, "
+        f"{sum(map(len, decoded))} embedded bytes"
     )
 
 
