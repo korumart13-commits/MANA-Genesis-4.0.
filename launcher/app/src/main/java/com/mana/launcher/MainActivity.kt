@@ -57,7 +57,7 @@ import com.mana.os.core.ManaFutureUpdateService
 import com.mana.os.core.ManaUpdateStage
 import com.mana.brain.ManaTaskPlan
 
-class MainActivity : Activity() {
+class MainActivity : androidx.activity.ComponentActivity() {
     private val bg = Color.rgb(7, 20, 38)
     private val panel = Color.rgb(16, 43, 80)
     private val panelRaised = Color.rgb(23, 101, 168)
@@ -87,8 +87,11 @@ class MainActivity : Activity() {
     private var modelStatus: TextView? = null
     @Volatile private var dolphinAvailable: Boolean = false
     @Volatile private var llamaInferenceVerified: Boolean = false
+    @Volatile private var llamaProviderAvailable: Boolean = false
     private var offlineVoiceEngine: ManaOfflineVoiceEngine? = null
     @Volatile private var voiceReady = false
+    @Volatile private var voiceInitializationStarted = false
+    @Volatile private var pendingSpeech: String? = null
     private var diaryService: ManaDiaryService? = null
     private var lifeManager: ManaLifeManagerService? = null
     private var pendingLifeReminderIntent: Intent? = null
@@ -333,22 +336,17 @@ class MainActivity : Activity() {
     }
 
     private fun showEngineUnavailableScreen(message: String) {
-        val fallback = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(24), dp(28), dp(24), dp(28))
-            setBackgroundColor(bg)
+        val fallback = FrameLayout(this).apply { setBackgroundColor(bg) }
+        val avatar = androidx.compose.ui.platform.ComposeView(this).apply {
+            setViewCompositionStrategy(
+                androidx.compose.ui.platform.ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
+            )
+            setContent {
+                ManaAvatarHomeScreen(onAvatarTap = { showMessage(message) })
+            }
         }
-        fallback.addView(label("MANA XZ", 34, textColor, true))
-        fallback.addView(label("GENESIS 4.0", 12, accentSoft, true).apply {
-            setPadding(0, dp(4), 0, dp(18))
-        })
-        fallback.addView(label(message, 14, textColor, false).apply {
-            setPadding(0, 0, 0, dp(18))
-        })
-        fallback.addView(action(if (setupRunning) "НАСТРОЙКА MANA…" else "ПОВТОРИТЬ ЗАПУСК MANA") {
-            if (!setupRunning) attemptEngineConnection()
-        }, LinearLayout.LayoutParams(-1, dp(56)))
+        fallback.addView(avatar, FrameLayout.LayoutParams(-1, -1))
+        rootFrame = fallback
         setContentView(fallback)
     }
 
@@ -416,11 +414,9 @@ class MainActivity : Activity() {
             showMessage("Хранилище будущих обновлений недоступно: " + error.message)
             null
         }
-        initializeVoice()
         loadApps()
         buildShell()
         showHome()
-        refreshDolphinAvailability()
         openAvatarIfRequested(intent)
         val reminderIntent = pendingLifeReminderIntent ?: intent
         pendingLifeReminderIntent = null
@@ -548,82 +544,33 @@ class MainActivity : Activity() {
             .sortedBy { it.loadLabel(packageManager).toString().lowercase(Locale.getDefault()) }
     }
 
+    /**
+     * The idle home surface is deliberately only the live 3D MANA avatar.
+     * Conversation controls appear only after the owner touches the character.
+     */
     private fun buildShell() {
         rootFrame = FrameLayout(this).apply { setBackgroundColor(bg) }
-        page = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(18), dp(16), dp(10))
-            setBackgroundColor(bg)
-        }
+        page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        search = EditText(this)
 
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(2), dp(4), dp(2), dp(14))
+        val avatarScene = androidx.compose.ui.platform.ComposeView(this).apply {
+            setViewCompositionStrategy(
+                androidx.compose.ui.platform.ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
+            )
+            setContent {
+                ManaAvatarHomeScreen(onAvatarTap = { toggleAvatarPanel() })
+            }
         }
-        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        brand.addView(label("♛ MANA", 27, accent, true))
-        brand.addView(label("GENESIS 4.0  •  КОНСТАНТА Ω", 10, accentSoft, true))
-        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(label("${Build.MODEL}  •  ANDROID ${Build.VERSION.RELEASE}", 9, muted, true))
-        page.addView(header)
+        rootFrame.addView(avatarScene, FrameLayout.LayoutParams(-1, -1))
 
-        search = EditText(this).apply {
-            hint = "⌕  Поиск приложений и функций"
-            setHintTextColor(muted)
-            setTextColor(textColor)
-            textSize = 14f
-            isSingleLine = true
-            setPadding(dp(16), 0, dp(16), 0)
-            background = rounded(panel, 22)
-            addTextChangedListener(object : android.text.TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                    if (showingDrawer) renderApps(s?.toString().orEmpty())
-                }
-                override fun afterTextChanged(s: android.text.Editable?) {}
-            })
-        }
-        page.addView(search, LinearLayout.LayoutParams(-1, dp(48)))
-
-        val scroll = ScrollView(this).apply { clipToPadding = false }
-        content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(14), 0, dp(18))
-        }
-        scroll.addView(content)
-        page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-
-        val nav = LinearLayout(this).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(3), dp(4), dp(3), dp(4))
-            background = rounded(panel, 20)
-        }
-        val navItems = listOf(
-            "⌂\nГлавная" to { showHome() },
-            "◉\nЧат" to { toggleAvatarPanel() },
-            "▦\nМодули" to { showModules() },
-            "▤\nПриложения" to { showDrawer() }
-        )
-        navItems.forEach { (title, callback) ->
-            nav.addView(action(title, callback).apply {
-                textSize = 10f
-                setTextColor(accentSoft)
-            }, LinearLayout.LayoutParams(0, dp(52), 1f))
-        }
-        page.addView(nav, LinearLayout.LayoutParams(-1, dp(58)))
-
-        rootFrame.addView(page, FrameLayout.LayoutParams(-1, -1))
+        // Retained as an invisible accessibility/assistant activation target; it is not drawn.
         avatarButton = AvatarView(this).apply {
-            contentDescription = "Открыть аватар MANA"
-            elevation = dp(14).toFloat()
+            contentDescription = "Открыть диалог с MANA"
+            visibility = View.INVISIBLE
             setOnClickListener { toggleAvatarPanel() }
-            setOnTouchListener(AvatarDragListener())
         }
-        rootFrame.addView(avatarButton, FrameLayout.LayoutParams(dp(62), dp(62), Gravity.END or Gravity.BOTTOM).apply {
-            rightMargin = dp(18)
-            bottomMargin = dp(78)
-        })
+        rootFrame.addView(avatarButton, FrameLayout.LayoutParams(1, 1))
         setContentView(rootFrame)
     }
 
@@ -649,121 +596,10 @@ class MainActivity : Activity() {
 
     private fun showHome() {
         showingDrawer = false
-        search.setText("")
-        content.removeAllViews()
-
-        val dolphinReady = dolphinAvailable
-        val llamaReady = llamaInferenceVerified
-        val ready = localRuntime.isReady() || dolphinReady || llamaReady
-        val status = when {
-            localRuntime.isReady() -> "Локальный backend активен: ${localRuntime.modelName()}"
-            llamaReady -> "MANA llama.cpp прошёл тест локальной GGUF-генерации"
-            dolphinReady -> "Dolphin прошёл локальный inference-тест"
-            else -> "MANA Engine Core активен; локальная генерация ещё не проверена"
-        }
-        val hero = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(18), dp(14), dp(18))
-            background = rounded(Color.rgb(10, 39, 78), 24)
-        }
-        hero.addView(AvatarView(this), LinearLayout.LayoutParams(dp(92), dp(104)))
-        val intro = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), 0, 0, 0)
-        }
-        intro.addView(label("MANA XZ • GENESIS 4.0", 11, accent, true))
-        intro.addView(label("Твой личный ИИ-мир", 19, textColor, true).apply {
-            setPadding(0, dp(7), 0, dp(5))
-        })
-        intro.addView(label("Один Brain. Одна MANA. Твой телефон.", 11, accentSoft, false))
-        intro.addView(label(status, 10, if (ready) accent else muted, false).apply {
-            setPadding(0, dp(8), 0, dp(8))
-        })
-        intro.addView(action("ОТКРЫТЬ ДИАЛОГ  ›") { toggleAvatarPanel() }.apply {
-            background = rounded(panelRaised, 14)
-            setPadding(dp(8), dp(10), dp(8), dp(10))
-            setTextColor(textColor)
-        })
-        intro.addView(action("ОТКРЫТЬ 3D-АВАТАР  ›") {
-            startActivity(Intent(this, ManaAvatarPreviewActivity::class.java))
-        }.apply {
-            background = rounded(Color.rgb(23, 101, 168), 14)
-            setPadding(dp(8), dp(10), dp(8), dp(10))
-            setTextColor(textColor)
-        })
-        hero.addView(intro, LinearLayout.LayoutParams(0, -2, 1f))
-        content.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
-
-        val statusRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val brain = dashboardCard("MANA BRAIN", if (ready) "Локальный inference доступен" else "Engine Core активен; LLM backend не подключён", "Состояние") {
-            startActivity(Intent(this, ManaSystemStatusActivity::class.java))
-        }
-        val device = dashboardCard("УСТРОЙСТВО", "Android ${Build.VERSION.RELEASE} • ${Build.MODEL}", "Диагностика") {
-            startActivity(Intent(this, ManaSystemStatusActivity::class.java))
-        }
-        statusRow.addView(brain, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(5) })
-        statusRow.addView(device, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(5) })
-        content.addView(statusRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
-
-        content.addView(label("БЫСТРЫЕ ВИДЖЕТЫ", 14, accentSoft, true).apply {
-            setPadding(dp(2), 0, 0, dp(8))
-        })
-        data class QuickTile(
-            val title: String,
-            val description: String,
-            val button: String,
-            val onClick: () -> Unit
-        )
-        val quickRows = listOf(
-            listOf(
-                QuickTile("Память", "Локальные данные", "Открыть") { showMemory() },
-                QuickTile("Дневник", "Личные записи", "Открыть") { showDiary() }
-            ),
-            listOf(
-                QuickTile("Задачи", "Планы и напоминания", "Открыть") { showLifeManager() },
-                QuickTile("Голос", "Голосовое управление", "Открыть") { toggleAvatarPanel() }
-            )
-        )
-        quickRows.forEach { items ->
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            items.forEachIndexed { index, item ->
-                val tile = dashboardCard(item.title, item.description, item.button, item.onClick)
-                row.addView(tile, LinearLayout.LayoutParams(0, -2, 1f).apply {
-                    if (index == 0) rightMargin = dp(5) else leftMargin = dp(5)
-                })
-            }
-            content.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
-        }
-
-        content.addView(label("ТВОЯ MANA", 14, accentSoft, true).apply {
-            setPadding(dp(2), dp(8), 0, dp(8))
-        })
-        addDashboardCard(
-            "3D-аватар MANA",
-            "Полноэкранная 3D-сцена, смена образа и эмоций, плавающий аватар.",
-            "ОТКРЫТЬ 3D-АВАТАР"
-        ) { startActivity(Intent(this, ManaAvatarPreviewActivity::class.java)) }
-        addDashboardCard(
-            "Все модули",
-            "Память, дневник, Life Manager, секретарь, контакты, интеграции, игры и развитие.",
-            "Открыть каталог модулей"
-        ) { showModules() }
-        addDashboardCard(
-            "Персонализация и система",
-            "Экран блокировки, обои, разрешения, подключение сервисов и восстановление.",
-            "Настройки MANA"
-        ) { showSettingsHub() }
-        addDashboardCard(
-            "Игровой центр",
-            "Установленные игры и возможности Game Intelligence.",
-            "Открыть игры"
-        ) { showGameHub() }
-        addDashboardCard(
-            "Все приложения",
-            "${apps.size} доступных приложений на телефоне.",
-            "Открыть каталог"
-        ) { showDrawer() }
+        if (::search.isInitialized) search.setText("")
+        if (::content.isInitialized) content.removeAllViews()
+        // The 3D avatar scene is the complete idle home. No dashboard widgets,
+        // search field, navigation bar or status cards are displayed here.
     }
 
     private fun showLockScreenPreview() {
@@ -2417,42 +2253,45 @@ class MainActivity : Activity() {
     }
 
     private fun refreshDolphinAvailability(target: TextView? = modelStatus) {
-        target?.text = "Проверяю доступные локальные backend…"
+        target?.text = "Проверяю доступность локальных backend без запуска генерации…"
         Thread({
-            val dolphinReady = runCatching {
-                val provider = DolphinLocalProvider()
-                provider.isAvailable() && runBlocking {
-                    provider.generate("Проверка подключения MANA. Ответь только словом OK.")
-                }.isNotBlank()
-            }.getOrDefault(false)
+            val dolphinReady = runCatching { DolphinLocalProvider().isAvailable() }.getOrDefault(false)
             val llamaReady = runCatching {
                 val provider = ManaEngineProcessOwner.llamaCppProvider()
-                provider != null && provider.isAvailable() && runBlocking {
-                    provider.generate("Проверка локального MANA llama.cpp. Ответь только словом OK.")
-                }.isNotBlank()
+                provider != null && provider.isAvailable()
             }.getOrDefault(false)
             runOnUiThread {
                 dolphinAvailable = dolphinReady
-                llamaInferenceVerified = llamaReady
+                llamaProviderAvailable = llamaReady
+                // Availability is not inference proof. A real request is the first model execution.
+                llamaInferenceVerified = false
                 target?.text = when {
                     localRuntime.isReady() -> "Локальный backend: " + localRuntime.modelName()
-                    llamaReady -> "llama.cpp прошёл проверку реальной GGUF-генерации"
-                    dolphinReady -> "Dolphin прошёл локальный inference-тест"
+                    llamaReady -> "Qwen3 встроена; локальная генерация запустится при первом сообщении."
+                    dolphinReady -> "Dolphin backend обнаружен; тест генерации не запускался."
                     ManaGgufModelStore(applicationContext).activeModel() != null ->
-                        "GGUF импортирована; нативный runtime недоступен или ограничен ресурсами"
-                    else -> "Локальная генерация пока недоступна. MANA Engine Core и память работают."
+                        "GGUF установлена; проверка генерации будет выполнена по запросу."
+                    else -> "Локальный inference отложен до первого запроса. MANA Engine Core и память активны."
                 }
             }
-        }, "MANA-Local-Backend-Health").apply { isDaemon = true; start() }
+        }, "MANA-Local-Backend-Availability").apply { isDaemon = true; start() }
     }
 
     private fun initializeVoice() {
+        if (voiceReady || voiceInitializationStarted) return
+        voiceInitializationStarted = true
         offlineVoiceEngine = ManaOfflineVoiceEngine(this).also { voice ->
             voice.initialize { result ->
                 runOnUiThread {
                     voiceReady = result.isSuccess
+                    voiceInitializationStarted = false
                     result.onFailure { error ->
                         android.util.Log.e("MANA-Voice", "Bundled offline voice failed to initialize", error)
+                    }
+                    if (voiceReady) {
+                        val queued = pendingSpeech
+                        pendingSpeech = null
+                        if (!queued.isNullOrBlank()) speakResponse(queued)
                     }
                 }
             }
@@ -2477,7 +2316,12 @@ class MainActivity : Activity() {
 
     private fun speakResponse(text: String) {
         val clean = text.trim()
-        if (!voiceReady || clean.isEmpty()) return
+        if (clean.isEmpty()) return
+        if (!voiceReady) {
+            pendingSpeech = clean
+            initializeVoice()
+            return
+        }
         offlineVoiceEngine?.speak(
             clean,
             onStarted = {
