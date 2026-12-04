@@ -149,7 +149,7 @@
 - [ ] Единое состояние аватара связывает idle, touch/drag, listening, thinking, speaking и response-complete для всех Android renderers.
 - [ ] Chat, Android speech recognition и TTS callbacks обновляют состояние; отмена/ошибка/отказ микрофона корректно возвращают аватар в idle.
 - [ ] 3D preview доступен из чата; status text и animation state читаются из общего состояния.
-- [ ] Unit tests проверяют автоматические переходы и ручной выбор клипов; tools/validate_mana_gltf.py проверяет embedded buffer/accessors/channels и 14 имён анимаций всех launcher glTF.
+- [ ] Unit tests проверяют автоматические переходы и ручной выбор клипов; ManaAvatarAssetSmokeTest проверяет шесть Android assets, embedded buffer length и запуск preview; tools/validate_mana_gltf.py проверяет buffer/accessors/channels и 14 имён анимаций всех launcher glTF.
 - [ ] У всех шести Android outfit variants и шести Godot copies должны совпадать имена и структура клипов: Idle, Speaking, Happy, Playful, Listening, Thinking, Wave, Walk, Run, Nod, Laugh, Dance, Sit, Surprised.
 - [ ] Документировать честно: клипы — keyframe-преобразования отдельных glTF-узлов, а не weighted skeleton/IK/facial blendshapes; lip sync пока не фонемный, Walk/Run — циклы на месте.
 - [ ] Полноэкранный preview предоставляет ручные controls; Godot-компаньон играет Walk при waypoint-перемещении и предоставляет reaction hooks.
