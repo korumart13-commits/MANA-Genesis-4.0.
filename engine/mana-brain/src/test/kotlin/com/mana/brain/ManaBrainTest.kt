@@ -105,6 +105,11 @@ class ManaBrainCloudSelectionTest {
 
 class ManaBrainTest {
     @Test
+    fun bundledLocalModelHasEnoughTimeForColdLoadAndCpuInference() {
+        assertEquals(150_000L, ManaBrain.DEFAULT_LOCAL_TIMEOUT_MS)
+    }
+
+    @Test
     fun localProviderHasPriorityEvenWhenCloudIsAllowed() {
         val local = FakeProvider("litert-local", true, "local answer")
         val cloud = FakeProvider("cloud", true, "cloud answer")
