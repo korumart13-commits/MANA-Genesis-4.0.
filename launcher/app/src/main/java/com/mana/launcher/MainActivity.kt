@@ -222,44 +222,33 @@ class MainActivity : androidx.activity.ComponentActivity() {
         val wasCompleted = setupPreferences.getBoolean("setup_completed", false)
         setupStarted = wasStarted || wasCompleted
         if (wasStarted && !wasCompleted) {
-            showOneTapSetupScreen("Возобновлю незавершённую настройку MANA автоматически.")
+            showOneTapSetupScreen("Возобновляю настройку MANA автоматически.")
+            startManaOneTapSetup()
         } else if (wasCompleted) {
-            showEngineUnavailableScreen("Настройка MANA уже выполнена. Подключаю центральный Brain…")
+            showEngineUnavailableScreen("Подключаю MANA Brain…")
         } else {
-            // The owner starts the complete app-level bootstrap with one explicit action.
-            showOneTapSetupScreen("Одна кнопка подготовит все функции MANA, которые поддерживаются этим устройством и обычным Android-приложением.")
+            // First launch is automatic; the owner is never shown a setup dashboard.
+            showOneTapSetupScreen("Первый запуск MANA.")
+            startManaOneTapSetup()
         }
     }
 
     private fun showOneTapSetupScreen(message: String) {
-        val screen = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(28), dp(32), dp(28), dp(32))
-            setBackgroundColor(bg)
+        android.util.Log.i("MANA-Setup", message)
+        val frame = FrameLayout(this).apply { setBackgroundColor(bg) }
+        val avatar = androidx.compose.ui.platform.ComposeView(this).apply {
+            setViewCompositionStrategy(
+                androidx.compose.ui.platform.ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
+            )
+            setContent {
+                ManaAvatarHomeScreen(onAvatarTap = {
+                    if (setupStarted && !setupRunning && !manaEngineBound) attemptEngineConnection()
+                })
+            }
         }
-        screen.addView(label("MANA XZ", 38, textColor, true))
-        screen.addView(label("GENESIS 4.0", 12, accentSoft, true).apply {
-            setPadding(0, dp(6), 0, dp(22))
-        })
-        screen.addView(label("${Build.MANUFACTURER} ${Build.MODEL}  •  ANDROID ${Build.VERSION.RELEASE}  •  API ${Build.VERSION.SDK_INT}", 11, muted, true).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(18))
-        })
-        screen.addView(label(message, 14, textColor, false).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(24))
-        })
-        val launch = action(if (setupRunning) "НАСТРОЙКА MANA…" else if (setupStarted) "ПРОДОЛЖИТЬ УСТАНОВКУ MANA" else "УСТАНОВИТЬ MANA") {
-            startManaOneTapSetup()
-        }.apply {
-            textSize = 15f
-            setTextColor(Color.WHITE)
-            background = rounded(accent, 18)
-            isEnabled = !setupRunning
-        }
-        screen.addView(launch, LinearLayout.LayoutParams(-1, dp(58)))
-        setContentView(screen)
+        frame.addView(avatar, FrameLayout.LayoutParams(-1, -1))
+        rootFrame = frame
+        setContentView(frame)
     }
 
     private fun startManaOneTapSetup() {
