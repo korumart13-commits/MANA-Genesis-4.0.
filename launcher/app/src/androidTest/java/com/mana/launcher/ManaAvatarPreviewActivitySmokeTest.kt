@@ -189,13 +189,35 @@ class ManaAvatarPreviewActivitySmokeTest {
                 val animation = animations.getJSONObject(animationIndex)
                 val samplers = animation.getJSONArray("samplers")
                 val channels = animation.getJSONArray("channels")
+                for (samplerIndex in 0 until samplers.length()) {
+                    val sampler = samplers.getJSONObject(samplerIndex)
+                    val inputIndex = sampler.getInt("input")
+                    val outputIndex = sampler.getInt("output")
+                    val inputAccessor = accessors.getJSONObject(inputIndex)
+                    val outputAccessor = accessors.getJSONObject(outputIndex)
+                    assertEquals("$assetName/$animationIndex sampler $samplerIndex keyframe count mismatch",
+                        inputAccessor.getInt("count"), outputAccessor.getInt("count"))
+                    assertEquals("$assetName/$animationIndex time accessor must be SCALAR",
+                        "SCALAR", inputAccessor.getString("type"))
+                }
                 for (channelIndex in 0 until channels.length()) {
                     val channel = channels.getJSONObject(channelIndex)
                     val samplerIndex = channel.getInt("sampler")
                     assertTrue("$assetName has a channel with an invalid sampler",
                         samplerIndex in 0 until samplers.length())
+                    val target = channel.getJSONObject("target")
                     assertTrue("$assetName has a channel with an invalid target node",
-                        channel.getJSONObject("target").getInt("node") in 0 until nodes.length())
+                        target.getInt("node") in 0 until nodes.length())
+                    val outputIndex = samplers.getJSONObject(samplerIndex).getInt("output")
+                    val expectedType = when (target.getString("path")) {
+                        "rotation" -> "VEC4"
+                        "translation", "scale" -> "VEC3"
+                        else -> null
+                    }
+                    if (expectedType != null) {
+                        assertEquals("$assetName/$animationIndex channel output type mismatch",
+                            expectedType, accessors.getJSONObject(outputIndex).getString("type"))
+                    }
                 }
             }
         }
