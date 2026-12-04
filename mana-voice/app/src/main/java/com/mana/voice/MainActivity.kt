@@ -16,6 +16,7 @@ import android.net.Uri
 import java.io.File
 import java.io.IOException
 import java.util.zip.ZipInputStream
+import java.util.UUID
 
 class MainActivity : Activity() {
  override fun onCreate(savedInstanceState: Bundle?) {
@@ -112,7 +113,7 @@ class MainActivity : Activity() {
        val name=entry.name.substringAfterLast('/').substringAfterLast('\\')
        val ext=name.substringAfterLast('.', "").lowercase()
        if(ext in setOf("png","jpg","jpeg","webp") && count<100) {
-        val out=File(dir,"import_${System.currentTimeMillis()}_${count}.${ext}")
+        val out=File(dir,"import_${UUID.randomUUID()}_${count}.${ext}")
         val temp=File(dir,".${out.name}.tmp")
         try {
          temp.outputStream().use { dest ->
