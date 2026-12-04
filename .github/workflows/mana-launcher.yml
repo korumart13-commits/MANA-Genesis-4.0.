@@ -134,7 +134,7 @@ jobs:
           assert "ДИАГНОСТИКА АВТОМОБИЛЯ" in recovery
           assert "ВОССТАНОВЛЕНИЕ СВЯЗИ" in recovery
           assert "ВОССТАНОВЛЕНИЕ СИСТЕМЫ" in recovery
-          assert "ACTION_BLUETOOTH_SETTINGS" in recovery
+          assert "ACTION_BLUETOOTH_SETTINGS" in Path("launcher/app/src/main/java/com/mana/launcher/ManaVehicleDiagnosticsActivity.kt").read_text()
           assert "ACTION_WIRELESS_SETTINGS" in recovery
           assert "ManaRecoveryHubActivity" in manifest
           assert "initializeFromService(" not in activity
