@@ -13,15 +13,10 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import android.net.Uri
-import androidx.activity.result.contract.ActivityResultContracts
 import java.io.File
 import java.util.zip.ZipInputStream
 
 class MainActivity : Activity() {
- private val importPack = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-  if (uri != null) importStickerZip(uri)
- }
-
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
   val box=LinearLayout(this).apply { orientation=1; setPadding(32,48,32,32); setBackgroundColor(0xFF101114.toInt()) }
@@ -39,13 +34,21 @@ class MainActivity : Activity() {
   })
   box.addView(Button(this).apply {
    text="Импортировать стикерпак (ZIP)"
-   setOnClickListener { importPack.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }
+   setOnClickListener {
+    val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type="*/*"; putExtra(Intent.EXTRA_MIME_TYPES,arrayOf("application/zip","application/x-zip-compressed","application/octet-stream")) }
+    startActivityForResult(intent,42)
+   }
   })
   box.addView(TextView(this).apply {
    text="Добавь ZIP с PNG/JPG/WebP-стикерами. Изображения сохраняются только внутри приложения."
    textSize=13f; setTextColor(0xFFB7BBC3.toInt()); setPadding(0,16,0,0)
   })
   setContentView(box)
+ }
+
+ override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
+  super.onActivityResult(requestCode,resultCode,data)
+  if(requestCode==42 && resultCode==RESULT_OK) data?.data?.let { importStickerZip(it) }
  }
 
  private fun importStickerZip(uri: Uri) {
