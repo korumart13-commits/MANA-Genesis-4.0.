@@ -18,7 +18,7 @@ class ManaAgentPairingActivity : Activity() {
         val data = intent?.data
         val validRequest = callingPackage == "com.mana.agent" &&
             intent?.action == Intent.ACTION_VIEW &&
-            data?.scheme == "mana" && data.host == "agent" && data.path == "/pair"
+            data != null && data.scheme == "mana" && data.host == "agent" && data.path == "/pair"
         if (!validRequest) {
             setResult(RESULT_CANCELED)
             finish()
