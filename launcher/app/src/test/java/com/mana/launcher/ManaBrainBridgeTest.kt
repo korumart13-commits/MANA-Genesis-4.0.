@@ -100,6 +100,45 @@ class ManaBrainBridgeTest {
     }
 
     @Test
+    fun primaryLiteRtProbeUsesOnlyTheLoadedMainRuntime() = runBlocking {
+        var fallbackCalled = false
+        val runtime = object : LocalInferenceRuntime {
+            override fun isReady() = true
+            override fun modelName() = "gemma-4-E2B-it.litertlm"
+            override fun load(modelFile: File, callback: (Result<String>) -> Unit) {
+                callback(Result.failure(UnsupportedOperationException()))
+            }
+            override fun generate(
+                prompt: String,
+                onChunk: (String) -> Unit,
+                callback: (Result<Unit>) -> Unit
+            ): LocalInferenceCancellation {
+                assertTrue(prompt.contains("Ответь"))
+                onChunk("Gemma ")
+                onChunk("4 работает")
+                callback(Result.success(Unit))
+                return LocalInferenceCancellation()
+            }
+            override fun shutdown() = Unit
+        }
+        val fallback = object : InferenceProvider {
+            override val id = "mana-llama-cpp-local"
+            override fun isAvailable() = true
+            override suspend fun generate(prompt: String): String {
+                fallbackCalled = true
+                return "wrong backend"
+            }
+        }
+        val bridge = ManaBrainBridge(runtime, emptyList(), listOf(fallback))
+        try {
+            assertTrue(bridge.probePrimaryLiteRtModel("Ответь одним словом") == "Gemma 4 работает")
+            assertFalse(fallbackCalled)
+        } finally {
+            bridge.shutdown()
+        }
+    }
+
+    @Test
     fun cancellationHandleCancelsOnlyItsOwnInferenceJob() {
         val firstJob = Job()
         val secondJob = Job()
