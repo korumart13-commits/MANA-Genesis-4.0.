@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_description">MANA Agent анализирует интерфейс только после включения службы пользователем. Управление ограничивается разрешёнными приложениям и действиями.</string>
+</resources>
