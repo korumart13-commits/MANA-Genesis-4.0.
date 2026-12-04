@@ -200,6 +200,9 @@ class ManaAgentBridgeServer(context: Context) {
                     latestObservation = ""
                     latestObservationAt = 0L
                 }
+            } else if (observationAllowed) {
+                latestObservation = ""
+                latestObservationAt = 0L
             }
             if (!observationAllowed) {
                 latestObservation = ""
