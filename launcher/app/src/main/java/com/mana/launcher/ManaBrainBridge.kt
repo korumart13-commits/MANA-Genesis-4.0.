@@ -81,7 +81,7 @@ class ManaBrainBridge(
                 )
             }
         }
-        val localCandidates = personaLocalProviders + localProvider
+        val localCandidates = listOf(localProvider) + personaLocalProviders
         val combinedLocalProvider = object : InferenceProvider {
             override val id: String = "mana-local-router"
             override fun isAvailable(): Boolean = localCandidates.any { runCatching { it.isAvailable() }.getOrDefault(false) }
