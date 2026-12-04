@@ -11,6 +11,10 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.abs
+import kotlin.math.sqrt
 
 @RunWith(AndroidJUnit4::class)
 class ManaAvatarAssetSmokeTest {
@@ -47,6 +51,39 @@ class ManaAvatarAssetSmokeTest {
             val decoded = Base64.decode(encoded, Base64.DEFAULT)
             assertEquals("$assetName embedded buffer length mismatch",
                 buffer.getInt("byteLength"), decoded.size)
+
+            val bufferViews = json.getJSONArray("bufferViews")
+            val accessors = json.getJSONArray("accessors")
+            val littleEndian = ByteBuffer.wrap(decoded).order(ByteOrder.LITTLE_ENDIAN)
+            for (animationIndex in 0 until animations.length()) {
+                val animation = animations.getJSONObject(animationIndex)
+                val samplers = animation.getJSONArray("samplers")
+                val channels = animation.getJSONArray("channels")
+                for (channelIndex in 0 until channels.length()) {
+                    val channel = channels.getJSONObject(channelIndex)
+                    val target = channel.getJSONObject("target")
+                    if (target.optString("path") != "rotation") continue
+                    val sampler = samplers.getJSONObject(channel.getInt("sampler"))
+                    val accessor = accessors.getJSONObject(sampler.getInt("output"))
+                    assertEquals("$assetName rotation output must be VEC4", "VEC4",
+                        accessor.getString("type"))
+                    assertEquals("$assetName rotation output must be FLOAT", 5126,
+                        accessor.getInt("componentType"))
+                    val view = bufferViews.getJSONObject(accessor.getInt("bufferView"))
+                    val stride = view.optInt("byteStride", 16)
+                    val start = view.optInt("byteOffset", 0) + accessor.optInt("byteOffset", 0)
+                    for (keyIndex in 0 until accessor.getInt("count")) {
+                        val offset = start + keyIndex * stride
+                        val x = littleEndian.getFloat(offset)
+                        val y = littleEndian.getFloat(offset + 4)
+                        val z = littleEndian.getFloat(offset + 8)
+                        val w = littleEndian.getFloat(offset + 12)
+                        val length = sqrt(x * x + y * y + z * z + w * w)
+                        assertTrue("$assetName has a non-normalized rotation quaternion",
+                            abs(length - 1f) <= 1e-3f)
+                    }
+                }
+            }
 
             val nodes = json.getJSONArray("nodes")
             val headIndex = (0 until nodes.length()).firstOrNull { index ->
