@@ -87,6 +87,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload single installable APK
+        id: apk_artifact
         uses: actions/upload-artifact@v4
         with:
           name: MANA-XZ-single-APK
@@ -96,7 +97,9 @@ jobs:
           compression-level: 0
           retention-days: 30
 
-      - name: Publish direct APK download
+      - name: Publish direct APK download (requires repository release permission)
+        id: publish_release
+        continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
           tag_name: MANA-XZ-v4.0.5-qwen3-${{ github.sha }}
@@ -119,3 +122,14 @@ jobs:
           make_latest: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Report artifact link when release publishing is restricted
+        if: steps.publish_release.outcome == 'failure'
+        shell: bash
+        run: |
+          {
+            echo "## Direct APK release publishing restricted"
+            echo "The repository Actions token could not create a GitHub Release."
+            echo "The signed APK and its SHA-256 file were uploaded as a workflow artifact:"
+            echo "${{ steps.apk_artifact.outputs.artifact-url }}"
+          } >> "$GITHUB_STEP_SUMMARY"
