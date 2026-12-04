@@ -32,6 +32,7 @@ object ManaAvatarState {
     var expressionIndex by mutableIntStateOf(0)
     var manualAnimationName by mutableStateOf<String?>(null)
         private set
+    @Volatile private var activeUtteranceId: String? = null
 
     /** Current glTF clip; manual choices override automatic conversation states. */
     val animationName: String
@@ -54,6 +55,30 @@ object ManaAvatarState {
             else -> "Рядом"
         }
 
+    /** Begin one TTS utterance; older callbacks must not affect a newer utterance. */
+    fun beginUtterance(utteranceId: String) {
+        require(utteranceId.isNotBlank())
+        activeUtteranceId = utteranceId
+        manualAnimationName = null
+        isListening = false
+        isThinking = false
+        isSpeaking = true
+    }
+
+    fun isActiveUtterance(utteranceId: String?): Boolean =
+        utteranceId != null && utteranceId == activeUtteranceId
+
+    /** Returns false for stale callbacks from an utterance already replaced or cancelled. */
+    fun finishUtterance(utteranceId: String?, completedSuccessfully: Boolean): Boolean {
+        if (!isActiveUtterance(utteranceId)) return false
+        activeUtteranceId = null
+        isSpeaking = false
+        isListening = false
+        isThinking = false
+        expressionIndex = 1
+        return true
+    }
+
     /** Play an available full-body demonstration clip from the 3D preview. */
     fun playAnimation(name: String): Boolean {
         if (name !in manualClips) return false
@@ -72,6 +97,7 @@ object ManaAvatarState {
     }
 
     fun beginListening() {
+        activeUtteranceId = null
         manualAnimationName = null
         isSpeaking = false
         isThinking = false
@@ -80,6 +106,7 @@ object ManaAvatarState {
     }
 
     fun beginThinking() {
+        activeUtteranceId = null
         manualAnimationName = null
         isSpeaking = false
         isListening = false
@@ -88,6 +115,7 @@ object ManaAvatarState {
     }
 
     fun responseReady() {
+        activeUtteranceId = null
         manualAnimationName = null
         isListening = false
         isThinking = false
@@ -103,11 +131,13 @@ object ManaAvatarState {
     }
 
     fun finishSpeaking() {
+        activeUtteranceId = null
         isSpeaking = false
         if (!isListening && !isThinking) expressionIndex = 1
     }
 
     fun returnToIdle() {
+        activeUtteranceId = null
         manualAnimationName = null
         isSpeaking = false
         isListening = false
