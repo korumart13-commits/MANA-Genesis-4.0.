@@ -113,7 +113,7 @@ class ManaEngineAndroidRuntime(
         hydra.register(ManaModuleCatalogHydraTool())
         hydra.register(ManaModuleStatusHydraTool(::moduleRuntimeStatus))
         hydra.register(ManaLocalInferenceHydraTool(infer = { prompt ->
-            brain.probePrimaryLiteRtModel(prompt) to true
+            brain.probePrimaryQwen3Model(prompt) to true
         }))
         hydra.register(ManaModuleOpenHydraTool(::openMANAFeatureScreen))
         hydra.register(object : ManaHydraTool {
@@ -216,7 +216,7 @@ class ManaEngineAndroidRuntime(
                 "life.tasks.update" -> "Edit exactly one pending Life Manager task by taskId; only title and/or dueAt may change; exact JSON diff is shown in owner-reviewed plan; PERSONAL data; mutating WRITE action requiring one-time owner approval"
                 "modules.catalog" -> "Read-only catalogue of MANA app screens, entry points and known limitations; input must be empty"
                 "modules.status" -> "Read-only live snapshot of observed Engine state, model metadata, bundled voice/avatar assets and Android permission grants; inference evidence is scoped to the current process; input must be empty"
-                "model.infer" -> "Run one real Gemma 4 E2B LiteRT-LM inference probe through the primary local Engine; no GGUF, loopback or cloud fallback; max 4000 prompt chars and 6000 output chars; resource-intensive EXECUTE requiring one-time owner approval"
+                "model.infer" -> "Run one real Qwen3 1.7B GGUF inference probe through the bundled llama.cpp provider; no cloud fallback; max 4000 prompt chars and 6000 output chars; resource-intensive EXECUTE requiring one-time owner approval"
                 "modules.open" -> "Open one allowlisted MANA screen by exact module id; no arbitrary component or intent; requires one-time owner approval"
                 else -> "Registered MANA capability: $id"
             }
