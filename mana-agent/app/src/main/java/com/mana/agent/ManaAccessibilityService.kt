@@ -87,7 +87,12 @@ class ManaAccessibilityService : AccessibilityService() {
     private fun isSensitivePackage(name: String): Boolean {
         val value = name.lowercase()
         return listOf("bank", "banking", "wallet", "payment", "pay", "password",
-            "authenticator", "bitwarden", "keepass", "1password").any { value.contains(it) }
+            "authenticator", "bitwarden", "keepass", "1password",
+            "revolut", "wise", "paypal", "coinbase", "binance", "metamask",
+            "n26", "monzo", "starling", "hsbc", "barclays", "chase",
+            "wellsfargo", "capitalone", "santander", "nordea", "danske",
+            "mobilepay", "s-pankki", "sber", "tinkoff", "t-bank", "alfabank",
+            "gazprombank", "mirpay").any { value.contains(it) }
     }
 
     override fun onInterrupt() {
