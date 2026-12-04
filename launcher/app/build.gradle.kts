@@ -37,12 +37,12 @@ android {
             aidl.srcDir("../../system/mana/interfaces/src")
             assets.srcDir(layout.buildDirectory.dir("generated/manaVoiceAssets"))
             assets.srcDir(layout.buildDirectory.dir("generated/manaMinecraftAssets"))
+            assets.srcDir(layout.buildDirectory.dir("generated/manaQwenAssets"))
         }
     }
-    androidResources { noCompress += "onnx" }
-    // Build the repository-owned llama.cpp JNI runtime into each APK ABI.
-    // Large GGUF weights ship in the separate MANA-XZ-FULL-ENGINE archive and are
-    // streamed into app-private storage after explicit model-license acceptance.
+    androidResources { noCompress += setOf("onnx", "gguf") }
+    // The pinned Qwen3 GGUF is embedded in the APK and copied to app-private storage on first boot.
+    // No model download or separate archive is required after installation.
     externalNativeBuild {
         cmake {
             path = file("../../os/native/llama-jni/CMakeLists.txt")
@@ -163,3 +163,58 @@ val prepareManaMinecraftPack by tasks.registering {
     }
 }
 tasks.named("preBuild").configure { dependsOn(prepareManaMinecraftPack) }
+
+/**
+ * Downloads the exact pinned Qwen3 1.7B Q4_K_M model during CI/build and embeds it
+ * in the APK. The application never fetches model weights from the network.
+ */
+val prepareManaOfflineQwen by tasks.registering {
+    val modelName = "Qwen_Qwen3-1.7B-Q4_K_M.gguf"
+    val modelUrl = "https://huggingface.co/bartowski/Qwen_Qwen3-1.7B-GGUF/resolve/main/Qwen_Qwen3-1.7B-Q4_K_M.gguf"
+    val expectedSha256 = "72c5c3cb38fa32d5256e2fe30d03e7a64c6c79e668ad84057e3bd66e250b24fb"
+    val downloadedModel = layout.buildDirectory.file("downloads/$modelName")
+    val generatedAssets = layout.buildDirectory.dir("generated/manaQwenAssets")
+    outputs.dir(generatedAssets)
+    doLast {
+        val model = downloadedModel.get().asFile
+        model.parentFile.mkdirs()
+        fun sha256(file: File): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(1024 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                }
+            }
+            return digest.digest().joinToString("") { "%02x".format(it) }
+        }
+        if (!model.isFile || sha256(model) != expectedSha256) {
+            model.delete()
+            val connection = URL(modelUrl).openConnection() as java.net.HttpURLConnection
+            connection.connectTimeout = 30_000
+            connection.readTimeout = 180_000
+            connection.instanceFollowRedirects = true
+            connection.setRequestProperty("Accept-Encoding", "identity")
+            connection.setRequestProperty("User-Agent", "MANA-XZ-Offline-Build/4.0")
+            try {
+                check(connection.responseCode == 200) { "Qwen3 model host returned HTTP ${connection.responseCode}" }
+                check(connection.url.protocol == "https") { "Qwen3 model redirected away from HTTPS" }
+                connection.inputStream.use { input -> model.outputStream().buffered().use { output -> input.copyTo(output, 1024 * 1024) } }
+            } finally {
+                connection.disconnect()
+            }
+        }
+        check(model.length() in 1_000_000_000L..1_500_000_000L) {
+            "Pinned Qwen3 model has an unexpected size: ${model.length()} bytes"
+        }
+        check(sha256(model) == expectedSha256) { "Pinned Qwen3 model SHA-256 mismatch" }
+        val destination = generatedAssets.get().dir("mana/models").get().asFile
+        destination.mkdirs()
+        model.copyTo(File(destination, modelName), overwrite = true)
+        println("Embedded verified Qwen3 model: ${model.length()} bytes")
+    }
+}
+tasks.named("preBuild").configure { dependsOn(prepareManaOfflineQwen) }
+
