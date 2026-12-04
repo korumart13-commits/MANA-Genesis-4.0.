@@ -32,6 +32,40 @@ class ManaGgufModelStore(context: Context) {
         val modelId: String = LEGACY_ACTIVE_MODEL_ID
     )
 
+    /**
+     * Installs the Qwen3 model embedded in the signed APK. This is a local asset copy,
+     * not a network download. The model is activated only after exact SHA-256 verification.
+     */
+    fun installBundledQwen3(): ActiveModel {
+        val existing = modelById(QWEN3_MODEL_ID)
+        if (existing != null && ModelArtifactIntegrity.matches(
+                existing.file, existing.bytes, RECOMMENDED_MODEL_SHA256, modelDirectory
+            )
+        ) {
+            return activateModel(QWEN3_MODEL_ID)
+        }
+
+        appContext.assets.openFd(BUNDLED_QWEN3_ASSET).use { descriptor ->
+            val expectedBytes = descriptor.length
+            require(expectedBytes in MIN_RECOMMENDED_MODEL_BYTES..MAX_RECOMMENDED_MODEL_BYTES) {
+                "Bundled Qwen3 asset has an unexpected size: $expectedBytes bytes."
+            }
+            val artifact = ManaModelArtifact(
+                id = QWEN3_MODEL_ID,
+                fileName = "mana-${RECOMMENDED_MODEL_SHA256.take(16)}.gguf",
+                expectedBytes = expectedBytes,
+                expectedSha256 = RECOMMENDED_MODEL_SHA256,
+                licenseId = "Apache-2.0",
+                licenseAccepted = true,
+                maxBytes = MAX_RECOMMENDED_MODEL_BYTES
+            )
+            manager.install(artifact, appContext.assets.open(BUNDLED_QWEN3_ASSET))
+        }
+        activateModel(QWEN3_MODEL_ID)
+        return verifyActiveModel()
+            ?: error("Bundled Qwen3 was copied but failed final SHA-256 verification.")
+    }
+
     fun importFromUri(uri: Uri, licenseId: String, ownerAcceptedLicense: Boolean): ActiveModel {
         require(ownerAcceptedLicense) { "Owner license confirmation is required." }
         require(licenseId.matches(LICENSE_ID_PATTERN)) {
@@ -460,6 +494,7 @@ class ManaGgufModelStore(context: Context) {
         private const val LEGACY_ACTIVE_MODEL_ID = "mana-gguf-active"
         const val RECOMMENDED_MODEL_SHA256 =
             "72c5c3cb38fa32d5256e2fe30d03e7a64c6c79e668ad84057e3bd66e250b24fb"
+        const val BUNDLED_QWEN3_ASSET = "mana/models/Qwen_Qwen3-1.7B-Q4_K_M.gguf"
         const val GEMMA3_MODEL_SHA256 =
             "8ccc5cd1f1b3602548715ae25a66ed73fd5dc68a210412eea643eb20eb75a135"
         const val GEMMA3_LICENSE_ID = "Gemma-Terms-2026-04-01"
