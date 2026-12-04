@@ -88,14 +88,28 @@ class ManaAvatarPreviewActivitySmokeTest {
                 childNames("mana_torso_rig").containsAll(
                     setOf("mana_head_rig", "mana_shoulder_left", "mana_shoulder_right", "mana_hip_left", "mana_hip_right")
                 ))
-            assertTrue("$assetName left arm must be connected shoulder -> elbow -> wrist",
+            assertTrue("$assetName left arm must be a connected shoulder -> upper arm -> elbow -> forearm/wrist chain",
                 childNames("mana_shoulder_left").contains("mana_upper_arm_left") &&
-                    childNames("mana_shoulder_left").contains("mana_elbow_left") &&
-                    childNames("mana_elbow_left").contains("mana_wrist_left"))
-            assertTrue("$assetName right arm must be connected shoulder -> elbow -> wrist",
+                    childNames("mana_upper_arm_left").contains("mana_elbow_left") &&
+                    childNames("mana_elbow_left").containsAll(setOf("mana_forearm_left", "mana_wrist_left")) &&
+                    childNames("mana_wrist_left").contains("mana_hand_left"))
+            assertTrue("$assetName right arm must be a connected shoulder -> upper arm -> elbow -> forearm/wrist chain",
                 childNames("mana_shoulder_right").contains("mana_upper_arm_right") &&
-                    childNames("mana_shoulder_right").contains("mana_elbow_right") &&
-                    childNames("mana_elbow_right").contains("mana_wrist_right"))
+                    childNames("mana_upper_arm_right").contains("mana_elbow_right") &&
+                    childNames("mana_elbow_right").containsAll(setOf("mana_forearm_right", "mana_wrist_right")) &&
+                    childNames("mana_wrist_right").contains("mana_hand_right"))
+            assertTrue("$assetName left leg must be a connected hip -> leg -> knee -> shin -> ankle chain",
+                childNames("mana_hip_left").contains("mana_leg_left") &&
+                    childNames("mana_leg_left").contains("mana_knee_left") &&
+                    childNames("mana_knee_left").contains("mana_shin_left") &&
+                    childNames("mana_shin_left").contains("mana_ankle_left") &&
+                    childNames("mana_ankle_left").containsAll(setOf("mana_boot_left", "mana_boot_cuff_left")))
+            assertTrue("$assetName right leg must be a connected hip -> leg -> knee -> shin -> ankle chain",
+                childNames("mana_hip_right").contains("mana_leg_right") &&
+                    childNames("mana_leg_right").contains("mana_knee_right") &&
+                    childNames("mana_knee_right").contains("mana_shin_right") &&
+                    childNames("mana_shin_right").contains("mana_ankle_right") &&
+                    childNames("mana_ankle_right").containsAll(setOf("mana_boot_right", "mana_boot_cuff_right")))
 
             val meshes = document.getJSONArray("meshes")
             assertTrue("$assetName lost body/hair/face meshes", meshes.length() >= 20)
