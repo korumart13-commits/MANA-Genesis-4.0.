@@ -23,6 +23,10 @@ class ManaAccessibilityService : AccessibilityService() {
         val source = event.source
         passwordFieldFocused = source?.isPassword == true
         ObservationStore.updatePackage(packageName)
+        if (!AgentPrefs.observationEnabled(this)) {
+            ObservationStore.clearText()
+            return
+        }
         if (packageName !in AgentPrefs.allowedPackages(this) || isSensitivePackage(packageName)) return
         if (passwordFieldFocused) return
         val root = rootInActiveWindow ?: return
