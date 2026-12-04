@@ -103,13 +103,16 @@ for workflow_path in (
     )
 
 for required in (
-    '"УСТАНОВИТЬ MANA"',
-    '"ПРОДОЛЖИТЬ УСТАНОВКУ MANA"',
     "ManaOneTapSetupCoordinator(applicationContext).run()",
     "initializeUiAfterEngineConnected()",
     "startManaOneTapSetup()",
+    "ManaAvatarHomeScreen(onAvatarTap",
 ):
-    assert required in activity, f"Installer UI/flow missing: {required}"
+    assert required in activity, f"Automatic setup/avatar flow missing: {required}"
+on_create = activity[activity.index("override fun onCreate"):activity.index("private fun showOneTapSetupScreen")]
+assert "startManaOneTapSetup()" in on_create, "First-run setup must begin automatically"
+assert '"УСТАНОВИТЬ MANA"' not in activity
+assert '"ПРОДОЛЖИТЬ УСТАНОВКУ MANA"' not in activity
 
 assert "DownloadManager" not in activity, "Legacy automatic model-download flow must stay out of base setup"
 
