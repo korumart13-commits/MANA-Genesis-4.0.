@@ -194,11 +194,10 @@ for wallpaper_source in (wallpaper_studio, wallpaper_worker):
 assert "PeriodicWorkRequestBuilder<ManaWallpaperWorker>" in wallpaper_studio
 assert "coerceIn(15, 180)" in wallpaper_studio
 assert "coerceIn(15, 180)" in wallpaper_worker
-# The base MANA Engine must never launch a Gemma license/download flow on first run.
-assert "УСТАНОВИТЬ GEMMA 4 E2B · 2,59 ГБ" in activity
-assert "downloadRecommendedGemma4" in activity
-assert "importFullEngineBundle(" in activity
-assert "verifyLoadedGemma4" in activity
+# The launcher no longer exposes any network model download or Gemma installation action.
+assert "downloadRecommendedGemma4" not in activity
+assert "verifyLoadedGemma4" not in activity
+assert "chooseFullEngineBundle" not in activity
 assert "downloadOfficialModel()" not in activity[activity.index("override fun onCreate"):activity.index("override fun onNewIntent")]
 assert "MANA Engine Core готов" in (root / "launcher/app/src/main/java/com/mana/launcher/ManaEngineProcessOwner.kt").read_text()
 assert "DolphinLocalProvider" in (root / "launcher/app/src/main/java/com/mana/launcher/ManaEngineProcessOwner.kt").read_text()
