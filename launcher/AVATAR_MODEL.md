@@ -5,7 +5,9 @@
 The original MANA character is stored as embedded-buffer glTF 2.0 assets under
 launcher/app/src/main/assets/. Six variants preserve the same 49 named body/face/hair
 parts and stable character identity: base, casual and evening outfits, each with and
-without the accessory. The Godot project contains byte-identical copies under
+without the accessory. Each model is one connected transform hierarchy rooted at
+upper_body (22 body/limb children); the head owns 26 face/hair children. The default scene
+has one root and every node is reachable exactly once. The Godot project contains byte-identical copies under
 game/mana-xz-world/assets/characters. The 26 face and hair parts are parented under the
 animated head node; their local transforms and facial animation keys are recalculated so
 eyes, mouth, ears and hair follow head turns without moving the neutral bind pose.
@@ -83,9 +85,11 @@ capabilities. It cannot perform arbitrary real-world actions just by animating. 
 only invoke phone features exposed through Android APIs, installed apps and granted
 permissions; consequential actions still require the appropriate user confirmation.
 
-The model remains a stylized articulated node model, not yet a production weighted
-skeletal rig with skinning, inverse kinematics, detailed hair strands or clothing physics.
-The new clips animate independent mesh-part transforms; they do not have physical joint
+The model is a stylized articulated node-transform hierarchy, not yet a production
+weighted skeletal rig with skinning, inverse kinematics, detailed hair strands or clothing
+physics. The upper_body root carries torso movement through the connected body tree and
+the head carries its facial/hair hierarchy. Limb clips still animate rigid mesh-part
+transforms rather than deforming a weighted skeleton, so they do not have physical joint
 constraints. Speaking is a general mouth loop selected during TTS, not phoneme-level
 viseme/lip synchronisation. Walk and Run are in-place cycles; the Godot parent node moves
 between waypoints separately. Sit is a stylized pose transition rather than a physically
