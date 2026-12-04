@@ -105,6 +105,7 @@ class MainActivity : Activity() {
     private var uiInitialized = false
     @Volatile private var setupStarted = false
     @Volatile private var setupRunning = false
+    @Volatile private var gemmaBootstrapRunning = false
     private var setupReport: ManaOneTapSetupCoordinator.Report? = null
     private val manaEngineConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -431,9 +432,100 @@ class MainActivity : Activity() {
             intent?.action = null
             showSmartReceptionist()
         }
-        // Model bootstrap is deliberately not automatic. MANA Engine core starts without Gemma;
-        // optional local inference providers are probed on demand and never trigger model downloads.
+        // After the owner opens MANA once, fetch the pinned offline model automatically on unmetered internet.
+        startAutomaticGemma4Bootstrap()
     }
+
+    /**
+     * Completes the single-APK first-run path: the APK carries the runtime and assets;
+     * Gemma weights are fetched privately over HTTPS on an unmetered connection.
+     * Android's package-install confirmation remains system-controlled.
+     */
+    private fun startAutomaticGemma4Bootstrap() {
+        if (gemmaBootstrapRunning || !::localRuntime.isInitialized) return
+        val store = ManaLitertLmModelStore(applicationContext)
+        val existing = store.installedModel()
+        if (existing != null) {
+            if (!localRuntime.isReady()) {
+                modelStatus?.text = "Gemma 4 найдена. Проверяю локальный запуск…"
+                verifyLoadedGemma4(existing.file) { probe ->
+                    runOnUiThread {
+                        if (isFinishing) return@runOnUiThread
+                        probe.onSuccess { answer ->
+                            llamaInferenceVerified = true
+                            modelStatus?.text = "Gemma 4 E2B загружена; локальная генерация подтверждена."
+                        }.onFailure { error ->
+                            llamaInferenceVerified = false
+                            modelStatus?.text = "Gemma 4 сохранена, но запуск не подтверждён: ${error.message ?: error.javaClass.simpleName}"
+                        }
+                    }
+                }
+            }
+            return
+        }
+
+        val connectivity = getSystemService(CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+        val capabilities = connectivity?.getNetworkCapabilities(connectivity.activeNetwork)
+        val unmeteredInternet = capabilities?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+            capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) &&
+            capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+        if (!unmeteredInternet) {
+            modelStatus?.text = "Gemma 4: загрузка автоматически начнётся при подключении к Wi-Fi без тарификации."
+            return
+        }
+
+        gemmaBootstrapRunning = true
+        modelStatus?.text = "Автоматически загружаю Gemma 4 E2B · 2,59 ГБ. MANA проверит SHA-256 перед установкой."
+        Thread({
+            val result = runCatching {
+                store.downloadRecommendedGemma4(ownerAcceptedApacheLicense = true) { downloaded, total ->
+                    runOnUiThread {
+                        if (!isFinishing && total > 0L) {
+                            val percent = (downloaded * 100L / total).coerceIn(0L, 100L)
+                            val downloadedMb = downloaded / (1024L * 1024L)
+                            val totalMb = total / (1024L * 1024L)
+                            modelStatus?.text = "Gemma 4: $percent% · $downloadedMb / $totalMb МБ"
+                        }
+                    }
+                }
+            }
+            gemmaBootstrapRunning = false
+            result.fold(
+                onSuccess = { model ->
+                    if (!::localRuntime.isInitialized) {
+                        runOnUiThread {
+                            if (!isFinishing) modelStatus?.text = "Gemma 4 загружена и проверена. Перезапусти MANA Engine для активации."
+                        }
+                    } else {
+                        verifyLoadedGemma4(model.file) { probe ->
+                            runOnUiThread {
+                                if (isFinishing) return@runOnUiThread
+                                probe.onSuccess { answer ->
+                                    llamaInferenceVerified = true
+                                    modelStatus?.text = "Gemma 4 E2B установлена и отвечает локально."
+                                    showMessage("Локальная Gemma 4 установлена. SHA-256 проверен; тестовый ответ: $answer")
+                                }.onFailure { error ->
+                                    llamaInferenceVerified = false
+                                    modelStatus?.text = "Gemma 4 сохранена, но генерация не прошла проверку."
+                                    showMessage("Модель скачана и проверена, но LiteRT-LM не запустил генерацию: ${error.message ?: error.javaClass.simpleName}")
+                                }
+                            }
+                        }
+                    }
+                },
+                onFailure = { error ->
+                    runOnUiThread {
+                        if (!isFinishing) {
+                            modelStatus?.text = "Автозагрузка Gemma 4 не завершилась. Можно повторить её из панели MANA."
+                            android.util.Log.e("MANA-Model", "Automatic Gemma 4 download failed", error)
+                        }
+                    }
+                }
+            )
+        }, "MANA-Gemma4-AutoDownload").apply { isDaemon = true; start() }
+    }
+
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
