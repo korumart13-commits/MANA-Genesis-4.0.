@@ -28,6 +28,7 @@ class MainActivity : Activity() {
     private lateinit var endpointField: EditText
     private lateinit var tokenField: EditText
     private lateinit var allowlistField: EditText
+    private lateinit var observationSwitch: Switch
     private lateinit var statusView: TextView
     private lateinit var observationView: TextView
     private lateinit var logView: TextView
@@ -122,6 +123,28 @@ class MainActivity : Activity() {
             AgentLog.add(this, "Список разрешённых приложений обновлён.")
             refreshLocalState()
         })
+        observationSwitch = Switch(this).apply {
+            text = "Разрешить MANA наблюдать за экраном"
+            setTextColor(Color.WHITE)
+            textSize = 15f
+            isChecked = AgentPrefs.observationEnabled(this@MainActivity)
+            setOnCheckedChangeListener { _, checked ->
+                if (checked && AgentPrefs.allowedPackages(this@MainActivity).isEmpty()) {
+                    isChecked = false
+                    statusView.text = "Сначала укажите приложения, которые MANA может наблюдать."
+                    statusView.setTextColor(warning)
+                } else {
+                    AgentPrefs.setObservationEnabled(this@MainActivity, checked)
+                    if (!checked) {
+                        ObservationStore.clear()
+                        stopService(Intent(this@MainActivity, ScreenCaptureService::class.java))
+                    }
+                    AgentLog.add(this@MainActivity, if (checked) "Наблюдение разрешено пользователем." else "Наблюдение полностью остановлено пользователем.")
+                    refreshLocalState()
+                }
+            }
+        }
+        root.addView(observationSwitch)
         root.addView(button("Включить службу чтения интерфейса") {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         })
@@ -130,15 +153,21 @@ class MainActivity : Activity() {
             if (AgentPrefs.allowedPackages(this).isEmpty()) {
                 statusView.text = "Сначала укажите хотя бы один пакет приложения."
                 statusView.setTextColor(warning)
+            } else if (!AgentPrefs.observationEnabled(this)) {
+                statusView.text = "Сначала включите переключатель «Разрешить MANA наблюдать за экраном»."
+                statusView.setTextColor(warning)
             } else {
                 val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 @Suppress("DEPRECATION")
                 startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_CAPTURE)
             }
         })
-        root.addView(button("Остановить наблюдение экрана") {
+        root.addView(button("Полностью остановить наблюдение") {
+            AgentPrefs.setObservationEnabled(this, false)
+            observationSwitch.isChecked = false
+            ObservationStore.clear()
             stopService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_STOP))
-            AgentLog.add(this, "Запрошена остановка наблюдения экрана.")
+            AgentLog.add(this, "Наблюдение и захват экрана полностью остановлены.")
             refreshLocalState()
         })
 
@@ -148,6 +177,7 @@ class MainActivity : Activity() {
             isChecked = AgentPrefs.shareObservations(this@MainActivity)
             setOnCheckedChangeListener { _, checked ->
                 AgentPrefs.setShareObservations(this@MainActivity, checked)
+                if (!checked) ObservationStore.clearText()
                 AgentLog.add(this@MainActivity, if (checked) "Передача OCR Brain разрешена." else "Передача OCR Brain отключена.")
             }
         }
