@@ -110,8 +110,10 @@ jobs:
           assert "if (serviceOwners == 0) shutdownResourcesLocked()" in owner
           assert "fun ensureSavedModelLoaded(" in owner
           assert "ManaEngineProcessOwner.ensureSavedModelLoaded(this)" in bridge
-          assert "MANA-Local-Provider-Probe" in owner
-          assert "Gemma 4 E2B LiteRT-LM" in owner
+          assert "MANA-Qwen3-FirstBoot" in owner
+          assert "installBundledQwen3()" in owner
+          assert "Qwen3 1.7B Q4_K_M installed" in owner
+          assert "Gemma 4 E2B LiteRT-LM" not in owner
           assert "DolphinLocalProvider" in owner
           assert "MANA-Model-Bootstrap" not in owner
           assert "Локальная модель ещё не установлена" not in owner
