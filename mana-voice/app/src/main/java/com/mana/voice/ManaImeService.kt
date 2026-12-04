@@ -96,8 +96,8 @@ class ManaImeService : InputMethodService() {
     private fun desiredKeyboardHeightPx(): Int {
         val dm = resources.displayMetrics
         val screenDp = dm.heightPixels / dm.density
-        // Reduce the existing comfortable keyboard height by about 5 mm (≈19 dp).
-        val targetDp = (screenDp * 0.5f - 38f).coerceIn(280f, 370f)
+        // Keep the keyboard clear of the gesture/navigation area; shorten it slightly.
+        val targetDp = (screenDp * 0.5f - 48f).coerceIn(270f, 360f)
         return (targetDp * dm.density).toInt()
     }
 
@@ -199,11 +199,13 @@ class ManaImeService : InputMethodService() {
             val area = Rect(0, dp(42f).toInt(), w.toInt(), h.toInt())
             // Keep the character artwork as a subtle background, but make the
             // keyboard surface itself unmistakably deep navy (never pale/white).
-            p.alpha = 48
+            // Strongly suppress the light artwork underneath the keycaps.
+            // The supplied reference has a dark navy keyboard, not a pale translucent one.
+            p.alpha = 18
             c.drawBitmap(wallpaper, null, area, p)
             p.alpha = 255
             p.shader = LinearGradient(0f, area.top.toFloat(), 0f, area.bottom.toFloat(),
-                Color.argb(205, 1, 8, 25), Color.argb(226, 1, 6, 20), Shader.TileMode.CLAMP)
+                Color.argb(246, 1, 8, 25), Color.argb(250, 1, 6, 20), Shader.TileMode.CLAMP)
             c.drawRect(area, p)
             p.shader = null
             val cx = w * .5f
@@ -358,8 +360,9 @@ class ManaImeService : InputMethodService() {
         }
 
         private fun drawBottomBar(c: Canvas, w: Float, h: Float) {
-            val y = h - dp(48f)
-            val hh = dp(42f)
+            // Lift the bottom action row so it remains fully visible above system navigation.
+            val y = h - dp(57f)
+            val hh = dp(40f)
             val gap = dp(4f)
             val side = dp(5f)
             val weights = listOf(.9f, .8f, .8f, 2.7f, 1.15f, .9f)
