@@ -112,8 +112,8 @@ class MainActivity : Activity() {
        val name=entry.name.substringAfterLast('/').substringAfterLast('\\')
        val ext=name.substringAfterLast('.', "").lowercase()
        if(ext in setOf("png","jpg","jpeg","webp") && count<100) {
-        val out=File(dir,"import_\${System.currentTimeMillis()}_\${count}.\${ext}")
-        val temp=File(dir,".\${out.name}.tmp")
+        val out=File(dir,"import_${System.currentTimeMillis()}_${count}.${ext}")
+        val temp=File(dir,".${out.name}.tmp")
         try {
          temp.outputStream().use { dest ->
           val buffer=ByteArray(8192)
@@ -138,7 +138,7 @@ class MainActivity : Activity() {
    Toast.makeText(this,"Импортировано изображений: $count",Toast.LENGTH_LONG).show()
   } catch(e: Exception) {
    created.forEach { it.delete() }
-   Toast.makeText(this,"Ошибка импорта: \${e.message ?: "неверный ZIP"}",Toast.LENGTH_LONG).show()
+   Toast.makeText(this,"Ошибка импорта: ${e.message ?: "неверный ZIP"}",Toast.LENGTH_LONG).show()
   }
  }
 
