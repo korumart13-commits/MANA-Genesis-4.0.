@@ -1,17 +1,19 @@
 package com.mana.launcher
 
 import android.content.Intent
+import android.util.Base64
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.json.JSONObject
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class ManaAvatarPreviewActivitySmokeTest {
-    @Test fun allWardrobeAssetsArePackagedWithFullBodyNodesAndExpressionClips() {
+    @Test fun allWardrobeAssetsContainTheArticulatedFullBodyRigAndAnimationTracks() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val assets = listOf(
@@ -23,6 +25,21 @@ class ManaAvatarPreviewActivitySmokeTest {
             "mana_avatar_genesis_evening_no_accessory.gltf"
         )
         val expectedClips = setOf("Idle", "Speaking", "Happy", "Playful")
+        val requiredRigNodes = setOf(
+            "mana_rig_root", "mana_torso_rig", "mana_head_rig",
+            "mana_shoulder_left", "mana_shoulder_right",
+            "mana_elbow_left", "mana_elbow_right",
+            "mana_wrist_left", "mana_wrist_right",
+            "mana_hip_left", "mana_hip_right",
+            "mana_knee_left", "mana_knee_right",
+            "mana_ankle_left", "mana_ankle_right"
+        )
+        val expectedAnimationTargets = mapOf(
+            "Idle" to setOf("mana_torso_rig", "mana_shoulder_left", "mana_shoulder_right", "mana_hip_left", "mana_hip_right"),
+            "Speaking" to setOf("mana_shoulder_left", "mana_shoulder_right", "mana_elbow_left", "mana_elbow_right"),
+            "Happy" to setOf("mana_torso_rig", "mana_shoulder_left", "mana_shoulder_right", "mana_elbow_left", "mana_elbow_right"),
+            "Playful" to setOf("mana_head_rig", "mana_shoulder_right", "mana_wrist_right")
+        )
 
         assets.forEach { assetName ->
             val document = context.assets.open(assetName).bufferedReader().use {
@@ -30,14 +47,87 @@ class ManaAvatarPreviewActivitySmokeTest {
             }
             assertEquals("$assetName must use glTF 2.0", "2.0",
                 document.getJSONObject("asset").getString("version"))
-            assertTrue("$assetName must contain a full-body node hierarchy",
-                document.getJSONArray("nodes").length() >= 30)
+
+            val nodes = document.getJSONArray("nodes")
+            assertEquals("$assetName must include original model plus articulated joints", 78, nodes.length())
+            val nodeIndices = (0 until nodes.length()).associate { index ->
+                nodes.getJSONObject(index).getString("name") to index
+            }
+            requiredRigNodes.forEach { name ->
+                assertNotNull("$assetName is missing rig node $name", nodeIndices[name])
+            }
+
+            fun childNames(parentName: String): Set<String> {
+                val parent = nodes.getJSONObject(nodeIndices.getValue(parentName))
+                val childIndices = parent.optJSONArray("children") ?: return emptySet()
+                return (0 until childIndices.length()).map { child ->
+                    nodes.getJSONObject(childIndices.getInt(child)).getString("name")
+                }.toSet()
+            }
+            val sceneRoots = document.getJSONArray("scenes").getJSONObject(0).getJSONArray("nodes")
+            assertEquals("$assetName must expose one rig root in the active scene",
+                setOf("mana_rig_root"),
+                (0 until sceneRoots.length()).map { index ->
+                    nodes.getJSONObject(sceneRoots.getInt(index)).getString("name")
+                }.toSet())
+            assertTrue("$assetName torso must parent the head, shoulders and hips",
+                childNames("mana_torso_rig").containsAll(
+                    setOf("mana_head_rig", "mana_shoulder_left", "mana_shoulder_right", "mana_hip_left", "mana_hip_right")
+                ))
+            assertTrue("$assetName left arm must be connected shoulder -> elbow -> wrist",
+                childNames("mana_shoulder_left").contains("mana_upper_arm_left") &&
+                    childNames("mana_shoulder_left").contains("mana_elbow_left") &&
+                    childNames("mana_elbow_left").contains("mana_wrist_left"))
+            assertTrue("$assetName right arm must be connected shoulder -> elbow -> wrist",
+                childNames("mana_shoulder_right").contains("mana_upper_arm_right") &&
+                    childNames("mana_shoulder_right").contains("mana_elbow_right") &&
+                    childNames("mana_elbow_right").contains("mana_wrist_right"))
+
+            val meshes = document.getJSONArray("meshes")
+            assertTrue("$assetName lost body/hair/face meshes", meshes.length() >= 20)
+            val meshNames = (0 until meshes.length()).map { meshes.getJSONObject(it).getString("name") }.toSet()
+            assertTrue("$assetName lost sculpted hair or face geometry",
+                meshNames.containsAll(setOf(
+                    "MANA_Sculpted_BackHair", "MANA_Sculpted_LeftSideLock",
+                    "MANA_Sculpted_RightSideLock", "MANA_Sculpted_HairCap",
+                    "MANA_Sculpted_LeftFringe", "MANA_Sculpted_CenterFringe",
+                    "MANA_Sculpted_RightFringe", "MANA_Sculpted_Face"
+                )))
+            assertTrue("$assetName must retain its PBR materials", document.getJSONArray("materials").length() >= 12)
+
             val animations = document.getJSONArray("animations")
-            val names = (0 until animations.length()).map { index ->
-                animations.getJSONObject(index).getString("name")
-            }.toSet()
-            assertTrue("$assetName is missing avatar animation clips: ${expectedClips - names}",
-                names.containsAll(expectedClips))
+            val namedAnimations = (0 until animations.length()).associate { index ->
+                val animation = animations.getJSONObject(index)
+                animation.getString("name") to animation
+            }
+            assertTrue("$assetName is missing animation clips: \${expectedClips - namedAnimations.keys}",
+                namedAnimations.keys.containsAll(expectedClips))
+            expectedClips.forEach { clip ->
+                val animation = namedAnimations.getValue(clip)
+                val channels = animation.getJSONArray("channels")
+                assertTrue("$assetName/$clip must animate multiple body parts", channels.length() >= 6)
+                val targets = (0 until channels.length()).map { channelIndex ->
+                    val target = channels.getJSONObject(channelIndex).getJSONObject("target")
+                    nodes.getJSONObject(target.getInt("node")).getString("name")
+                }.toSet()
+                assertTrue("$assetName/$clip is missing body animation tracks: \${expectedAnimationTargets.getValue(clip) - targets}",
+                    targets.containsAll(expectedAnimationTargets.getValue(clip)))
+            }
+
+            val extras = document.getJSONObject("asset").getJSONObject("extras")
+            assertEquals("$assetName must declare the transform-driven articulation contract",
+                "hierarchical-transform-v1", extras.getString("manaAvatarRig"))
+            assertEquals("$assetName must not claim weighted skin deformation",
+                "not-weighted", extras.getString("manaSkinning"))
+
+            val buffers = document.getJSONArray("buffers")
+            for (bufferIndex in 0 until buffers.length()) {
+                val buffer = buffers.getJSONObject(bufferIndex)
+                val encoded = buffer.getString("uri").substringAfter("base64,")
+                val decoded = Base64.decode(encoded, Base64.DEFAULT)
+                assertEquals("$assetName buffer $bufferIndex byteLength mismatch",
+                    buffer.getInt("byteLength"), decoded.size)
+            }
         }
     }
 
