@@ -86,7 +86,7 @@ class ManaFloatingAvatarService : LifecycleService() {
                 val isSpeaking = ManaAvatarState.isSpeaking
                 val expression = ManaAvatarState.expressionIndex
                 val avatarAsset = selectedAvatarAsset
-                val animationName = when { isSpeaking -> "Speaking"; expression == 1 -> "Happy"; expression == 2 -> "Playful"; else -> "Idle" }
+                val animationName = when { isSpeaking || expression == 3 -> "Speaking"; expression == 1 -> "Happy"; expression == 2 -> "Playful"; else -> "Idle" }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
