@@ -1761,7 +1761,7 @@ class MainActivity : Activity() {
         ManaAvatar3DView.isSpeaking = true
         ManaAvatarState.beginSpeaking()
         val result = textToSpeech?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "mana-response-${System.nanoTime()}")
-        if (result == TextToSpeech.ERROR) {
+        if (result == null || result == TextToSpeech.ERROR) {
             ManaAvatar3DView.isSpeaking = false
             ManaAvatarState.responseReady()
         }
@@ -1847,6 +1847,7 @@ class MainActivity : Activity() {
         } catch (error: Exception) {
             speechRecognizer?.destroy()
             speechRecognizer = null
+            ManaAvatarState.returnToIdle()
             showMessage("Не удалось запустить офлайн-распознавание: ${error.message}")
         }
     }
@@ -1855,7 +1856,10 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == audioPermissionRequestCode) {
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startVoiceInput()
-            else showMessage("Доступ к микрофону не предоставлен.")
+            else {
+                ManaAvatarState.returnToIdle()
+                showMessage("Доступ к микрофону не предоставлен.")
+            }
         }
         if (requestCode == contactsPermissionRequestCode) {
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
