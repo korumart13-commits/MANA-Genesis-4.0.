@@ -124,10 +124,13 @@ class ManaImeService : InputMethodService() {
             "❤️","🔥","👍","👎","🎉","✨",
             "🐱","🐶","🌸","💙","🙏","👏"
         )
-        // Temporary Unicode sticker previews; actual transparent MANA PNG assets
-        // still need to be packaged before image stickers can be sent to apps.
-        private val stickerTiles = listOf("🥰","😂","😭","😈","😴","😘")
-        private fun stickerFiles(): List<File> = File(filesDir, "stickers").listFiles()?.filter { it.isFile && it.extension.lowercase() in setOf("png","jpg","jpeg","webp") }?.sortedByDescending { it.lastModified() } ?: emptyList()
+        // User-imported sticker files are retained privately between app launches.
+        private fun stickerFiles(): List<File> = File(filesDir, "stickers")
+            .listFiles()?.filter { it.isFile && it.extension.lowercase() in setOf("png","jpg","jpeg","webp") }
+            ?.sortedBy { it.name.lowercase() } ?: emptyList()
+        private var stickerPage = 0
+        private var stickerTouchStartX = 0f
+        private var stickerTouchStartY = 0f
         private var english = false
         private var shifted = false
         private var symbols = false
@@ -311,43 +314,55 @@ class ManaImeService : InputMethodService() {
         }
 
         private fun drawStickerPanel(c: Canvas, w: Float) {
-            drawText(c, "СТИКЕРПАК MANA", w * .5f, dp(52f), 10f, silver)
-            val packs = listOf("MANA • ЭМОЦИИ", "MANA • РЕАКЦИИ", "MANA • LOVE")
-            val tabW = w / 3f
-            packs.forEachIndexed { i, name ->
-                val r = RectF(i * tabW + dp(3f), dp(61f), (i + 1) * tabW - dp(3f), dp(87f))
-                p.color = if (stickerPack == i) Color.rgb(57, 61, 69) else Color.rgb(23, 25, 30)
-                c.drawRoundRect(r, dp(7f), dp(7f), p)
-                drawText(c, name, r.centerX(), r.centerY(), 7f)
-            }
-            val files = stickerFiles().take(6)
+            val files = stickerFiles()
+            val pageSize = 12
+            val pageCount = maxOf(1, (files.size + pageSize - 1) / pageSize)
+            stickerPage = stickerPage.coerceIn(0, pageCount - 1)
+            drawText(c, "СТИКЕРЫ MANA", w * .5f, dp(51f), 10f, silver)
+            drawText(c, if (files.isEmpty()) "Нет добавленных изображений" else
+                files.size.toString() + " стикеров • " + (stickerPage + 1) + "/" + pageCount, w * .5f, dp(68f), 8f, silver)
             if (files.isEmpty()) {
-                drawText(c, "Добавь ZIP со своими PNG/JPG/WebP", w * .5f, dp(145f), 10f, silver)
-                drawText(c, "Открой приложение Mana Voice → Импортировать стикерпак", w * .5f, dp(165f), 7f, silver)
-            } else {
-                files.forEachIndexed { i, file ->
-                    val col = i % 3
-                    val row = i / 3
-                    val cellW = w / 3f
-                    val r = RectF(col * cellW + dp(5f), dp(96f) + row * dp(82f),
-                        (col + 1) * cellW - dp(5f), dp(170f) + row * dp(82f))
-                    p.color = Color.argb(175, 27, 29, 35)
-                    c.drawRoundRect(r, dp(13f), dp(13f), p)
-                    outline(c, r)
-                    val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
-                    val bitmap = BitmapFactory.decodeFile(file.absolutePath, opts)
-                    if (bitmap != null) {
-                        val imageRect = RectF(r.left + dp(8f), r.top + dp(5f), r.right - dp(8f), r.bottom - dp(5f))
-                        p.color = Color.WHITE
-                        c.drawBitmap(bitmap, null, imageRect, p)
-                        bitmap.recycle()
-                    }
+                drawText(c, "Открой приложение Mana Voice", w * .5f, dp(130f), 11f, ink)
+                drawText(c, "и добавь ZIP-пак с PNG / JPG / WebP", w * .5f, dp(151f), 9f, silver)
+                return
+            }
+            val cols = 4
+            val cellW = w / cols
+            val visible = files.drop(stickerPage * pageSize).take(pageSize)
+            visible.forEachIndexed { i, file ->
+                val col = i % cols
+                val row = i / cols
+                val r = RectF(col * cellW + dp(3f), dp(79f) + row * dp(55f),
+                    (col + 1) * cellW - dp(3f), dp(130f) + row * dp(55f))
+                p.color = Color.argb(175, 27, 29, 35)
+                c.drawRoundRect(r, dp(8f), dp(8f), p)
+                outline(c, r)
+                val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
+                val bitmap = BitmapFactory.decodeFile(file.absolutePath, opts)
+                if (bitmap != null) {
+                    c.drawBitmap(bitmap, null, RectF(r.left + dp(3f), r.top + dp(3f), r.right - dp(3f), r.bottom - dp(3f)), p)
+                    bitmap.recycle()
                 }
             }
-            drawText(c, "Нажми на изображение, чтобы отправить", w * .5f, dp(268f), 8f, silver)
+            drawText(c, "Проведи влево или вправо для других страниц", w * .5f, dp(254f), 8f, silver)
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
+            if (panelMode == 2 && event.action == MotionEvent.ACTION_DOWN) {
+                stickerTouchStartX = event.x
+                stickerTouchStartY = event.y / (height / dp(280f))
+                return true
+            }
+            if (panelMode == 2 && event.action == MotionEvent.ACTION_UP) {
+                val dx = event.x - stickerTouchStartX
+                val dy = event.y / (height / dp(280f)) - stickerTouchStartY
+                if (kotlin.math.abs(dx) > dp(35f) && kotlin.math.abs(dx) > kotlin.math.abs(dy)) {
+                    val pages = maxOf(1, (stickerFiles().size + 11) / 12)
+                    stickerPage = (stickerPage + if (dx < 0) 1 else -1).coerceIn(0, pages - 1)
+                    invalidate()
+                    return true
+                }
+            }
             if (event.action != MotionEvent.ACTION_UP) return true
             val x = event.x
             val y = event.y / (height / dp(280f))
@@ -377,10 +392,10 @@ class ManaImeService : InputMethodService() {
                 if (y < dp(89f)) {
                     stickerPack = floor(x / (w / 3f)).toInt().coerceIn(0, 2)
                     invalidate()
-                } else {
-                    val col = floor(x / (w / 3f)).toInt().coerceIn(0, 2)
-                    val row = floor((y - dp(96f)) / dp(82f)).toInt().coerceIn(0, 1)
-                    val index = row * 3 + col
+                } else if (y >= dp(78f) && y < dp(244f)) {
+                    val col = floor(x / (w / 4f)).toInt().coerceIn(0, 3)
+                    val row = floor((y - dp(79f)) / dp(55f)).toInt().coerceIn(0, 2)
+                    val index = stickerPage * 12 + row * 4 + col
                     val files = stickerFiles()
                     if (index in files.indices) sendSticker(input, files[index])
                 }
