@@ -245,7 +245,7 @@ object ManaEngineProcessOwner {
     fun yandexProvider(): ManaYandexAiStudioProvider? = yandex
     fun llamaCppProvider(): ManaLlamaCppInferenceProvider? = llamaCpp
     fun taskPlanner(): ManaTaskPlanner? = planner
-    fun isRunning(): Boolean = engine?.health()?.state == com.mana.os.core.ManaEngineState.READY
+    fun isRunning(): Boolean = engine?.isReady() == true
 
     fun shutdown() {
         synchronized(lock) {
