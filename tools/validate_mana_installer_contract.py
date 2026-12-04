@@ -62,6 +62,7 @@ assert "MANA-Android-API${{ matrix.api-level }}-diagnostics" in emulator_workflo
 
 engine_service = (root / "launcher/app/src/main/java/com/mana/launcher/ManaEngineService.kt").read_text()
 engine_runtime = (root / "os/core/src/main/kotlin/com/mana/os/core/ManaEngineRuntime.kt").read_text()
+android_runtime = (root / "launcher/app/src/main/java/com/mana/launcher/ManaEngineAndroidRuntime.kt").read_text()
 assert "startupExecutor.execute" in engine_service
 assert "MANA-Engine-Bootstrap" in engine_service
 service_on_create = engine_service[engine_service.index("override fun onCreate"):engine_service.index("private fun startGenesisBootstrapJobs")]
