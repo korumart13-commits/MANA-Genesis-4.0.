@@ -1,7 +1,8 @@
 package com.mana.launcher
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -22,7 +23,12 @@ import io.github.sceneview.node.ModelNode
  * are drawn on the idle home screen.
  */
 @Composable
-internal fun ManaAvatarHomeScreen(onAvatarTap: () -> Unit) {
+internal fun ManaAvatarHomeScreen(
+    onAvatarTap: () -> Unit,
+    onAvatarLongPress: () -> Unit = {},
+    onSwipeUp: () -> Unit = {},
+    onSwipeDown: () -> Unit = {}
+) {
     val context = LocalContext.current
     val assetName = remember { ManaAvatarAssetSelector.assetName(context) }
     val engine = rememberEngine()
@@ -59,8 +65,27 @@ internal fun ManaAvatarHomeScreen(onAvatarTap: () -> Unit) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .combinedClickable(
+                    onClick = onAvatarTap,
+                    onLongClick = onAvatarLongPress
+                )
                 .pointerInput(Unit) {
-                    detectTapGestures(onTap = { onAvatarTap() })
+                    var dragTotal = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { dragTotal = 0f },
+                        onVerticalDrag = { change, amount ->
+                            dragTotal += amount
+                            change.consume()
+                        },
+                        onDragEnd = {
+                            when {
+                                dragTotal < -72f -> onSwipeUp()
+                                dragTotal > 72f -> onSwipeDown()
+                            }
+                            dragTotal = 0f
+                        },
+                        onDragCancel = { dragTotal = 0f }
+                    )
                 }
         )
     }
