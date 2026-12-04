@@ -2,6 +2,8 @@ name: MANA Launcher — Gradle source verification
 
 on:
   push:
+    branches-ignore:
+      - 'chatgpt/**'
     paths:
       - 'launcher/**'
       - 'system/mana/**'
