@@ -154,7 +154,10 @@ private fun AvatarStudioScreen() {
                 Box(
                     modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
                         .background(if (expression == index) Color(0xFF1765A8) else panel)
-                        .clickable { expression = index }.padding(vertical = 9.dp),
+                        .clickable {
+                            expression = index
+                            ManaAvatarState.expressionIndex = index
+                        }.padding(vertical = 9.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(name, color = foreground, fontSize = 9.sp)
