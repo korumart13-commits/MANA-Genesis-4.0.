@@ -4,6 +4,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.Modifier
 import io.github.sceneview.SceneView
 import io.github.sceneview.rememberCameraManipulator
@@ -22,11 +24,11 @@ class ManaAvatarPreviewActivity : ComponentActivity() {
         setContent {
             val engine = rememberEngine()
             val modelLoader = rememberModelLoader(engine)
-            val isSpeaking = ManaAvatarState.isSpeaking
-            val expression = ManaAvatarState.expressionIndex
-            val animationName = when { isSpeaking -> "Speaking"; expression == 1 -> "Happy"; expression == 2 -> "Playful"; else -> "Idle" }
+            val animationName = ManaAvatarState.animationName
             SceneView(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().pointerInput(Unit) {
+                    detectTapGestures(onTap = { ManaAvatarState.onUserInteraction() })
+                },
                 engine = engine,
                 modelLoader = modelLoader,
                 cameraManipulator = rememberCameraManipulator()
