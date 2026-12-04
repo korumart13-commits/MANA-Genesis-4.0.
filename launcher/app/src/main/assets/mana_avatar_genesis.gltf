@@ -1802,25 +1802,25 @@
     {
       "bufferView": 26,
       "componentType": 5126,
-      "count": 3.75,
+      "count": 5,
       "type": "VEC3"
     },
     {
       "bufferView": 27,
       "componentType": 5126,
-      "count": 3.75,
+      "count": 5,
       "type": "VEC3"
     },
     {
       "bufferView": 28,
       "componentType": 5126,
-      "count": 3.75,
+      "count": 5,
       "type": "VEC3"
     },
     {
       "bufferView": 29,
       "componentType": 5126,
-      "count": 3.75,
+      "count": 5,
       "type": "VEC3"
     },
     {
@@ -1844,31 +1844,31 @@
     {
       "bufferView": 32,
       "componentType": 5126,
-      "count": 3.75,
+      "count": 5,
       "type": "VEC3"
     },
     {
       "bufferView": 33,
       "componentType": 5126,
-      "count": 3.75,
+      "count": 5,
       "type": "VEC3"
     },
     {
       "bufferView": 34,
       "componentType": 5126,
-      "count": 3.75,
+      "count": 5,
       "type": "VEC3"
     },
     {
       "bufferView": 35,
       "componentType": 5126,
-      "count": 3.75,
+      "count": 5,
       "type": "VEC3"
     },
     {
       "bufferView": 36,
       "componentType": 5126,
-      "count": 3.75,
+      "count": 5,
       "type": "VEC3"
     },
     {
@@ -1886,7 +1886,7 @@
     {
       "bufferView": 38,
       "componentType": 5126,
-      "count": 3.75,
+      "count": 5,
       "type": "VEC3"
     },
     {
@@ -1898,7 +1898,7 @@
     {
       "bufferView": 40,
       "componentType": 5126,
-      "count": 3.75,
+      "count": 5,
       "type": "VEC3"
     },
     {
@@ -1910,7 +1910,7 @@
     {
       "bufferView": 42,
       "componentType": 5126,
-      "count": 3.75,
+      "count": 5,
       "type": "VEC3"
     },
     {
@@ -1934,7 +1934,7 @@
     {
       "bufferView": 45,
       "componentType": 5126,
-      "count": 3.75,
+      "count": 5,
       "type": "VEC3"
     },
     {
@@ -1976,13 +1976,13 @@
     {
       "bufferView": 52,
       "componentType": 5126,
-      "count": 3.75,
+      "count": 5,
       "type": "VEC3"
     },
     {
       "bufferView": 53,
       "componentType": 5126,
-      "count": 3.75,
+      "count": 5,
       "type": "VEC3"
     },
     {
@@ -2000,7 +2000,7 @@
     {
       "bufferView": 55,
       "componentType": 5126,
-      "count": 3.75,
+      "count": 5,
       "type": "VEC3"
     },
     {
@@ -2048,13 +2048,13 @@
     {
       "bufferView": 63,
       "componentType": 5126,
-      "count": 3.75,
+      "count": 5,
       "type": "VEC3"
     },
     {
       "bufferView": 64,
       "componentType": 5126,
-      "count": 3.75,
+      "count": 5,
       "type": "VEC3"
     },
     {
@@ -2102,19 +2102,19 @@
     {
       "bufferView": 70,
       "componentType": 5126,
-      "count": 3.75,
+      "count": 5,
       "type": "VEC3"
     },
     {
       "bufferView": 71,
       "componentType": 5126,
-      "count": 3.75,
+      "count": 5,
       "type": "VEC3"
     },
     {
       "bufferView": 72,
       "componentType": 5126,
-      "count": 3.75,
+      "count": 5,
       "type": "VEC3"
     },
     {
@@ -2180,7 +2180,7 @@
     {
       "bufferView": 82,
       "componentType": 5126,
-      "count": 3.75,
+      "count": 5,
       "type": "VEC3"
     },
     {
@@ -2198,31 +2198,31 @@
     {
       "bufferView": 84,
       "componentType": 5126,
-      "count": 3.75,
+      "count": 5,
       "type": "VEC3"
     },
     {
       "bufferView": 85,
       "componentType": 5126,
-      "count": 3.75,
+      "count": 5,
       "type": "VEC3"
     },
     {
       "bufferView": 86,
       "componentType": 5126,
-      "count": 3.75,
+      "count": 5,
       "type": "VEC3"
     },
     {
       "bufferView": 87,
       "componentType": 5126,
-      "count": 3.75,
+      "count": 5,
       "type": "VEC3"
     },
     {
       "bufferView": 88,
       "componentType": 5126,
-      "count": 3.75,
+      "count": 5,
       "type": "VEC3"
     },
     {
@@ -2258,31 +2258,31 @@
     {
       "bufferView": 93,
       "componentType": 5126,
-      "count": 3.75,
+      "count": 5,
       "type": "VEC3"
     },
     {
       "bufferView": 94,
       "componentType": 5126,
-      "count": 3.75,
+      "count": 5,
       "type": "VEC3"
     },
     {
       "bufferView": 95,
       "componentType": 5126,
-      "count": 3.75,
+      "count": 5,
       "type": "VEC3"
     },
     {
       "bufferView": 96,
       "componentType": 5126,
-      "count": 3.75,
+      "count": 5,
       "type": "VEC3"
     },
     {
       "bufferView": 97,
       "componentType": 5126,
-      "count": 3.75,
+      "count": 5,
       "type": "VEC3"
     },
     {
