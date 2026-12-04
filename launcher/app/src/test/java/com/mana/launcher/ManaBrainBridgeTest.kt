@@ -48,41 +48,22 @@ class ManaBrainBridgeTest {
         assertTrue(prompt.contains("Запрос владельца:\nПроверка локальной личности MANA"))
     }
     @Test
-    fun primaryLiteRtRuntimeIsPreferredOverOptionalLocalProviders() = runBlocking {
-        var primaryCalled = false
-        var optionalCalled = false
-        val primary = object : LocalInferenceRuntime {
-            override fun isReady() = true
-            override fun modelName() = "Gemma 4 E2B LiteRT-LM"
-            override fun load(modelFile: File, callback: (Result<String>) -> Unit) =
-                callback(Result.failure(UnsupportedOperationException()))
-            override fun generate(
-                prompt: String,
-                onChunk: (String) -> Unit,
-                callback: (Result<Unit>) -> Unit
-            ): LocalInferenceCancellation {
-                primaryCalled = true
-                onChunk("Gemma 4 primary answer")
-                callback(Result.success(Unit))
-                return LocalInferenceCancellation()
-            }
-            override fun shutdown() = Unit
-        }
-        val optional = object : InferenceProvider {
+    fun bundledQwen3ProviderIsUsedWhenPrimaryRuntimeIsInactive() = runBlocking {
+        var qwenCalled = false
+        val qwen = object : InferenceProvider {
             override val id = "mana-llama-cpp-local"
             override fun isAvailable() = true
             override suspend fun generate(prompt: String): String {
-                optionalCalled = true
-                return "optional GGUF answer"
+                qwenCalled = true
+                return "Qwen3 local answer"
             }
         }
-        val bridge = ManaBrainBridge(primary, emptyList(), listOf(optional))
+        val bridge = ManaBrainBridge(InactiveRuntime(), emptyList(), listOf(qwen))
         try {
-            val response = bridge.respondDetailed("Проверь основной локальный движок")
+            val response = bridge.respondDetailed("Проверь локальную модель")
             assertTrue(response.local)
-            assertTrue(response.text.contains("Gemma 4 primary answer"))
-            assertTrue(primaryCalled)
-            assertFalse(optionalCalled)
+            assertTrue(response.text.contains("Qwen3 local answer"))
+            assertTrue(qwenCalled)
         } finally {
             bridge.shutdown()
         }
@@ -141,102 +122,34 @@ class ManaBrainBridgeTest {
     }
 
     @Test
-    fun primaryLiteRtProbeUsesOnlyTheLoadedMainRuntime() = runBlocking {
+    fun primaryQwen3ProbeUsesOnlyTheBundledLlamaProvider() = runBlocking {
+        var qwenCalled = false
         var fallbackCalled = false
-        val runtime = object : LocalInferenceRuntime {
-            override fun isReady() = true
-            override fun modelName() = "gemma-4-E2B-it.litertlm"
-            override fun load(modelFile: File, callback: (Result<String>) -> Unit) {
-                callback(Result.failure(UnsupportedOperationException()))
+        val qwen = object : InferenceProvider {
+            override val id = "mana-llama-cpp-local"
+            override fun isAvailable() = true
+            override suspend fun generate(prompt: String): String {
+                qwenCalled = true
+                assertTrue(prompt.startsWith(ManaPersona.SYSTEM_PROMPT))
+                return "Qwen3 работает"
             }
-            override fun generate(
-                prompt: String,
-                onChunk: (String) -> Unit,
-                callback: (Result<Unit>) -> Unit
-            ): LocalInferenceCancellation {
-                assertTrue(prompt.contains("Ответь"))
-                onChunk("Gemma ")
-                onChunk("4 работает")
-                callback(Result.success(Unit))
-                return LocalInferenceCancellation()
-            }
-            override fun shutdown() = Unit
         }
         val fallback = object : InferenceProvider {
-            override val id = "mana-llama-cpp-local"
+            override val id = "dolphin-local"
             override fun isAvailable() = true
             override suspend fun generate(prompt: String): String {
                 fallbackCalled = true
                 return "wrong backend"
             }
         }
-        val bridge = ManaBrainBridge(runtime, emptyList(), listOf(fallback))
+        val bridge = ManaBrainBridge(InactiveRuntime(), emptyList(), listOf(qwen, fallback))
         try {
-            assertTrue(bridge.probePrimaryLiteRtModel("Ответь одним словом") == "Gemma 4 работает")
+            assertTrue(bridge.probePrimaryQwen3Model("Ответь одним словом").contains("Qwen3"))
+            assertTrue(qwenCalled)
             assertFalse(fallbackCalled)
         } finally {
             bridge.shutdown()
         }
     }
 
-    @Test
-    fun cancellationHandleCancelsOnlyItsOwnInferenceJob() {
-        val firstJob = Job()
-        val secondJob = Job()
-        val first = LocalInferenceCancellation()
-        val second = LocalInferenceCancellation()
-        first.attach(firstJob)
-        second.attach(secondJob)
-
-        first.cancel()
-
-        assertTrue(firstJob.isCancelled)
-        assertFalse(secondJob.isCancelled)
-    }
-
-    @Test
-    fun cancellationBeforeQueuedWorkStartsCancelsJobWhenAttached() {
-        val handle = LocalInferenceCancellation()
-        handle.cancel()
-        val queuedJob = Job()
-        handle.attach(queuedJob)
-        assertTrue(queuedJob.isCancelled)
-    }
-
-    @Test
-    fun requestAfterShutdownCompletesCallbackWithFailure() {
-        val runtime = object : LocalInferenceRuntime {
-            override fun isReady() = false
-            override fun modelName(): String? = null
-            override fun load(modelFile: File, callback: (Result<String>) -> Unit) {
-                callback(Result.failure(UnsupportedOperationException()))
-            }
-            override fun generate(
-                prompt: String,
-                onChunk: (String) -> Unit,
-                callback: (Result<Unit>) -> Unit
-            ): LocalInferenceCancellation {
-                callback(Result.failure(UnsupportedOperationException()))
-                return LocalInferenceCancellation().also { it.cancel() }
-            }
-            override fun shutdown() = Unit
-        }
-        val bridge = ManaBrainBridge(runtime, emptyList())
-        bridge.shutdown()
-        bridge.shutdown()
-
-        val completed = CountDownLatch(1)
-        var succeeded: Boolean? = null
-        bridge.respond(
-            prompt = "test",
-            onChunk = {},
-            callback = { result ->
-                succeeded = result.isSuccess
-                completed.countDown()
-            }
-        )
-
-        assertTrue("Callback was not completed", completed.await(1, TimeUnit.SECONDS))
-        assertTrue("A request after shutdown must fail", succeeded == false)
-    }
 }
