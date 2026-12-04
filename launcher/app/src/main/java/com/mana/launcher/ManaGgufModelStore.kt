@@ -10,24 +10,25 @@ import java.io.FilterInputStream
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 import java.security.MessageDigest
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 /**
- * Owner-confirmed import store for one active local GGUF model.
- *
- * The source is read twice: first to compute the expected byte count and SHA-256,
- * then through ManaModelManagerService which verifies both values before atomically
- * replacing the active metadata. No network download or automatic model selection.
+ * Private, checksum-verified library of owner-approved GGUF models.
+ * Model weights are never executed from Downloads or directly from a network stream.
  */
 class ManaGgufModelStore(context: Context) {
     private val appContext = context.applicationContext
     private val modelDirectory = File(appContext.filesDir, "mana/models")
     private val manager = ManaModelManagerService(modelDirectory)
+    private val activePointer = File(modelDirectory, "active-model.txt")
 
     data class ActiveModel(
         val file: File,
         val bytes: Long,
         val sha256: String,
-        val licenseId: String
+        val licenseId: String,
+        val modelId: String = LEGACY_ACTIVE_MODEL_ID
     )
 
     fun importFromUri(uri: Uri, licenseId: String, ownerAcceptedLicense: Boolean): ActiveModel {
@@ -43,7 +44,7 @@ class ManaGgufModelStore(context: Context) {
         val (expectedBytes, expectedSha256) = digestSource(uri)
         val fileName = "mana-${expectedSha256.take(16)}.gguf"
         val artifact = ManaModelArtifact(
-            id = ACTIVE_MODEL_ID,
+            id = CUSTOM_MODEL_ID,
             fileName = fileName,
             expectedBytes = expectedBytes,
             expectedSha256 = expectedSha256,
@@ -54,24 +55,86 @@ class ManaGgufModelStore(context: Context) {
         val input = appContext.contentResolver.openInputStream(uri)
             ?: error("Android could not reopen the selected GGUF document.")
         manager.install(artifact, input)
-
+        activateModel(CUSTOM_MODEL_ID)
         return verifyActiveModel()
             ?: error("GGUF file was copied but the active model metadata failed verification.")
     }
 
-    /**
-     * Downloads the pinned, Apache-2.0 Qwen3 1.7B Q4_K_M starter model only after
-     * an explicit owner confirmation. The existing model manager verifies exact
-     * Content-Length and SHA-256 before atomically activating the file.
-     */
+    /** Downloads the pinned Qwen3 1.7B Q4_K_M weights (Apache-2.0) after owner confirmation. */
     fun downloadRecommendedQwen3(
         ownerAcceptedLicense: Boolean,
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }
     ): ActiveModel {
         require(ownerAcceptedLicense) { "Owner confirmation is required before downloading model weights." }
-        val connection = (URL(RECOMMENDED_MODEL_URL).openConnection() as HttpsURLConnection).apply {
-            connectTimeout = 20_000
-            readTimeout = 60_000
+        return downloadPinnedModel(
+            modelId = QWEN3_MODEL_ID,
+            fileName = "mana-qwen3-1.7b-q4km.gguf",
+            url = RECOMMENDED_MODEL_URL,
+            expectedSha256 = RECOMMENDED_MODEL_SHA256,
+            licenseId = "Apache-2.0",
+            minimumBytes = MIN_RECOMMENDED_MODEL_BYTES,
+            maximumBytes = MAX_RECOMMENDED_MODEL_BYTES,
+            onProgress = onProgress
+        )
+    }
+
+    /**
+     * Downloads the official ggml-org Gemma 3 1B instruction-tuned Q4_K_M GGUF.
+     * The owner must first accept the Gemma Terms of Use; the exact terms are shipped
+     * alongside the full-engine bundle and linked in the app confirmation dialog.
+     */
+    fun downloadRecommendedGemma3(
+        ownerAcceptedGemmaTerms: Boolean,
+        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }
+    ): ActiveModel {
+        require(ownerAcceptedGemmaTerms) { "Owner acceptance of the Gemma Terms is required." }
+        return downloadPinnedModel(
+            modelId = GEMMA3_MODEL_ID,
+            fileName = "mana-gemma3-1b-it-q4km.gguf",
+            url = GEMMA3_MODEL_URL,
+            expectedSha256 = GEMMA3_MODEL_SHA256,
+            licenseId = GEMMA3_LICENSE_ID,
+            minimumBytes = MIN_GEMMA3_MODEL_BYTES,
+            maximumBytes = MAX_GEMMA3_MODEL_BYTES,
+            onProgress = onProgress
+        )
+    }
+
+    /**
+     * Full offline-capable model suite: Gemma 3 + Qwen3. The models are staged and verified
+     * individually; Gemma remains the default active model after both have been installed.
+     */
+    fun downloadFullEngineSuite(
+        ownerAcceptedGemmaTerms: Boolean,
+        ownerAcceptedQwenLicense: Boolean,
+        onStage: (modelName: String, downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _, _ -> }
+    ): List<ActiveModel> {
+        require(ownerAcceptedGemmaTerms && ownerAcceptedQwenLicense) {
+            "Both model licenses must be accepted by the owner before installation."
+        }
+        downloadRecommendedGemma3(true) { downloaded, total ->
+            runCatching { onStage(RECOMMENDED_GEMMA3_NAME, downloaded, total) }
+        }
+        downloadRecommendedQwen3(true) { downloaded, total ->
+            runCatching { onStage(RECOMMENDED_MODEL_NAME, downloaded, total) }
+        }
+        activateModel(GEMMA3_MODEL_ID)
+        return installedModels()
+    }
+
+    private fun downloadPinnedModel(
+        modelId: String,
+        fileName: String,
+        url: String,
+        expectedSha256: String,
+        licenseId: String,
+        minimumBytes: Long,
+        maximumBytes: Long,
+        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit
+    ): ActiveModel {
+        val connection = (URL(url).openConnection() as HttpsURLConnection).apply {
+            connectTimeout = 30_000
+            readTimeout = 120_000
             instanceFollowRedirects = true
             useCaches = false
             setRequestProperty("Accept-Encoding", "identity")
@@ -86,23 +149,22 @@ class ManaGgufModelStore(context: Context) {
                 "Model download was redirected away from HTTPS."
             }
             val expectedBytes = connection.contentLengthLong
-            require(expectedBytes in MIN_RECOMMENDED_MODEL_BYTES..MAX_RECOMMENDED_MODEL_BYTES) {
+            require(expectedBytes in minimumBytes..maximumBytes) {
                 "Unexpected model file size: $expectedBytes bytes."
             }
             val artifact = ManaModelArtifact(
-                id = ACTIVE_MODEL_ID,
-                fileName = "mana-${RECOMMENDED_MODEL_SHA256.take(16)}.gguf",
+                id = modelId,
+                fileName = fileName,
                 expectedBytes = expectedBytes,
-                expectedSha256 = RECOMMENDED_MODEL_SHA256,
-                licenseId = "Apache-2.0",
+                expectedSha256 = expectedSha256,
+                licenseId = licenseId,
                 licenseAccepted = true,
-                maxBytes = MAX_RECOMMENDED_MODEL_BYTES
+                maxBytes = maximumBytes
             )
             onProgress(0L, expectedBytes)
             val monitored = object : FilterInputStream(connection.inputStream) {
                 private var downloaded = 0L
                 private var nextUpdate = 16L * 1024L * 1024L
-
                 override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
                     val count = super.read(buffer, offset, length)
                     if (count > 0) {
@@ -116,19 +178,45 @@ class ManaGgufModelStore(context: Context) {
                 }
             }
             manager.install(artifact, monitored)
-            return verifyActiveModel()
-                ?: error("Downloaded GGUF did not pass the active-model integrity check.")
+            activateModel(modelId)
+            return modelById(modelId)
+                ?: error("Downloaded GGUF did not pass the active-model metadata check.")
         } finally {
             connection.disconnect()
         }
     }
 
-    /** Metadata/length lookup suitable for UI and availability probes; no full re-hash. */
-    fun activeModel(): ActiveModel? {
-        val root = modelDirectory.canonicalFile
-        val metadata = File(root, "$ACTIVE_MODEL_ID.metadata")
-        if (!metadata.isFile) return null
+    /** Switches between already installed, checksum-verified models without downloading again. */
+    fun activateModel(modelId: String): ActiveModel {
+        require(modelId.matches(MODEL_ID_PATTERN)) { "Invalid model ID." }
+        val model = modelById(modelId) ?: error("Requested model is not installed.")
+        require(ModelArtifactIntegrity.matches(model.file, model.bytes, model.sha256, modelDirectory)) {
+            "Model SHA-256 verification failed; activation was refused."
+        }
+        val directory = modelDirectory.canonicalFile
+        require(activePointer.canonicalFile.parentFile == directory)
+        val temp = File.createTempFile("mana-active-", ".part", directory)
+        try {
+            temp.writeText(modelId, Charsets.UTF_8)
+            try {
+                Files.move(temp.toPath(), activePointer.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                Files.move(temp.toPath(), activePointer.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        } finally {
+            if (temp.exists()) temp.delete()
+        }
+        return model
+    }
 
+    fun installedModels(): List<ActiveModel> =
+        listOf(GEMMA3_MODEL_ID, QWEN3_MODEL_ID, CUSTOM_MODEL_ID, LEGACY_ACTIVE_MODEL_ID)
+            .mapNotNull(::modelById)
+
+    private fun modelById(modelId: String): ActiveModel? {
+        val root = modelDirectory.canonicalFile
+        val metadata = File(root, "$modelId.metadata")
+        if (!metadata.isFile) return null
         val values = runCatching {
             metadata.readLines().mapNotNull { line ->
                 val separator = line.indexOf('=')
@@ -145,28 +233,25 @@ class ManaGgufModelStore(context: Context) {
         val licenseId = values["license"]?.takeIf { it.matches(LICENSE_ID_PATTERN) } ?: return null
         val file = File(root, fileName).canonicalFile
         if (file.parentFile != root || !file.isFile || file.length() != bytes) return null
-        return ActiveModel(file, bytes, sha256.lowercase(), licenseId)
+        return ActiveModel(file, bytes, sha256.lowercase(), licenseId, modelId)
+    }
+
+    /** Metadata/length lookup suitable for UI and availability probes; no full re-hash. */
+    fun activeModel(): ActiveModel? {
+        val id = if (activePointer.isFile) {
+            activePointer.readText(Charsets.UTF_8).trim().takeIf { it.matches(MODEL_ID_PATTERN) } ?: return null
+        } else LEGACY_ACTIVE_MODEL_ID
+        return modelById(id)
     }
 
     /** Recomputes the full digest immediately before a native model is loaded. */
     fun verifyActiveModel(): ActiveModel? {
         val model = activeModel() ?: return null
-        return if (ModelArtifactIntegrity.matches(
-            model.file,
-            model.bytes,
-            model.sha256,
-            modelDirectory
-        )) model else null
+        return if (ModelArtifactIntegrity.matches(model.file, model.bytes, model.sha256, modelDirectory)) model else null
     }
 
     private fun queryDisplayName(uri: Uri): String {
-        appContext.contentResolver.query(
-            uri,
-            arrayOf(OpenableColumns.DISPLAY_NAME),
-            null,
-            null,
-            null
-        )?.use { cursor ->
+        appContext.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) {
                 val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                 if (index >= 0) cursor.getString(index)?.let { return it }
@@ -196,17 +281,30 @@ class ManaGgufModelStore(context: Context) {
 
     companion object {
         const val MAX_MODEL_BYTES = 16L * 1024L * 1024L * 1024L
-        private const val ACTIVE_MODEL_ID = "mana-gguf-active"
         const val RECOMMENDED_MODEL_NAME = "Qwen3 1.7B Q4_K_M"
         const val RECOMMENDED_MODEL_BYTES_ESTIMATE = 1_280_000_000L
+        const val RECOMMENDED_GEMMA3_NAME = "Gemma 3 1B IT Q4_K_M"
+        const val RECOMMENDED_GEMMA3_BYTES_ESTIMATE = 806_000_000L
+        const val QWEN3_MODEL_ID = "mana-qwen3-1.7b-q4km"
+        const val GEMMA3_MODEL_ID = "mana-gemma3-1b-q4km"
+        private const val CUSTOM_MODEL_ID = "mana-custom-gguf"
+        private const val LEGACY_ACTIVE_MODEL_ID = "mana-gguf-active"
+        const val RECOMMENDED_MODEL_SHA256 =
+            "72c5c3cb38fa32d5256e2fe30d03e7a64c6c79e668ad84057e3bd66e250b24fb"
+        const val GEMMA3_MODEL_SHA256 =
+            "8ccc5cd1f1b3602548715ae25a66ed73fd5dc68a210412eea643eb20eb75a135"
+        const val GEMMA3_LICENSE_ID = "Gemma-Terms-2026-04-01"
         private const val RECOMMENDED_MODEL_URL =
             "https://huggingface.co/bartowski/Qwen_Qwen3-1.7B-GGUF/resolve/main/Qwen_Qwen3-1.7B-Q4_K_M.gguf"
-        internal const val RECOMMENDED_MODEL_SHA256 =
-            "72c5c3cb38fa32d5256e2fe30d03e7a64c6c79e668ad84057e3bd66e250b24fb"
+        private const val GEMMA3_MODEL_URL =
+            "https://huggingface.co/ggml-org/gemma-3-1b-it-GGUF/resolve/main/gemma-3-1b-it-Q4_K_M.gguf"
         private const val MIN_RECOMMENDED_MODEL_BYTES = 1_000_000_000L
         private const val MAX_RECOMMENDED_MODEL_BYTES = 1_500_000_000L
+        private const val MIN_GEMMA3_MODEL_BYTES = 750_000_000L
+        private const val MAX_GEMMA3_MODEL_BYTES = 900_000_000L
         private val SHA256_PATTERN = Regex("[a-fA-F0-9]{64}")
-        private val MODEL_FILE_PATTERN = Regex("mana-[a-f0-9]{16}\\.gguf")
-        private val LICENSE_ID_PATTERN = Regex("[A-Za-z0-9][A-Za-z0-9 ._:/+()\\-]{0,159}")
+        private val MODEL_FILE_PATTERN = Regex("mana-[a-f0-9]{16}\.gguf")
+        private val MODEL_ID_PATTERN = Regex("[a-zA-Z0-9][a-zA-Z0-9._-]{1,63}")
+        private val LICENSE_ID_PATTERN = Regex("[A-Za-z0-9][A-Za-z0-9 ._:/+()\-]{0,159}")
     }
 }
