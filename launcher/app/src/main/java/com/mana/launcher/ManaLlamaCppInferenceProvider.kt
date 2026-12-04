@@ -76,7 +76,7 @@ class ManaLlamaCppInferenceProvider(
                         contextSize = CONTEXT_SIZE,
                         threads = Runtime.getRuntime().availableProcessors().coerceIn(1, MAX_THREADS),
                         maxTokens = MAX_OUTPUT_TOKENS,
-                        temperature = 0.7f
+                        temperature = 0.65f
                     )
                     activeModelKey = modelKey
                 }
@@ -113,9 +113,11 @@ class ManaLlamaCppInferenceProvider(
     }
 
     companion object {
-        private const val CONTEXT_SIZE = 2_048
-        private const val MAX_THREADS = 2
-        private const val MAX_OUTPUT_TOKENS = 128
+        // SM6225 exposes multiple CPU cores. Four inference threads improve token throughput
+        // without trying to occupy every efficiency/performance core or starving Android UI.
+        private const val CONTEXT_SIZE = 3_072
+        private const val MAX_THREADS = 4
+        private const val MAX_OUTPUT_TOKENS = 256
         private const val MAX_PROMPT_CHARS = 31_900
     }
 }
