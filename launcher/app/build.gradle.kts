@@ -1,4 +1,5 @@
 import java.io.File
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.net.URL
 import java.security.MessageDigest
 import java.io.BufferedOutputStream
@@ -11,6 +12,12 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
+    }
+}
+
 android {
     namespace = "com.mana.launcher"
     compileSdk = 36
@@ -27,9 +34,6 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-    kotlinOptions {
-        jvmTarget = "17"
     }
     buildFeatures { buildConfig = true; compose = true; aidl = true }
     sourceSets {
@@ -210,7 +214,7 @@ val prepareManaOfflineQwen by tasks.registering {
             "Pinned Qwen3 model has an unexpected size: ${model.length()} bytes"
         }
         check(sha256(model) == expectedSha256) { "Pinned Qwen3 model SHA-256 mismatch" }
-        val destination = generatedAssets.get().dir("mana/models").get().asFile
+        val destination = File(generatedAssets.get().asFile, "mana/models")
         destination.mkdirs()
         model.copyTo(File(destination, modelName), overwrite = true)
         println("Embedded verified Qwen3 model: ${model.length()} bytes")
