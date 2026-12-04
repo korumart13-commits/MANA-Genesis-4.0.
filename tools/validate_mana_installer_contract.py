@@ -202,13 +202,14 @@ for required in (
 assert ".ManaControlCenterActivity" in android_manifest
 assert ".ManaRecoveryHubActivity" in android_manifest
 for required in (
-    "ВОССТАНОВЛЕНИЕ АВТОМОБИЛЯ",
+    "ДИАГНОСТИКА АВТОМОБИЛЯ",
     "ВОССТАНОВЛЕНИЕ СВЯЗИ",
     "ВОССТАНОВЛЕНИЕ СИСТЕМЫ",
-    "ACTION_BLUETOOTH_SETTINGS",
     "ACTION_WIRELESS_SETTINGS",
 ):
     assert required in recovery_hub, f"Recovery hub contract missing: {required}"
+vehicle_activity = (root / "launcher/app/src/main/java/com/mana/launcher/ManaVehicleDiagnosticsActivity.kt").read_text()
+assert "ACTION_BLUETOOTH_SETTINGS" in vehicle_activity, "OBD-II module must delegate Bluetooth pairing to Android Settings"
 
 lock_screen = (root / "launcher/app/src/main/java/com/mana/launcher/ManaLockScreenActivity.kt").read_text()
 for required in (
