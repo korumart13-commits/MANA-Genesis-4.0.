@@ -45,7 +45,7 @@ func _process(delta: float) -> void:
         if direction.length() > 0.01:
             var desired_yaw := atan2(direction.x, direction.z)
             rotation.y = lerp_angle(rotation.y, desired_yaw, minf(delta * 4.0, 1.0))
-        _play_mood_animation("playful" if _moods[_mood_index] == "playful" else "calm")
+        _play_mood_animation("walk")
     else:
         _play_mood_animation(_moods[_mood_index])
         if randf() < delta * 0.18:
@@ -84,9 +84,38 @@ func _play_mood_animation(mood: String) -> void:
     if _animation_player == null:
         return
     var preferred := "Idle"
-    if mood == "happy" and _animation_player.has_animation("Happy"):
-        preferred = "Happy"
-    elif mood == "playful" and _animation_player.has_animation("Playful"):
-        preferred = "Playful"
+    match mood:
+        "walk":
+            preferred = "Walk"
+        "run":
+            preferred = "Run"
+        "listening":
+            preferred = "Listening"
+        "thinking":
+            preferred = "Thinking"
+        "wave":
+            preferred = "Wave"
+        "happy":
+            preferred = "Happy"
+        "playful":
+            preferred = "Playful"
+        "laugh":
+            preferred = "Laugh"
+        "dance":
+            preferred = "Dance"
+        "sit":
+            preferred = "Sit"
+        "surprised":
+            preferred = "Surprised"
     if _animation_player.has_animation(preferred) and _animation_player.current_animation != preferred:
         _animation_player.play(preferred)
+
+## Public reaction hooks for a future native/game bridge.
+func react_to_user() -> void:
+    _play_mood_animation("wave")
+
+func set_listening_state(active: bool) -> void:
+    _play_mood_animation("listening" if active else _moods[_mood_index])
+
+func set_thinking_state(active: bool) -> void:
+    _play_mood_animation("thinking" if active else _moods[_mood_index])
