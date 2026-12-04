@@ -171,18 +171,85 @@ jobs:
           cp release/full-engine/SHA256SUMS.txt release/FULL-ENGINE-SHA256SUMS.txt
           echo "MANA_XZ_FULL_ENGINE_BYTES=$ZIP_BYTES" >> "$GITHUB_ENV"
 
-      - name: Upload complete MANA XZ full-engine bundle
+      - name: Split verified 2.8GB bundle into 450 MiB delivery parts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release/parts
+          split -b 450m -d -a 2 release/MANA-XZ-FULL-ENGINE-Gemma4.zip release/parts/MANA-XZ-FULL-ENGINE.part.
+          test "$(find release/parts -type f | wc -l)" -eq 7
+          cp release/MANA-XZ-FULL-ENGINE-Gemma4.zip.sha256 release/parts/
+          cp release/BUNDLE_MANIFEST.json release/parts/
+          cp release/FULL-ENGINE-SHA256SUMS.txt release/parts/
+          cat > release/parts/JOIN_PARTS_RU.txt <<'EOF'
+          MANA XZ — сборка полного комплекта
+          Скачайте все 7 файлов MANA-XZ-FULL-ENGINE.part.00 ... part.06 в одну папку.
+          В Termux в этой папке выполните:
+            cat MANA-XZ-FULL-ENGINE.part.* > MANA-XZ-FULL-ENGINE-Gemma4.zip
+            sha256sum -c MANA-XZ-FULL-ENGINE-Gemma4.zip.sha256
+          Затем распакуйте ZIP. APK находится в app/MANA-XZ-debug.apk, модель — в models/Gemma/.
+          EOF
+
+      - name: Upload full-engine part 00
         uses: actions/upload-artifact@v4
         with:
-          name: MANA-XZ-FULL-ENGINE-Gemma4-LiteRT-LM
-          path: |
-            release/MANA-XZ-FULL-ENGINE-Gemma4.zip
-            release/MANA-XZ-FULL-ENGINE-Gemma4.zip.sha256
-            release/BUNDLE_MANIFEST.json
-            release/FULL-ENGINE-SHA256SUMS.txt
-          if-no-files-found: error
-          retention-days: 30
+          name: MANA-XZ-FULL-ENGINE-part-00
+          path: release/parts/MANA-XZ-FULL-ENGINE.part.00
           compression-level: 0
+          retention-days: 30
+      - name: Upload full-engine part 01
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-XZ-FULL-ENGINE-part-01
+          path: release/parts/MANA-XZ-FULL-ENGINE.part.01
+          compression-level: 0
+          retention-days: 30
+      - name: Upload full-engine part 02
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-XZ-FULL-ENGINE-part-02
+          path: release/parts/MANA-XZ-FULL-ENGINE.part.02
+          compression-level: 0
+          retention-days: 30
+      - name: Upload full-engine part 03
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-XZ-FULL-ENGINE-part-03
+          path: release/parts/MANA-XZ-FULL-ENGINE.part.03
+          compression-level: 0
+          retention-days: 30
+      - name: Upload full-engine part 04
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-XZ-FULL-ENGINE-part-04
+          path: release/parts/MANA-XZ-FULL-ENGINE.part.04
+          compression-level: 0
+          retention-days: 30
+      - name: Upload full-engine part 05
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-XZ-FULL-ENGINE-part-05
+          path: release/parts/MANA-XZ-FULL-ENGINE.part.05
+          compression-level: 0
+          retention-days: 30
+      - name: Upload full-engine part 06
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-XZ-FULL-ENGINE-part-06
+          path: release/parts/MANA-XZ-FULL-ENGINE.part.06
+          compression-level: 0
+          retention-days: 30
+      - name: Upload full-engine manifest and join instructions
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-XZ-FULL-ENGINE-checksums-and-instructions
+          path: |
+            release/parts/MANA-XZ-FULL-ENGINE-Gemma4.zip.sha256
+            release/parts/BUNDLE_MANIFEST.json
+            release/parts/FULL-ENGINE-SHA256SUMS.txt
+            release/parts/JOIN_PARTS_RU.txt
+          compression-level: 0
+          retention-days: 30
 
       - name: Publish bundle summary
         run: |
