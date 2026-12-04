@@ -245,3 +245,19 @@ assert 'SecurityCapability("owner", "modules.status", SecurityAction.READ)' in m
 assert 'model.inference=NOT_VERIFIED' in engine_runtime
 assert 'statusToolReturnsOnlyProviderObservedSnapshotAndRejectsArguments' in module_test
 assert 'statusToolRejectsEmptyOrOversizedSnapshots' in module_test
+
+# Local-only inference is a costly EXECUTE action and is never allowed to fall back to cloud.
+local_inference = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaLocalInferenceHydraTool.kt").read_text()
+local_inference_test = (ROOT / "launcher/app/src/test/java/com/mana/launcher/ManaLocalInferenceHydraToolTest.kt").read_text()
+assert 'hydra.register(ManaLocalInferenceHydraTool' in engine_runtime
+assert 'SecurityCapability("owner", "model.infer", SecurityAction.EXECUTE)' in local_inference
+assert 'SecurityGrant(SecurityCapability("owner", "model.infer", SecurityAction.EXECUTE))' in engine_runtime
+assert 'allowCloud = false, sensitive = true' in engine_runtime
+assert '"model.infer" ->' in engine_runtime
+assert 'MAX_PROMPT_CHARS = 4_000' in local_inference
+assert 'MAX_OUTPUT_CHARS = 6_000' in local_inference
+assert 'require(isLocal)' in local_inference
+assert 'markVerified()' in local_inference
+assert 'ManaLocalInferenceProbeState.current()' in engine_runtime
+assert 'rejectsCloudFallbackAndDoesNotMarkProbeVerified' in local_inference_test
+assert 'rejectsBlankAndOversizedPromptsBeforeInference' in local_inference_test
