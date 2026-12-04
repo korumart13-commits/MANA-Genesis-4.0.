@@ -96,8 +96,11 @@ jobs:
           owner = Path("launcher/app/src/main/java/com/mana/launcher/ManaEngineProcessOwner.kt").read_text()
           catalog = Path("launcher/app/src/main/java/com/mana/launcher/ManaModelCatalog.kt")
           manifest = Path("launcher/app/src/main/AndroidManifest.xml").read_text()
-          assert "ManaEngineProcessOwner.acquire(this, ManaAndroidKeyProvider())" in service
+          assert "startupExecutor.execute" in service
+          assert "ManaEngineProcessOwner.acquire(applicationContext, ManaAndroidKeyProvider())" in service
           assert "ManaEngineProcessOwner.release()" in service
+          on_create = service[service.index("override fun onCreate"):service.index("private fun startGenesisBootstrapJobs")]
+          assert "ManaEngineProcessOwner.acquire(" not in on_create, "Engine initialization must stay off Service main thread"
           assert "IManaEngineBackend.Stub()" in bridge
           assert "ManaEngineProcessOwner.acquire(this, ManaAndroidKeyProvider())" in bridge
           assert "ManaEngineProcessOwner.release()" in bridge
