@@ -12,3 +12,4 @@ Import must stream the model privately from ZIP and verify both model and APK SH
 Do not claim physical RMX5566RU inference readiness without actual device evidence.
 
 Rebuild and publish verified split delivery artifacts. Trigger revision 2026-12-04T15:40Z.
+Single-APK publication: include standalone MANA-XZ-single-APK artifact for direct install; model remains auto-downloaded by app on unmetered first launch.
