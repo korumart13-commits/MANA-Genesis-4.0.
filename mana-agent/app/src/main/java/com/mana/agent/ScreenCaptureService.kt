@@ -115,7 +115,8 @@ class ScreenCaptureService : Service() {
         lastFrameAt = now
 
         val packageName = ObservationStore.foregroundPackage
-        val permitted = packageName in AgentPrefs.allowedPackages(this) &&
+        val permitted = AgentPrefs.observationEnabled(this) &&
+            packageName in AgentPrefs.allowedPackages(this) &&
             !isSensitivePackage(packageName) &&
             !ManaAccessibilityService.passwordFieldFocused
         if (!permitted) {
