@@ -12,6 +12,9 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.WindowManager
 import androidx.compose.foundation.background
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -42,6 +45,14 @@ class ManaFloatingAvatarService : LifecycleService() {
     private var avatarView: ComposeView? = null
     private lateinit var params: WindowManager.LayoutParams
     private var dragged = false
+    private lateinit var avatarPreferences: android.content.SharedPreferences
+    private var selectedAvatarAsset by mutableStateOf("mana_avatar_genesis.gltf")
+    private val avatarPreferenceListener =
+        android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "avatar_outfit_index" || key == "avatar_accessory_enabled") {
+                selectedAvatarAsset = ManaAvatarAssetSelector.assetName(this)
+            }
+        }
 
     override fun onCreate() {
         super.onCreate()
@@ -51,6 +62,9 @@ class ManaFloatingAvatarService : LifecycleService() {
             return
         }
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        avatarPreferences = getSharedPreferences("mana.settings", MODE_PRIVATE)
+        selectedAvatarAsset = ManaAvatarAssetSelector.assetName(this)
+        avatarPreferences.registerOnSharedPreferenceChangeListener(avatarPreferenceListener)
         val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                    else WindowManager.LayoutParams.TYPE_PHONE
         params = WindowManager.LayoutParams(
@@ -62,7 +76,6 @@ class ManaFloatingAvatarService : LifecycleService() {
             x = dp(12)
             y = dp(120)
         }
-        val avatarAsset = ManaAvatarAssetSelector.assetName(this)
         val compose = ComposeView(this).apply {
             setViewTreeLifecycleOwner(this@ManaFloatingAvatarService)
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
@@ -71,6 +84,7 @@ class ManaFloatingAvatarService : LifecycleService() {
                 val modelLoader = rememberModelLoader(engine)
                 val isSpeaking = ManaAvatarState.isSpeaking
                 val expression = ManaAvatarState.expressionIndex
+                val avatarAsset = selectedAvatarAsset
                 val animationName = when { isSpeaking -> "Speaking"; expression == 1 -> "Happy"; expression == 2 -> "Playful"; else -> "Idle" }
                 Box(
                     modifier = Modifier
@@ -185,6 +199,9 @@ class ManaFloatingAvatarService : LifecycleService() {
     override fun onBind(intent: Intent): IBinder? = super.onBind(intent)
 
     override fun onDestroy() {
+        if (::avatarPreferences.isInitialized) {
+            avatarPreferences.unregisterOnSharedPreferenceChangeListener(avatarPreferenceListener)
+        }
         avatarView?.let {
             try {
                 windowManager.removeView(it)
