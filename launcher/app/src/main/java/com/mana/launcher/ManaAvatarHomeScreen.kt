@@ -1,0 +1,67 @@
+package com.mana.launcher
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.remember
+import io.github.sceneview.SceneView
+import io.github.sceneview.rememberEngine
+import io.github.sceneview.rememberModelInstance
+import io.github.sceneview.rememberModelLoader
+import io.github.sceneview.node.ModelNode
+
+/**
+ * The primary MANA surface: one full-screen, animated 3D character.
+ * Touching the avatar opens the conversation; no dashboard, tiles, or navigation
+ * are drawn on the idle home screen.
+ */
+@Composable
+internal fun ManaAvatarHomeScreen(onAvatarTap: () -> Unit) {
+    val context = LocalContext.current
+    val assetName = remember { ManaAvatarAssetSelector.assetName(context) }
+    val engine = rememberEngine()
+    val modelLoader = rememberModelLoader(engine)
+    val animationName = when {
+        ManaAvatarState.isSpeaking -> "Speaking"
+        ManaAvatarState.expressionIndex == 1 -> "Happy"
+        ManaAvatarState.expressionIndex == 2 -> "Playful"
+        else -> "Idle"
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF030A15))
+    ) {
+        SceneView(
+            modifier = Modifier.fillMaxSize(),
+            engine = engine,
+            modelLoader = modelLoader
+        ) {
+            rememberModelInstance(modelLoader, assetName)?.let { instance ->
+                ModelNode(
+                    modelInstance = instance,
+                    scaleToUnits = 2.25f,
+                    autoAnimate = false,
+                    animationName = animationName,
+                    animationLoop = true
+                )
+            }
+        }
+
+        // The character itself is the only idle-screen interaction target.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    detectTapGestures(onTap = { onAvatarTap() })
+                }
+        )
+    }
+}
