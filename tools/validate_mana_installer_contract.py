@@ -178,6 +178,10 @@ assert "MANA-XZ-single-APK" in one_apk_workflow
 assert "assets/mana/models/Qwen_Qwen3-1.7B-Q4_K_M.gguf" in one_apk_workflow
 assert "sha256sum" in one_apk_workflow
 assert not (root / ".github/workflows/mana-full-engine-bundle.yml").exists()
+assert not (root / ".github/workflows/mana-full-engine-split.yml").exists()
+model_catalog = (root / "models/LOCAL_MODEL_CATALOG.md").read_text()
+assert "Qwen3 1.7B Q4_K_M" in model_catalog
+assert "Gemma" not in model_catalog
 assert "Qwen3 1.7B Q4_K_M GGUF" in setup_doc
 assert "Gemma не входит" in setup_doc
 assert "llama.cpp" in setup_doc
