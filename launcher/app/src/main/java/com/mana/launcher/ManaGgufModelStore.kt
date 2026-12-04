@@ -474,8 +474,8 @@ class ManaGgufModelStore(context: Context) {
         private const val MAX_BUNDLE_METADATA_BYTES = 512_000L
         private const val MAX_BUNDLE_APK_BYTES = 500L * 1024L * 1024L
         private val SHA256_PATTERN = Regex("[a-fA-F0-9]{64}")
-        private val MODEL_FILE_PATTERN = Regex("mana-[a-f0-9]{16}\.gguf")
+        private val MODEL_FILE_PATTERN = Regex("mana-[a-f0-9]{16}\\.gguf")
         private val MODEL_ID_PATTERN = Regex("[a-zA-Z0-9][a-zA-Z0-9._-]{1,63}")
-        private val LICENSE_ID_PATTERN = Regex("[A-Za-z0-9][A-Za-z0-9 ._:/+()\-]{0,159}")
+        private val LICENSE_ID_PATTERN = Regex("[A-Za-z0-9][A-Za-z0-9 ._:/+()-]{0,159}")
     }
 }
