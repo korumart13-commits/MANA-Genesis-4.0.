@@ -295,6 +295,7 @@ public class MainActivity extends Activity {
 
                 ProjectArchiveManager.ExtractionResult result =
                     ProjectArchiveManager.extractZip(archive, workspace);
+                ProjectAnalyzer.Analysis analysis = ProjectAnalyzer.analyze(workspace);
 
                 JSONObject record = new JSONObject();
                 record.put("kind", "archive");
@@ -305,9 +306,12 @@ public class MainActivity extends Activity {
                 record.put("entries", result.entries);
                 record.put("bytes", result.unpackedBytes);
                 record.put("archiveBytes", copied);
+                record.put("analysisType", analysis.type);
+                record.put("builder", analysis.builder);
+                record.put("analysisReport", analysis.report());
                 record.put("status", incomingTask.isEmpty()
-                    ? "Исходники приняты и распакованы"
-                    : "Задача и исходники приняты");
+                    ? "Исходники приняты и проанализированы; сборка не запускалась"
+                    : "Задача и исходники приняты и проанализированы");
                 record.put("createdAt", System.currentTimeMillis());
 
                 prefs.edit().putString("project_" + id, record.toString()).apply();
@@ -445,6 +449,27 @@ public class MainActivity extends Activity {
             .setMessage(message.toString())
             .setPositiveButton("Закрыть", null)
             .show();
+    }
+
+
+    private void shareProjectReport(JSONObject record) {
+        String report = record.optString("analysisReport", "Отчёт анализа отсутствует.");
+        String task = record.optString("task", "").trim();
+        StringBuilder content = new StringBuilder();
+        content.append("MANA PROJECT REPORT\\n");
+        content.append("Проект: ").append(record.optString("name", "Без названия")).append("\\n");
+        if (!task.isEmpty()) content.append("Задание MANA: ").append(task).append("\\n");
+        content.append("\\n").append(report);
+        content.append("\\nОтчёт создан без запуска кода проекта.");
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_SUBJECT, "Отчёт проекта: " + record.optString("name", "MANA"));
+        send.putExtra(Intent.EXTRA_TEXT, content.toString());
+        try {
+            startActivity(Intent.createChooser(send, "Передать отчёт MANA"));
+        } catch (Exception error) {
+            statusMessage("Не удалось открыть передачу отчёта.", 0xffffcc80);
+        }
     }
 
     private String formatBytes(long bytes) {
