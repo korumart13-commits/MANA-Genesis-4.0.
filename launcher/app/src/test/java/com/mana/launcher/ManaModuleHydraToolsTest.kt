@@ -44,6 +44,26 @@ class ManaModuleHydraToolsTest {
     }
 
     @Test
+    fun statusToolReturnsOnlyProviderObservedSnapshotAndRejectsArguments() {
+        var current = "engine.state=READY\\nmodel.inference=NOT_VERIFIED"
+        val tool = ManaModuleStatusHydraTool { current }
+        assertEquals(current, tool.execute(""))
+        current = "engine.state=DEGRADED"
+        assertEquals(current, tool.execute(""))
+        assertThrows(IllegalArgumentException::class.java) { tool.execute("enable all") }
+    }
+
+    @Test
+    fun statusToolRejectsEmptyOrOversizedSnapshots() {
+        assertThrows(IllegalArgumentException::class.java) {
+            ManaModuleStatusHydraTool { "  " }.execute("")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ManaModuleStatusHydraTool { "x".repeat(8_001) }.execute("")
+        }
+    }
+
+    @Test
     fun routeIdsAreUniqueAndEveryRouteHasAnEntryPointAndLimitation() {
         val routes = ManaModuleRoutes.all
         assertEquals(routes.size, routes.map { it.id }.distinct().size)
