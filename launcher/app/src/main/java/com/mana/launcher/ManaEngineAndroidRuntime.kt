@@ -101,6 +101,7 @@ class ManaEngineAndroidRuntime(
         security.grant(SecurityGrant(SecurityCapability("owner", "life.tasks.read", SecurityAction.READ)))
         security.grant(SecurityGrant(SecurityCapability("owner", "life.tasks.write", SecurityAction.WRITE)))
         security.grant(SecurityGrant(SecurityCapability("owner", "modules.read", SecurityAction.READ)))
+        security.grant(SecurityGrant(SecurityCapability("owner", "modules.status", SecurityAction.READ)))
         security.grant(SecurityGrant(SecurityCapability("owner", "modules.open", SecurityAction.EXECUTE)))
         hydra.register(ManaMemorySearchHydraTool(memory))
         hydra.register(ManaDiarySearchHydraTool(diary))
@@ -109,6 +110,7 @@ class ManaEngineAndroidRuntime(
         hydra.register(ManaLifeTaskCreateHydraTool(lifeManager))
         hydra.register(ManaLifeTaskUpdateHydraTool(lifeManager))
         hydra.register(ManaModuleCatalogHydraTool())
+        hydra.register(ManaModuleStatusHydraTool(::moduleRuntimeStatus))
         hydra.register(ManaModuleOpenHydraTool(::openMANAFeatureScreen))
         hydra.register(object : ManaHydraTool {
             override val id = "system.status"
@@ -209,6 +211,7 @@ class ManaEngineAndroidRuntime(
                 "life.tasks.create" -> "Create exactly one Life Manager task with title and optional ISO-8601 dueAt; PERSONAL data; mutating WRITE action requiring one-time owner approval"
                 "life.tasks.update" -> "Edit exactly one pending Life Manager task by taskId; only title and/or dueAt may change; exact JSON diff is shown in owner-reviewed plan; PERSONAL data; mutating WRITE action requiring one-time owner approval"
                 "modules.catalog" -> "Read-only catalogue of MANA app screens, entry points and known limitations; input must be empty"
+                "modules.status" -> "Read-only live snapshot of observed Engine state, model metadata, bundled voice/avatar assets and Android permission grants; it never claims inference or physical-device readiness without a successful probe; input must be empty"
                 "modules.open" -> "Open one allowlisted MANA screen by exact module id; no arbitrary component or intent; requires one-time owner approval"
                 else -> "Registered MANA capability: $id"
             }
@@ -224,6 +227,46 @@ class ManaEngineAndroidRuntime(
         ownerConfirmed: Boolean
     ): ShogunPlanReport {
         return runtime.approveAndExecutePlan(approvalId, ownerConfirmed)
+    }
+
+    /**
+     * Reports only facts observable from this app process. A configured GGUF is not
+     * reported as inference-ready until a real generation probe succeeds.
+     */
+    private fun moduleRuntimeStatus(): String {
+        val health = runtime.health()
+        val model = runCatching { ManaGgufModelStore(appContext).activeModel() }.getOrNull()
+        fun permission(name: String): String = when {
+            name == android.Manifest.permission.BLUETOOTH_CONNECT &&
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.S -> "NOT_REQUIRED"
+            name == android.Manifest.permission.POST_NOTIFICATIONS &&
+                Build.VERSION.SDK_INT < 33 -> "NOT_REQUIRED"
+            appContext.checkSelfPermission(name) == android.content.pm.PackageManager.PERMISSION_GRANTED -> "GRANTED"
+            else -> "NOT_GRANTED"
+        }
+        val voiceAsset = runCatching {
+            appContext.assets.open("mana_voice/ru_RU-irina-medium.onnx").use { true }
+        }.getOrDefault(false)
+        val avatarAsset = runCatching {
+            appContext.assets.open("mana_avatar_genesis.gltf").use { true }
+        }.getOrDefault(false)
+        return listOf(
+            "engine.state=${health.state}",
+            "engine.system_phase=${health.systemPhase}",
+            "engine.memory_items=${health.activeMemoryItems}",
+            "engine.microworld_revision=${health.microworldRevision}",
+            "engine.last_failure=${health.lastFailure?.take(240) ?: "none"}",
+            "model.gguf_configured=${model != null}",
+            "model.gguf_bytes=${model?.bytes ?: 0L}",
+            "model.inference=NOT_VERIFIED",
+            "voice.piper_asset=${if (voiceAsset) "PRESENT" else "MISSING"}",
+            "avatar.gltf_asset=${if (avatarAsset) "PRESENT" else "MISSING"}",
+            "permission.record_audio=${permission(android.Manifest.permission.RECORD_AUDIO)}",
+            "permission.read_contacts=${permission(android.Manifest.permission.READ_CONTACTS)}",
+            "permission.bluetooth_connect=${permission(android.Manifest.permission.BLUETOOTH_CONNECT)}",
+            "android.api=${Build.VERSION.SDK_INT}",
+            "android.primary_abi=${Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"}"
+        ).joinToString("\\n")
     }
 
     /** Opens only an allowlisted first-party MANA screen; no generic intent/component input. */
