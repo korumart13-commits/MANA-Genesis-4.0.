@@ -252,7 +252,7 @@ local_inference_test = (ROOT / "launcher/app/src/test/java/com/mana/launcher/Man
 assert 'hydra.register(ManaLocalInferenceHydraTool' in engine_runtime
 assert 'SecurityCapability("owner", "model.infer", SecurityAction.EXECUTE)' in local_inference
 assert 'SecurityGrant(SecurityCapability("owner", "model.infer", SecurityAction.EXECUTE))' in engine_runtime
-assert 'brain.probePrimaryLiteRtModel(prompt) to true' in engine_runtime
+assert 'brain.probePrimaryQwen3Model(prompt) to true' in engine_runtime
 assert '"model.infer" ->' in engine_runtime
 assert 'MAX_PROMPT_CHARS = 4_000' in local_inference
 assert 'MAX_OUTPUT_CHARS = 6_000' in local_inference
@@ -265,7 +265,7 @@ assert 'rejectsBlankAndOversizedPromptsBeforeInference' in local_inference_test
 
 brain_bridge = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaBrainBridge.kt").read_text()
 brain_bridge_test = (ROOT / "launcher/app/src/test/java/com/mana/launcher/ManaBrainBridgeTest.kt").read_text()
-assert 'suspend fun probePrimaryLiteRtModel(prompt: String): String' in brain_bridge
+assert 'suspend fun probePrimaryQwen3Model(prompt: String): String' in brain_bridge
 assert 'check(localRuntime.isReady())' in brain_bridge
 assert 'localRuntime.generate(' in brain_bridge
 assert 'primaryLiteRtProbeUsesOnlyTheLoadedMainRuntime' in brain_bridge_test
