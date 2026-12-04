@@ -13,6 +13,8 @@ object ObservationStore {
         capturedAt = System.currentTimeMillis()
     }
 
+    @Synchronized fun clearText() { latestText = ""; capturedAt = 0L }
+
     @Synchronized fun updatePackage(value: String) {
         if (foregroundPackage != value) {
             latestText = ""
