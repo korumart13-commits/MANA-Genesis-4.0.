@@ -6,9 +6,6 @@ import android.provider.OpenableColumns
 import com.mana.os.core.ManaModelArtifact
 import com.mana.os.core.ManaModelManagerService
 import java.io.File
-import java.io.FilterInputStream
-import java.net.URL
-import javax.net.ssl.HttpsURLConnection
 import java.security.MessageDigest
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -94,87 +91,6 @@ class ManaGgufModelStore(context: Context) {
             ?: error("GGUF file was copied but the active model metadata failed verification.")
     }
 
-    /** Downloads the pinned Qwen3 1.7B Q4_K_M weights (Apache-2.0) after owner confirmation. */
-    fun downloadRecommendedQwen3(
-        ownerAcceptedLicense: Boolean,
-        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }
-    ): ActiveModel {
-        require(ownerAcceptedLicense) { "Owner confirmation is required before downloading model weights." }
-        return downloadPinnedModel(
-            modelId = QWEN3_MODEL_ID,
-            url = RECOMMENDED_MODEL_URL,
-            expectedSha256 = RECOMMENDED_MODEL_SHA256,
-            licenseId = "Apache-2.0",
-            minimumBytes = MIN_RECOMMENDED_MODEL_BYTES,
-            maximumBytes = MAX_RECOMMENDED_MODEL_BYTES,
-            onProgress = onProgress
-        )
-    }
-
-    private fun downloadPinnedModel(
-        modelId: String,
-        url: String,
-        expectedSha256: String,
-        licenseId: String,
-        minimumBytes: Long,
-        maximumBytes: Long,
-        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit
-    ): ActiveModel {
-        val connection = (URL(url).openConnection() as HttpsURLConnection).apply {
-            connectTimeout = 30_000
-            readTimeout = 120_000
-            instanceFollowRedirects = true
-            useCaches = false
-            setRequestProperty("Accept-Encoding", "identity")
-            setRequestProperty("User-Agent", "MANA-XZ/4.0")
-        }
-        try {
-            connection.connect()
-            require(connection.responseCode == HttpsURLConnection.HTTP_OK) {
-                "Model host returned HTTP ${connection.responseCode}."
-            }
-            require(connection.url.protocol.equals("https", ignoreCase = true)) {
-                "Model download was redirected away from HTTPS."
-            }
-            val expectedBytes = connection.contentLengthLong
-            require(expectedBytes in minimumBytes..maximumBytes) {
-                "Unexpected model file size: $expectedBytes bytes."
-            }
-            val artifact = ManaModelArtifact(
-                id = modelId,
-                fileName = "mana-${expectedSha256.take(16)}.gguf",
-                expectedBytes = expectedBytes,
-                expectedSha256 = expectedSha256,
-                licenseId = licenseId,
-                licenseAccepted = true,
-                maxBytes = maximumBytes
-            )
-            onProgress(0L, expectedBytes)
-            val monitored = object : FilterInputStream(connection.inputStream) {
-                private var downloaded = 0L
-                private var nextUpdate = 16L * 1024L * 1024L
-                override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-                    val count = super.read(buffer, offset, length)
-                    if (count > 0) {
-                        downloaded += count
-                        if (downloaded >= nextUpdate || downloaded == expectedBytes) {
-                            runCatching { onProgress(downloaded, expectedBytes) }
-                            nextUpdate = downloaded + 16L * 1024L * 1024L
-                        }
-                    }
-                    return count
-                }
-            }
-            manager.install(artifact, monitored)
-            activateModel(modelId)
-            return modelById(modelId)
-                ?: error("Downloaded GGUF did not pass the active-model metadata check.")
-        } finally {
-            connection.disconnect()
-        }
-    }
-
-    /** Switches between already installed, checksum-verified models without downloading again. */
     fun activateModel(modelId: String): ActiveModel {
         require(modelId.matches(MODEL_ID_PATTERN)) { "Invalid model ID." }
         val model = modelById(modelId) ?: error("Requested model is not installed.")
@@ -277,8 +193,6 @@ class ManaGgufModelStore(context: Context) {
         const val RECOMMENDED_MODEL_SHA256 =
             "72c5c3cb38fa32d5256e2fe30d03e7a64c6c79e668ad84057e3bd66e250b24fb"
         const val BUNDLED_QWEN3_ASSET = "mana/models/Qwen_Qwen3-1.7B-Q4_K_M.gguf"
-        private const val RECOMMENDED_MODEL_URL =
-            "https://huggingface.co/bartowski/Qwen_Qwen3-1.7B-GGUF/resolve/main/Qwen_Qwen3-1.7B-Q4_K_M.gguf"
         private const val MIN_RECOMMENDED_MODEL_BYTES = 1_000_000_000L
         private const val MAX_RECOMMENDED_MODEL_BYTES = 1_500_000_000L
         private val SHA256_PATTERN = Regex("[a-fA-F0-9]{64}")
