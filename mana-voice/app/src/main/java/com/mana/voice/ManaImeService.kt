@@ -11,7 +11,6 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
-import android.graphics.RectF
 import android.graphics.Shader
 import android.inputmethodservice.InputMethodService
 import android.view.MotionEvent
@@ -28,12 +27,14 @@ import kotlin.math.max
 class ManaImeService : InputMethodService() {
     private var keyboard: ManaKeyboardView? = null
 
+    override fun onEvaluateInputViewHeight(): Int = (280f * resources.displayMetrics.density).toInt()
+
     override fun onCreateInputView(): View {
         return ManaKeyboardView().also {
             keyboard = it
             it.layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                (300f * resources.displayMetrics.density).toInt()
+                (280f * resources.displayMetrics.density).toInt()
             )
         }
     }
@@ -54,8 +55,8 @@ class ManaImeService : InputMethodService() {
         private val wallpaper: Bitmap by lazy { ManaWallpaper.bitmap }
         private val navy = Color.rgb(3, 8, 22)
         private val deep = Color.rgb(5, 15, 37)
-        private val electric = Color.rgb(0, 153, 255)
-        private val cyan = Color.rgb(32, 190, 255)
+        private val electric = Color.rgb(205, 211, 220)
+        private val cyan = Color.rgb(224, 228, 234)
         private val pale = Color.rgb(225, 242, 255)
         private val rowsRu = listOf("йцукенгшщзх", "фывапролджэ", "ячсмитьбю")
         private val rowsEn = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
@@ -80,7 +81,7 @@ class ManaImeService : InputMethodService() {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val w = MeasureSpec.getSize(widthMeasureSpec)
             // Do not accept the IME window's full-screen EXACTLY height.
-            setMeasuredDimension(w, dp(300f).toInt())
+            setMeasuredDimension(w, dp(280f).toInt())
         }
 
         override fun onDraw(c: Canvas) {
@@ -121,7 +122,7 @@ class ManaImeService : InputMethodService() {
             val cy = h * .55f
             p.style = Paint.Style.STROKE
             p.strokeWidth = dp(2f)
-            p.color = Color.argb(28, 0, 150, 255)
+            p.color = Color.argb(18, 220, 225, 232)
             val path = Path().apply {
                 moveTo(cx - dp(100f), cy)
                 cubicTo(cx - dp(100f), cy - dp(45f), cx - dp(25f), cy - dp(45f), cx, cy)
@@ -198,7 +199,7 @@ class ManaImeService : InputMethodService() {
         private fun neonOutline(c: Canvas, r: RectF, radius: Float, stroke: Float) {
             p.style = Paint.Style.STROKE
             p.strokeWidth = dp(stroke)
-            p.color = Color.argb(210, 0, 151, 255)
+            p.color = Color.argb(150, 190, 198, 208)
             p.setShadowLayer(dp(5f), 0f, 0f, electric)
             c.drawRoundRect(r, radius, radius, p)
             p.clearShadowLayer()
@@ -209,14 +210,14 @@ class ManaImeService : InputMethodService() {
             val r = RectF(x, y, x + ww, y + hh)
             p.style = Paint.Style.FILL
             p.shader = LinearGradient(x, y, x + ww, y + hh,
-                if (bright) Color.argb(175, 0, 49, 104) else Color.argb(145, 8, 23, 48),
+                if (bright) Color.argb(185, 56, 61, 70) else Color.argb(155, 20, 23, 29),
                 Color.argb(125, 3, 11, 27), Shader.TileMode.CLAMP)
             c.drawRoundRect(r, dp(8f), dp(8f), p)
             p.shader = null
             // A fine inner highlight gives the glass key its dimensional edge.
             p.style = Paint.Style.STROKE
             p.strokeWidth = dp(1f)
-            p.color = Color.argb(175, 104, 198, 255)
+            p.color = Color.argb(150, 205, 211, 220)
             c.drawRoundRect(RectF(x + dp(1f), y + dp(1f), x + ww - dp(1f), y + hh - dp(1f)), dp(7f), dp(7f), p)
             p.style = Paint.Style.FILL
             text(c, label, x + ww / 2f, y + hh / 2f, if (label.length > 3) 9f else 17f, if (bright) Color.WHITE else pale)
