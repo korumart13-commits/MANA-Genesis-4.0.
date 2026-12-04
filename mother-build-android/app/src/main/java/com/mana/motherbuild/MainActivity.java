@@ -385,10 +385,18 @@ public class MainActivity extends Activity {
 
             if (isArchive) {
                 card.addView(text(
+                    projectRecord.optString("analysisType", "Тип проекта не определён") + " • " +
+                    projectRecord.optString("builder", "Среда сборки не определена"),
+                    12, 0xff9ec9e8, false
+                ));
+                card.addView(text(
                     projectRecord.optInt("files") + " файлов • " + formatBytes(projectRecord.optLong("bytes")) + " распаковано",
                     12, 0xff9ec9e8, false
                 ));
                 card.addView(text(projectRecord.optString("status", "Архив принят"), 12, 0xff9ee6b2, false));
+                Button reportButton = button("Передать отчёт MANA");
+                reportButton.setOnClickListener(v -> shareProjectReport(projectRecord));
+                card.addView(reportButton);
                 Button details = button("О проекте");
                 details.setOnClickListener(v -> showArchiveDetails(projectRecord));
                 card.addView(details);
