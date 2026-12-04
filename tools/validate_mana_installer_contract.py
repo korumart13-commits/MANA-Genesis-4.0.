@@ -208,8 +208,11 @@ for forbidden in (
     "Закрыть"
 ):
     assert forbidden not in composer_source, f"Developer control leaked into avatar composer: {forbidden}"
-assert 'action("➤") { sendToLocalModel() }' in composer_source
-assert 'contentDescription = "Отправить запрос MANA"' in composer_source
+assert 'inputRow.addView(chatInput, LinearLayout.LayoutParams(-1, -2))' in composer_source
+assert 'action("➤")' not in composer_source
+assert 'action("🎙")' not in composer_source
+assert "Голосовой ввод MANA" not in composer_source
+assert "Отправить запрос MANA" not in composer_source
 assert "rootFrame.addView(page, FrameLayout.LayoutParams(-1, -1))" in activity
 assert "private fun startAvatarVoiceCommand()" in activity
 assert "prepareManaOfflineQwen" in build_gradle
@@ -257,7 +260,6 @@ assert "MANA-Engine-Bootstrap" in engine_service
 assert "binder.think(" in activity
 
 # Text/voice commands must invoke real actions and leave visible error state, not just show a spinner.
-assert 'action("➤") { sendToLocalModel() }' in activity
 assert "private fun executeSimpleLauncherCommand(prompt: String): Boolean" in activity
 assert "if (executeSimpleLauncherCommand(prompt)) return" in activity
 for local_command in (
@@ -271,11 +273,14 @@ for local_command in (
     '"открой приложение "',
 ):
     assert local_command in activity, f"Allowlisted launcher command missing: {local_command}"
-assert 'action("🎙") { startAvatarVoiceCommand() }' in activity
+assert "onAvatarLongPress = {" in activity
+assert "startAvatarVoiceCommand()" in activity
 assert "if (inferenceInProgress)" in activity
 assert "binder.engineStatus()" in activity
 assert "statusSnapshot(): Pair<ManaEngineState, String?>" in engine_runtime
 assert "fun isReady(): Boolean = engineState == ManaEngineState.READY" in engine_runtime
+assert "fun isReady(): Boolean = runtime.isReady()" in android_runtime
+assert "fun statusSnapshot(): Pair<com.mana.os.core.ManaEngineState, String?> = runtime.statusSnapshot()" in android_runtime
 assert "binder.isReady()" in activity
 
 # SpeechRecognizer is destroyed only through the main-thread lifecycle helper.
