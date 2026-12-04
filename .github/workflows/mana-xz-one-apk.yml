@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: mana-xz-one-apk-${{ github.ref }}
@@ -95,3 +95,27 @@ jobs:
             release/MANA-XZ.apk.sha256
           compression-level: 0
           retention-days: 30
+
+      - name: Publish direct APK download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: MANA-XZ-v4.0.5-qwen3-${{ github.sha }}
+          target_commitish: ${{ github.sha }}
+          name: MANA XZ 4.0.5 — offline Qwen3
+          body: |
+            One-file Android installer for MANA XZ.
+
+            - Package: com.mana.launcher
+            - Bundled local model: Qwen3 1.7B Q4_K_M GGUF
+            - Model weights are embedded; no model download is needed after APK installation.
+            - APK is debug-signed; Android will show its normal installation confirmation.
+            - Physical RMX5566RU inference validation remains a separate device test.
+          files: |
+            release/MANA-XZ.apk
+            release/MANA-XZ.apk.sha256
+          fail_on_unmatched_files: true
+          draft: false
+          prerelease: true
+          make_latest: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
