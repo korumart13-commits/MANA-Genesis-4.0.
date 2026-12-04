@@ -215,7 +215,8 @@ class ManaEngineAndroidRuntime(
                 "life.tasks.create" -> "Create exactly one Life Manager task with title and optional ISO-8601 dueAt; PERSONAL data; mutating WRITE action requiring one-time owner approval"
                 "life.tasks.update" -> "Edit exactly one pending Life Manager task by taskId; only title and/or dueAt may change; exact JSON diff is shown in owner-reviewed plan; PERSONAL data; mutating WRITE action requiring one-time owner approval"
                 "modules.catalog" -> "Read-only catalogue of MANA app screens, entry points and known limitations; input must be empty"
-                "modules.status" -> "Read-only live snapshot of observed Engine state, model metadata, bundled voice/avatar assets and Android permission grants; it never claims inference or physical-device readiness without a successful probe; input must be empty"
+                "modules.status" -> "Read-only live snapshot of observed Engine state, model metadata, bundled voice/avatar assets and Android permission grants; inference evidence is scoped to the current process; input must be empty"
+                "model.infer" -> "Run exactly one local llama.cpp GGUF inference probe; no alternate provider or cloud fallback; max 4000 prompt chars and 6000 output chars; resource-intensive EXECUTE requiring one-time owner approval"
                 "modules.open" -> "Open one allowlisted MANA screen by exact module id; no arbitrary component or intent; requires one-time owner approval"
                 else -> "Registered MANA capability: $id"
             }
