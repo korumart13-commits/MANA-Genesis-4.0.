@@ -52,8 +52,14 @@ class ManaAvatarStateTest {
         assertEquals("Dance", ManaAvatarState.animationName)
         assertEquals("Танцую", ManaAvatarState.statusLabel)
 
+        assertTrue(ManaAvatarState.playAnimation("Idle"))
+        assertEquals("Idle", ManaAvatarState.animationName)
+
+        assertTrue(ManaAvatarState.playAnimation("Happy"))
+        assertEquals("Happy", ManaAvatarState.animationName)
+
         assertFalse(ManaAvatarState.playAnimation("Teleport"))
-        assertEquals("Dance", ManaAvatarState.animationName)
+        assertEquals("Happy", ManaAvatarState.animationName)
     }
 
     @Test
