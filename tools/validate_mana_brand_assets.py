@@ -32,6 +32,7 @@ SCULPTED_MESHES = {
     "MANA_Sculpted_LeftFringe",
     "MANA_Sculpted_CenterFringe",
     "MANA_Sculpted_RightFringe",
+    "MANA_Sculpted_Face",
 }
 
 
