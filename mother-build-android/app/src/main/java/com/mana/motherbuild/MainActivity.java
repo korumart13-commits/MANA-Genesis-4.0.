@@ -2,26 +2,38 @@ package com.mana.motherbuild;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ContentResolver;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.database.Cursor;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.provider.OpenableColumns;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.*;
-import android.content.SharedPreferences;
+
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
 
+import org.json.JSONObject;
+
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -34,14 +46,16 @@ public class MainActivity extends Activity {
     private static final String KEY_ALIAS = "mother_build_bridge_token_v1";
     private static final String PREF_URL = "bridge_url";
     private static final String PREF_TOKEN_ENC = "bridge_token_enc";
+    private static final int REQUEST_IMPORT_ARCHIVE = 3104;
+    private static final long MAX_ARCHIVE_BYTES = 200L * 1024L * 1024L;
 
     private SharedPreferences prefs;
     private LinearLayout root, projects;
     private EditText taskInput, bridgeUrl, bridgeToken;
     private TextView status;
-    private Button checkButton;
+    private Button checkButton, importButton;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private ExecutorService networkExecutor;
+    private ExecutorService workerExecutor;
 
     private int dp(int value) {
         return (int) (value * getResources().getDisplayMetrics().density);
@@ -71,9 +85,17 @@ public class MainActivity extends Activity {
     public void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getSharedPreferences("mother_build", MODE_PRIVATE);
-        networkExecutor = Executors.newSingleThreadExecutor();
+        workerExecutor = Executors.newSingleThreadExecutor();
         buildUi();
         renderProjects();
+        handleIncomingIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIncomingIntent(intent);
     }
 
     private void buildUi() {
@@ -88,7 +110,7 @@ public class MainActivity extends Activity {
         root.addView(text("МАТЕРИНСКАЯ СБОРКА", 23, Color.WHITE, true));
         root.addView(text("Рабочее место разработки под управлением MANA", 14, 0xff9ec9e8, false));
 
-        status = text("Задания пока сохраняются только на этом устройстве.", 13, 0xffffcc80, false);
+        status = text("Готова принимать задания и архивы проектов от MANA.", 13, 0xff9ec9e8, false);
         pad(status);
         root.addView(status);
 
@@ -105,7 +127,19 @@ public class MainActivity extends Activity {
         create.setOnClickListener(v -> createProject());
         root.addView(create);
 
-        root.addView(section("Проекты"));
+        root.addView(section("Передача проекта от MANA"));
+        TextView handoffNote = text(
+            "MANA может передать ZIP-архив через системную функцию «Поделиться». Архив будет помещён в отдельную папку приложения и безопасно распакован. Файлы проекта не запускаются автоматически.",
+            13, 0xffb8cbe0, false
+        );
+        pad(handoffNote);
+        root.addView(handoffNote);
+
+        importButton = button("Выбрать архив проекта");
+        importButton.setOnClickListener(v -> chooseArchive());
+        root.addView(importButton);
+
+        root.addView(section("Проекты и принятые архивы"));
         projects = new LinearLayout(this);
         projects.setOrientation(LinearLayout.VERTICAL);
         root.addView(projects);
@@ -137,7 +171,7 @@ public class MainActivity extends Activity {
         root.addView(checkButton);
 
         TextView note = text(
-            "Проверка обращается только к корневому адресу сервера и проверяет ответ с ключом доступа. Она не отправляет исходный код и не запускает сборку. Передача проектов будет включена после согласования реального интерфейса MANA Bridge.",
+            "Проверка соединения не передаёт исходный код и не запускает сборку. Автоматическая обработка заданий появится после подключения совместимого исполнителя MANA.",
             13, 0xffb8cbe0, false
         );
         pad(note);
@@ -156,12 +190,149 @@ public class MainActivity extends Activity {
             taskInput.setError("Напиши задачу");
             return;
         }
+        String id = UUID.randomUUID().toString();
+        try {
+            JSONObject record = new JSONObject();
+            record.put("kind", "task");
+            record.put("id", id);
+            record.put("name", task);
+            record.put("status", "Сохранено локально");
+            record.put("createdAt", System.currentTimeMillis());
+            prefs.edit().putString("project_" + id, record.toString()).apply();
+            taskInput.setText("");
+            renderProjects();
+            statusMessage("Задание сохранено на устройстве. Сервер MANA ещё не получил его.", 0xffffcc80);
+        } catch (Exception error) {
+            statusMessage("Не удалось сохранить задание.", 0xffffcc80);
+        }
+    }
 
-        String id = "project_" + System.currentTimeMillis();
-        prefs.edit().putString(id, task).apply();
-        taskInput.setText("");
-        renderProjects();
-        status.setText("Задание сохранено на устройстве. Сервер ещё не получил его.");
+    private void chooseArchive() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/zip");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivityForResult(intent, REQUEST_IMPORT_ARCHIVE);
+        } catch (Exception error) {
+            statusMessage("Не удалось открыть выбор файлов.", 0xffffcc80);
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_IMPORT_ARCHIVE && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            importArchive(data.getData());
+        }
+    }
+
+    private void handleIncomingIntent(Intent intent) {
+        if (intent == null) return;
+        Uri uri = null;
+        if (Intent.ACTION_SEND.equals(intent.getAction())) {
+            Object shared = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (shared instanceof Uri) uri = (Uri) shared;
+        } else if (Intent.ACTION_VIEW.equals(intent.getAction())) {
+            uri = intent.getData();
+        }
+
+        if (uri != null) {
+            // The sender explicitly selected this app as the recipient.
+            importArchive(uri);
+        }
+    }
+
+    private String displayName(Uri uri) {
+        String name = null;
+        ContentResolver resolver = getContentResolver();
+        try (Cursor cursor = resolver.query(uri, null, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (index >= 0) name = cursor.getString(index);
+            }
+        } catch (Exception ignored) { }
+
+        if (name == null || name.trim().isEmpty()) {
+            String segment = uri.getLastPathSegment();
+            name = segment == null ? "project.zip" : segment;
+        }
+        name = name.replaceAll("[\\\\r\\\\n\\\\p{Cntrl}]", "_").trim();
+        if (name.length() > 100) name = name.substring(name.length() - 100);
+        return name;
+    }
+
+    private void importArchive(Uri uri) {
+        if (uri == null) return;
+        importButton.setEnabled(false);
+        statusMessage("Принимаю архив проекта…", 0xff9ec9e8);
+        final String archiveName = displayName(uri);
+        workerExecutor.execute(() -> {
+            String id = UUID.randomUUID().toString();
+            File projectRoot = new File(getFilesDir(), "projects/" + id);
+            File archive = new File(projectRoot, "source.zip");
+            File workspace = new File(projectRoot, "workspace");
+
+            try {
+                if (!projectRoot.mkdirs() && !projectRoot.isDirectory()) {
+                    throw new java.io.IOException("Не удалось создать папку проекта.");
+                }
+                long copied = copyUriToFile(uri, archive);
+                if (copied <= 0) throw new java.io.IOException("Получен пустой архив.");
+
+                ProjectArchiveManager.ExtractionResult result =
+                    ProjectArchiveManager.extractZip(archive, workspace);
+
+                JSONObject record = new JSONObject();
+                record.put("kind", "archive");
+                record.put("id", id);
+                record.put("name", archiveName);
+                record.put("files", result.files);
+                record.put("entries", result.entries);
+                record.put("bytes", result.unpackedBytes);
+                record.put("archiveBytes", copied);
+                record.put("status", "Исходники приняты и распакованы");
+                record.put("createdAt", System.currentTimeMillis());
+
+                prefs.edit().putString("project_" + id, record.toString()).apply();
+                mainHandler.post(() -> {
+                    importButton.setEnabled(true);
+                    renderProjects();
+                    statusMessage(
+                        "Проект принят: " + result.files + " файлов. Пока сохранён локально; автоматическая сборка ещё не подключена.",
+                        0xff9ee6b2
+                    );
+                });
+            } catch (Exception error) {
+                ProjectArchiveManager.deleteRecursively(projectRoot);
+                String message = error.getMessage() == null ? "Неподдерживаемый или повреждённый архив." : error.getMessage();
+                mainHandler.post(() -> {
+                    importButton.setEnabled(true);
+                    statusMessage("Не удалось принять проект: " + message, 0xffffcc80);
+                });
+            }
+        });
+    }
+
+    private long copyUriToFile(Uri uri, File destination) throws Exception {
+        long total = 0;
+        byte[] buffer = new byte[16 * 1024];
+        ContentResolver resolver = getContentResolver();
+        InputStream input = resolver.openInputStream(uri);
+        if (input == null) throw new java.io.IOException("Не удалось открыть переданный файл.");
+
+        try (InputStream source = input; FileOutputStream output = new FileOutputStream(destination)) {
+            int read;
+            while ((read = source.read(buffer)) != -1) {
+                total += read;
+                if (total > MAX_ARCHIVE_BYTES) {
+                    throw new java.io.IOException("Архив превышает лимит 200 МБ.");
+                }
+                output.write(buffer, 0, read);
+            }
+            output.flush();
+        }
+        return total;
     }
 
     private void renderProjects() {
@@ -174,21 +345,45 @@ public class MainActivity extends Activity {
             if (!(raw instanceof String)) continue;
             found = true;
 
+            String id = key.substring("project_".length());
+            JSONObject record = null;
+            try {
+                record = new JSONObject((String) raw);
+            } catch (Exception ignored) { }
+
+            boolean isArchive = record != null && "archive".equals(record.optString("kind"));
+            String titleText = record == null ? (String) raw : record.optString("name", "Проект");
             LinearLayout card = new LinearLayout(this);
             card.setOrientation(LinearLayout.VERTICAL);
             card.setBackgroundColor(0xff102b50);
             card.setPadding(dp(12), dp(10), dp(12), dp(10));
 
-            TextView title = text((String) raw, 15, Color.WHITE, true);
+            TextView title = text(titleText, 15, Color.WHITE, true);
             card.addView(title);
-            card.addView(text("Сохранено локально • ожидает отправки", 12, 0xff9ec9e8, false));
 
-            Button remove = button("Удалить задание");
+            if (isArchive) {
+                card.addView(text(
+                    record.optInt("files") + " файлов • " + formatBytes(record.optLong("bytes")) + " распаковано",
+                    12, 0xff9ec9e8, false
+                ));
+                card.addView(text(record.optString("status", "Архив принят"), 12, 0xff9ee6b2, false));
+                Button details = button("О проекте");
+                details.setOnClickListener(v -> showArchiveDetails(record));
+                card.addView(details);
+            } else {
+                String taskStatus = record == null ? "Сохранено в ранней версии" : record.optString("status", "Сохранено локально");
+                card.addView(text(taskStatus + " • не отправлено на сервер", 12, 0xff9ec9e8, false));
+            }
+
+            Button remove = button("Удалить");
             remove.setOnClickListener(v -> new AlertDialog.Builder(this)
-                .setTitle("Удалить задание?")
-                .setMessage("Это удалит сохранённое задание с устройства.")
+                .setTitle("Удалить запись?")
+                .setMessage("Запись и её локальные файлы будут удалены.")
                 .setNegativeButton("Отмена", null)
                 .setPositiveButton("Удалить", (dialog, which) -> {
+                    if (isArchive) {
+                        ProjectArchiveManager.deleteRecursively(new File(getFilesDir(), "projects/" + id));
+                    }
                     prefs.edit().remove(key).apply();
                     renderProjects();
                 })
@@ -201,8 +396,40 @@ public class MainActivity extends Activity {
         }
 
         if (!found) {
-            projects.addView(text("Пока нет проектов. Создай первое задание выше.", 14, 0xffb8cbe0, false));
+            projects.addView(text("Пока нет проектов. Создай задание или передай ZIP от MANA.", 14, 0xffb8cbe0, false));
         }
+    }
+
+    private void showArchiveDetails(JSONObject record) {
+        String id = record.optString("id");
+        File workspace = new File(getFilesDir(), "projects/" + id + "/workspace");
+        String[] children = workspace.list();
+        StringBuilder message = new StringBuilder();
+        message.append("Файлов: ").append(record.optInt("files"));
+        message.append("\nРазмер после распаковки: ").append(formatBytes(record.optLong("bytes")));
+        message.append("\nАрхив: ").append(record.optString("name"));
+        message.append("\nПапка создана внутри защищённого хранилища приложения.");
+        message.append("\n\nИсходники не запускались. Исполнитель сборки пока не подключён.");
+        if (children != null && children.length > 0) {
+            message.append("\n\nКорневые элементы:");
+            int shown = 0;
+            for (String child : children) {
+                if (shown++ >= 8) break;
+                message.append("\n• ").append(child);
+            }
+            if (children.length > 8) message.append("\n…и ещё ").append(children.length - 8);
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("Сведения о проекте")
+            .setMessage(message.toString())
+            .setPositiveButton("Закрыть", null)
+            .show();
+    }
+
+    private String formatBytes(long bytes) {
+        if (bytes < 1024) return bytes + " Б";
+        if (bytes < 1024 * 1024) return String.format(java.util.Locale.US, "%.1f КБ", bytes / 1024.0);
+        return String.format(java.util.Locale.US, "%.1f МБ", bytes / (1024.0 * 1024.0));
     }
 
     private SecretKey getTokenKey() throws Exception {
@@ -261,7 +488,6 @@ public class MainActivity extends Activity {
             }
         }
 
-        // Migrate the token saved by the first prototype into Android Keystore encryption.
         String legacy = prefs.getString("token", "");
         if (!legacy.isEmpty()) {
             try {
@@ -290,7 +516,7 @@ public class MainActivity extends Activity {
         }
 
         if ("https".equalsIgnoreCase(scheme)) {
-            // Remote servers must use HTTPS.
+            // A remote server must use HTTPS.
         } else if ("http".equalsIgnoreCase(scheme)
             && ("127.0.0.1".equals(host) || "localhost".equalsIgnoreCase(host))) {
             // Plain HTTP is permitted only for this device's loopback Bridge.
@@ -349,7 +575,7 @@ public class MainActivity extends Activity {
 
         checkButton.setEnabled(false);
         statusMessage("Проверяю защищённое соединение…", 0xff9ec9e8);
-        networkExecutor.execute(() -> {
+        workerExecutor.execute(() -> {
             int responseCode = -1;
             String failure = null;
             HttpURLConnection connection = null;
@@ -376,7 +602,7 @@ public class MainActivity extends Activity {
                     statusMessage("Не удалось связаться с сервером: " + message, 0xffffcc80);
                 } else if (code == 200) {
                     statusMessage(
-                        "Связь подтверждена: сервер ответил HTTP 200 с ключом доступа. Отправка заданий и сборка ещё не подключены.",
+                        "Связь подтверждена: сервер ответил HTTP 200 с ключом доступа. Передача проектов ещё не настроена.",
                         0xff9ee6b2
                     );
                 } else if (code == 401 || code == 403) {
@@ -397,7 +623,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        if (networkExecutor != null) networkExecutor.shutdownNow();
+        if (workerExecutor != null) workerExecutor.shutdownNow();
         super.onDestroy();
     }
 }

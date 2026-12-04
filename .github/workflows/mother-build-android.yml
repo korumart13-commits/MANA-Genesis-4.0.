@@ -17,25 +17,36 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Prepare Android SDK and accept licenses
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 12266719
+          accept-android-sdk-licenses: false
+          packages: ''
+      - name: Accept Android SDK licenses and install platform
         shell: bash
         run: |
           set -euo pipefail
-          test -n "${ANDROID_HOME:-}"
+          test -n "\${ANDROID_HOME:-}"
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$ANDROID_HOME/cmdline-tools/16.0/bin/sdkmanager"
+          fi
           test -x "$SDKMANAGER"
-          yes | "$SDKMANAGER" --licenses
+          for i in {1..100}; do printf 'y\\n'; done | "$SDKMANAGER" --licenses
           "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Build debug APK
+      - name: Run unit tests and build debug APK
         working-directory: mother-build-android
-        run: gradle --no-daemon assembleDebug
+        run: gradle --no-daemon testDebugUnitTest assembleDebug
       - name: Verify APK
         run: |
-          test -s mother-build-android/app/build/outputs/apk/debug/app-debug.apk
-          ls -lh mother-build-android/app/build/outputs/apk/debug/app-debug.apk
+          set -euo pipefail
+          APK="mother-build-android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$APK"
+          ls -lh "$APK"
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
