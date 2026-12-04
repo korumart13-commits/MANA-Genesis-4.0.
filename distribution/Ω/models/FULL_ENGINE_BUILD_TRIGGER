@@ -1,10 +1,11 @@
 MANA XZ full-engine bundle build trigger
 Source branch: chatgpt/mana-local-model-one-tap-20261204
+Latest source includes: Gemma4 LiteRT-LM installer, Shogun primary inference, stream import with ZIP data descriptors.
 Primary local model: Gemma 4 E2B IT LiteRT-LM
 File: gemma-4-E2B-it.litertlm
 Expected bytes: 2588147712
 SHA-256: 181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c
 License: Apache-2.0
-Bundle must include the installable Android APK and model weights in one ZIP archive.
-Uncompressed application + model payload must be at least 2.7 GB.
-Do not claim a physical RMX5566RU inference pass until real device evidence is supplied.
+Bundle must include installable Android APK plus Gemma4 weights in one ZIP archive.
+Uncompressed APK + model payload must be at least 2.7 GB.
+Do not claim physical RMX5566RU inference readiness without actual device evidence.
