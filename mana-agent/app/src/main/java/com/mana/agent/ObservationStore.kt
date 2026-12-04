@@ -24,10 +24,10 @@ object ObservationStore {
 
     @Synchronized fun snapshotForBrain(): String {
         val result = StringBuilder()
-        if (latestText.isNotBlank()) result.append("VISIBLE UI TEXT:\\n").append(latestText).append('\\n')
+        if (latestText.isNotBlank()) result.append("VISIBLE UI TEXT:").append(10.toChar()).append(latestText).append(10.toChar())
         if (interactionHistory.isNotEmpty()) {
-            result.append("RECENT UI INTERACTION METADATA (no typed text or coordinates):\\n")
-            interactionHistory.forEach { result.append(it).append('\\n') }
+            result.append("RECENT UI INTERACTION METADATA (no typed text or coordinates):").append(10.toChar())
+            interactionHistory.forEach { result.append(it).append(10.toChar()) }
         }
         return result.toString().take(6000)
     }
