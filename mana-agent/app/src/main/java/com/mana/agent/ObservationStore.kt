@@ -1,6 +1,7 @@
 package com.mana.agent
 
 object ObservationStore {
+    private val interactionHistory = java.util.ArrayDeque<String>()
     @Volatile var latestText: String = ""
         private set
     @Volatile var capturedAt: Long = 0L
@@ -13,15 +14,43 @@ object ObservationStore {
         capturedAt = System.currentTimeMillis()
     }
 
-    @Synchronized fun clearText() { latestText = ""; capturedAt = 0L }
+    @Synchronized fun recordInteraction(packageName: String, kind: String, elementId: String, elementClass: String) {
+        if (packageName != foregroundPackage) return
+        val entry = "$kind|$elementId|$elementClass".take(240)
+        if (interactionHistory.lastOrNull() != entry) interactionHistory.addLast(entry)
+        while (interactionHistory.size > 20) interactionHistory.removeFirst()
+        capturedAt = System.currentTimeMillis()
+    }
+
+    @Synchronized fun snapshotForBrain(): String {
+        val result = StringBuilder()
+        if (latestText.isNotBlank()) result.append("VISIBLE UI TEXT:\\n").append(latestText).append('\\n')
+        if (interactionHistory.isNotEmpty()) {
+            result.append("RECENT UI INTERACTION METADATA (no typed text or coordinates):\\n")
+            interactionHistory.forEach { result.append(it).append('\\n') }
+        }
+        return result.toString().take(6000)
+    }
+
+    @Synchronized fun clearText() {
+        latestText = ""
+        capturedAt = 0L
+        interactionHistory.clear()
+    }
 
     @Synchronized fun updatePackage(value: String) {
         if (foregroundPackage != value) {
             latestText = ""
             capturedAt = 0L
+            interactionHistory.clear()
             foregroundPackage = value.take(180)
         }
     }
 
-    @Synchronized fun clear() { latestText = ""; capturedAt = 0L; foregroundPackage = "" }
+    @Synchronized fun clear() {
+        latestText = ""
+        capturedAt = 0L
+        foregroundPackage = ""
+        interactionHistory.clear()
+    }
 }
