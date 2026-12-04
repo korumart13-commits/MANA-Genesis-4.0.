@@ -34,6 +34,7 @@ class ManaAccessibilityService : AccessibilityService() {
             AccessibilityEvent.TYPE_VIEW_FOCUSED -> "focus"
             AccessibilityEvent.TYPE_VIEW_SELECTED -> "select"
             AccessibilityEvent.TYPE_VIEW_SCROLLED -> "scroll"
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> "content"
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> "window"
             else -> null
         }
@@ -41,6 +42,7 @@ class ManaAccessibilityService : AccessibilityService() {
             val elementId = source?.viewIdResourceName.orEmpty()
             val elementClass = event.className?.toString().orEmpty()
             ObservationStore.recordInteraction(packageName, interactionKind, elementId, elementClass)
+            AgentScheduler.requestSoon(this)
         }
         val root = rootInActiveWindow ?: return
         val collected = StringBuilder()
