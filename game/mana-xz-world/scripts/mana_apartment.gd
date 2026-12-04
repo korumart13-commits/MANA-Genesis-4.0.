@@ -108,9 +108,10 @@ func _build_lighting() -> void:
 func _build_camera() -> void:
     var camera := Camera3D.new()
     camera.position = Vector3(10.2, 7.4, 12.8)
-    camera.look_at(Vector3(0, 1.0, 0), Vector3.UP)
     camera.fov = 52.0
     add_child(camera)
+    # look_at() requires the node to be inside the active scene tree.
+    camera.look_at(Vector3(0, 1.0, 0), Vector3.UP)
     camera.current = true
 
 func _spawn_companion() -> void:
