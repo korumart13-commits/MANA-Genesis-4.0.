@@ -125,7 +125,7 @@ class ManaLitertLmModelStore(context: Context) {
                         manifestApkBytes = appManifest.getLong("bytes")
                         manifestApkSha256 = appManifest.getString("sha256")
                         require(manifestApkBytes in 1..MAX_APK_BYTES)
-                        require(manifestApkSha256.matches(SHA256_PATTERN))
+                        require(checkNotNull(manifestApkSha256).matches(SHA256_PATTERN))
                         preflightStorage(manifestModelBytes)
                         manifestSeen = true
                     }
