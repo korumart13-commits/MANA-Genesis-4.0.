@@ -312,10 +312,14 @@ jobs:
             MANIFEST="$("$APKANALYZER" manifest print "$CANDIDATE")"
             grep -q 'ManaEngineBridgeService' <<< "$MANIFEST"
             grep -q 'com.mana.permission.BIND_BRAIN' <<< "$MANIFEST"
-            if grep -E 'android.permission.(CALL_PHONE|READ_CALL_LOG)|android.intent.action.(DIAL|CALL)|ManaDialerActivity|ManaInCallService|ManaCallScreeningService|ManaCallActionReceiver|ROLE_DIALER|ROLE_CALL_SCREENING' <<< "$MANIFEST"; then
+            if grep -E 'android.permission.(CALL_PHONE|READ_CALL_LOG)|android.intent.action.(DIAL|CALL)|ManaDialerActivity|ManaInCallService|ManaCallActionReceiver|ROLE_DIALER' <<< "$MANIFEST"; then
               echo "Forbidden built-in dialer/call handling declaration found in $CANDIDATE" >&2
               exit 1
             fi
+            # A narrowly scoped CallScreeningService is allowed: it immediately passes calls
+            # through and must never be treated as a replacement dialer or call controller.
+            grep -q 'ManaCallScreeningService' <<< "$MANIFEST"
+            grep -q 'android.permission.BIND_SCREENING_SERVICE' <<< "$MANIFEST"
           done
           # The native MANA Engine library must be inside BOTH APK variants, not just
           # compiled by the standalone CMake workflow. Verify device + emulator ABIs.
