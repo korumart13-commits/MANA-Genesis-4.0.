@@ -47,7 +47,7 @@ class AgentJobService : JobService() {
         when (task.action) {
             "status_report" -> {
                 status = "completed"
-                summary = "Agent online; доступность Accessibility: ${service != null}; наблюдение: ${ObservationStore.capturedAt > 0}."
+                summary = "Agent online; Accessibility: ${service != null}; OCR: ${ObservationStore.capturedAt > 0}."
             }
             "inspect_ui" -> {
                 val observed = ObservationStore.latestText
@@ -68,16 +68,21 @@ class AgentJobService : JobService() {
                 }
             }
             "tap_text", "go_back" -> {
-                val allowed = AgentPrefs.automaticActions(this) &&
-                    task.targetPackage in AgentPrefs.allowedPackages(this) &&
-                    !task.requiresConfirmation && service != null
-                if (!allowed) {
+                val rejection = AgentTaskPolicy.rejectionReason(
+                    action = task.action,
+                    targetPackage = task.targetPackage,
+                    targetText = task.targetText,
+                    requiresConfirmation = task.requiresConfirmation,
+                    automaticActionsEnabled = AgentPrefs.automaticActions(this),
+                    allowedPackages = AgentPrefs.allowedPackages(this)
+                )
+                if (rejection != null || service == null) {
                     status = "blocked"
-                    summary = "Действие заблокировано: требуется включённое пользователем управление, разрешённое приложение и Accessibility."
+                    summary = rejection ?: "Служба Accessibility не включена пользователем."
                 } else {
                     val done = if (task.action == "tap_text")
-                        service!!.tapText(task.targetPackage, task.targetText)
-                    else service!!.goBack(task.targetPackage)
+                        service.tapText(task.targetPackage, task.targetText)
+                    else service.goBack(task.targetPackage)
                     status = if (done) "completed" else "blocked"
                     summary = if (done) "Разрешённое действие выполнено."
                         else "Действие не выполнено: цель не найдена или политика безопасности отклонила операцию."
