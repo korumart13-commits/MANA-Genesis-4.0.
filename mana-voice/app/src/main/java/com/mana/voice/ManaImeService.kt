@@ -275,7 +275,7 @@ class ManaImeService : InputMethodService() {
             val input = currentInputConnection ?: return true
 
             if (y < dp(43f)) {
-                if (x > w - dp(42f)) requestShowSelf()
+                if (x > w - dp(42f)) { /* Settings shortcut will be wired in the next UI pass. */ }
                 else if (x > w - dp(90f)) insertEmoji(input)
                 else if (x > dp(175f) && x < w - dp(95f)) autoReplace = !autoReplace
                 else if (x < dp(155f) && x > dp(70f)) pasteClipboard(input)
