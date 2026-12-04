@@ -16,6 +16,10 @@ const WAYPOINTS := [
     Vector3(4.0, 0.0, 0.1), Vector3(4.0, 0.0, 2.9),
     Vector3(0.7, 0.0, 2.4)
 ]
+const REQUIRED_ANIMATIONS := [
+    "Idle", "Speaking", "Happy", "Playful", "Listening", "Thinking",
+    "Wave", "Walk", "Run", "Nod", "Laugh", "Dance", "Sit", "Surprised"
+]
 @export var movement_speed: float = 1.05
 @export var mood_interval_seconds: float = 42.0
 var _model: Node3D
@@ -92,6 +96,12 @@ func _load_outfit(asset_path: String) -> void:
         return
     add_child(_model)
     _animation_player = _model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+    if _animation_player == null:
+        push_error("MANA glTF is missing its AnimationPlayer: " + asset_path)
+    else:
+        for clip_name in REQUIRED_ANIMATIONS:
+            if not _animation_player.has_animation(clip_name):
+                push_error("MANA glTF animation is missing after import: " + clip_name + " in " + asset_path)
     outfit_changed.emit(asset_path)
     if not _external_animation.is_empty() and (_external_animation_persistent or _reaction_time_remaining > 0.0):
         _play_mood_animation(_external_animation)
