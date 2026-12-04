@@ -75,7 +75,7 @@ object ManaAvatarState {
         isSpeaking = false
         isListening = false
         isThinking = false
-        expressionIndex = 1
+        expressionIndex = if (completedSuccessfully) 1 else 0
         return true
     }
 
