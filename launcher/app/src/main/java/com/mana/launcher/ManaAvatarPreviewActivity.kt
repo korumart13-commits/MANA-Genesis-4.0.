@@ -4,10 +4,14 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.Alignment
@@ -63,6 +67,34 @@ class ManaAvatarPreviewActivity : ComponentActivity() {
                         .padding(horizontal = 16.dp, vertical = 9.dp),
                     style = TextStyle(color = Color.White, fontSize = 14.sp)
                 )
+                val animationChoices = listOf(
+                    "Привет" to "Wave",
+                    "Ходьба" to "Walk",
+                    "Бег" to "Run",
+                    "Кивок" to "Nod",
+                    "Смех" to "Laugh",
+                    "Танец" to "Dance",
+                    "Сесть" to "Sit",
+                    "Удивление" to "Surprised",
+                    "Ожидание" to "Idle"
+                )
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(10.dp)
+                        .horizontalScroll(rememberScrollState())
+                        .background(Color(0xCC0A162A), RoundedCornerShape(18.dp))
+                ) {
+                    animationChoices.forEach { (label, clip) ->
+                        BasicText(
+                            text = label,
+                            modifier = Modifier
+                                .clickable { ManaAvatarState.playAnimation(clip) }
+                                .padding(horizontal = 10.dp, vertical = 12.dp),
+                            style = TextStyle(color = Color.White, fontSize = 12.sp)
+                        )
+                    }
+                }
             }
         }
     }
