@@ -13,6 +13,17 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class ManaAvatarPreviewActivitySmokeTest {
+    @Test fun wardrobeSelectorMapsEveryOutfitAndAccessoryCombination() {
+        assertEquals("mana_avatar_genesis.gltf", ManaAvatarAssetSelector.assetName(0, true))
+        assertEquals("mana_avatar_genesis_no_accessory.gltf", ManaAvatarAssetSelector.assetName(0, false))
+        assertEquals("mana_avatar_genesis_casual.gltf", ManaAvatarAssetSelector.assetName(1, true))
+        assertEquals("mana_avatar_genesis_casual_no_accessory.gltf", ManaAvatarAssetSelector.assetName(1, false))
+        assertEquals("mana_avatar_genesis_evening.gltf", ManaAvatarAssetSelector.assetName(2, true))
+        assertEquals("mana_avatar_genesis_evening_no_accessory.gltf", ManaAvatarAssetSelector.assetName(2, false))
+        assertEquals("mana_avatar_genesis.gltf", ManaAvatarAssetSelector.assetName(-1, true))
+        assertEquals("mana_avatar_genesis.gltf", ManaAvatarAssetSelector.assetName(99, true))
+    }
+
     @Test fun allWardrobeAssetsContainTheArticulatedFullBodyRigAndAnimationTracks() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
