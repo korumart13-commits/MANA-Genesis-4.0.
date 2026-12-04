@@ -30,9 +30,10 @@ default_settings = json.loads((root / "distribution/Ω/config/default-settings.j
 local_inference_module = next(module for module in module_manifest["modules"] if module["id"] == "brain.local_inference")
 assert module_manifest["modulePolicy"]["localInferenceRequired"] is False
 assert local_inference_module["required"] is False
-assert "llama_cpp_JNI_Gradle_ARM64_x86_64_APK_and_all_GGML_dependencies_verified" in local_inference_module["status"]
-assert "Android_JNI_load_instrumentation_added" in local_inference_module["status"]
-assert "real_model_inference_pending_no_model_bundled" in local_inference_module["status"]
+assert "Qwen3_1.7B_Q4_K_M_GGUF_bundled_in_single_APK" in local_inference_module["status"]
+assert "llama_cpp_JNI_ARM64_x86_64_GGML_dependencies_included" in local_inference_module["status"]
+assert "real_device_inference_validation_pending" in local_inference_module["status"]
+assert "no Gemma weights or Gemma install flow" in local_inference_module["model"]
 assert 'ndkVersion = "27.2.12479018"' in app_gradle
 assert 'abiFilters += setOf("arm64-v8a", "x86_64")' in app_gradle
 assert 'path = file("../../os/native/llama-jni/CMakeLists.txt")' in app_gradle
