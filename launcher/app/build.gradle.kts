@@ -41,7 +41,8 @@ android {
     }
     androidResources { noCompress += "onnx" }
     // Build the repository-owned llama.cpp JNI runtime into each APK ABI.
-    // GGUF weights are intentionally not bundled; local inference stays optional.
+    // Large GGUF weights ship in the separate MANA-XZ-FULL-ENGINE archive and are
+    // streamed into app-private storage after explicit model-license acceptance.
     externalNativeBuild {
         cmake {
             path = file("../../os/native/llama-jni/CMakeLists.txt")
