@@ -3,11 +3,14 @@ package com.mana.voice
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.RectF
 import android.graphics.Shader
 import android.inputmethodservice.InputMethodService
@@ -48,6 +51,7 @@ class ManaImeService : InputMethodService() {
     inner class ManaKeyboardView : View(this@ManaImeService) {
         private val d = resources.displayMetrics.density
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val wallpaper: Bitmap by lazy { ManaWallpaper.bitmap }
         private val navy = Color.rgb(3, 8, 22)
         private val deep = Color.rgb(5, 15, 37)
         private val electric = Color.rgb(0, 153, 255)
@@ -104,7 +108,15 @@ class ManaImeService : InputMethodService() {
         }
 
         private fun drawBackdrop(c: Canvas, w: Float, h: Float) {
-            // Restrained dark artwork motif; no flat light-blue key backgrounds.
+            // The portrait is a subdued, darkened layer behind the glass keys.
+            val artArea = Rect(0, dp(43f).toInt(), w.toInt(), (h - dp(53f)).toInt())
+            p.alpha = 88
+            c.drawBitmap(wallpaper, null, artArea, p)
+            p.alpha = 255
+            p.style = Paint.Style.FILL
+            p.color = Color.argb(82, 2, 7, 18)
+            c.drawRect(artArea, p)
+            // Restrained dark infinity motif; no flat light-blue key backgrounds.
             val cx = w * .5f
             val cy = h * .55f
             p.style = Paint.Style.STROKE
