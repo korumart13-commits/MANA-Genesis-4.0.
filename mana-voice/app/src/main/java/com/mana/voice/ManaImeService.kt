@@ -88,8 +88,6 @@ class ManaImeService : InputMethodService() {
         return (targetDp * dm.density).toInt()
     }
 
-    override fun onEvaluateInputViewHeight(): Int = desiredKeyboardHeightPx()
-
     override fun onCreateInputView(): View =
         ManaKeyboardView().also {
             keyboard = it
