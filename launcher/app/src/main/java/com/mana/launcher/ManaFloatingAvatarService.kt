@@ -69,9 +69,7 @@ class ManaFloatingAvatarService : LifecycleService() {
             setContent {
                 val engine = rememberEngine()
                 val modelLoader = rememberModelLoader(engine)
-                val isSpeaking = ManaAvatarState.isSpeaking
-                val expression = ManaAvatarState.expressionIndex
-                val animationName = when { isSpeaking -> "Speaking"; expression == 1 -> "Happy"; expression == 2 -> "Playful"; else -> "Idle" }
+                val animationName = ManaAvatarState.animationName
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -79,7 +77,10 @@ class ManaFloatingAvatarService : LifecycleService() {
                         .background(Color.Transparent)
                         .pointerInput(Unit) {
                             detectDragGestures(
-                                onDragStart = { dragged = false },
+                                onDragStart = {
+                                    dragged = false
+                                    ManaAvatarState.onUserInteraction()
+                                },
                                 onDragEnd = { if (dragged) snapToEdge() },
                                 onDragCancel = { if (dragged) snapToEdge() },
                                 onDrag = { change, amount ->
@@ -93,7 +94,10 @@ class ManaFloatingAvatarService : LifecycleService() {
                             )
                         }
                         .pointerInput(Unit) {
-                            detectTapGestures(onTap = { openAssistant() })
+                            detectTapGestures(onTap = {
+                                ManaAvatarState.onUserInteraction()
+                                openAssistant()
+                            })
                         }
                 ) {
                     SceneView(
