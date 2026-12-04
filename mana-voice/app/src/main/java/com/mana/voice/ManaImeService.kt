@@ -1,6 +1,14 @@
 package com.mana.voice
 
 import android.content.ClipData
+import android.content.ClipDescription
+import android.net.Uri
+import android.graphics.BitmapFactory
+import android.widget.Toast
+import java.io.File
+import androidx.core.view.inputmethod.InputContentInfoCompat
+import androidx.core.view.inputmethod.InputConnectionCompat
+import androidx.core.view.inputmethod.EditorInfoCompat
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -120,6 +128,7 @@ class ManaImeService : InputMethodService() {
         // Temporary Unicode sticker previews; actual transparent MANA PNG assets
         // still need to be packaged before image stickers can be sent to apps.
         private val stickerTiles = listOf("🥰","😂","😭","😈","😴","😘")
+        private fun stickerFiles(): List<File> = File(filesDir, "stickers").listFiles()?.filter { it.isFile && it.extension.lowercase() in setOf("png","jpg","jpeg","webp") }?.sortedByDescending { it.lastModified() } ?: emptyList()
         private var english = false
         private var shifted = false
         private var symbols = false
@@ -312,20 +321,31 @@ class ManaImeService : InputMethodService() {
                 c.drawRoundRect(r, dp(7f), dp(7f), p)
                 drawText(c, name, r.centerX(), r.centerY(), 7f)
             }
-            stickerTiles.forEachIndexed { i, face ->
-                val col = i % 3
-                val row = i / 3
-                val cellW = w / 3f
-                val r = RectF(col * cellW + dp(5f), dp(96f) + row * dp(82f),
-                    (col + 1) * cellW - dp(5f), dp(170f) + row * dp(82f))
-                p.color = Color.argb(175, 27, 29, 35)
-                c.drawRoundRect(r, dp(13f), dp(13f), p)
-                outline(c, r)
-                drawText(c, face, r.centerX(), r.centerY() - dp(5f), 31f)
-                drawText(c, listOf("Обнимаю","Смеюсь","Грущу","Хитрю","Сплю","Целую")[i],
-                    r.centerX(), r.bottom - dp(12f), 8f, silver)
+            val files = stickerFiles().take(6)
+            if (files.isEmpty()) {
+                drawText(c, "Добавь ZIP со своими PNG/JPG/WebP", w * .5f, dp(145f), 10f, silver)
+                drawText(c, "Открой приложение Mana Voice → Импортировать стикерпак", w * .5f, dp(165f), 7f, silver)
+            } else {
+                files.forEachIndexed { i, file ->
+                    val col = i % 3
+                    val row = i / 3
+                    val cellW = w / 3f
+                    val r = RectF(col * cellW + dp(5f), dp(96f) + row * dp(82f),
+                        (col + 1) * cellW - dp(5f), dp(170f) + row * dp(82f))
+                    p.color = Color.argb(175, 27, 29, 35)
+                    c.drawRoundRect(r, dp(13f), dp(13f), p)
+                    outline(c, r)
+                    val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
+                    val bitmap = BitmapFactory.decodeFile(file.absolutePath, opts)
+                    if (bitmap != null) {
+                        val imageRect = RectF(r.left + dp(8f), r.top + dp(5f), r.right - dp(8f), r.bottom - dp(5f))
+                        p.color = Color.WHITE
+                        c.drawBitmap(bitmap, null, imageRect, p)
+                        bitmap.recycle()
+                    }
+                }
             }
-            drawText(c, "Предпросмотр • отправка пока как Emoji", w * .5f, dp(268f), 8f, silver)
+            drawText(c, "Нажми на изображение, чтобы отправить", w * .5f, dp(268f), 8f, silver)
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -362,7 +382,8 @@ class ManaImeService : InputMethodService() {
                     val col = floor(x / (w / 3f)).toInt().coerceIn(0, 2)
                     val row = floor((y - dp(96f)) / dp(82f)).toInt().coerceIn(0, 1)
                     val index = row * 3 + col
-                    if (index in stickerTiles.indices) input.commitText(stickerTiles[index], 1)
+                    val files = stickerFiles()
+                    if (index in files.indices) sendSticker(input, files[index])
                 }
                 return true
             }
@@ -432,6 +453,36 @@ class ManaImeService : InputMethodService() {
                         input.performEditorAction(action)
                     else input.commitText("\n", 1)
                 }
+            }
+        }
+
+        private fun sendSticker(input: InputConnection, file: File) {
+            val editor = currentInputEditorInfo
+            if (editor == null) {
+                Toast.makeText(this@ManaImeService, "Нет активного поля ввода", Toast.LENGTH_SHORT).show()
+                return
+            }
+            val supported = EditorInfoCompat.getContentMimeTypes(editor)
+            val mime = when (file.extension.lowercase()) {
+                "png" -> "image/png"
+                "webp" -> "image/webp"
+                else -> "image/jpeg"
+            }
+            if (supported.none { it == mime || it == "image/*" }) {
+                Toast.makeText(this@ManaImeService, "Это поле или приложение не принимает изображения. Попробуй чат с поддержкой стикеров.", Toast.LENGTH_LONG).show()
+                return
+            }
+            try {
+                val uri = Uri.parse("content://com.mana.voice.stickers/${Uri.encode(file.name)}")
+                val description = ClipDescription(file.name, arrayOf(mime))
+                val content = InputContentInfoCompat(uri, description, null)
+                val sent = InputConnectionCompat.commitContent(
+                    input, editor, content,
+                    InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null
+                )
+                if (!sent) Toast.makeText(this@ManaImeService, "Приложение отклонило изображение", Toast.LENGTH_SHORT).show()
+            } catch (_: Exception) {
+                Toast.makeText(this@ManaImeService, "Не удалось отправить стикер", Toast.LENGTH_SHORT).show()
             }
         }
 
