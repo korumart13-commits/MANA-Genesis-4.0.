@@ -2,6 +2,8 @@
 """Offline structural validator for the MANA Genesis glTF avatar asset."""
 import base64
 import json
+import math
+import struct
 import sys
 from pathlib import Path
 
@@ -100,19 +102,69 @@ def main(path):
     }
     require(required_animations.issubset(animation_names),
             f"avatar is missing animation clips: {sorted(required_animations - animation_names)}")
+    def read_float_accessor(accessor_index):
+        accessor = accessors[accessor_index]
+        require(accessor.get("componentType") == 5126,
+                f"animation accessor {accessor_index} must use FLOAT components")
+        width = TYPE_WIDTH[accessor["type"]]
+        view = views[accessor["bufferView"]]
+        payload = decoded[view.get("buffer", 0)]
+        component_bytes = COMPONENT_BYTES[5126]
+        stride = view.get("byteStride", component_bytes * width)
+        offset = view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
+        require(stride >= component_bytes * width, f"animation accessor {accessor_index} has an invalid stride")
+        require(offset % component_bytes == 0, f"animation accessor {accessor_index} is misaligned")
+        values = []
+        for sample in range(accessor.get("count", 0)):
+            values.extend(struct.unpack_from("<" + "f" * width, payload, offset + sample * stride))
+        require(all(math.isfinite(value) for value in values),
+                f"animation accessor {accessor_index} contains non-finite values")
+        return values
+
     for animation_index, animation in enumerate(animations):
         samplers = animation.get("samplers", [])
         channels = animation.get("channels", [])
         require(bool(samplers) and bool(channels), f"animation {animation_index} is empty")
-        for sampler in samplers:
-            require(0 <= sampler.get("input", -1) < len(accessors), "animation sampler has invalid input accessor")
-            require(0 <= sampler.get("output", -1) < len(accessors), "animation sampler has invalid output accessor")
+        for sampler_index, sampler in enumerate(samplers):
+            input_index = sampler.get("input", -1)
+            output_index = sampler.get("output", -1)
+            require(0 <= input_index < len(accessors), "animation sampler has invalid input accessor")
+            require(0 <= output_index < len(accessors), "animation sampler has invalid output accessor")
+            input_accessor = accessors[input_index]
+            require(input_accessor.get("type") == "SCALAR", "animation input accessor must be SCALAR")
+            require(input_accessor.get("componentType") == 5126, "animation input accessor must use FLOAT")
+            require(input_accessor.get("count", 0) >= 2, "animation sampler needs at least two keyframes")
+            times = read_float_accessor(input_index)
+            require(times[0] == 0.0, "animation keyframes must start at time zero")
+            require(all(right > left for left, right in zip(times, times[1:])),
+                    "animation keyframe times must be strictly increasing")
+            interpolation = sampler.get("interpolation", "LINEAR")
+            require(interpolation in {"LINEAR", "STEP", "CUBICSPLINE"},
+                    f"animation sampler {sampler_index} has invalid interpolation")
+            output_accessor = accessors[output_index]
+            expected_count = len(times) * (3 if interpolation == "CUBICSPLINE" else 1)
+            require(output_accessor.get("count") == expected_count,
+                    f"animation sampler {sampler_index} input/output keyframe counts differ")
+            read_float_accessor(output_index)
+
+        seen_targets = set()
         for channel in channels:
-            require(0 <= channel.get("sampler", -1) < len(samplers), "animation channel has invalid sampler")
+            sampler_index = channel.get("sampler", -1)
+            require(0 <= sampler_index < len(samplers), "animation channel has invalid sampler")
             target = channel.get("target", {})
-            require(0 <= target.get("node", -1) < len(nodes), "animation channel has invalid target node")
-            require(target.get("path") in {"translation", "rotation", "scale", "weights"},
+            node_index = target.get("node", -1)
+            path = target.get("path")
+            require(0 <= node_index < len(nodes), "animation channel has invalid target node")
+            require(path in {"translation", "rotation", "scale", "weights"},
                     "animation channel has invalid target path")
+            target_key = (node_index, path)
+            require(target_key not in seen_targets,
+                    f"animation has duplicate channels for node {node_index} path {path}")
+            seen_targets.add(target_key)
+            output_accessor = accessors[samplers[sampler_index]["output"]]
+            expected_type = "VEC4" if path == "rotation" else "SCALAR" if path == "weights" else "VEC3"
+            require(output_accessor.get("type") == expected_type,
+                    f"animation channel for {path} must output {expected_type}")
 
     print(
         f"glTF OK: {len(nodes)} nodes, {len(meshes)} meshes, {len(materials)} materials, "
