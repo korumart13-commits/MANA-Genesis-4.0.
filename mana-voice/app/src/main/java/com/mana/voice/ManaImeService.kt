@@ -145,6 +145,7 @@ class ManaImeService : InputMethodService() {
         private var panelMode = 0 // 0 keyboard, 1 emoji, 2 sticker pack, 3 translator
         private var translatorTarget = TranslateLanguage.JAPANESE
         private var selectedSourceText = ""
+        private var sourceWasSelected = false
         private var translatedText = ""
         private var translationStatus = "Выдели текст в сообщении и нажми Перевести"
         private var translating = false
@@ -545,9 +546,12 @@ class ManaImeService : InputMethodService() {
                     x < w * .73f -> { panelMode = if (panelMode == 2) 0 else 2; invalidate() }
                     x >= w * .81f && x < w * .90f -> {
                         if (panelMode != 3) {
-                            selectedSourceText = input.getSelectedText(0)?.toString().orEmpty()
+                            val selected = input.getSelectedText(0)?.toString().orEmpty()
+                            sourceWasSelected = selected.isNotBlank()
+                            selectedSourceText = if (sourceWasSelected) selected
+                                else input.getTextBeforeCursor(300, 0)?.toString().orEmpty().takeLast(300)
                             translatedText = ""
-                            translationStatus = if (selectedSourceText.isBlank()) "Выдели текст в приложении и нажми сюда ещё раз" else "Выбери язык и нажми Перевести"
+                            translationStatus = if (selectedSourceText.isBlank()) "Введи текст, затем нажми Переводчик" else "Выбери язык и нажми Перевести"
                         }
                         panelMode = if (panelMode == 3) 0 else 3
                         invalidate()
@@ -571,6 +575,9 @@ class ManaImeService : InputMethodService() {
                 } else if (y in dp(191f)..dp(229f)) {
                     if (x < w * .5f) runTranslation()
                     else if (translatedText.isNotBlank()) {
+                        if (!sourceWasSelected && selectedSourceText.isNotBlank()) {
+                            input.deleteSurroundingText(selectedSourceText.length, 0)
+                        }
                         input.commitText(translatedText, 1)
                         panelMode = 0
                         invalidate()
