@@ -27,6 +27,11 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.os.Bundle
+import com.google.mlkit.nl.languageid.LanguageIdentification
+import com.google.mlkit.nl.translate.DownloadConditions
+import com.google.mlkit.nl.translate.TranslateLanguage
+import com.google.mlkit.nl.translate.Translation
+import com.google.mlkit.nl.translate.TranslatorOptions
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -137,7 +142,12 @@ class ManaImeService : InputMethodService() {
         private var english = false
         private var shifted = false
         private var symbols = false
-        private var panelMode = 0 // 0 keyboard, 1 emoji, 2 sticker pack
+        private var panelMode = 0 // 0 keyboard, 1 emoji, 2 sticker pack, 3 translator
+        private var translatorTarget = TranslateLanguage.JAPANESE
+        private var selectedSourceText = ""
+        private var translatedText = ""
+        private var translationStatus = "Выдели текст в сообщении и нажми Перевести"
+        private var translating = false
         private var stickerPack = 0
         private var lastTouchX = 0f
 
@@ -178,6 +188,7 @@ class ManaImeService : InputMethodService() {
             when (panelMode) {
                 1 -> drawEmojiPanel(canvas, w)
                 2 -> drawStickerPanel(canvas, w)
+                3 -> drawTranslatorPanel(canvas, w)
                 else -> drawKeys(canvas, w, h)
             }
             canvas.restore()
@@ -222,9 +233,9 @@ class ManaImeService : InputMethodService() {
             drawText(c, "MANA Voice", w * .245f, dp(15f), 15f, ink)
             drawText(c, "AI  •  Infinity  •  Your Assistant", w * .245f, dp(29f), 6.4f, silver)
             val labels = listOf("▤", "Aa", "☺", "♧", "⚙")
-            val starts = listOf(.37f, .47f, .57f, .67f, .77f)
+            val starts = listOf(.36f, .45f, .54f, .63f, .72f)
             labels.forEachIndexed { i, label ->
-                val r = RectF(w * starts[i], dp(7f), w * (starts[i] + .085f), dp(35f))
+                val r = RectF(w * starts[i], dp(7f), w * (starts[i] + .08f), dp(35f))
                 val selected = (i == 2 && panelMode == 1) || (i == 3 && panelMode == 2)
                 p.shader = LinearGradient(r.left, r.top, r.right, r.bottom,
                     if (selected) Color.rgb(10, 65, 126) else Color.rgb(7, 30, 67),
@@ -239,6 +250,18 @@ class ManaImeService : InputMethodService() {
                 drawText(c, label, r.centerX(), r.centerY(), if (i == 1) 13f else 17f,
                     if (selected) Color.WHITE else Color.rgb(195, 226, 255))
             }
+            // Translator shortcut sits immediately to the right of Settings.
+            val translateButton = RectF(w * .81f, dp(7f), w * .895f, dp(35f))
+            p.shader = LinearGradient(translateButton.left, translateButton.top, translateButton.right, translateButton.bottom,
+                Color.rgb(7, 42, 91), Color.rgb(2, 10, 29), Shader.TileMode.CLAMP)
+            c.drawRoundRect(translateButton, dp(7f), dp(7f), p)
+            p.shader = null
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = dp(1f)
+            p.color = if (panelMode == 3) Color.rgb(0, 210, 255) else Color.rgb(28, 122, 220)
+            c.drawRoundRect(translateButton, dp(7f), dp(7f), p)
+            p.style = Paint.Style.FILL
+            drawText(c, "文A", translateButton.centerX(), translateButton.centerY(), 13f, Color.rgb(195, 226, 255))
             // Small circular MANA portrait at the right edge, as in the supplied reference.
             val avatar = RectF(w * .91f, dp(5f), w * .99f, dp(38f))
             val avatarClip = Path().apply {
@@ -396,6 +419,103 @@ class ManaImeService : InputMethodService() {
             drawText(c, "Проведи влево или вправо для других страниц", w * .5f, dp(254f), 8f, silver)
         }
 
+        private fun drawTranslatorPanel(c: Canvas, w: Float) {
+            drawText(c, "MANA TRANSLATOR", w * .5f, dp(58f), 12f, Color.rgb(90, 205, 255))
+            drawText(c, "Перевод между русским, английским и японским", w * .5f, dp(78f), 8f, silver)
+            val targets = listOf(TranslateLanguage.RUSSIAN to "РУС", TranslateLanguage.ENGLISH to "ENG", TranslateLanguage.JAPANESE to "日本語")
+            val gap = dp(6f)
+            val side = dp(12f)
+            val cellW = (w - side * 2 - gap * 2) / 3f
+            targets.forEachIndexed { i, pair ->
+                val r = RectF(side + i * (cellW + gap), dp(91f), side + i * (cellW + gap) + cellW, dp(126f))
+                p.color = if (translatorTarget == pair.first) Color.rgb(8, 77, 145) else Color.rgb(5, 25, 58)
+                c.drawRoundRect(r, dp(8f), dp(8f), p)
+                outline(c, r)
+                drawText(c, pair.second, r.centerX(), r.centerY(), 13f,
+                    if (translatorTarget == pair.first) Color.WHITE else silver)
+            }
+            val preview = if (selectedSourceText.isBlank()) "Сначала выдели фразу в поле ввода" else selectedSourceText
+            drawText(c, preview.take(58), w * .5f, dp(151f), 9f, ink)
+            drawText(c, translationStatus.take(64), w * .5f, dp(174f), 8f, silver)
+            val translate = RectF(w * .12f, dp(191f), w * .48f, dp(229f))
+            val insert = RectF(w * .52f, dp(191f), w * .88f, dp(229f))
+            p.color = Color.rgb(5, 55, 112); c.drawRoundRect(translate, dp(8f), dp(8f), p); outline(c, translate)
+            p.color = Color.rgb(5, 55, 112); c.drawRoundRect(insert, dp(8f), dp(8f), p); outline(c, insert)
+            drawText(c, if (translating) "..." else "Перевести", translate.centerX(), translate.centerY(), 11f)
+            drawText(c, "Вставить", insert.centerX(), insert.centerY(), 11f)
+            if (translatedText.isNotBlank()) drawText(c, translatedText.take(70), w * .5f, dp(247f), 8f, Color.rgb(105, 218, 255))
+        }
+
+        private fun runTranslation() {
+            if (translating) return
+            if (selectedSourceText.isBlank()) {
+                translationStatus = "Выдели текст в приложении перед переводом"
+                invalidate()
+                return
+            }
+            translating = true
+            translatedText = ""
+            translationStatus = "Определяю язык и загружаю модель…"
+            invalidate()
+            val sourceText = selectedSourceText
+            val languageId = LanguageIdentification.getClient()
+            languageId.identifyLanguage(sourceText)
+                .addOnSuccessListener { tag ->
+                    languageId.close()
+                    val source = when {
+                        tag.startsWith("ru") -> TranslateLanguage.RUSSIAN
+                        tag.startsWith("en") -> TranslateLanguage.ENGLISH
+                        tag.startsWith("ja") -> TranslateLanguage.JAPANESE
+                        else -> null
+                    }
+                    if (source == null) {
+                        translating = false
+                        translationStatus = "Не удалось определить язык (нужен RU / EN / JA)"
+                        invalidate()
+                        return@addOnSuccessListener
+                    }
+                    if (source == translatorTarget) {
+                        translating = false
+                        translationStatus = "Исходный и целевой языки совпадают"
+                        invalidate()
+                        return@addOnSuccessListener
+                    }
+                    val translator = Translation.getClient(
+                        TranslatorOptions.Builder().setSourceLanguage(source)
+                            .setTargetLanguage(translatorTarget).build()
+                    )
+                    translator.downloadModelIfNeeded(DownloadConditions.Builder().build())
+                        .addOnSuccessListener {
+                            translator.translate(sourceText)
+                                .addOnSuccessListener { result ->
+                                    translatedText = result
+                                    translationStatus = "Готово: ${source.uppercase()} → ${translatorTarget.uppercase()}"
+                                    translating = false
+                                    translator.close()
+                                    invalidate()
+                                }
+                                .addOnFailureListener { error ->
+                                    translationStatus = "Ошибка перевода: ${error.localizedMessage ?: "попробуй ещё раз"}"
+                                    translating = false
+                                    translator.close()
+                                    invalidate()
+                                }
+                        }
+                        .addOnFailureListener { error ->
+                            translationStatus = "Не удалось загрузить языковую модель"
+                            translating = false
+                            translator.close()
+                            invalidate()
+                        }
+                }
+                .addOnFailureListener {
+                    languageId.close()
+                    translating = false
+                    translationStatus = "Не удалось определить язык"
+                    invalidate()
+                }
+        }
+
         override fun onTouchEvent(event: MotionEvent): Boolean {
             if (panelMode == 2 && event.action == MotionEvent.ACTION_DOWN) {
                 stickerTouchStartX = event.x
@@ -423,9 +543,41 @@ class ManaImeService : InputMethodService() {
                     x < w * .23f -> pasteClipboard(input)
                     x < w * .48f -> { panelMode = if (panelMode == 1) 0 else 1; invalidate() }
                     x < w * .73f -> { panelMode = if (panelMode == 2) 0 else 2; invalidate() }
+                    x >= w * .81f && x < w * .90f -> {
+                        if (panelMode != 3) {
+                            selectedSourceText = input.getSelectedText(0)?.toString().orEmpty()
+                            translatedText = ""
+                            translationStatus = if (selectedSourceText.isBlank()) "Выдели текст в приложении и нажми сюда ещё раз" else "Выбери язык и нажми Перевести"
+                        }
+                        panelMode = if (panelMode == 3) 0 else 3
+                        invalidate()
+                    }
                     else -> try {
                         startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     } catch (_: Exception) { }
+                }
+                return true
+            }
+            if (panelMode == 3) {
+                val side = dp(12f)
+                val gap = dp(6f)
+                val cellW = (w - side * 2 - gap * 2) / 3f
+                if (y in dp(91f)..dp(126f)) {
+                    val index = floor((x - side) / (cellW + gap)).toInt().coerceIn(0, 2)
+                    translatorTarget = listOf(TranslateLanguage.RUSSIAN, TranslateLanguage.ENGLISH, TranslateLanguage.JAPANESE)[index]
+                    translatedText = ""
+                    translationStatus = "Нажми Перевести"
+                    invalidate()
+                } else if (y in dp(191f)..dp(229f)) {
+                    if (x < w * .5f) runTranslation()
+                    else if (translatedText.isNotBlank()) {
+                        input.commitText(translatedText, 1)
+                        panelMode = 0
+                        invalidate()
+                    } else {
+                        translationStatus = "Сначала выполни перевод"
+                        invalidate()
+                    }
                 }
                 return true
             }
