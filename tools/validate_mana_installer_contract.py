@@ -203,10 +203,11 @@ for forbidden in (
     "Импортировать локальную GGUF-модель",
     "Открыть 3D-аватар MANA",
     "Голос Маны",
-    "Отправить",
     "Закрыть"
 ):
     assert forbidden not in composer_source, f"Developer control leaked into avatar composer: {forbidden}"
+assert 'action("➤") { sendToLocalModel() }' in composer_source
+assert 'contentDescription = "Отправить запрос MANA"' in composer_source
 assert "rootFrame.addView(page, FrameLayout.LayoutParams(-1, -1))" in activity
 assert "private fun startAvatarVoiceCommand()" in activity
 assert "prepareManaOfflineQwen" in build_gradle
