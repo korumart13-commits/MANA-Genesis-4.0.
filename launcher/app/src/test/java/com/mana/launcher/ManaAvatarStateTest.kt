@@ -1,6 +1,8 @@
 package com.mana.launcher
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -11,24 +13,24 @@ class ManaAvatarStateTest {
     }
 
     @Test
-    fun idleAndTouchSelectAvailableAnimationClips() {
+    fun idleAndTouchSelectRealWaveClip() {
         assertEquals("Idle", ManaAvatarState.animationName)
         assertEquals("Рядом", ManaAvatarState.statusLabel)
 
         ManaAvatarState.onUserInteraction()
 
-        assertEquals("Playful", ManaAvatarState.animationName)
-        assertEquals("Я здесь", ManaAvatarState.statusLabel)
+        assertEquals("Wave", ManaAvatarState.animationName)
+        assertEquals("Привет!", ManaAvatarState.statusLabel)
     }
 
     @Test
-    fun listeningAndThinkingHaveDistinctObservableStates() {
+    fun listeningAndThinkingSelectDedicatedClips() {
         ManaAvatarState.beginListening()
-        assertEquals("Playful", ManaAvatarState.animationName)
+        assertEquals("Listening", ManaAvatarState.animationName)
         assertEquals("Слушаю тебя", ManaAvatarState.statusLabel)
 
         ManaAvatarState.beginThinking()
-        assertEquals("Idle", ManaAvatarState.animationName)
+        assertEquals("Thinking", ManaAvatarState.animationName)
         assertEquals("Обдумываю ответ", ManaAvatarState.statusLabel)
     }
 
@@ -45,11 +47,37 @@ class ManaAvatarStateTest {
     }
 
     @Test
-    fun newerInteractionStatesReplacePreviousStates() {
+    fun manualAnimationSelectionOnlyAcceptsPackagedClips() {
+        assertTrue(ManaAvatarState.playAnimation("Dance"))
+        assertEquals("Dance", ManaAvatarState.animationName)
+        assertEquals("Танцую", ManaAvatarState.statusLabel)
+
+        assertFalse(ManaAvatarState.playAnimation("Teleport"))
+        assertEquals("Dance", ManaAvatarState.animationName)
+    }
+
+    @Test
+    fun conversationStateOverridesManualAnimation() {
+        ManaAvatarState.playAnimation("Sit")
         ManaAvatarState.beginListening()
+        assertEquals("Listening", ManaAvatarState.animationName)
+
         ManaAvatarState.beginThinking()
+        assertEquals("Thinking", ManaAvatarState.animationName)
+
+        ManaAvatarState.returnToIdle()
+        assertEquals("Idle", ManaAvatarState.animationName)
+    }
+
+    @Test
+    fun completionAndFailureReturnToExpectedStates() {
+        ManaAvatarState.beginThinking()
+        ManaAvatarState.responseReady()
+        assertEquals("Happy", ManaAvatarState.animationName)
+
         ManaAvatarState.beginSpeaking()
-        assertEquals("Speaking", ManaAvatarState.animationName)
+        ManaAvatarState.finishSpeaking()
+        assertEquals("Happy", ManaAvatarState.animationName)
 
         ManaAvatarState.returnToIdle()
         assertEquals("Idle", ManaAvatarState.animationName)
