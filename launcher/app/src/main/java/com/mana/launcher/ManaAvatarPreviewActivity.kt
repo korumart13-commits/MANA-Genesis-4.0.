@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -101,19 +102,21 @@ private fun AvatarStudioScreen() {
                 modelLoader = modelLoader,
                 cameraManipulator = rememberCameraManipulator()
             ) {
-                rememberModelInstance(modelLoader, asset)?.let { instance ->
-                    ModelNode(
-                        modelInstance = instance,
-                        scaleToUnits = 2.25f,
-                        autoAnimate = false,
-                        animationName = when (expression) {
-                            1 -> "Happy"
-                            2 -> "Playful"
-                            3 -> "Speaking"
-                            else -> "Idle"
-                        },
-                        animationLoop = true
-                    )
+                key(asset) {
+                    rememberModelInstance(modelLoader, asset)?.let { instance ->
+                        ModelNode(
+                            modelInstance = instance,
+                            scaleToUnits = 2.25f,
+                            autoAnimate = false,
+                            animationName = when (expression) {
+                                1 -> "Happy"
+                                2 -> "Playful"
+                                3 -> "Speaking"
+                                else -> "Idle"
+                            },
+                            animationLoop = true
+                        )
+                    }
                 }
             }
             Text(
