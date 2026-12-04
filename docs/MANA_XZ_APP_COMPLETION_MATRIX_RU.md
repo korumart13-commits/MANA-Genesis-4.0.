@@ -61,7 +61,7 @@ PR: #48 — локальный движок, универсальная наст
 | Offline Russian TTS | pinned Piper/sherpa-onnx voice assets | SOURCE и checksum сборки; реальное воспроизведение/нагрузка на RMX pending |
 | Speech recognition | Android on-device SpeechRecognizer | PARTIAL: зависит от локальных speech services/voice packs прошивки и разрешения микрофона |
 | Floating 3D avatar | SceneView/Filament overlay service | SOURCE; overlay permission и реальный рендер/анимации на RMX требуют DEVICE |
-| Avatar Studio | glTF wardrobe/accessory selection and Idle/Speaking/Happy/Playful animations | Все 6 glTF-вариантов: 49 nodes/12 meshes/4 animations; Gradle/source asset validation + Android instrumentation packaging check. Фактический render/frame pacing/rotation on-device still needs DEVICE |
+| Avatar Studio | glTF wardrobe/accessory selection and Idle/Speaking/Happy/Playful animations | Все 6 glTF-вариантов: 49 nodes/20 meshes/12 PBR materials/4 animations; instrumentation проверяет full-body node hierarchy, sculpted hair/face meshes и все клипы. Плавающий SceneView/Filament overlay использует тот же glTF и теперь обновляет одежду/аксессуары при изменении настроек без перезапуска службы. Фактический render/frame pacing/rotation on-device still needs DEVICE |
 
 ## 4. Пользовательские модули
 
