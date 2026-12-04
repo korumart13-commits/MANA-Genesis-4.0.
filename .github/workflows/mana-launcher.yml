@@ -111,7 +111,7 @@ jobs:
           assert "fun ensureSavedModelLoaded(" in owner
           assert "ManaEngineProcessOwner.ensureSavedModelLoaded(this)" in bridge
           assert "MANA-Local-Provider-Probe" in owner
-          assert "Gemma не требуется" in owner
+          assert "Gemma 4 E2B LiteRT-LM" in owner
           assert "DolphinLocalProvider" in owner
           assert "MANA-Model-Bootstrap" not in owner
           assert "Локальная модель ещё не установлена" not in owner
