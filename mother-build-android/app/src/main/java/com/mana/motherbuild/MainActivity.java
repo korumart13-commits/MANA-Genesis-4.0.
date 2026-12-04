@@ -434,7 +434,8 @@ public class MainActivity extends Activity {
             message.append("\n\nЗадание MANA:\n").append(task);
         }
         message.append("\nПапка создана внутри защищённого хранилища приложения.");
-        message.append("\n\nИсходники не запускались. Исполнитель сборки пока не подключён.");
+        message.append("\\n\\n").append(record.optString("analysisReport", "Предварительный анализ не сохранён."));
+        message.append("\\nИсходники не запускались. Исполнитель сборки пока не подключён.");
         if (children != null && children.length > 0) {
             message.append("\n\nКорневые элементы:");
             int shown = 0;
