@@ -262,7 +262,7 @@ class MainActivity : Activity() {
                 attempts++
             }
             runOnUiThread {
-                statusView.text = if (reply.ok) "BRAIN BRIDGE ПОДКЛЮЧЁН" else "BRIDGE: ${reply.message}"
+                statusView.text = if (reply.ok) "BRAIN BRIDGE ПОДКЛЮЧЁН · ${reply.message}" else "BRIDGE: ${reply.message}"
                 statusView.setTextColor(if (reply.ok) cyan else warning)
                 AgentLog.add(this, if (reply.ok) "Проверка Brain Bridge успешна." else "Проверка Brain Bridge: ${reply.message}")
                 refreshLocalState()
