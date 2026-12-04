@@ -103,6 +103,7 @@ class ManaEngineAndroidRuntime(
         security.grant(SecurityGrant(SecurityCapability("owner", "modules.read", SecurityAction.READ)))
         security.grant(SecurityGrant(SecurityCapability("owner", "modules.status", SecurityAction.READ)))
         security.grant(SecurityGrant(SecurityCapability("owner", "modules.open", SecurityAction.EXECUTE)))
+        security.grant(SecurityGrant(SecurityCapability("owner", "model.infer", SecurityAction.EXECUTE)))
         hydra.register(ManaMemorySearchHydraTool(memory))
         hydra.register(ManaDiarySearchHydraTool(diary))
         hydra.register(ManaLifeTaskSearchHydraTool(lifeManager))
@@ -111,6 +112,10 @@ class ManaEngineAndroidRuntime(
         hydra.register(ManaLifeTaskUpdateHydraTool(lifeManager))
         hydra.register(ManaModuleCatalogHydraTool())
         hydra.register(ManaModuleStatusHydraTool(::moduleRuntimeStatus))
+        hydra.register(ManaLocalInferenceHydraTool { prompt ->
+            val response = brain.respondDetailed(prompt, allowCloud = false, sensitive = true)
+            response.text to response.local
+        })
         hydra.register(ManaModuleOpenHydraTool(::openMANAFeatureScreen))
         hydra.register(object : ManaHydraTool {
             override val id = "system.status"
@@ -258,7 +263,7 @@ class ManaEngineAndroidRuntime(
             "engine.last_failure=${health.lastFailure?.take(240) ?: "none"}",
             "model.gguf_configured=${model != null}",
             "model.gguf_bytes=${model?.bytes ?: 0L}",
-            "model.inference=NOT_VERIFIED",
+            "model.inference=${ManaLocalInferenceProbeState.current()}",
             "voice.piper_asset=${if (voiceAsset) "PRESENT" else "MISSING"}",
             "avatar.gltf_asset=${if (avatarAsset) "PRESENT" else "MISSING"}",
             "permission.record_audio=${permission(android.Manifest.permission.RECORD_AUDIO)}",
