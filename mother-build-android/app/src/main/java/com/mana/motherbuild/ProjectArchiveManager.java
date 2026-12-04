@@ -152,6 +152,11 @@ final class ProjectArchiveManager {
             if (".".equals(part) || "..".equals(part)) {
                 throw new IOException("Архив содержит небезопасный путь.");
             }
+            for (int i = 0; i < part.length(); i++) {
+                if (Character.isISOControl(part.charAt(i))) {
+                    throw new IOException("В архиве обнаружено имя файла с управляющими символами.");
+                }
+            }
         }
         while (name.endsWith("/")) {
             name = name.substring(0, name.length() - 1);

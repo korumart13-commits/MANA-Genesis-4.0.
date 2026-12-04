@@ -351,8 +351,9 @@ public class MainActivity extends Activity {
                 record = new JSONObject((String) raw);
             } catch (Exception ignored) { }
 
-            boolean isArchive = record != null && "archive".equals(record.optString("kind"));
-            String titleText = record == null ? (String) raw : record.optString("name", "Проект");
+            final JSONObject projectRecord = record;
+            boolean isArchive = projectRecord != null && "archive".equals(projectRecord.optString("kind"));
+            String titleText = projectRecord == null ? (String) raw : projectRecord.optString("name", "Проект");
             LinearLayout card = new LinearLayout(this);
             card.setOrientation(LinearLayout.VERTICAL);
             card.setBackgroundColor(0xff102b50);
@@ -363,15 +364,15 @@ public class MainActivity extends Activity {
 
             if (isArchive) {
                 card.addView(text(
-                    record.optInt("files") + " файлов • " + formatBytes(record.optLong("bytes")) + " распаковано",
+                    projectRecord.optInt("files") + " файлов • " + formatBytes(projectRecord.optLong("bytes")) + " распаковано",
                     12, 0xff9ec9e8, false
                 ));
-                card.addView(text(record.optString("status", "Архив принят"), 12, 0xff9ee6b2, false));
+                card.addView(text(projectRecord.optString("status", "Архив принят"), 12, 0xff9ee6b2, false));
                 Button details = button("О проекте");
-                details.setOnClickListener(v -> showArchiveDetails(record));
+                details.setOnClickListener(v -> showArchiveDetails(projectRecord));
                 card.addView(details);
             } else {
-                String taskStatus = record == null ? "Сохранено в ранней версии" : record.optString("status", "Сохранено локально");
+                String taskStatus = projectRecord == null ? "Сохранено в ранней версии" : projectRecord.optString("status", "Сохранено локально");
                 card.addView(text(taskStatus + " • не отправлено на сервер", 12, 0xff9ec9e8, false));
             }
 
