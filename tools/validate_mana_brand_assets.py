@@ -105,9 +105,27 @@ def check_gltf(name: str) -> None:
     mesh_names = {mesh.get("name") for mesh in model["meshes"]}
     if not SCULPTED_MESHES.issubset(mesh_names):
         fail(f"{name}: missing sculpted hair geometry {sorted(SCULPTED_MESHES - mesh_names)}")
-    if len(model["meshes"]) < 19:
-        fail(f"{name}: sculpted full-body avatar should contain at least 19 mesh parts")
-    print(f"OK avatar {name}: {len(model['nodes'])} nodes, {len(model['meshes'])} meshes, {len(animations)} animations, sculpted hair geometry verified")
+    if len(model["meshes"]) < 20:
+        fail(f"{name}: sculpted full-body avatar should contain at least 20 mesh parts")
+    expected_node_meshes = {
+        "hair_back": "MANA_Sculpted_BackHair",
+        "hair_left_lock": "MANA_Sculpted_LeftSideLock",
+        "hair_right_lock": "MANA_Sculpted_RightSideLock",
+        "head": "MANA_Sculpted_Face",
+        "hair_cap": "MANA_Sculpted_HairCap",
+        "fringe_left": "MANA_Sculpted_LeftFringe",
+        "fringe_center": "MANA_Sculpted_CenterFringe",
+        "fringe_right": "MANA_Sculpted_RightFringe",
+    }
+    nodes_by_name = {node.get("name"): node for node in model["nodes"]}
+    meshes = model["meshes"]
+    for node_name, mesh_name in expected_node_meshes.items():
+        node = nodes_by_name.get(node_name)
+        if node is None or node.get("mesh") is None or node["mesh"] >= len(meshes):
+            fail(f"{name}: missing or invalid sculpted geometry binding for node {node_name}")
+        if meshes[node["mesh"]].get("name") != mesh_name:
+            fail(f"{name}: {node_name} must use {mesh_name}, got {meshes[node['mesh']].get('name')}")
+    print(f"OK avatar {name}: {len(model['nodes'])} nodes, {len(model['meshes'])} meshes, {len(animations)} animations, sculpted face/hair geometry and node bindings verified")
 
 
 def check_icon() -> None:
