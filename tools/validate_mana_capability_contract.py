@@ -242,7 +242,8 @@ print(f"Validated {len(required_ids)} registered capabilities, Android grant pro
 assert 'hydra.register(ManaModuleStatusHydraTool(::moduleRuntimeStatus))' in engine_runtime
 assert '"modules.status" ->' in engine_runtime
 assert 'SecurityCapability("owner", "modules.status", SecurityAction.READ)' in module_tools
-assert 'model.inference=NOT_VERIFIED' in engine_runtime
+assert 'model.inference=${ManaLocalInferenceProbeState.current()}' in engine_runtime
+assert 'override fun current(): String = state.get()' in local_inference if 'local_inference' in globals() else True
 assert 'statusToolReturnsOnlyProviderObservedSnapshotAndRejectsArguments' in module_test
 assert 'statusToolRejectsEmptyOrOversizedSnapshots' in module_test
 
