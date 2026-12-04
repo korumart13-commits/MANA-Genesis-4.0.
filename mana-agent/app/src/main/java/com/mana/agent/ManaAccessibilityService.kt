@@ -36,8 +36,8 @@ class ManaAccessibilityService : AccessibilityService() {
         if (node.isVisibleToUser) {
             val value = node.text?.toString()?.trim().orEmpty()
             val description = node.contentDescription?.toString()?.trim().orEmpty()
-            if (value.isNotEmpty()) output.append(value).append('\\n')
-            if (description.isNotEmpty() && description != value) output.append(description).append('\\n')
+            if (value.isNotEmpty()) output.append(value).append(10.toChar())
+            if (description.isNotEmpty() && description != value) output.append(description).append(10.toChar())
         }
         for (i in 0 until node.childCount) collectVisibleText(node.getChild(i), output, depth + 1)
     }
