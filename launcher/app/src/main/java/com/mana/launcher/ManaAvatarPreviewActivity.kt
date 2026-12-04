@@ -68,6 +68,9 @@ class ManaAvatarPreviewActivity : ComponentActivity() {
                     style = TextStyle(color = Color.White, fontSize = 14.sp)
                 )
                 val animationChoices = listOf(
+                    "Ожидание" to "Idle",
+                    "Радость" to "Happy",
+                    "Игриво" to "Playful",
                     "Привет" to "Wave",
                     "Ходьба" to "Walk",
                     "Бег" to "Run",
@@ -75,8 +78,7 @@ class ManaAvatarPreviewActivity : ComponentActivity() {
                     "Смех" to "Laugh",
                     "Танец" to "Dance",
                     "Сесть" to "Sit",
-                    "Удивление" to "Surprised",
-                    "Ожидание" to "Idle"
+                    "Удивление" to "Surprised"
                 )
                 Row(
                     modifier = Modifier
