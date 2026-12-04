@@ -121,6 +121,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
+            engineInitializationPolling = false
             manaEngineBinder = null
             manaEngineBound = false
             runCatching { unbindService(this) }
@@ -129,6 +130,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
         }
 
         override fun onBindingDied(name: ComponentName?) {
+            engineInitializationPolling = false
             manaEngineBinder = null
             modelStatus?.text = "Соединение со службой MANA Engine завершилось."
             if (manaEngineBound) {
@@ -139,6 +141,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
         }
 
         override fun onNullBinding(name: ComponentName?) {
+            engineInitializationPolling = false
             manaEngineBinder = null
             modelStatus?.text = "Служба MANA Engine не предоставила Binder-интерфейс."
             if (manaEngineBound) {
@@ -591,7 +594,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
             attemptEngineConnection()
         }
         loadApps()
-        if (::content.isInitialized && !showingDrawer) showHome()
+        if (::content.isInitialized && !showingDrawer && avatarPanel == null) showHome()
         // The home avatar is rendered in the main window. The separate floating overlay
         // is never restarted automatically, avoiding a second heavyweight 3D renderer.
     }
