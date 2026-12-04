@@ -18,8 +18,12 @@ class BridgeClient(private val context: Context) {
         if (!reply.ok) return reply
         val protocol = reply.body?.optString("protocol", "") ?: ""
         val status = reply.body?.optString("status", "") ?: ""
-        return if (protocol == "mana-agent/1" && status in setOf("ok", "ready")) reply
-        else BridgeReply(false, reply.code, "Сервер ответил, но контракт mana-agent/1 не подтверждён.", reply.body)
+        return if (protocol == "mana-agent/1" && status in setOf("ok", "ready")) {
+            val brainReady = reply.body?.optBoolean("brain_ready", true) ?: false
+            BridgeReply(true, reply.code,
+                if (brainReady) "Соединение подтверждено; Brain готов."
+                else "Соединение подтверждено; локальная модель ещё не готова.", reply.body)
+        } else BridgeReply(false, reply.code, "Сервер ответил, но контракт mana-agent/1 не подтверждён.", reply.body)
     }
 
     fun claimTask(): BridgeReply {
