@@ -36,6 +36,7 @@ class ManaVehicleDiagnosticsActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var readings: TextView
     @Volatile private var activeSocket: BluetoothSocket? = null
+    @Volatile private var pendingSocket: BluetoothSocket? = null
     @Volatile private var connecting = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -113,9 +114,7 @@ class ManaVehicleDiagnosticsActivity : Activity() {
     }
 
     private fun removeDeviceRows() {
-        // Keep the five fixed controls/status views (title, description, safety note,
-        // status, readings, refresh, settings and disconnect are all dynamic below;
-        // rebuild the screen to keep this deterministic).
+        // Rebuild the screen after permission/settings handoff so all controls remain deterministic.
         root.removeAllViews()
         root.addView(text("MANA • VEHICLE DIAGNOSTICS", 22, accent, true))
         root.addView(text(
@@ -149,6 +148,7 @@ class ManaVehicleDiagnosticsActivity : Activity() {
             showMessage("Включи Bluetooth через настройки Android.")
             return
         }
+        disconnect()
         connecting = true
         status.text = "Подключаю ELM327 и настраиваю чтение…"
         readings.text = "Ожидаю ответ адаптера."
@@ -156,8 +156,10 @@ class ManaVehicleDiagnosticsActivity : Activity() {
             var candidate: BluetoothSocket? = null
             val result = runCatching {
                 candidate = device.createRfcommSocketToServiceRecord(SPP_UUID)
+                pendingSocket = candidate
                 candidate!!.connect()
                 activeSocket = candidate
+                pendingSocket = null
                 sendReadOnlyCommand(candidate!!, "ATZ", 8_000L)
                 ManaObd2Protocol.initializationCommands.drop(1).forEach { command ->
                     sendReadOnlyCommand(candidate!!, command, 3_000L)
@@ -185,9 +187,11 @@ class ManaVehicleDiagnosticsActivity : Activity() {
                         appendLine("Числа — текущие показания стандартных PID ECU. Они не заменяют сервисную диагностику.")
                     }
                 }.onFailure { error ->
-                    activeSocket?.close()
+                    runCatching { activeSocket?.close() }
                     activeSocket = null
-                    candidate?.close()
+                    runCatching { pendingSocket?.close() }
+                    pendingSocket = null
+                    runCatching { candidate?.close() }
                     status.text = "Подключение или чтение не выполнено."
                     readings.text = "Причина: ${error.message ?: error.javaClass.simpleName}\nПроверь совместимость Classic SPP, питание адаптера и сопряжение."
                 }
@@ -223,10 +227,13 @@ class ManaVehicleDiagnosticsActivity : Activity() {
 
     private fun disconnect() {
         val old = activeSocket
+        val pending = pendingSocket
         activeSocket = null
+        pendingSocket = null
         runCatching { old?.close() }
-        status.text = "OBD-II адаптер отключён."
-        readings.text = "Подключение закрыто."
+        runCatching { pending?.close() }
+        if (::status.isInitialized) status.text = "OBD-II адаптер отключён."
+        if (::readings.isInitialized) readings.text = "Подключение закрыто."
     }
 
     private fun bluetoothAdapter(): BluetoothAdapter? =
