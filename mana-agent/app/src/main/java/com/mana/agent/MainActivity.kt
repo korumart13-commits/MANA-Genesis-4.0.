@@ -97,6 +97,10 @@ class MainActivity : Activity() {
                     AgentPrefs.setAutonomous(this@MainActivity, checked)
                     if (checked) {
                         val ok = AgentScheduler.enable(this@MainActivity)
+                        if (!ok) {
+                            AgentPrefs.setAutonomous(this@MainActivity, false)
+                            isChecked = false
+                        }
                         statusView.text = if (ok) "АВТОНОМНЫЙ ЦИКЛ ВКЛЮЧЁН" else "ANDROID НЕ ПРИНЯЛ ФОНОВОЕ ЗАДАНИЕ"
                         statusView.setTextColor(if (ok) cyan else warning)
                         AgentLog.add(this@MainActivity, if (ok) "Планировщик автономных задач включён." else "Не удалось включить JobScheduler.")
