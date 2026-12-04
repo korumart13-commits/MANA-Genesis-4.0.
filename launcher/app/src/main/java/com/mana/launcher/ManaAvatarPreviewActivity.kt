@@ -25,23 +25,34 @@ class ManaAvatarPreviewActivity : ComponentActivity() {
             val engine = rememberEngine()
             val modelLoader = rememberModelLoader(engine)
             val animationName = ManaAvatarState.animationName
-            SceneView(
-                modifier = Modifier.fillMaxSize().pointerInput(Unit) {
-                    detectTapGestures(onTap = { ManaAvatarState.onUserInteraction() })
-                },
-                engine = engine,
-                modelLoader = modelLoader,
-                cameraManipulator = rememberCameraManipulator()
-            ) {
-                rememberModelInstance(modelLoader, avatarAsset)?.let { instance ->
-                    ModelNode(
-                        modelInstance = instance,
-                        scaleToUnits = 2.25f,
-                        autoAnimate = false,
-                        animationName = animationName,
-                        animationLoop = true
-                    )
+            Box(modifier = Modifier.fillMaxSize()) {
+                SceneView(
+                    modifier = Modifier.fillMaxSize().pointerInput(Unit) {
+                        detectTapGestures(onTap = { ManaAvatarState.onUserInteraction() })
+                    },
+                    engine = engine,
+                    modelLoader = modelLoader,
+                    cameraManipulator = rememberCameraManipulator()
+                ) {
+                    rememberModelInstance(modelLoader, avatarAsset)?.let { instance ->
+                        ModelNode(
+                            modelInstance = instance,
+                            scaleToUnits = 2.25f,
+                            autoAnimate = false,
+                            animationName = animationName,
+                            animationLoop = true
+                        )
+                    }
                 }
+                BasicText(
+                    text = ManaAvatarState.statusLabel,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(18.dp)
+                        .background(Color(0xCC0A162A), RoundedCornerShape(18.dp))
+                        .padding(horizontal = 16.dp, vertical = 9.dp),
+                    style = TextStyle(color = Color.White, fontSize = 14.sp)
+                )
             }
         }
     }
