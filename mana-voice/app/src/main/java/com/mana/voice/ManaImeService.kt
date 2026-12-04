@@ -6,7 +6,7 @@ import android.view.*
 import android.view.inputmethod.InputConnection
 
 class ManaImeService : InputMethodService() {
- override fun onCreateInputView(): View = ManaKeyboardView()
+ override fun onCreateInputView(): View = ManaKeyboardView().apply { minimumHeight = (260 * resources.displayMetrics.density).toInt(); layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (260 * resources.displayMetrics.density).toInt()) }
  inner class ManaKeyboardView : View(this@ManaImeService) {
   private val p=Paint(3); private val keys=listOf("йцукенгшщзх","фывапролджэ","ячысмитьбю")
   private val cyan=Color.rgb(84,200,245); private var shift=false
