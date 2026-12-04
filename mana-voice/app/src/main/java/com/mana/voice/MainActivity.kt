@@ -14,11 +14,13 @@ import android.widget.TextView
 import android.widget.Toast
 import android.net.Uri
 import java.io.File
+import java.io.IOException
 import java.util.zip.ZipInputStream
 
 class MainActivity : Activity() {
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
+  installBuiltInStickerPack()
   val box=LinearLayout(this).apply { orientation=1; setPadding(32,48,32,32); setBackgroundColor(0xFF101114.toInt()) }
   box.addView(TextView(this).apply { text="MANA VOICE"; textSize=28f; setTextColor(0xFFE0E3E8.toInt()) })
   box.addView(TextView(this).apply { text="Клавиатура MANA • голос и стикеры"; textSize=16f; setTextColor(0xFFEAF4FF.toInt()); setPadding(0,12,0,28) })
@@ -40,10 +42,55 @@ class MainActivity : Activity() {
    }
   })
   box.addView(TextView(this).apply {
-   text="Добавь ZIP с PNG/JPG/WebP-стикерами. Изображения сохраняются только внутри приложения."
+   text="Встроенные стикеры MANA уже находятся в приложении. Новые ZIP-наборы добавляются отдельно и не заменяют их."
    textSize=13f; setTextColor(0xFFB7BBC3.toInt()); setPadding(0,16,0,0)
   })
   setContentView(box)
+ }
+
+ // The archive is packaged in app/src/main/assets/mana_stickers.zip.
+ // Extraction is idempotent: existing built-in and user-imported files are never overwritten.
+ private fun installBuiltInStickerPack() {
+  val dir=File(filesDir,"stickers").apply { mkdirs() }
+  try {
+   assets.open("mana_stickers.zip").use { raw ->
+    ZipInputStream(raw).use { zip ->
+     var count=0
+     var total=0L
+     while(true) {
+      val entry=zip.nextEntry ?: break
+      if(!entry.isDirectory && count<32) {
+       val leaf=entry.name.substringAfterLast('/').substringAfterLast('\\')
+       val ext=leaf.substringAfterLast('.', "").lowercase()
+       if(ext in setOf("png","jpg","jpeg","webp")) {
+        val safeName=leaf.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val target=File(dir,"builtin_$safeName")
+        if(!target.exists()) {
+         val temp=File(dir,".$safeName.tmp")
+         try {
+          temp.outputStream().use { out ->
+           val buffer=ByteArray(8192)
+           var entryBytes=0L
+           while(true) {
+            val n=zip.read(buffer); if(n<=0) break
+            entryBytes+=n; total+=n
+            if(entryBytes>2L*1024*1024 || total>20L*1024*1024) throw IOException("Built-in sticker pack exceeds size limit")
+            out.write(buffer,0,n)
+           }
+          }
+          if(!temp.renameTo(target)) throw IOException("Cannot install built-in sticker")
+          count++
+         } finally { if(temp.exists()) temp.delete() }
+        }
+       }
+      }
+      zip.closeEntry()
+     }
+    }
+   }
+  } catch (_: IOException) {
+   // A missing or damaged optional asset must not prevent the keyboard app from opening.
+  }
  }
 
  override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
@@ -52,6 +99,7 @@ class MainActivity : Activity() {
  }
 
  private fun importStickerZip(uri: Uri) {
+  val created=mutableListOf<File>()
   try {
    val dir=File(filesDir,"stickers").apply { mkdirs() }
    var count=0
@@ -64,18 +112,23 @@ class MainActivity : Activity() {
        val name=entry.name.substringAfterLast('/').substringAfterLast('\\')
        val ext=name.substringAfterLast('.', "").lowercase()
        if(ext in setOf("png","jpg","jpeg","webp") && count<100) {
-        val out=File(dir,"sticker_${System.currentTimeMillis()}_${count}.${ext}")
-        out.outputStream().use { dest ->
-         val buffer=ByteArray(8192)
-         var size=0L
-         while(true) {
-          val n=zip.read(buffer); if(n<=0) break
-          size+=n; total+=n
-          if(size>8L*1024*1024 || total>30L*1024*1024) throw IllegalArgumentException("Стикерпак превышает лимит 30 МБ")
-          dest.write(buffer,0,n)
+        val out=File(dir,"import_\${System.currentTimeMillis()}_\${count}.\${ext}")
+        val temp=File(dir,".\${out.name}.tmp")
+        try {
+         temp.outputStream().use { dest ->
+          val buffer=ByteArray(8192)
+          var size=0L
+          while(true) {
+           val n=zip.read(buffer); if(n<=0) break
+           size+=n; total+=n
+           if(size>8L*1024*1024 || total>30L*1024*1024) throw IllegalArgumentException("Стикерпак превышает лимит 30 МБ")
+           dest.write(buffer,0,n)
+          }
          }
-        }
-        count++
+         if(!temp.renameTo(out)) throw IOException("Не удалось сохранить стикер")
+         created.add(out)
+         count++
+        } finally { if(temp.exists()) temp.delete() }
        }
       }
       zip.closeEntry()
@@ -84,7 +137,8 @@ class MainActivity : Activity() {
    } ?: throw IllegalStateException("Не удалось открыть ZIP")
    Toast.makeText(this,"Импортировано изображений: $count",Toast.LENGTH_LONG).show()
   } catch(e: Exception) {
-   Toast.makeText(this,"Ошибка импорта: ${e.message ?: "неверный ZIP"}",Toast.LENGTH_LONG).show()
+   created.forEach { it.delete() }
+   Toast.makeText(this,"Ошибка импорта: \${e.message ?: "неверный ZIP"}",Toast.LENGTH_LONG).show()
   }
  }
 
