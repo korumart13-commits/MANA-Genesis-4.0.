@@ -2,6 +2,8 @@
 
 MANA Agent is a separate Android app for the realme RMX5566 / Android 16 class of devices. It is the execution body of the single MANA system; it is not a second AI personality. MANA Brain owns goals, identity, decisions, and canonical long-term memory.
 
+Russian technical specification: [ARCHITECTURE_RU.md](ARCHITECTURE_RU.md).
+
 ## Implemented in this branch
 
 - Standalone Android app with a dark MANA dashboard.
