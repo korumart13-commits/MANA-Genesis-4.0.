@@ -197,11 +197,15 @@ class ManaImeService : InputMethodService() {
 
         private fun drawBackdrop(c: Canvas, w: Float, h: Float) {
             val area = Rect(0, dp(42f).toInt(), w.toInt(), h.toInt())
-            p.alpha = 72
+            // Keep the character artwork as a subtle background, but make the
+            // keyboard surface itself unmistakably deep navy (never pale/white).
+            p.alpha = 48
             c.drawBitmap(wallpaper, null, area, p)
             p.alpha = 255
-            p.color = Color.argb(72, 1, 8, 25)
+            p.shader = LinearGradient(0f, area.top.toFloat(), 0f, area.bottom.toFloat(),
+                Color.argb(205, 1, 8, 25), Color.argb(226, 1, 6, 20), Shader.TileMode.CLAMP)
             c.drawRect(area, p)
+            p.shader = null
             val cx = w * .5f
             val cy = dp(155f)
             p.style = Paint.Style.STROKE
@@ -230,9 +234,9 @@ class ManaImeService : InputMethodService() {
             p.color = Color.argb(220, 0, 133, 255)
             c.drawRoundRect(header, dp(10f), dp(10f), p)
             p.style = Paint.Style.FILL
-            drawText(c, "∞⚡", w * .075f, dp(20f), 23f, neon)
-            drawText(c, "MANA Voice", w * .245f, dp(15f), 15f, ink)
-            drawText(c, "AI  •  Infinity  •  Your Assistant", w * .245f, dp(29f), 6.4f, silver)
+            drawText(c, "∞⚡", w * .075f, dp(20f), 25f, neon)
+            drawText(c, "MANA Voice", w * .245f, dp(15f), 16f, ink)
+            drawText(c, "AI  •  Infinity  •  Your Assistant", w * .245f, dp(29f), 6.8f, silver)
             val labels = listOf("▤", "Aa", "☺", "♧", "⚙")
             val starts = listOf(.36f, .45f, .54f, .63f, .72f)
             labels.forEachIndexed { i, label ->
@@ -284,11 +288,11 @@ class ManaImeService : InputMethodService() {
 
         private fun outline(c: Canvas, r: RectF) {
             p.style = Paint.Style.STROKE
-            p.strokeWidth = dp(2.2f)
-            p.color = Color.argb(42, 0, 164, 255)
+            p.strokeWidth = dp(3f)
+            p.color = Color.argb(62, 0, 164, 255)
             c.drawRoundRect(r, dp(8f), dp(8f), p)
-            p.strokeWidth = dp(1.1f)
-            p.color = Color.argb(235, 44, 166, 255)
+            p.strokeWidth = dp(1.25f)
+            p.color = Color.argb(245, 44, 166, 255)
             c.drawRoundRect(r, dp(8f), dp(8f), p)
             p.strokeWidth = dp(.55f)
             p.color = Color.argb(190, 190, 231, 255)
@@ -301,11 +305,11 @@ class ManaImeService : InputMethodService() {
                         label: String, active: Boolean = false, size: Float = 17f) {
             val r = RectF(x, y, x + ww, y + hh)
             p.shader = LinearGradient(x, y, x + ww, y + hh,
-                if (active) Color.rgb(10, 72, 137) else Color.rgb(11, 35, 75),
-                Color.rgb(2, 9, 27), Shader.TileMode.CLAMP)
+                if (active) Color.rgb(9, 69, 130) else Color.rgb(8, 29, 62),
+                Color.rgb(1, 7, 21), Shader.TileMode.CLAMP)
             c.drawRoundRect(r, dp(8f), dp(8f), p)
             p.shader = null
-            p.color = Color.argb(36, 90, 190, 255)
+            p.color = Color.argb(48, 90, 190, 255)
             c.drawRoundRect(RectF(r.left + dp(2f), r.top + dp(2f), r.right - dp(2f), r.top + dp(5f)),
                 dp(3f), dp(3f), p)
             outline(c, r)
