@@ -631,7 +631,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
             hint = "Поиск приложений"
             setTextColor(textColor)
             setHintTextColor(muted)
-            singleLine = true
+            setSingleLine(true)
             inputType = InputType.TYPE_CLASS_TEXT
             background = rounded(panel, 14)
             setPadding(dp(14), 0, dp(14), 0)
