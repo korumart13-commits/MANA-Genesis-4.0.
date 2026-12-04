@@ -1271,19 +1271,9 @@ class MainActivity : androidx.activity.ComponentActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        inputRow.addView(chatInput, LinearLayout.LayoutParams(0, -2, 1f))
-        inputRow.addView(action("🎙") { startAvatarVoiceCommand() }.apply {
-            textSize = 18f
-            background = rounded(panel, 14)
-            setPadding(dp(12), dp(9), dp(12), dp(9))
-            contentDescription = "Голосовой ввод MANA"
-        }, LinearLayout.LayoutParams(dp(52), dp(48)).apply { leftMargin = dp(6) })
-        inputRow.addView(action("➤") { sendToLocalModel() }.apply {
-            textSize = 20f
-            background = rounded(panelRaised, 14)
-            setPadding(dp(12), dp(9), dp(12), dp(9))
-            contentDescription = "Отправить запрос MANA"
-        }, LinearLayout.LayoutParams(dp(52), dp(48)).apply { leftMargin = dp(6) })
+        // Minimal composer: no action buttons. IME_SEND submits text; holding the
+        // 3D avatar starts voice recognition through the same request pipeline.
+        inputRow.addView(chatInput, LinearLayout.LayoutParams(-1, -2))
         composer.addView(inputRow, LinearLayout.LayoutParams(-1, -2))
         rootFrame.addView(
             composer,
