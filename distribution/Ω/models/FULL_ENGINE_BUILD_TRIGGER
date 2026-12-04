@@ -1,6 +1,6 @@
 MANA XZ full-engine bundle build trigger
 Source branch: chatgpt/mana-local-model-one-tap-20261204
-Latest source includes Gemma4 LiteRT-LM primary runtime and validator updates.
+Latest source fixes Kotlin regex escaping in optional GGUF store.
 Primary local model: Gemma 4 E2B IT LiteRT-LM
 File: gemma-4-E2B-it.litertlm
 Expected bytes: 2588147712
