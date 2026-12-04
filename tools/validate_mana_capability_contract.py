@@ -31,6 +31,8 @@ process_owner = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaEngine
 life_reminders = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaLifeReminderScheduler.kt").read_text()
 life_reminder_actions = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaLifeReminderActionReceiver.kt").read_text()
 app_gradle = (ROOT / "launcher/app/build.gradle.kts").read_text()
+module_tools = (ROOT / "launcher/app/src/main/java/com/mana/launcher/ManaModuleHydraTools.kt").read_text()
+module_test = (ROOT / "launcher/app/src/test/java/com/mana/launcher/ManaModuleHydraToolsTest.kt").read_text()
 
 required_ids = {
     "mana.capabilities.inspect",
@@ -214,4 +216,24 @@ assert 'android:exported="false"' in service_tag, "MANA Engine Binder service mu
 for forbidden in ("Runtime.getRuntime().exec", "ProcessBuilder(", "su -c", "setenforce", "mount -o"):
     assert forbidden not in runtime and forbidden not in android, f"Forbidden command execution pattern: {forbidden}"
 
-print(f"Validated {len(required_ids)} registered capabilities, Android grant probes, Shogun owner review UI, encrypted Life Manager search/create/update/completion, configurable recurring WorkManager reminders with explicit notification actions and fail-closed dispatch.")
+# Brain must know the available MANA screens and may open only exact allowlisted IDs.
+assert 'hydra.register(ManaModuleCatalogHydraTool())' in engine_runtime
+assert 'hydra.register(ManaModuleOpenHydraTool(::openMANAFeatureScreen))' in engine_runtime
+assert '"modules.catalog" ->' in engine_runtime and '"modules.open" ->' in engine_runtime
+assert 'SecurityCapability("owner", "modules.read", SecurityAction.READ)' in module_tools
+assert 'SecurityCapability("owner", "modules.open", SecurityAction.EXECUTE)' in module_tools
+assert 'ManaModuleRoutes.find(input)' in module_tools
+assert 'input == input.trim()' in module_tools
+assert 'appContext.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))' in engine_runtime
+for module_id in (
+    '"main"', '"avatar"', '"diagnostics"', '"system_status"', '"recovery"',
+    '"shield"', '"updates"', '"games"', '"minecraft"', '"vehicle"',
+    '"devices"', '"integrations"', '"engineering"', '"documents"',
+    '"future_updates"', '"adaptive_learning"', '"wallpaper"', '"control_center"',
+):
+    assert module_id in engine_runtime, f"Brain module route is missing: {module_id}"
+assert 'openToolRejectsArbitraryComponentsCommandsAndWhitespace' in module_test
+assert 'catalogueListsOnlyExplicitMANAEntryPointsAndLimitations' in module_test
+assert 'routeIdsAreUniqueAndEveryRouteHasAnEntryPointAndLimitation' in module_test
+
+print(f"Validated {len(required_ids)} registered capabilities, Android grant probes, Shogun owner review UI, encrypted Life Manager search/create/update/completion, configurable recurring WorkManager reminders, Brain module catalogue and allowlisted screen routing.")
