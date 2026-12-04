@@ -153,6 +153,7 @@
 - [ ] У всех шести Android outfit variants и шести Godot copies должны совпадать имена и структура клипов: Idle, Speaking, Happy, Playful, Listening, Thinking, Wave, Walk, Run, Nod, Laugh, Dance, Sit, Surprised.
 - [ ] Все 26 face/hair nodes должны быть дочерними узлами анимируемого head; локальные bind transforms и animation keyframes проверяются Python glTF validator и Android APK instrumentation для всех шести вариантов.
 - [ ] Полный glTF-граф должен быть одним деревом: единственный scene root upper_body, 22 прямых дочерних body/limb nodes, 26 head children; все 49 узлов достижимы ровно один раз и не имеют циклов/нескольких родителей.
+- [ ] Все quaternion-ключи rotation должны иметь конечные значения и единичную длину (допуск 1e-3); при вращении upper_body локальные rotation-ключи дочерних конечностей должны сохранять исходную мировую ориентацию.
 - [ ] Проверить пересчёт 14 body translation channels и 22 face/hair channels в локальные координаты с round-trip восстановлением исходных позиций и ключей анимации.
 - [ ] Документировать честно: клипы — keyframe-преобразования отдельных glTF-узлов, а не weighted skeleton/IK/facial blendshapes; lip sync пока не фонемный, Walk/Run — циклы на месте.
 - [ ] Полноэкранный preview предоставляет ручные controls; Godot-компаньон играет Walk при waypoint-перемещении и предоставляет reaction hooks.
