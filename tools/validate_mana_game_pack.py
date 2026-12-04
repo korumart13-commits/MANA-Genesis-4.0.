@@ -2,6 +2,7 @@
 """Static sanity checks for the MANA XZ Godot companion-world package."""
 import json
 from pathlib import Path
+from validate_mana_gltf import main as validate_gltf
 
 ROOT = Path(__file__).resolve().parents[1] / "game" / "mana-xz-world"
 required = [
@@ -40,7 +41,7 @@ for relative in required:
     missing = required_animations - names
     assert not missing, f"{relative} is missing clips: {sorted(missing)}"
     assert gltf.get("asset", {}).get("version") == "2.0", f"{relative} is not glTF 2.0"
-    assert gltf.get("buffers") and gltf["buffers"][0].get("byteLength", 0) > 7632
+    validate_gltf(ROOT / relative)
 
 scene = (ROOT / "scenes/mana_apartment.tscn").read_text(encoding="utf-8")
 assert "res://scripts/mana_apartment.gd" in scene
