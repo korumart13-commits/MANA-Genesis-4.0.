@@ -60,11 +60,17 @@ jobs:
           "$AAPT" dump badging "$APK" | grep -q "package: name='com.mana.launcher'"
           APK_FILES="$(unzip -Z1 "$APK")"
           for ABI in arm64-v8a x86_64; do
-            grep -qx "lib/$ABI/liblitertlm_jni.so" <<< "$APK_FILES"
+            for LIB in libmana_llama_jni.so libllama.so libggml.so libggml-cpu.so libggml-base.so; do
+              grep -qx "lib/$ABI/$LIB" <<< "$APK_FILES"
+            done
           done
+          grep -qx 'assets/mana/models/Qwen_Qwen3-1.7B-Q4_K_M.gguf' <<< "$APK_FILES"
           grep -qx 'assets/mana_avatar_genesis.gltf' <<< "$APK_FILES"
           grep -qx 'assets/mana_voice/ru_RU-irina-medium.onnx' <<< "$APK_FILES"
-          test "$(stat -c%s "$APK")" -gt 100000000
+          APK_BYTES="$(stat -c%s "$APK")"
+          test "$APK_BYTES" -gt 1300000000
+          test "$APK_BYTES" -lt 2000000000
+          unzip -p "$APK" assets/mana/models/Qwen_Qwen3-1.7B-Q4_K_M.gguf | sha256sum | grep -q '^72c5c3cb38fa32d5256e2fe30d03e7a64c6c79e668ad84057e3bd66e250b24fb '
           mkdir -p release
           cp "$APK" release/MANA-XZ.apk
           sha256sum release/MANA-XZ.apk > release/MANA-XZ.apk.sha256
@@ -74,8 +80,8 @@ jobs:
             echo "- Package: com.mana.launcher"
             echo "- APK signature: verified (debug key)"
             echo "- APK size: $(stat -c%s release/MANA-XZ.apk) bytes"
-            echo "- LiteRT-LM runtime and voice/avatar assets: packaged"
-            echo "- Gemma 4 E2B model weights are downloaded automatically on first launch over unmetered internet, then size/SHA-256 checked"
+            echo "- llama.cpp/GGML runtime, Qwen3 1.7B Q4_K_M, offline voice and avatar assets: packaged"
+            echo "- Qwen3 weights are embedded in the APK; first boot copies them locally and verifies SHA-256 without internet"
             echo "- Android installation confirmation remains controlled by Android"
             echo "- Realme RMX5566 Android 16 hardware inference still requires physical-device validation"
           } >> "$GITHUB_STEP_SUMMARY"
