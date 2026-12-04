@@ -2347,7 +2347,7 @@ class MainActivity : Activity() {
 
     private fun confirmRecommendedModelDownload() {
         val store = ManaLitertLmModelStore(applicationContext)
-        val existing = store.verifyInstalledModel()
+        val existing = store.installedModel()
         if (existing != null) {
             if (!::localRuntime.isInitialized) {
                 showMessage("Gemma 4 найдена, но служба MANA Engine пока не подключена.")
