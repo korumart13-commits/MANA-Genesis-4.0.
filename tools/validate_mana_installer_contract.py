@@ -62,7 +62,8 @@ assert "MANA-Android-API${{ matrix.api-level }}-diagnostics" in emulator_workflo
 
 engine_service = (root / "launcher/app/src/main/java/com/mana/launcher/ManaEngineService.kt").read_text()
 assert "Previously verified local model restored" not in engine_service
-assert "Local inference provider status" in engine_service
+assert "Bundled Qwen3 activation deferred until the first owner prompt" in engine_service
+assert "ensureSavedModelLoaded(this)" not in engine_service
 assert "Отчёт первого запуска MANA" in activity
 
 setup_coordinator = (root / "launcher/app/src/main/java/com/mana/launcher/ManaOneTapSetupCoordinator.kt").read_text()
@@ -205,7 +206,15 @@ assert "chooseFullEngineBundle" not in activity
 assert "downloadOfficialModel()" not in activity[activity.index("override fun onCreate"):activity.index("override fun onNewIntent")]
 assert "Qwen3 1.7B Q4_K_M installed" in engine_owner
 assert "DolphinLocalProvider" in (root / "launcher/app/src/main/java/com/mana/launcher/ManaEngineProcessOwner.kt").read_text()
-assert "ОТКРЫТЬ 3D-АВАТАР" in activity
+home_avatar = (root / "launcher/app/src/main/java/com/mana/launcher/ManaAvatarHomeScreen.kt").read_text()
+assert "ManaAvatarHomeScreen(onAvatarTap" in activity
+assert "SceneView(" in home_avatar and "rememberModelInstance" in home_avatar
+assert "БЫСТРЫЕ ВИДЖЕТЫ" not in activity
+assert 'navItems = listOf(' not in activity
+assert "if (avatarEnabled &&" not in activity
+assert "inferenceMutex.withLock" in llama_provider
+assert "modelStore.installBundledQwen3()" in llama_provider
+assert "bundledQwen3SizeBytes()" in llama_provider
 assert "SceneView(" in avatar_studio and "rememberModelInstance" in avatar_studio
 assert "mana_avatar_genesis.gltf" in (root / "launcher/app/src/main/java/com/mana/launcher/ManaAvatarAssetSelector.kt").read_text()
 
