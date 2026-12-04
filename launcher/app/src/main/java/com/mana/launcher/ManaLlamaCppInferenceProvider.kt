@@ -68,12 +68,12 @@ class ManaLlamaCppInferenceProvider(
             checkNotNull(connector)
         }
 
-        val inferencePrompt = if (
-            model.sha256.equals(ManaGgufModelStore.RECOMMENDED_MODEL_SHA256, ignoreCase = true)
-        ) {
-            ManaQwen3ChatTemplate.format(prompt)
-        } else {
-            prompt
+        val inferencePrompt = when {
+            model.sha256.equals(ManaGgufModelStore.RECOMMENDED_MODEL_SHA256, ignoreCase = true) ->
+                ManaQwen3ChatTemplate.format(prompt)
+            model.sha256.equals(ManaGgufModelStore.GEMMA3_MODEL_SHA256, ignoreCase = true) ->
+                ManaGemma3ChatTemplate.format(prompt)
+            else -> prompt
         }
         val envelope = buildString {
             append("MANA-REASONING/1\n")
