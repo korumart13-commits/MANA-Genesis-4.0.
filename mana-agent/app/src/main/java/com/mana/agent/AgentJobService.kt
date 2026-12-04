@@ -14,11 +14,11 @@ class AgentJobService : JobService() {
                 val client = BridgeClient(this)
                 val health = client.health()
                 if (!health.ok) {
-                    AgentLog.add(this, "Фоновый цикл: Bridge недоступен (\${health.message}).")
+                    AgentLog.add(this, "Фоновый цикл: Bridge недоступен (${health.message}).")
                 } else {
                     val claim = client.claimTask()
                     if (!claim.ok) {
-                        AgentLog.add(this, "Не удалось получить задание: \${claim.message}")
+                        AgentLog.add(this, "Не удалось получить задание: ${claim.message}")
                     } else {
                         val taskJson = claim.body?.optJSONObject("task")
                         if (taskJson != null) processTask(client, taskJson)
@@ -26,7 +26,7 @@ class AgentJobService : JobService() {
                     }
                 }
             } catch (e: Exception) {
-                AgentLog.add(this, "Фоновый цикл завершился ошибкой: \${e.javaClass.simpleName}.")
+                AgentLog.add(this, "Фоновый цикл завершился ошибкой: ${e.javaClass.simpleName}.")
             } finally {
                 jobFinished(params, false)
             }
@@ -47,21 +47,24 @@ class AgentJobService : JobService() {
         when (task.action) {
             "status_report" -> {
                 status = "completed"
-                summary = "Agent online; доступность Accessibility: \${service != null}; наблюдение: \${ObservationStore.capturedAt > 0}."
+                summary = "Agent online; доступность Accessibility: ${service != null}; наблюдение: ${ObservationStore.capturedAt > 0}."
             }
             "inspect_ui" -> {
                 val observed = ObservationStore.latestText
                 if (observed.isBlank()) {
                     status = "blocked"
                     summary = "Нет свежего текста интерфейса. Запустите наблюдение и разрешите доступ к нужному приложению."
+                } else if (task.requiresConfirmation) {
+                    status = "blocked"
+                    summary = "Brain пометил передачу данных требующей подтверждения; автоматическая передача отклонена."
                 } else if (AgentPrefs.shareObservations(this)) {
                     val sent = client.submitObservation(observed)
                     status = if (sent.ok) "completed" else "blocked"
-                    summary = if (sent.ok) "Пользователь заранее разрешил передачу распознанного текста Brain."
-                        else "Передача наблюдения не удалась: \${sent.message}"
+                    summary = if (sent.ok) "OCR передан по предварительно включённому разрешению пользователя."
+                        else "Передача наблюдения не удалась: ${sent.message}"
                 } else {
                     status = "blocked"
-                    summary = "Текст интерфейса распознан локально, но передача Brain отключена настройкой приватности."
+                    summary = "Передача Brain выключена настройкой приватности."
                 }
             }
             "tap_text", "go_back" -> {
@@ -86,7 +89,7 @@ class AgentJobService : JobService() {
             }
         }
         val posted = client.submitResult(task.id, status, summary)
-        AgentLog.add(this, "Задание \${task.id.take(24)}: $status; отчёт Brain: \${posted.ok}.")
+        AgentLog.add(this, "Задание ${task.id.take(24)}: $status; отчёт Brain: ${posted.ok}.")
     }
 
     override fun onStopJob(params: JobParameters): Boolean = true
