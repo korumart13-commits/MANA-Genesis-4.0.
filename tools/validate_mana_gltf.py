@@ -79,6 +79,38 @@ def main(path):
         for node in scene.get("nodes", []):
             require(0 <= node < len(nodes), "scene references invalid node")
 
+    # The complete avatar is one connected transform hierarchy rooted at the torso.
+    node_name_to_index = {node.get("name"): index for index, node in enumerate(nodes)}
+    body_root_index = node_name_to_index.get("upper_body")
+    require(body_root_index is not None, "avatar upper_body root is missing")
+    scene_roots = {node for scene in scenes for node in scene.get("nodes", [])}
+    require(scene_roots == {body_root_index},
+            "default avatar scene must have exactly one upper_body root")
+    body_children = nodes[body_root_index].get("children", [])
+    require(len(body_children) == 22,
+            "upper_body must own all 22 non-face body and limb nodes")
+    parent_counts = [0] * len(nodes)
+    for parent_index, node in enumerate(nodes):
+        for child_index in node.get("children", []):
+            parent_counts[child_index] += 1
+            require(parent_counts[child_index] == 1,
+                    f"node {child_index} has more than one parent")
+    require(parent_counts[body_root_index] == 0,
+            "upper_body must be the hierarchy root")
+    require(all(count == 1 for index, count in enumerate(parent_counts)
+                if index != body_root_index),
+            "every non-root avatar node must have exactly one parent")
+    visited = set()
+    stack = [body_root_index]
+    while stack:
+        node_index = stack.pop()
+        require(node_index not in visited,
+                f"avatar hierarchy contains a cycle at node {node_index}")
+        visited.add(node_index)
+        stack.extend(nodes[node_index].get("children", []))
+    require(len(visited) == len(nodes),
+            "not all avatar nodes are reachable from upper_body")
+
     # Face and hair must follow the animated head instead of remaining scene-root nodes.
     node_name_to_index = {node.get("name"): index for index, node in enumerate(nodes)}
     head_index = node_name_to_index.get("head")
@@ -95,7 +127,6 @@ def main(path):
     head_child_names = {nodes[index].get("name") for index in head_children}
     require(len(head_children) == 26 and required_head_parts.issubset(head_child_names),
             "head must own all 26 face and hair nodes")
-    scene_roots = {node for scene in scenes for node in scene.get("nodes", [])}
     require(not scene_roots.intersection(head_children),
             "head child nodes must not also be scene roots")
     for child_index in head_children:
