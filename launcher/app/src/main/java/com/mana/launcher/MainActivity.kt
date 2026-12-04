@@ -1295,7 +1295,7 @@ class MainActivity : Activity() {
             startActivity(Intent(this, ManaAvatarPreviewActivity::class.java))
         })
         chatOutput = TextView(this).apply {
-            text = "MANA Brain готов. Локальная генерация включается только при доступном inference-провайдере; Gemma не требуется."
+            text = "MANA Brain готов. Qwen3 1.7B встроена в установщик; локальный движок запускается после первой проверки модели."
             textSize = 12f
             setTextColor(textColor)
             setPadding(dp(10), dp(9), dp(10), dp(9))
