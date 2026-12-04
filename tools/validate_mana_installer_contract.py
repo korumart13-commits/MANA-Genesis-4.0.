@@ -144,6 +144,8 @@ assert "ManaLitertLmModelStore(app).installedModel()" in engine_owner
 assert "LocalModelRuntime(" in engine_owner
 
 gguf_store = (root / "launcher/app/src/main/java/com/mana/launcher/ManaGgufModelStore.kt").read_text()
+litert_store = (root / "launcher/app/src/main/java/com/mana/launcher/ManaLitertLmModelStore.kt").read_text()
+litert_runtime = (root / "launcher/app/src/main/java/com/mana/launcher/LocalModelRuntime.kt").read_text()
 llama_provider = (root / "launcher/app/src/main/java/com/mana/launcher/ManaLlamaCppInferenceProvider.kt").read_text()
 model_manager = (root / "os/core/src/main/kotlin/com/mana/os/core/ManaModelManagerService.kt").read_text()
 assert "ManaLlamaCppInferenceProvider" in engine_owner
@@ -169,8 +171,6 @@ assert "app/build/outputs/apk/release/app-release-unsigned.apk" in workflow
 assert "MANA-XZ-source.zip" in workflow
 assert "MANA-Omega-FULL-INSTALLER.zip" not in workflow
 full_engine_workflow = (root / ".github/workflows/mana-full-engine-bundle.yml").read_text()
-litert_store = (root / "launcher/app/src/main/java/com/mana/launcher/ManaLitertLmModelStore.kt").read_text()
-litert_runtime = (root / "launcher/app/src/main/java/com/mana/launcher/LocalModelRuntime.kt").read_text()
 assert "Gemma 4 E2B LiteRT-LM model" in full_engine_workflow
 assert "gemma-4-E2B-it.litertlm" in full_engine_workflow
 assert "2588147712" in full_engine_workflow
