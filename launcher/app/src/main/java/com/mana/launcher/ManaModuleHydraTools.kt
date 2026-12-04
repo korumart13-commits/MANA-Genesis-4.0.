@@ -75,3 +75,20 @@ class ManaModuleOpenHydraTool(
         return "Открыт раздел MANA: ${route.title}. Ограничения: ${route.limitation}"
     }
 }
+
+/** Read-only, live snapshot. The provider must report observed facts, not inferred readiness. */
+class ManaModuleStatusHydraTool(
+    private val statusProvider: () -> String
+) : ManaHydraTool {
+    override val id: String = "modules.status"
+    override val capability = SecurityCapability("owner", "modules.status", SecurityAction.READ)
+    override val parallelSafe: Boolean = true
+
+    override fun execute(input: String): String {
+        require(input.isBlank()) { "modules.status does not accept arguments." }
+        val snapshot = statusProvider().trim()
+        require(snapshot.isNotBlank()) { "MANA runtime status is unavailable." }
+        require(snapshot.length <= 8_000) { "MANA runtime status exceeded the safe response limit." }
+        return snapshot
+    }
+}
