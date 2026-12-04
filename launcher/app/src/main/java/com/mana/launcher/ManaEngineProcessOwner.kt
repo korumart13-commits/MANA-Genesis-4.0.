@@ -79,7 +79,7 @@ object ManaEngineProcessOwner {
     /**
      * Probe optional local inference without downloading or requiring a third-party model.
      * MANA Engine core, memory and deterministic tools remain available when no LLM server
-     * is configured. Gemma/LiteRT-LM is not part of the mandatory startup path.
+     * is configured. The mandatory offline path is the bundled Qwen3 GGUF via llama.cpp.
      */
     fun ensureSavedModelLoaded(
         context: Context,
