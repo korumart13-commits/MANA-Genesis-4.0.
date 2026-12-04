@@ -112,9 +112,9 @@ class ManaEngineAndroidRuntime(
         hydra.register(ManaLifeTaskUpdateHydraTool(lifeManager))
         hydra.register(ManaModuleCatalogHydraTool())
         hydra.register(ManaModuleStatusHydraTool(::moduleRuntimeStatus))
-        hydra.register(ManaLocalInferenceHydraTool { prompt ->
+        hydra.register(ManaLocalInferenceHydraTool(infer = { prompt ->
             brain.probeLocalProvider("mana-llama-cpp-local", prompt) to true
-        })
+        }))
         hydra.register(ManaModuleOpenHydraTool(::openMANAFeatureScreen))
         hydra.register(object : ManaHydraTool {
             override val id = "system.status"
