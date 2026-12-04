@@ -7,6 +7,18 @@ on:
       - 'launcher/**'
       - 'engine/mana-brain/**'
       - 'os/core/**'
+      - 'tools/validate_mana_gltf.py'
+      - 'tools/validate_mana_game_pack.py'
+      - 'game/mana-xz-world/**'
+      - '.github/workflows/mana-emulator-smoke.yml'
+  pull_request:
+    paths:
+      - 'launcher/**'
+      - 'engine/mana-brain/**'
+      - 'os/core/**'
+      - 'tools/validate_mana_gltf.py'
+      - 'tools/validate_mana_game_pack.py'
+      - 'game/mana-xz-world/**'
       - '.github/workflows/mana-emulator-smoke.yml'
 
 permissions:
