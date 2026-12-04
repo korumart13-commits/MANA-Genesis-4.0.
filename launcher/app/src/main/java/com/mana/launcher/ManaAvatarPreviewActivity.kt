@@ -68,7 +68,7 @@ private fun AvatarStudioScreen() {
     var outfit by remember { mutableIntStateOf(prefs.getInt("avatar_outfit_index", 0).coerceIn(0, 2)) }
     var accessory by remember { mutableStateOf(prefs.getBoolean("avatar_accessory_enabled", true)) }
     var floating by remember { mutableStateOf(prefs.getBoolean("floating_avatar_enabled", false)) }
-    var expression by remember { mutableIntStateOf(0) }
+    var expression by remember { mutableIntStateOf(ManaAvatarState.expressionIndex.coerceIn(0, 3)) }
     val asset = remember(outfit, accessory) { ManaAvatarAssetSelector.assetName(outfit, accessory) }
     val engine = rememberEngine()
     val modelLoader = rememberModelLoader(engine)
@@ -109,7 +109,7 @@ private fun AvatarStudioScreen() {
                             scaleToUnits = 2.25f,
                             autoAnimate = false,
                             animationName = ManaAvatarState.animationFor(
-                                speaking = false,
+                                speaking = ManaAvatarState.isSpeaking,
                                 expression = expression
                             ),
                             animationLoop = true
