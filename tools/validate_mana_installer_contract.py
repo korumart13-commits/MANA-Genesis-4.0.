@@ -136,32 +136,50 @@ for required in (
 ):
     assert required in base_support_test, f"Compatibility unit test missing: {required}"
 
-# Local generative inference is optional: no model catalog/download is required for base setup.
+# One offline Qwen3 model is bundled in the single APK; no runtime model downloader or Gemma path.
 assert not (root / "launcher/app/src/main/java/com/mana/launcher/ManaModelCatalog.kt").exists()
 engine_owner = (root / "launcher/app/src/main/java/com/mana/launcher/ManaEngineProcessOwner.kt").read_text()
 assert "DolphinLocalProvider" in engine_owner
-assert "ManaLitertLmModelStore(app).installedModel()" in engine_owner
+assert "ManaGgufModelStore(app).installBundledQwen3()" in engine_owner
+assert "MANA-Qwen3-FirstBoot" in engine_owner
+assert "Qwen3 1.7B Q4_K_M installed" in engine_owner
 assert "LocalModelRuntime(" in engine_owner
 
 gguf_store = (root / "launcher/app/src/main/java/com/mana/launcher/ManaGgufModelStore.kt").read_text()
-litert_store = (root / "launcher/app/src/main/java/com/mana/launcher/ManaLitertLmModelStore.kt").read_text()
-litert_runtime = (root / "launcher/app/src/main/java/com/mana/launcher/LocalModelRuntime.kt").read_text()
 llama_provider = (root / "launcher/app/src/main/java/com/mana/launcher/ManaLlamaCppInferenceProvider.kt").read_text()
 model_manager = (root / "os/core/src/main/kotlin/com/mana/os/core/ManaModelManagerService.kt").read_text()
+build_gradle = (root / "launcher/app/build.gradle.kts").read_text()
+one_apk_workflow = (root / ".github/workflows/mana-xz-one-apk.yml").read_text()
 assert "ManaLlamaCppInferenceProvider" in engine_owner
 assert "ManaGgufModelStore" in engine_owner
 assert "listOf(llamaProvider, dolphinProvider)" in engine_owner
 assert "ownerAcceptedLicense" in gguf_store
 assert "ModelArtifactIntegrity.matches" in gguf_store
 assert "ManaModelManagerService" in gguf_store
+assert "installBundledQwen3()" in gguf_store
+assert "BUNDLED_QWEN3_ASSET" in gguf_store
+assert "RECOMMENDED_MODEL_SHA256" in gguf_store
+assert "downloadRecommendedQwen3" not in gguf_store
+assert "downloadRecommendedGemma4" not in activity
+assert "Gemma" not in activity
+assert "ManaLitertLmModelStore" not in engine_owner
 assert "MANA-REASONING/1" in llama_provider
 assert "JniManaLlamaCppRuntime" in llama_provider
 assert "gguf" in model_manager.lower()
 assert "Подтверждаю права и импорт" in activity
 assert "Intent.ACTION_OPEN_DOCUMENT" in activity
-
-assert "УСТАНОВИТЬ GEMMA 4 E2B" in setup_doc
-assert "ownerAcceptedApacheLicense" in litert_store
+assert "Qwen3 1.7B · модель уже встроена в установщик" in activity
+assert "prepareManaOfflineQwen" in build_gradle
+assert "assets.srcDir(layout.buildDirectory.dir(\"generated/manaQwenAssets\"))" in build_gradle
+assert "noCompress += setOf(\"onnx\", \"gguf\")" in build_gradle
+assert "Qwen_Qwen3-1.7B-Q4_K_M.gguf" in build_gradle
+assert "72c5c3cb38fa32d5256e2fe30d03e7a64c6c79e668ad84057e3bd66e250b24fb" in build_gradle
+assert "MANA-XZ-single-APK" in one_apk_workflow
+assert "assets/mana/models/Qwen_Qwen3-1.7B-Q4_K_M.gguf" in one_apk_workflow
+assert "sha256sum" in one_apk_workflow
+assert not (root / ".github/workflows/mana-full-engine-bundle.yml").exists()
+assert "Qwen3 1.7B Q4_K_M GGUF" in setup_doc
+assert "Gemma не входит" in setup_doc
 assert "llama.cpp" in setup_doc
 assert "Gradle `externalNativeBuild` настроен" in setup_doc
 assert "Termux" in requirements
@@ -170,11 +188,6 @@ assert "app/build/outputs/apk/debug/*.apk" in workflow
 assert "app/build/outputs/apk/release/app-release-unsigned.apk" in workflow
 assert "MANA-XZ-source.zip" in workflow
 assert "MANA-Omega-FULL-INSTALLER.zip" not in workflow
-full_engine_workflow = (root / ".github/workflows/mana-full-engine-bundle.yml").read_text()
-assert "Gemma 4 E2B LiteRT-LM model" in full_engine_workflow
-assert "gemma-4-E2B-it.litertlm" in full_engine_workflow
-assert "2588147712" in full_engine_workflow
-assert "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c" in full_engine_workflow
 for wallpaper_source in (wallpaper_studio, wallpaper_worker):
     assert "WallpaperManager.FLAG_LOCK" in wallpaper_source
     assert "FLAG_SYSTEM" not in wallpaper_source
@@ -266,35 +279,14 @@ assert "ACTION_OPEN_RECEPTIONIST" in call_screening
 qwen_store = gguf_store
 qwen_template = (root / "launcher/app/src/main/java/com/mana/launcher/ManaQwen3ChatTemplate.kt").read_text()
 qwen_template_test = (root / "launcher/app/src/test/java/com/mana/launcher/ManaQwen3ChatTemplateTest.kt").read_text()
-assert "downloadRecommendedQwen3" in qwen_store
 assert "RECOMMENDED_MODEL_SHA256" in qwen_store
 assert "ManaQwen3ChatTemplate.format(prompt)" in llama_provider
 assert "/no_think" in qwen_template
 assert "formatsManaPersonaAndOwnerRequestAsQwenChatMessages" in qwen_template_test
+assert "Gemma" not in qwen_store
+assert "Gemma" not in llama_provider
+assert "Gemma" not in build_gradle
 
-# The canonical full engine carries Gemma 4 E2B LiteRT-LM, not just JNI libraries.
-assert "Gemma 4 E2B IT" in setup_doc
-assert "2 588 147 712" in setup_doc
-assert "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c" in litert_store
-assert "MODEL_BYTES = 2_588_147_712L" in litert_store
-assert "MODEL_URL" in litert_store and "litert-community/gemma-4-E2B-it-litert-lm" in litert_store
-assert "MODEL_SHA256" in litert_store
-assert "Apache-2.0" in litert_store
-assert "ManaModelManagerService" in litert_store
-assert "manager.install(modelArtifact(total), monitored)" in litert_store
-assert "manager.install(modelArtifact(manifestModelBytes), monitored)" in litert_store
-assert "ZipInputStream" in litert_store
-assert "preflightStorage" in litert_store
-assert "private fun createEngineWithFallback(modelFile: File)" in litert_runtime
-assert 'modelFile.extension.equals("litertlm", ignoreCase = true)' in litert_runtime
-assert "ManaLitertLmModelStore(app).installedModel()" in engine_owner
-assert "runtime.load(gemma4.file)" in engine_owner
-assert "ManaLitertLmModelStore(appContext).installedModel()" in (root / "launcher/app/src/main/java/com/mana/launcher/ManaEngineAndroidRuntime.kt").read_text()
-assert "MANA-XZ-FULL-ENGINE" in litert_store
-assert "schemaVersion" in litert_store
-assert "APK, Gemma 4 model, manifest or Apache-2.0 license is missing" in litert_store
-assert "MANA-XZ-FULL-ENGINE-Gemma4.zip" in full_engine_workflow
-assert "compression=ZIP_STORED" not in full_engine_workflow or "ZIP_STORED" in full_engine_workflow
 # Launcher and voice assistant are opt-in Android roles; the app never assigns them silently.
 assert "requestAssistantRole()" in activity
 assert "RoleManager.ROLE_ASSISTANT" in activity
