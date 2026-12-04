@@ -319,7 +319,8 @@ public class MainActivity extends Activity {
                     importButton.setEnabled(true);
                     renderProjects();
                     statusMessage(
-                        "Проект принят: " + result.files + " файлов. Пока сохранён локально; автоматическая сборка ещё не подключена.",
+                        "Принят проект: " + analysis.type + " • " + result.files +
+                        " файлов. Отчёт готов; автоматическая сборка ещё не подключена.",
                         0xff9ee6b2
                     );
                 });
