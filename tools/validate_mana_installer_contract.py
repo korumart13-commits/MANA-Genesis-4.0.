@@ -140,7 +140,7 @@ for required in (
 assert not (root / "launcher/app/src/main/java/com/mana/launcher/ManaModelCatalog.kt").exists()
 engine_owner = (root / "launcher/app/src/main/java/com/mana/launcher/ManaEngineProcessOwner.kt").read_text()
 assert "DolphinLocalProvider" in engine_owner
-assert "Gemma не требуется" in engine_owner
+assert "ManaLitertLmModelStore(app).installedModel()" in engine_owner
 assert "LocalModelRuntime(" in engine_owner
 
 gguf_store = (root / "launcher/app/src/main/java/com/mana/launcher/ManaGgufModelStore.kt").read_text()
