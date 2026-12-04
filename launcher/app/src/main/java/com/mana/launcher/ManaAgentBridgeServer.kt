@@ -152,18 +152,14 @@ class ManaAgentBridgeServer(context: Context) {
 
     private fun route(method: String, path: String, payload: JSONObject): Pair<Int, JSONObject> {
         if (method == "GET" && path == "/v1/agent/health") {
-            val prepared = ManaEngineProcessOwner.isPrepared() && ManaEngineProcessOwner.isInstalled()
             val runtimeState = runCatching {
                 ManaEngineProcessOwner.engineRuntime()?.health()?.state?.name ?: "UNAVAILABLE"
             }.getOrDefault("UNAVAILABLE")
-            return if (prepared) 200 to JSONObject()
+            return 200 to JSONObject()
                 .put("protocol", "mana-agent/1")
                 .put("status", "ok")
                 .put("brain_id", "mana-brain")
-                .put("engine_state", runtimeState)
-            else 503 to JSONObject()
-                .put("protocol", "mana-agent/1")
-                .put("status", "not_ready")
+                .put("brain_ready", ManaEngineProcessOwner.isRunning())
                 .put("engine_state", runtimeState)
         }
 
@@ -216,7 +212,8 @@ class ManaAgentBridgeServer(context: Context) {
             val packages = parseStringArray(payload.optJSONArray("allowed_packages"))
             val automaticActions = payload.optBoolean("automatic_actions_enabled", false)
             val task = decideTask(observation, latestObservationPackage, packages, automaticActions)
-            return 200 to JSONObject().put("protocol", "mana-agent/1").put("task", task)
+            return 200 to JSONObject().put("protocol", "mana-agent/1")
+                .put("task", task ?: JSONObject.NULL)
         }
 
         if (method == "POST" && path.matches(Regex("/v1/agent/tasks/[A-Za-z0-9._~-]{1,128}/result"))) {
