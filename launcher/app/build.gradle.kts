@@ -19,8 +19,8 @@ android {
         applicationId = "com.mana.launcher"
         minSdk = 29
         targetSdk = 36
-        versionCode = 5
-        versionName = "4.0.4"
+        versionCode = 6
+        versionName = "4.0.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += setOf("arm64-v8a", "x86_64") }
     }
