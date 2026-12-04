@@ -26,6 +26,8 @@ import android.app.role.RoleManager
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.RecognitionListener
+import android.speech.tts.TextToSpeech
+import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -95,6 +97,12 @@ class MainActivity : androidx.activity.ComponentActivity() {
     @Volatile private var voiceReady = false
     @Volatile private var voiceInitializationStarted = false
     @Volatile private var pendingSpeech: String? = null
+    @Volatile private var inferenceInProgress = false
+    private var voiceInputActive = false
+    private var systemTts: TextToSpeech? = null
+    private var systemTtsReady = false
+    private var systemTtsInitializing = false
+    private var pendingSystemSpeech: String? = null
     private var diaryService: ManaDiaryService? = null
     private var lifeManager: ManaLifeManagerService? = null
     private var pendingLifeReminderIntent: Intent? = null
@@ -356,6 +364,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
     override fun onPause() {
         activityResumed = false
         reconnectController?.cancel()
+        inferenceInProgress = false
         super.onPause()
     }
 
@@ -1231,7 +1240,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
         chatOutput = TextView(this).apply {
             textSize = 13f
             setTextColor(textColor)
-            maxLines = 4
+            maxLines = 8
             setPadding(dp(12), dp(9), dp(12), dp(9))
             background = rounded(panel, 15)
             visibility = View.GONE
@@ -1258,7 +1267,24 @@ class MainActivity : androidx.activity.ComponentActivity() {
                 } else false
             }
         }
-        composer.addView(chatInput, LinearLayout.LayoutParams(-1, -2))
+        val inputRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        inputRow.addView(chatInput, LinearLayout.LayoutParams(0, -2, 1f))
+        inputRow.addView(action("🎙") { startAvatarVoiceCommand() }.apply {
+            textSize = 18f
+            background = rounded(panel, 14)
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            contentDescription = "Голосовой ввод MANA"
+        }, LinearLayout.LayoutParams(dp(52), dp(48)).apply { leftMargin = dp(6) })
+        inputRow.addView(action("➤") { sendToLocalModel() }.apply {
+            textSize = 20f
+            background = rounded(panelRaised, 14)
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            contentDescription = "Отправить запрос MANA"
+        }, LinearLayout.LayoutParams(dp(52), dp(48)).apply { leftMargin = dp(6) })
+        composer.addView(inputRow, LinearLayout.LayoutParams(-1, -2))
         rootFrame.addView(
             composer,
             FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
@@ -2224,13 +2250,34 @@ class MainActivity : androidx.activity.ComponentActivity() {
         val prompt = chatInput?.text?.toString()?.trim().orEmpty()
         if (prompt.isBlank()) return
         val output = chatOutput
-        output?.text = "Ты: $prompt\n\nMANA думает…"
-        output?.visibility = View.VISIBLE
-        val binder = manaEngineBinder
-        if (binder == null || !runCatching { binder.isInitialized() }.getOrDefault(false)) {
-            output?.text = "MANA запускает Engine. Оставь запрос в поле и отправь его ещё раз, когда запуск завершится."
+        if (inferenceInProgress) {
+            output?.text = "MANA уже выполняет предыдущий запрос. Дождись ответа или ошибки."
+            output?.visibility = View.VISIBLE
             return
         }
+        output?.visibility = View.VISIBLE
+        output?.text = "Проверяю состояние MANA Brain и доступную память телефона…"
+
+        val binder = manaEngineBinder
+        if (binder == null || !runCatching { binder.isInitialized() }.getOrDefault(false)) {
+            output?.text = "Запрос не отправлен: MANA Engine ещё не подключён. Главный экран и приложения продолжают работать."
+            return
+        }
+        if (!runCatching { binder.isReady() }.getOrDefault(false)) {
+            val health = runCatching { binder.engineHealth() }.getOrNull()
+            output?.text = buildString {
+                append("Запрос не отправлен: MANA Engine не достиг состояния READY.")
+                if (health != null) {
+                    append("\nСостояние: ").append(health.state)
+                    health.lastFailure?.takeIf { it.isNotBlank() }?.let {
+                        append("\nПричина запуска: ").append(it.take(500))
+                    }
+                }
+            }
+            return
+        }
+
+        inferenceInProgress = true
         val explicitlyRequestedCloud = useCloudForNextPrompt
         useCloudForNextPrompt = false
 
@@ -2267,8 +2314,18 @@ class MainActivity : androidx.activity.ComponentActivity() {
                     (explicitlyRequestedCloud || !localInferenceAvailable)
 
                 runOnUiThread {
-                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (isFinishing || isDestroyed) {
+                        inferenceInProgress = false
+                        return@runOnUiThread
+                    }
+                    val submitted = java.util.concurrent.atomic.AtomicBoolean(false)
                     fun submit(allowCloud: Boolean, preferredProvider: String? = null) {
+                        if (!submitted.compareAndSet(false, true)) return
+                        output?.text = if (allowCloud) {
+                            "MANA отправляет подтверждённый запрос выбранному облачному провайдеру…"
+                        } else {
+                            "MANA запускает локальную Qwen3 1.7B. При первом запросе модель проверяется, копируется и загружается в память; это может занять больше времени."
+                        }
                         Thread({
                             try {
                                 val response = runBlocking {
@@ -2281,17 +2338,26 @@ class MainActivity : androidx.activity.ComponentActivity() {
                                         memoryQuery = prompt
                                     )
                                 }
+                                val answer = response.text.trim()
+                                check(answer.isNotBlank()) { "Brain вернул пустой ответ от провайдера ${response.provider}." }
                                 runOnUiThread {
-                                    if (chatOutput !== output) return@runOnUiThread
-                                    output?.text = response.text
-                                    chatInput?.setText("")
-                                    speakResponse(response.text)
+                                    if (chatOutput === output && !isFinishing && !isDestroyed) {
+                                        output?.text = answer
+                                        chatInput?.setText("")
+                                        if (response.local) speakResponse(answer)
+                                    }
+                                    inferenceInProgress = false
                                 }
                             } catch (error: Exception) {
                                 runOnUiThread {
                                     ManaAvatar3DView.isSpeaking = false
                                     ManaAvatarState.isSpeaking = false
-                                    output?.text = "MANA не смогла выполнить запрос: ${error.message ?: error.javaClass.simpleName}"
+                                    output?.text = buildString {
+                                        append("MANA не выполнила запрос.")
+                                        append("\nПричина: ").append(error.message ?: error.javaClass.simpleName)
+                                        append("\nЛокальные данные не отправлялись в облако.")
+                                    }
+                                    inferenceInProgress = false
                                 }
                             }
                         }, "MANA-Engine-Request").apply { isDaemon = true; start() }
@@ -2303,18 +2369,30 @@ class MainActivity : androidx.activity.ComponentActivity() {
                     } else if (mayUseCloud && providers.size > 1) {
                         AlertDialog.Builder(this)
                             .setTitle("Выбери облачного провайдера")
-                            .setMessage("Выбор отправит текст запроса выбранному сервису. Не отправляй пароли, ключи, платёжные данные, личную переписку или сведения из памяти.")
+                            .setMessage("Локальная модель сейчас недоступна. Запрос покинет телефон только после явного подтверждения.")
                             .setItems(providers.map { it.second }.toTypedArray()) { _, which ->
                                 submit(true, providers[which].first)
                             }
                             .setNegativeButton("Только локально") { _, _ -> submit(false) }
+                            .setOnCancelListener {
+                                if (!submitted.get()) {
+                                    inferenceInProgress = false
+                                    output?.text = "Запрос отменён."
+                                }
+                            }
                             .show()
                     } else if (mayUseCloud) {
                         AlertDialog.Builder(this)
                             .setTitle("Разрешить облачный запрос?")
-                            .setMessage("Локальная модель сейчас недоступна. Отправить текст в ${providers.first().second}? Запрос может тарифицироваться. Без подтверждения данные не покинут телефон.")
+                            .setMessage("Локальная модель сейчас недоступна. Отправить текст в ${providers.first().second}? Без подтверждения данные не покинут телефон.")
                             .setNegativeButton("Только локально") { _, _ -> submit(false) }
                             .setPositiveButton("Разрешить этот запрос") { _, _ -> submit(true, providers.first().first) }
+                            .setOnCancelListener {
+                                if (!submitted.get()) {
+                                    inferenceInProgress = false
+                                    output?.text = "Запрос отменён."
+                                }
+                            }
                             .show()
                     } else {
                         submit(false)
@@ -2324,6 +2402,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
                 runOnUiThread {
                     output?.text = "Не удалось подготовить запрос MANA: ${error.message ?: error.javaClass.simpleName}"
                     output?.visibility = View.VISIBLE
+                    inferenceInProgress = false
                 }
             }
         }, "MANA-Prepare-Request").apply { isDaemon = true; start() }
@@ -2429,21 +2508,26 @@ class MainActivity : androidx.activity.ComponentActivity() {
     }
 
     private fun initializeVoice() {
-        if (voiceReady || voiceInitializationStarted) return
+        if (voiceReady || voiceInitializationStarted || isFinishing || isDestroyed) return
         voiceInitializationStarted = true
-        offlineVoiceEngine = ManaOfflineVoiceEngine(this).also { voice ->
-            voice.initialize { result ->
-                runOnUiThread {
-                    voiceReady = result.isSuccess
-                    voiceInitializationStarted = false
-                    result.onFailure { error ->
-                        android.util.Log.e("MANA-Voice", "Bundled offline voice failed to initialize", error)
-                    }
-                    if (voiceReady) {
-                        val queued = pendingSpeech
-                        pendingSpeech = null
-                        if (!queued.isNullOrBlank()) speakResponse(queued)
-                    }
+        val voice = ManaOfflineVoiceEngine(applicationContext)
+        offlineVoiceEngine = voice
+        voice.initialize { result ->
+            runOnUiThread {
+                voiceInitializationStarted = false
+                if (isFinishing || isDestroyed) {
+                    voice.close()
+                    return@runOnUiThread
+                }
+                voiceReady = result.isSuccess
+                result.onFailure { error ->
+                    android.util.Log.e("MANA-Voice", "Bundled offline voice failed to initialize", error)
+                    showMessage("Встроенный голос MANA не запустился; включаю системный русский голос.")
+                }
+                val queued = pendingSpeech
+                pendingSpeech = null
+                if (!queued.isNullOrBlank()) {
+                    if (voiceReady) speakResponse(queued) else speakWithSystemFallback(queued)
                 }
             }
         }
@@ -2453,60 +2537,151 @@ class MainActivity : androidx.activity.ComponentActivity() {
         val message = if (voiceReady) {
             "Встроенный голос Маны: русский женский Piper Irina, нейросетевой синтез на телефоне. Работает без интернета; голосовая модель включена в установочный APK."
         } else {
-            "Офлайн-голос Маны загружается или не смог инициализироваться. Проверь журнал MANA Voice и целостность встроенной голосовой модели."
+            "Piper загружается. Если встроенный движок недоступен на прошивке, MANA использует резервный системный русский голос."
         }
         AlertDialog.Builder(this)
             .setTitle("Голос Маны • офлайн")
             .setMessage(message)
             .setPositiveButton("Проверить голос") { _, _ ->
-                speakResponse("Привет. Я Мана. Мой голос работает локально, даже если телефон не подключён к интернету.")
+                speakResponse("Привет. Я Мана. Проверяю свой голос.")
             }
             .setNegativeButton("Закрыть", null)
             .show()
     }
 
     private fun speakResponse(text: String) {
-        val clean = text.trim()
-        if (clean.isEmpty()) return
+        val clean = text.trim().take(2_000)
+        if (clean.isEmpty() || isFinishing || isDestroyed) return
         if (!voiceReady) {
             pendingSpeech = clean
             initializeVoice()
             return
         }
-        offlineVoiceEngine?.speak(
-            clean,
-            onStarted = {
-                runOnUiThread {
-                    ManaAvatar3DView.isSpeaking = true
-                    ManaAvatarState.isSpeaking = true
+        val voice = offlineVoiceEngine
+        if (voice == null) {
+            speakWithSystemFallback(clean)
+            return
+        }
+        runCatching {
+            voice.speak(
+                clean,
+                onStarted = {
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            ManaAvatar3DView.isSpeaking = true
+                            ManaAvatarState.isSpeaking = true
+                        }
+                    }
+                },
+                onFinished = {
+                    runOnUiThread {
+                        ManaAvatar3DView.isSpeaking = false
+                        ManaAvatarState.isSpeaking = false
+                    }
+                },
+                onError = { error ->
+                    android.util.Log.e("MANA-Voice", "Offline speech synthesis failed", error)
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) speakWithSystemFallback(clean)
+                    }
                 }
-            },
-            onFinished = {
+            )
+        }.onFailure { error ->
+            android.util.Log.e("MANA-Voice", "Unable to schedule Piper speech", error)
+            speakWithSystemFallback(clean)
+        }
+    }
+
+    /** Last-resort audible response if bundled Piper/native AudioTrack is unavailable. */
+    private fun speakWithSystemFallback(text: String) {
+        val clean = text.trim().take(2_000)
+        if (clean.isEmpty() || isFinishing || isDestroyed) return
+        pendingSystemSpeech = clean
+        if (systemTtsReady) {
+            val queued = pendingSystemSpeech ?: return
+            pendingSystemSpeech = null
+            runCatching {
+                systemTts?.speak(
+                    queued,
+                    TextToSpeech.QUEUE_FLUSH,
+                    null,
+                    "mana-fallback-${System.currentTimeMillis()}"
+                )
+            }.onFailure { showMessage("Системный голос Android тоже недоступен: ${it.message}") }
+            return
+        }
+        if (systemTtsInitializing) return
+        systemTtsInitializing = true
+        try {
+            var candidate: TextToSpeech? = null
+            candidate = TextToSpeech(applicationContext) { status ->
                 runOnUiThread {
-                    ManaAvatar3DView.isSpeaking = false
-                    ManaAvatarState.isSpeaking = false
+                    systemTtsInitializing = false
+                    val engine = candidate
+                    if (isFinishing || isDestroyed) {
+                        runCatching { engine?.shutdown() }
+                        return@runOnUiThread
+                    }
+                    if (status != TextToSpeech.SUCCESS || engine == null) {
+                        runCatching { engine?.shutdown() }
+                        pendingSystemSpeech = null
+                        showMessage("На телефоне нет доступного системного синтеза речи.")
+                        return@runOnUiThread
+                    }
+                    systemTts = engine
+                    val languageStatus = runCatching { engine.setLanguage(Locale("ru", "RU")) }
+                        .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+                    if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
+                        languageStatus == TextToSpeech.LANG_NOT_SUPPORTED
+                    ) {
+                        android.util.Log.w("MANA-Voice", "Russian TTS voice data is not installed; using device default voice.")
+                    }
+                    systemTtsReady = true
+                    val queued = pendingSystemSpeech
+                    pendingSystemSpeech = null
+                    if (!queued.isNullOrBlank()) {
+                        runCatching {
+                            engine.speak(
+                                queued,
+                                TextToSpeech.QUEUE_FLUSH,
+                                null,
+                                "mana-fallback-${System.currentTimeMillis()}"
+                            )
+                        }.onFailure { showMessage("Не удалось запустить системный голос: ${it.message}") }
+                    }
                 }
-            },
-            onError = { error ->
-                android.util.Log.e("MANA-Voice", "Offline speech synthesis failed", error)
             }
-        )
+            systemTts = candidate
+        } catch (error: Exception) {
+            systemTtsInitializing = false
+            pendingSystemSpeech = null
+            android.util.Log.e("MANA-Voice", "Android TTS fallback initialization failed", error)
+            showMessage("Не удалось запустить резервный голос Android: ${error.message}")
+        }
     }
 
     private fun startVoiceInput() {
+        if (voiceInputActive) {
+            showMessage("MANA уже слушает. Скажи фразу или дождись завершения распознавания.")
+            return
+        }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), audioPermissionRequestCode)
             return
         }
-        if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+        val onDeviceAvailable = Build.VERSION.SDK_INT >= 31 &&
+            runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(this) }.getOrDefault(false)
+        if (onDeviceAvailable) {
             startOnDeviceVoiceInput()
-        } else {
+        } else if (runCatching { SpeechRecognizer.isRecognitionAvailable(this) }.getOrDefault(false)) {
             AlertDialog.Builder(this)
-                .setTitle("Офлайн-распознавание")
-                .setMessage("На устройстве сейчас не обнаружен офлайн-движок русского распознавания. Системный распознаватель может использовать сеть. Продолжить?")
+                .setTitle("Голосовой ввод MANA")
+                .setMessage("Офлайн-распознавание сейчас недоступно. Разрешить системному распознавателю обработать русскую речь? Он может использовать сеть.")
                 .setNegativeButton("Отмена", null)
                 .setPositiveButton("Продолжить") { _, _ -> startSystemVoiceInput() }
                 .show()
+        } else {
+            showMessage("На телефоне не найден сервис распознавания речи. Текстовый ввод MANA продолжает работать.")
         }
     }
 
@@ -2520,50 +2695,105 @@ class MainActivity : androidx.activity.ComponentActivity() {
 
     private fun startSystemVoiceInput() {
         try {
+            voiceInputActive = true
             startActivityForResult(voiceIntent(), voiceRequestCode)
-        } catch (_: ActivityNotFoundException) {
-            showMessage("На устройстве не найден сервис распознавания речи.")
+        } catch (error: Exception) {
+            voiceInputActive = false
+            showMessage("Не удалось открыть системный распознаватель речи: ${error.message ?: error.javaClass.simpleName}")
         }
     }
 
+    private fun destroySpeechRecognizer(recognizer: SpeechRecognizer? = speechRecognizer, cancel: Boolean = false) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            runOnUiThread { destroySpeechRecognizer(recognizer, cancel) }
+            return
+        }
+        val target = recognizer ?: return
+        if (speechRecognizer === target) speechRecognizer = null
+        voiceInputActive = false
+        if (cancel) runCatching { target.cancel() }
+        runCatching { target.destroy() }
+    }
+
     private fun startOnDeviceVoiceInput() {
+        var recognizer: SpeechRecognizer? = null
         try {
-            speechRecognizer?.destroy()
-            val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
-            speechRecognizer = recognizer
-            recognizer.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) { runOnUiThread { showMessage("MANA слушает…") } }
+            destroySpeechRecognizer(cancel = true)
+            val created = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            recognizer = created
+            speechRecognizer = created
+            voiceInputActive = true
+            val resultDelivered = java.util.concurrent.atomic.AtomicBoolean(false)
+
+            fun finishRecognition(spoken: String?, errorCode: Int? = null) {
+                if (!resultDelivered.compareAndSet(false, true)) return
+                runOnUiThread {
+                    if (speechRecognizer === created) {
+                        speechRecognizer = null
+                        voiceInputActive = false
+                        runCatching { created.destroy() }
+                    } else {
+                        runCatching { created.destroy() }
+                        return@runOnUiThread
+                    }
+                    if (errorCode != null) {
+                        showMessage("Голосовое распознавание завершилось с ошибкой $errorCode. Можно попробовать ещё раз или написать текстом.")
+                        return@runOnUiThread
+                    }
+                    val spoken = spoken?.trim().orEmpty()
+                    if (spoken.isEmpty()) {
+                        showMessage("Не удалось разобрать фразу. Попробуй сказать ещё раз.")
+                        return@runOnUiThread
+                    }
+                    val target = voiceTarget
+                    voiceTarget = null
+                    if (target != null) {
+                        target.setText(spoken)
+                    } else {
+                        chatInput?.setText(spoken)
+                        sendToLocalModel()
+                    }
+                }
+            }
+
+            created.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {
+                    runOnUiThread { if (!isFinishing && !isDestroyed) showMessage("MANA слушает…") }
+                }
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {}
-                override fun onError(error: Int) {
-                    runOnUiThread { showMessage("Офлайн-распознавание завершилось с ошибкой: $error") }
-                    speechRecognizer?.destroy()
-                    speechRecognizer = null
-                }
+                override fun onError(error: Int) { finishRecognition(null, error) }
                 override fun onResults(results: Bundle?) {
                     val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                    runOnUiThread {
-                        val target = voiceTarget
-                        voiceTarget = null
-                        if (!spoken.isNullOrBlank() && target != null) target.setText(spoken)
-                        else if (!spoken.isNullOrBlank()) {
-                            chatInput?.setText(spoken)
-                            sendToLocalModel()
+                    finishRecognition(spoken)
+                }
+                override fun onPartialResults(partialResults: Bundle?) {
+                    val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    if (!partial.isNullOrBlank()) {
+                        runOnUiThread {
+                            if (speechRecognizer === created && chatInput != null) chatInput?.setText(partial)
                         }
                     }
-                    speechRecognizer?.destroy()
-                    speechRecognizer = null
                 }
-                override fun onPartialResults(partialResults: Bundle?) {}
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
-            recognizer.startListening(voiceIntent())
+            created.startListening(voiceIntent())
         } catch (error: Exception) {
-            speechRecognizer?.destroy()
-            speechRecognizer = null
-            showMessage("Не удалось запустить офлайн-распознавание: ${error.message}")
+            destroySpeechRecognizer(recognizer, cancel = true)
+            voiceInputActive = false
+            android.util.Log.e("MANA-Voice", "Could not start on-device speech recognizer", error)
+            if (runCatching { SpeechRecognizer.isRecognitionAvailable(this) }.getOrDefault(false)) {
+                AlertDialog.Builder(this)
+                    .setTitle("Офлайн-распознавание не запустилось")
+                    .setMessage("Переключиться на системный распознаватель речи?")
+                    .setNegativeButton("Отмена", null)
+                    .setPositiveButton("Продолжить") { _, _ -> startSystemVoiceInput() }
+                    .show()
+            } else {
+                showMessage("Голосовой ввод недоступен: ${error.message ?: error.javaClass.simpleName}. Используй текстовое поле.")
+            }
         }
     }
 
@@ -2598,12 +2828,22 @@ class MainActivity : androidx.activity.ComponentActivity() {
             else showMessage("Импорт GGUF-модели отменён.")
             return
         }
-        if (requestCode == voiceRequestCode && resultCode == RESULT_OK) {
-            val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-            val target = voiceTarget
-            voiceTarget = null
-            if (!spoken.isNullOrBlank() && target != null) target.setText(spoken)
-            else if (!spoken.isNullOrBlank()) { chatInput?.setText(spoken); sendToLocalModel() }
+        if (requestCode == voiceRequestCode) {
+            voiceInputActive = false
+            if (resultCode == RESULT_OK) {
+                val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim()
+                val target = voiceTarget
+                voiceTarget = null
+                if (!spoken.isNullOrBlank() && target != null) target.setText(spoken)
+                else if (!spoken.isNullOrBlank()) {
+                    chatInput?.setText(spoken)
+                    sendToLocalModel()
+                } else {
+                    showMessage("Системный распознаватель не вернул текст.")
+                }
+            } else {
+                showMessage("Голосовой ввод отменён.")
+            }
         }
         if (requestCode == secureAccessRequestCode) {
             if (resultCode == RESULT_OK) showDeveloperTools()
@@ -2640,6 +2880,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
 
     override fun onDestroy() {
         reconnectController?.cancel()
+        inferenceInProgress = false
         if (manaEngineBound) {
             runCatching { unbindService(manaEngineConnection) }
             manaEngineBound = false
@@ -2648,9 +2889,12 @@ class MainActivity : androidx.activity.ComponentActivity() {
         // Activity destruction must never shut down service-owned model resources.
         ManaAvatar3DView.isSpeaking = false
         ManaAvatarState.isSpeaking = false
-        speechRecognizer?.destroy()
-        speechRecognizer = null
+        destroySpeechRecognizer(cancel = true)
         offlineVoiceEngine?.close()
+        offlineVoiceEngine = null
+        runCatching { systemTts?.stop() }
+        runCatching { systemTts?.shutdown() }
+        systemTts = null
         super.onDestroy()
     }
 
