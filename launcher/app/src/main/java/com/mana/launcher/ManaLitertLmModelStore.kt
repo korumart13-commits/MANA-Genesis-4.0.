@@ -107,7 +107,7 @@ class ManaLitertLmModelStore(context: Context) {
                 }
                 when (entry.name) {
                     "BUNDLE_MANIFEST.json" -> {
-                        require(!manifestSeen && entry.size in 1..64_000) {
+                        require(!manifestSeen && (entry.size == -1L || entry.size in 1..64_000)) {
                             "Missing, duplicate or oversized full-engine manifest."
                         }
                         val manifest = org.json.JSONObject(readSmallEntry(zip, 64_000))
@@ -131,8 +131,8 @@ class ManaLitertLmModelStore(context: Context) {
                     }
                     MODEL_ENTRY -> {
                         require(manifestSeen && !modelSeen) { "Gemma 4 model must occur once after the manifest." }
-                        require(entry.size == manifestModelBytes) {
-                            "Gemma 4 model length differs from the signed bundle manifest."
+                        require(entry.size == -1L || entry.size == manifestModelBytes) {
+                            "Gemma 4 model entry length differs from the signed bundle manifest."
                         }
                         onProgress(0L, manifestModelBytes)
                         val monitored = object : FilterInputStream(zip) {
@@ -161,12 +161,12 @@ class ManaLitertLmModelStore(context: Context) {
                         modelSeen = true
                     }
                     "app/MANA-XZ-debug.apk" -> {
-                        require(manifestSeen && !apkSeen && entry.size == manifestApkBytes)
+                        require(manifestSeen && !apkSeen && (entry.size == -1L || entry.size == manifestApkBytes))
                         verifyEntryDigest(zip, manifestApkBytes, checkNotNull(manifestApkSha256), MAX_APK_BYTES)
                         apkSeen = true
                     }
                     "licenses/APACHE-2.0.txt" -> {
-                        require(entry.size in 1..64_000)
+                        require(entry.size == -1L || entry.size in 1..64_000)
                         licenseSeen = readSmallEntry(zip, 64_000).contains("Apache License")
                     }
                     "README_INSTALL_RU.md", "SHA256SUMS.txt" ->
