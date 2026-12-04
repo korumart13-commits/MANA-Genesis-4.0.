@@ -222,9 +222,9 @@ class ManaImeService : InputMethodService() {
             drawText(c, "MANA Voice", w * .245f, dp(15f), 15f, ink)
             drawText(c, "AI  •  Infinity  •  Your Assistant", w * .245f, dp(29f), 6.4f, silver)
             val labels = listOf("▤", "Aa", "☺", "♧", "⚙")
-            val starts = listOf(.405f, .525f, .645f, .765f, .885f)
+            val starts = listOf(.37f, .47f, .57f, .67f, .77f)
             labels.forEachIndexed { i, label ->
-                val r = RectF(w * starts[i], dp(7f), w * (starts[i] + .105f), dp(35f))
+                val r = RectF(w * starts[i], dp(7f), w * (starts[i] + .085f), dp(35f))
                 val selected = (i == 2 && panelMode == 1) || (i == 3 && panelMode == 2)
                 p.shader = LinearGradient(r.left, r.top, r.right, r.bottom,
                     if (selected) Color.rgb(10, 65, 126) else Color.rgb(7, 30, 67),
@@ -239,6 +239,21 @@ class ManaImeService : InputMethodService() {
                 drawText(c, label, r.centerX(), r.centerY(), if (i == 1) 13f else 17f,
                     if (selected) Color.WHITE else Color.rgb(195, 226, 255))
             }
+            // Small circular MANA portrait at the right edge, as in the supplied reference.
+            val avatar = RectF(w * .91f, dp(5f), w * .99f, dp(38f))
+            val avatarClip = Path().apply {
+                addCircle(avatar.centerX(), avatar.centerY(), dp(15f), Path.Direction.CW)
+            }
+            c.save()
+            c.clipPath(avatarClip)
+            p.alpha = 255
+            c.drawBitmap(wallpaper, null, avatar, p)
+            c.restore()
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = dp(1.5f)
+            p.color = neon
+            c.drawCircle(avatar.centerX(), avatar.centerY(), dp(15f), p)
+            p.style = Paint.Style.FILL
             p.color = neon
             c.drawRect(dp(5f), dp(40f), w - dp(5f), dp(41f), p)
         }
