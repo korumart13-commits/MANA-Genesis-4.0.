@@ -6,6 +6,9 @@ on:
       - feat/mana-immunity-alpha-ci
     paths:
       - "apps/Immunity/**"
+      - "launcher/app/**"
+      - "system/mana/interfaces/src/com/mana/immunity/**"
+      - "tools/validate_mana_immunity_integration.py"
       - ".github/workflows/mana-immunity.yml"
   workflow_dispatch:
 
@@ -58,21 +61,32 @@ jobs:
         working-directory: ${{ runner.temp }}/mana-immunity-source/Immunity
         run: python3 tests/source_sanity.py
 
-      - name: Build APK and run Android Lint
+      - name: Validate MANA-Immunity Binder contract
+        run: python3 tools/validate_mana_immunity_integration.py
+
+      - name: Build Immunity APK and run Android Lint
         working-directory: ${{ runner.temp }}/mana-immunity-source/Immunity
         run: gradle --no-daemon :app:assembleDebug :app:lintDebug
 
-      - name: Verify APK exists
-        run: |
-          test -s "$RUNNER_TEMP/mana-immunity-source/Immunity/app/build/outputs/apk/debug/app-debug.apk"
-          sha256sum "$RUNNER_TEMP/mana-immunity-source/Immunity/app/build/outputs/apk/debug/app-debug.apk" | tee "$RUNNER_TEMP/mana-immunity-apk.sha256"
+      - name: Build MANA launcher APK with the same debug signer
+        working-directory: launcher
+        run: gradle --no-daemon :app:assembleDebug
 
-      - name: Upload debug APK
+      - name: Stage and checksum APKs
+        run: |
+          mkdir -p "$RUNNER_TEMP/mana-immunity-artifacts"
+          cp "$RUNNER_TEMP/mana-immunity-source/Immunity/app/build/outputs/apk/debug/app-debug.apk" "$RUNNER_TEMP/mana-immunity-artifacts/MANA-Immunity-debug.apk"
+          cp launcher/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/mana-immunity-artifacts/MANA-Launcher-debug.apk"
+          (cd "$RUNNER_TEMP/mana-immunity-artifacts" && sha256sum *.apk > SHA256SUMS.txt)
+          test -s "$RUNNER_TEMP/mana-immunity-artifacts/MANA-Immunity-debug.apk"
+          test -s "$RUNNER_TEMP/mana-immunity-artifacts/MANA-Launcher-debug.apk"
+
+      - name: Upload debug APKs
         uses: actions/upload-artifact@v4
         with:
-          name: mana-immunity-debug-apk
+          name: mana-immunity-and-launcher-debug-apks
           path: |
-            ${{ runner.temp }}/mana-immunity-source/Immunity/app/build/outputs/apk/debug/app-debug.apk
-            ${{ runner.temp }}/mana-immunity-apk.sha256
+            ${{ runner.temp }}/mana-immunity-artifacts/*.apk
+            ${{ runner.temp }}/mana-immunity-artifacts/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
