@@ -40,7 +40,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: mana-launcher-${{ github.ref }}
+  group: mana-launcher-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 
