@@ -181,7 +181,7 @@ assert not (root / ".github/workflows/mana-full-engine-bundle.yml").exists()
 assert "Qwen3 1.7B Q4_K_M GGUF" in setup_doc
 assert "Gemma не входит" in setup_doc
 assert "llama.cpp" in setup_doc
-assert "Gradle `externalNativeBuild` настроен" in setup_doc
+assert "prepareManaOfflineQwen" in setup_doc
 assert "Termux" in requirements
 assert "УСТАНОВИТЬ MANA" in requirements
 assert "app/build/outputs/apk/debug/*.apk" in workflow
