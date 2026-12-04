@@ -65,7 +65,8 @@ original MANA assets and do not reuse extracted MiSide meshes, textures or game 
 - tools/validate_mana_gltf.py validates embedded buffers, accessors, animation channels,
   keyframe types/counts/times and all fourteen required clips for every launcher model variant.
 - tools/validate_mana_game_pack.py validates the standalone Godot project, all six outfit
-  assets, all fourteen clips and roaming/reaction wiring.
+  assets, all fourteen clips and roaming/reaction wiring. The CI also imports Godot 4.3
+  headlessly, checks the imported AnimationPlayer clip set and runs the apartment scene.
 - Gradle/CI must verify compilation and unit tests after these changes.
 - A successful Android build does not prove GPU rendering, frame rate, battery use,
   thermal behavior, overlay lifecycle or OEM firmware behavior. Those require emulator
