@@ -10,3 +10,5 @@ Bundle must include installable Android APK plus Gemma4 weights in one ZIP archi
 Uncompressed APK + model payload must be at least 2.7 GB.
 Import must stream the model privately from ZIP and verify both model and APK SHA-256.
 Do not claim physical RMX5566RU inference readiness without actual device evidence.
+
+Rebuild and publish verified split delivery artifacts. Trigger revision 2026-12-04T15:40Z.
