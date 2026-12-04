@@ -243,7 +243,6 @@ assert 'hydra.register(ManaModuleStatusHydraTool(::moduleRuntimeStatus))' in eng
 assert '"modules.status" ->' in engine_runtime
 assert 'SecurityCapability("owner", "modules.status", SecurityAction.READ)' in module_tools
 assert 'model.inference=${ManaLocalInferenceProbeState.current()}' in engine_runtime
-assert 'override fun current(): String = state.get()' in local_inference if 'local_inference' in globals() else True
 assert 'statusToolReturnsOnlyProviderObservedSnapshotAndRejectsArguments' in module_test
 assert 'statusToolRejectsEmptyOrOversizedSnapshots' in module_test
 
@@ -253,13 +252,14 @@ local_inference_test = (ROOT / "launcher/app/src/test/java/com/mana/launcher/Man
 assert 'hydra.register(ManaLocalInferenceHydraTool' in engine_runtime
 assert 'SecurityCapability("owner", "model.infer", SecurityAction.EXECUTE)' in local_inference
 assert 'SecurityGrant(SecurityCapability("owner", "model.infer", SecurityAction.EXECUTE))' in engine_runtime
-assert 'allowCloud = false, sensitive = true' in engine_runtime
+assert 'probeLocalProvider("mana-llama-cpp-local", prompt)' in engine_runtime
 assert '"model.infer" ->' in engine_runtime
 assert 'MAX_PROMPT_CHARS = 4_000' in local_inference
 assert 'MAX_OUTPUT_CHARS = 6_000' in local_inference
 assert 'require(isLocal)' in local_inference
 assert 'markVerified()' in local_inference
 assert 'ManaLocalInferenceProbeState.current()' in engine_runtime
+assert 'override fun current(): String = state.get()' in local_inference
 assert 'rejectsCloudFallbackAndDoesNotMarkProbeVerified' in local_inference_test
 assert 'rejectsBlankAndOversizedPromptsBeforeInference' in local_inference_test
 
