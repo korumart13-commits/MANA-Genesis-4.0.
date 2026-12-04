@@ -36,6 +36,7 @@ class ManaEngineService : Service() {
     }
 
     private val localBinder = LocalBinder()
+    private var agentBridgeServer: ManaAgentBridgeServer? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -71,6 +72,7 @@ class ManaEngineService : Service() {
         }
         try {
             ManaEngineProcessOwner.acquire(this, ManaAndroidKeyProvider())
+            agentBridgeServer = ManaAgentBridgeServer(applicationContext).also { it.start() }
             startGenesisBootstrapJobs()
         } catch (error: Exception) {
             android.util.Log.e("MANA", "Unable to initialize MANA Engine in service", error)
@@ -116,6 +118,8 @@ class ManaEngineService : Service() {
     override fun onBind(intent: Intent?): IBinder = localBinder
 
     override fun onDestroy() {
+        agentBridgeServer?.stop()
+        agentBridgeServer = null
         ManaEngineProcessOwner.release()
         super.onDestroy()
     }
