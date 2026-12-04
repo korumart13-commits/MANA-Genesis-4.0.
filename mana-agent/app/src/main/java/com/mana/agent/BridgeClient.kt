@@ -37,8 +37,9 @@ class BridgeClient(private val context: Context) {
             .put("foreground_package", ObservationStore.foregroundPackage)
             .put("observation_captured_at", ObservationStore.capturedAt)
             .put("allowed_packages", allowed)
-        if (AgentPrefs.shareObservations(context) && ObservationStore.latestText.isNotBlank()) {
-            payload.put("last_observation", ObservationStore.latestText.take(6000))
+        if (AgentPrefs.shareObservations(context)) {
+            val observation = ObservationStore.snapshotForBrain()
+            if (observation.isNotBlank()) payload.put("last_observation", observation)
         }
         return request("POST", "/v1/agent/tasks/claim", payload)
     }
