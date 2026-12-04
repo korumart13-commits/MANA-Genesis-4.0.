@@ -92,48 +92,22 @@ object ManaEngineProcessOwner {
         }
         Thread({
             val app = context.applicationContext
-            val gemma4 = runCatching {
-                ManaLitertLmModelStore(app).installedModel()
-            }.getOrNull()
-            if (gemma4 != null) {
-                val runtime = inference
-                if (runtime == null) {
-                    finishModelLoad(Result.failure(IllegalStateException(
-                        "Gemma 4 file is verified, but MANA LiteRT-LM runtime is not initialized."
-                    )))
-                    return@Thread
+            val result = runCatching {
+                val model = ManaGgufModelStore(app).installBundledQwen3()
+                val provider = checkNotNull(llamaCpp) {
+                    "MANA llama.cpp provider was not initialized."
                 }
-                if (runtime.isReady()) {
-                    finishModelLoad(Result.success("Gemma 4 LiteRT-LM is already loaded: ${runtime.modelName()}"))
-                    return@Thread
+                check(provider.isAvailable()) {
+                    "Bundled Qwen3 is installed, but llama.cpp could not initialize on this device."
                 }
-                runtime.load(gemma4.file) { result ->
-                    finishModelLoad(result.map { "Gemma 4 E2B loaded: $it" })
-                }
-                return@Thread
-            }
-
-            val llamaConfigured = runCatching { llamaCpp?.isAvailable() == true }.getOrDefault(false)
-            val dolphin = DolphinLocalProvider()
-            val dolphinPassed = !llamaConfigured && runCatching {
-                dolphin.isAvailable() && kotlinx.coroutines.runBlocking {
-                    dolphin.generate("Проверка подключения MANA. Ответь только словом OK.")
-                }.isNotBlank()
-            }.getOrDefault(false)
-            val result = when {
-                llamaConfigured -> Result.success(
-                    "MANA llama.cpp provider is configured; GGUF weights are loaded on first inference."
-                )
-                dolphinPassed -> Result.success("Dolphin local inference passed at 127.0.0.1:8080")
-                else -> Result.failure(
-                    IllegalStateException(
-                        "MANA Engine Core готов; локальная модель не установлена. " +
-                            "Установи полный пакет Gemma 4 E2B LiteRT-LM или импортируй совместимую GGUF."
-                    )
-                )
+                val answer = kotlinx.coroutines.runBlocking {
+                    provider.generate("Ответь одним словом: OK")
+                }.trim()
+                check(answer.isNotBlank()) { "Qwen3 returned an empty response during the offline startup test." }
+                "Qwen3 1.7B Q4_K_M installed (${model.bytes} bytes), SHA-256 verified, llama.cpp offline test passed."
             }
             finishModelLoad(result)
-        }, "MANA-Local-Provider-Probe").apply { isDaemon = true; start() }
+        }, "MANA-Qwen3-FirstBoot").apply { isDaemon = true; start() }
     }
 
     private fun finishModelLoad(result: Result<String>) {
