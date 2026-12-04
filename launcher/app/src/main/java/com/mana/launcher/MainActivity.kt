@@ -781,6 +781,11 @@ class MainActivity : Activity() {
         }
         titleBlock.addView(label("MANA", 19, textColor, true))
         titleBlock.addView(label("Аватар • Genesis 4.0", 11, accentSoft, false))
+        titleBlock.addView(label("Нажми, чтобы открыть 3D", 10, muted, false))
+        titleBlock.isClickable = true
+        titleBlock.setOnClickListener {
+            startActivity(Intent(this, ManaAvatarPreviewActivity::class.java))
+        }
         top.addView(titleBlock, LinearLayout.LayoutParams(0, -2, 1f))
         top.addView(action("×") {
             avatarPanel?.let(rootFrame::removeView)
@@ -834,9 +839,6 @@ class MainActivity : Activity() {
             avatarPanel = null
         }, LinearLayout.LayoutParams(0, dp(42), 1f))
         overlay.addView(controls)
-        overlay.addView(action("ОТКРЫТЬ 3D-АВАТАР") {
-            startActivity(Intent(this, ManaAvatarPreviewActivity::class.java))
-        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
         val lp = FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
             leftMargin = dp(14)
             rightMargin = dp(14)
