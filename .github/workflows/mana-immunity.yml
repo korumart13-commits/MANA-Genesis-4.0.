@@ -7,11 +7,11 @@ on:
     paths:
       - "apps/Immunity/**"
       - ".github/workflows/mana-immunity.yml"
-  pull_request:
-    paths:
-      - "apps/Immunity/**"
-      - ".github/workflows/mana-immunity.yml"
   workflow_dispatch:
+
+concurrency:
+  group: mana-immunity-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
