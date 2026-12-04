@@ -34,6 +34,18 @@ class AgentTaskPolicyTest {
         ))
     }
 
+    @Test fun onlyAllowsKnownNavigationLabelsForAutomaticTaps() {
+        assertNull(AgentTaskPolicy.rejectionReason(
+            "tap_text", "com.example.reader", "Open library", false, true, allowed
+        ))
+        assertNotNull(AgentTaskPolicy.rejectionReason(
+            "tap_text", "com.example.reader", "OK", false, true, allowed
+        ))
+        assertNotNull(AgentTaskPolicy.rejectionReason(
+            "tap_text", "com.example.reader", "Allow", false, true, allowed
+        ))
+    }
+
     @Test fun rejectsUnsupportedActionsAndDisabledAutomation() {
         assertNotNull(AgentTaskPolicy.rejectionReason(
             "launch_shell", "com.example.reader", "x", false, true, allowed
