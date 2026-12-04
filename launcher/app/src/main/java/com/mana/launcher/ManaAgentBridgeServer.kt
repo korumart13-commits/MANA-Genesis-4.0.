@@ -189,6 +189,10 @@ class ManaAgentBridgeServer(context: Context) {
                 latestObservation = inlineObservation
                 latestObservationPackage = foregroundPackage
             }
+            if (!observationAllowed) {
+                latestObservation = ""
+                latestObservationPackage = ""
+            }
             val observation = if (observationAllowed) latestObservation else ""
             val packages = parseStringArray(payload.optJSONArray("allowed_packages"))
             val automaticActions = payload.optBoolean("automatic_actions_enabled", false)
