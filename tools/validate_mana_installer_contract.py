@@ -115,7 +115,17 @@ for required in (
 ):
     assert required in activity, f"Automatic setup/avatar flow missing: {required}"
 on_create = activity[activity.index("override fun onCreate"):activity.index("private fun showOneTapSetupScreen")]
+assert "buildShell()" in on_create, "MANA HOME must exist before Engine startup"
+assert "loadApps()" in on_create, "App inventory begins before Engine readiness"
 assert "startManaOneTapSetup()" in on_create, "First-run setup must begin automatically"
+setup_screen = activity[activity.index("private fun showOneTapSetupScreen"):activity.index("private fun startManaOneTapSetup")]
+engine_fallback = activity[activity.index("private fun showEngineUnavailableScreen"):activity.index("private fun initializeUiAfterEngineConnected")]
+assert "setContentView(" not in setup_screen, "Setup must not replace the real HOME launcher"
+assert "setContentView(" not in engine_fallback, "Engine failure must not replace the real HOME launcher"
+engine_ui_init = activity[activity.index("private fun initializeUiAfterEngineConnected"):activity.index("override fun onNewIntent")]
+assert "buildShell()" not in engine_ui_init, "Engine readiness must not be required to create HOME"
+assert "MANA-App-Inventory" in activity, "App inventory work must stay off the UI thread"
+assert "override fun onBackPressed()" in activity, "Back must close the composer or return from the app drawer"
 assert '"УСТАНОВИТЬ MANA"' not in activity
 assert '"ПРОДОЛЖИТЬ УСТАНОВКУ MANA"' not in activity
 
