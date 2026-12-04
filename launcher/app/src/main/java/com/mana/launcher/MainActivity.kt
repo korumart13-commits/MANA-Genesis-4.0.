@@ -379,7 +379,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
     private fun showEngineUnavailableScreen(message: String) {
         // A failed Brain connection must not replace or disable the HOME launcher.
         android.util.Log.w("MANA-Engine", message)
-        if (avatarPanel != null && ::chatOutput.isInitialized) {
+        if (avatarPanel != null && chatOutput != null) {
             chatOutput?.text = message
             chatOutput?.visibility = View.VISIBLE
         }
