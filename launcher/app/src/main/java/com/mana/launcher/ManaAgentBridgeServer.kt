@@ -284,7 +284,8 @@ class ManaAgentBridgeServer(context: Context) {
             val targetText = decision.optString("target_text", "").take(120)
             if (action == "tap_text" || action == "go_back") {
                 if (!automaticActions || targetPackage !in allowedPackages || isSensitivePackage(targetPackage)) return null
-                if (action == "tap_text" && (targetText.isBlank() || isSensitiveTarget(targetText))) return null
+                if (action == "tap_text" &&
+                    (targetText.isBlank() || isSensitiveTarget(targetText) || !isSafeNavigationTarget(targetText))) return null
             }
             val now = Instant.now()
             JSONObject()
@@ -337,6 +338,15 @@ class ManaAgentBridgeServer(context: Context) {
             if (value.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))) values += value
         }
         return values
+    }
+
+    private fun isSafeNavigationTarget(value: String): Boolean {
+        val normalized = value.trim().lowercase()
+        val safe = listOf("open", "settings", "menu", "home", "back", "search", "library", "profile",
+            "map", "inventory", "pause", "resume", "play", "start",
+            "открыть", "настройки", "меню", "главная", "назад", "поиск",
+            "библиотека", "профиль", "карта", "инвентарь", "пауза", "играть", "старт")
+        return safe.any { normalized == it || normalized.startsWith("$it ") }
     }
 
     private fun isSensitiveTarget(value: String): Boolean {
