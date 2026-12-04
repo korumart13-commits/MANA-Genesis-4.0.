@@ -45,8 +45,10 @@ original MANA assets and do not reuse extracted MiSide meshes, textures or game 
 - The full-screen preview offers Wave, Walk, Run, Nod, Laugh, Dance, Sit, Surprised and
   Idle as manual demonstration clips. Unsupported animation names are rejected.
 - MainActivity connects chat submission, on-device/system speech recognition, microphone
-  permission denial, TTS start/done/error, cloud confirmation cancellation and input focus
-  to this shared state.
+  permission denial, TTS start/done/error/stop, cloud confirmation cancellation and input
+  focus to this shared state. Active utterance IDs prevent late callbacks from an old
+  response from overwriting the current avatar state; a new text or voice request stops
+  the previous spoken response.
 - The owner can change outfit/accessory in MANA settings; the floating service reloads
   the selected asset. The overlay does not capture keyboard focus or inject touches into
   another foreground app.
