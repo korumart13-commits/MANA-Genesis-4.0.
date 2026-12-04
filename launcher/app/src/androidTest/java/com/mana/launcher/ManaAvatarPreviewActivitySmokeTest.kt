@@ -70,6 +70,20 @@ class ManaAvatarPreviewActivitySmokeTest {
                 (0 until sceneRoots.length()).map { index ->
                     nodes.getJSONObject(sceneRoots.getInt(index)).getString("name")
                 }.toSet())
+            val visitedNodes = mutableSetOf<Int>()
+            val visitingNodes = mutableSetOf<Int>()
+            fun visitNode(index: Int) {
+                assertTrue("$assetName contains an invalid node index $index", index in 0 until nodes.length())
+                assertTrue("$assetName contains a node cycle at $index", visitingNodes.add(index))
+                assertTrue("$assetName gives node $index multiple parents", visitedNodes.add(index))
+                val children = nodes.getJSONObject(index).optJSONArray("children")
+                if (children != null) {
+                    for (childIndex in 0 until children.length()) visitNode(children.getInt(childIndex))
+                }
+                visitingNodes.remove(index)
+            }
+            for (rootIndex in 0 until sceneRoots.length()) visitNode(sceneRoots.getInt(rootIndex))
+            assertEquals("$assetName must keep every node connected to the active scene", nodes.length(), visitedNodes.size)
             assertTrue("$assetName torso must parent the head, shoulders and hips",
                 childNames("mana_torso_rig").containsAll(
                     setOf("mana_head_rig", "mana_shoulder_left", "mana_shoulder_right", "mana_hip_left", "mana_hip_right")
@@ -129,6 +143,35 @@ class ManaAvatarPreviewActivitySmokeTest {
                 val decoded = Base64.decode(encoded, Base64.DEFAULT)
                 assertEquals("$assetName buffer $bufferIndex byteLength mismatch",
                     buffer.getInt("byteLength"), decoded.size)
+            }
+            val bufferViews = document.getJSONArray("bufferViews")
+            for (viewIndex in 0 until bufferViews.length()) {
+                val view = bufferViews.getJSONObject(viewIndex)
+                val bufferIndex = view.getInt("buffer")
+                assertTrue("$assetName bufferView $viewIndex references a missing buffer",
+                    bufferIndex in 0 until buffers.length())
+                assertTrue("$assetName bufferView $viewIndex exceeds its buffer",
+                    view.getInt("byteOffset") + view.getInt("byteLength") <=
+                        buffers.getJSONObject(bufferIndex).getInt("byteLength"))
+            }
+            val accessors = document.getJSONArray("accessors")
+            for (accessorIndex in 0 until accessors.length()) {
+                val viewIndex = accessors.getJSONObject(accessorIndex).getInt("bufferView")
+                assertTrue("$assetName accessor $accessorIndex references a missing bufferView",
+                    viewIndex in 0 until bufferViews.length())
+            }
+            for (animationIndex in 0 until animations.length()) {
+                val animation = animations.getJSONObject(animationIndex)
+                val samplers = animation.getJSONArray("samplers")
+                val channels = animation.getJSONArray("channels")
+                for (channelIndex in 0 until channels.length()) {
+                    val channel = channels.getJSONObject(channelIndex)
+                    val samplerIndex = channel.getInt("sampler")
+                    assertTrue("$assetName has a channel with an invalid sampler",
+                        samplerIndex in 0 until samplers.length())
+                    assertTrue("$assetName has a channel with an invalid target node",
+                        channel.getJSONObject("target").getInt("node") in 0 until nodes.length())
+                }
             }
         }
     }
