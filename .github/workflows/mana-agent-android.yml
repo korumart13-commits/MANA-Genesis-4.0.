@@ -25,10 +25,11 @@ jobs:
       - name: Install Android SDK packages
         shell: bash
         run: |
-          set -euo pipefail
+          set -euo
           SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
           test -x "$SDKMANAGER"
+          # sdkmanager can close stdin after accepting licenses; do not make yes(1)'s SIGPIPE fail the step.
           yes | "$SDKMANAGER" --licenses >/dev/null
           "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0" "platform-tools"
       - name: Run unit tests
