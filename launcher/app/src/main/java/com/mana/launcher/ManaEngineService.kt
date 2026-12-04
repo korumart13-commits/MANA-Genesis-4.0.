@@ -28,6 +28,8 @@ class ManaEngineService : Service() {
 
         fun isInitialized(): Boolean = ManaEngineProcessOwner.isPrepared() && ManaEngineProcessOwner.isInstalled()
         fun isReady(): Boolean = ManaEngineProcessOwner.isRunning()
+        fun engineHealth(): com.mana.os.core.ManaEngineHealth? =
+            ManaEngineProcessOwner.engineRuntime()?.health()
         fun parallelismStatus(): com.mana.os.core.ManaParallelismDecision? =
             ManaEngineProcessOwner.engineRuntime()?.currentParallelismDecision()
         suspend fun prepareBrainPlannedTask(objective: String): com.mana.os.core.ShogunApprovalRequest {
