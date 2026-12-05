@@ -196,11 +196,11 @@ class ManaPersonalityService(private val store: ManaPersonalityStore) {
     private companion object {
         const val MIN_INFERRED_EVIDENCE = 2
         const val MAX_EVIDENCE = 2
-        const val MAX_PREFERENCE_CHARS = 180
-        const val MAX_GOAL_CHARS = 250
-        const val MAX_REFLECTION_CHARS = 300
-        const val MAX_PREFERENCES = 12
-        const val MAX_GOALS = 8
+        const val MAX_PREFERENCE_CHARS = 120
+        const val MAX_GOAL_CHARS = 180
+        const val MAX_REFLECTION_CHARS = 200
+        const val MAX_PREFERENCES = 8
+        const val MAX_GOALS = 6
         const val MAX_REFLECTIONS = 4
     }
 }
@@ -249,7 +249,7 @@ private object ManaPersonalityCodec {
             require(input.readUTF() == MAGIC) { "Unknown MANA personality record version" }
             val updated = Instant.ofEpochMilli(input.readLong())
             val preferenceCount = input.readInt()
-            require(preferenceCount in 0..12)
+            require(preferenceCount in 0..8)
             val preferences = List(preferenceCount) {
                 val value = input.readUTF()
                 val evidenceCount = input.readInt()
@@ -258,7 +258,7 @@ private object ManaPersonalityCodec {
                 ManaPersonalityPreference(value, evidence, input.readBoolean(), Instant.ofEpochMilli(input.readLong()))
             }
             val goalCount = input.readInt()
-            require(goalCount in 0..8)
+            require(goalCount in 0..6)
             val goals = List(goalCount) {
                 val id = input.readUTF()
                 val description = input.readUTF()
