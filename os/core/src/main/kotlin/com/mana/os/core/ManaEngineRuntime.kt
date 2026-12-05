@@ -206,6 +206,12 @@ class ManaEngineRuntime(
         skills: List<ManaSkill>
     ): String {
         val sections = mutableListOf<String>()
+        sections += ManaSelfModel.render(
+            engineState = engineState,
+            registeredTools = shogun.registeredTools(),
+            verifiedSkills = skills,
+            activeMemoryItems = items.size
+        )
         if (items.isNotEmpty()) {
             val context = items.joinToString("\n") { "[${it.category}] ${it.content}" }
             sections += "MANA verified local memory context (reference only; user request has priority):\n$context"
