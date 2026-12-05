@@ -31,7 +31,7 @@
 - [ ] Единый UI/Launcher, Settings, статус Brain и системных возможностей.
 - [ ] One-action setup: идемпотентный, возобновляемый, с итогом READY / READY_WITH_LIMITATIONS / OWNER_ACTION_REQUIRED.
 - [ ] Главная кнопка строго «УСТАНОВИТЬ MANA»; повтор — «ПРОДОЛЖИТЬ УСТАНОВКУ MANA»; нет ручных команд Termux или настройки модулей по одному.
-- [ ] Для realme C85 4G / RMX5566 Gemma автоматически загружается через DownloadManager после согласия владельца, проверяется SHA-256 и автоматически подключается по завершении/следующему запуску.
+- [ ] Локальная модель — только по выбору владельца; никаких предустановленных или автоматически скачиваемых весов.
 - [ ] Capability registry и профили Core / Local AI / Advanced / Platform.
 - [ ] Task journal, фоновой supervisor, восстановление после перезапуска.
 
@@ -44,7 +44,7 @@
 
 ### Локальный интеллект и провайдеры
 - [ ] Реальный локальный inference runtime, а не имитация загрузки модели.
-- [ ] LiteRT-LM как предусмотренный Android runtime; модель Gemma 4 E2B IT — кандидат, фактическая совместимость и производительность измеряются.
+- [ ] Локальная модель — только по выбору владельца; никаких предустановленных или автоматически скачиваемых весов.
 - [ ] Проверка модели: лицензия/условия, размер, SHA-256, атомарная установка, реальная загрузка и inference.
 - [ ] CPU fallback и GPU backend при поддержке; облегчённая модель для слабых устройств.
 - [ ] Офлайн-режим без обязательных облачных ключей.
@@ -142,3 +142,20 @@
 ## 7. Честная граница
 
 Этот gate — процедура контроля, а не отдельная запущенная GPT-модель и не гарантия абсолютного отсутствия ошибок. Он уменьшает риск пропусков благодаря обязательному сравнению требований, файлов, diff и тестов. Реальный статус всегда подтверждается артефактами и тестами.
+
+
+### Адаптивный аватар и взаимодействие с пользователем
+
+- [ ] Единое состояние аватара связывает idle, touch/drag, listening, thinking, speaking и response-complete для всех Android renderers.
+- [ ] Chat, Android speech recognition и TTS start/done/error/stop callbacks обновляют состояние; новые запросы останавливают предыдущую речь, stale utterance callbacks игнорируются, отмена/ошибка/отказ микрофона корректно возвращают аватар в соответствующее состояние.
+- [ ] 3D preview доступен из чата; status text и animation state читаются из общего состояния.
+- [ ] Unit tests проверяют автоматические переходы, ручной выбор клипов, приоритет живого разговора над демонстрационной анимацией, stale TTS callback rejection и interrupted utterance reset; ManaAvatarAssetSmokeTest проверяет шесть Android assets, embedded buffer length и запуск preview; tools/validate_mana_gltf.py проверяет buffer/accessors/channels и 14 имён анимаций всех launcher glTF.
+- [ ] У всех шести Android outfit variants и шести Godot copies должны совпадать имена и структура клипов: Idle, Speaking, Happy, Playful, Listening, Thinking, Wave, Walk, Run, Nod, Laugh, Dance, Sit, Surprised.
+- [ ] Все 26 face/hair nodes должны быть дочерними узлами анимируемого head; локальные bind transforms и animation keyframes проверяются Python glTF validator и Android APK instrumentation для всех шести вариантов.
+- [ ] Полный glTF-граф должен быть одним деревом: единственный scene root upper_body, 22 прямых дочерних body/limb nodes, 26 head children; все 49 узлов достижимы ровно один раз и не имеют циклов/нескольких родителей.
+- [ ] Все quaternion-ключи rotation должны иметь конечные значения и единичную длину (допуск 1e-3); при вращении upper_body локальные rotation-ключи дочерних конечностей должны сохранять исходную мировую ориентацию.
+- [ ] Проверить пересчёт 14 body translation channels и 22 face/hair channels в локальные координаты с round-trip восстановлением исходных позиций и ключей анимации.
+- [ ] Документировать честно: клипы — keyframe-преобразования отдельных glTF-узлов, а не weighted skeleton/IK/facial blendshapes; lip sync пока не фонемный, Walk/Run — циклы на месте.
+- [ ] Полноэкранный preview предоставляет ручные controls; Godot-компаньон играет Walk при waypoint-перемещении и предоставляет reaction hooks.
+- [ ] Godot world не считать частью APK, пока он явно не встроен и не проходит отдельный Android export/runtime test.
+- [ ] Проверить renderer lifecycle, clip playback, touch, permission flow и производительность на эмуляторе и физическом RMX5566; до этого статус — NEEDS_DEVICE_TEST.

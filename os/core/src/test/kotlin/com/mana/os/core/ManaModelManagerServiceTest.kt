@@ -17,11 +17,11 @@ class ManaModelManagerServiceTest {
     @Test fun installsOnlyAfterSizeHashAndLicenseChecks() {
         val dir = Files.createTempDirectory("mana-model-test").toFile()
         val bytes = "valid test model bytes".toByteArray()
-        val artifact = ManaModelArtifact("gemma-test", "gemma-test.litertlm", bytes.size.toLong(), hash(bytes), "test-license", true)
+        val artifact = ManaModelArtifact("sample-model-test", "sample-model-test.litertlm", bytes.size.toLong(), hash(bytes), "test-license", true)
         val result = ManaModelManagerService(dir, 0).install(artifact, ByteArrayInputStream(bytes))
         assertTrue(result.modelFile.isFile)
         assertEquals(bytes.size.toLong(), result.bytesWritten)
-        assertTrue(File(dir, "gemma-test.metadata").isFile)
+        assertTrue(File(dir, "sample-model-test.metadata").isFile)
         dir.deleteRecursively()
     }
 

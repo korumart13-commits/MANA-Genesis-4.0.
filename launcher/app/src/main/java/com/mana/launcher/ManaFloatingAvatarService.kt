@@ -8,6 +8,9 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.Gravity
 import android.view.WindowManager
@@ -17,7 +20,11 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -42,6 +49,41 @@ class ManaFloatingAvatarService : LifecycleService() {
     private var avatarView: ComposeView? = null
     private lateinit var params: WindowManager.LayoutParams
     private var dragged = false
+    private val walkHandler = Handler(Looper.getMainLooper())
+    private var walkDirection = 1
+    private var walkPausedUntil = 0L
+    private val autonomousWalk = object : Runnable {
+        override fun run() {
+            val view = avatarView
+            if (view == null) return
+            val now = SystemClock.uptimeMillis()
+            val conversationActive = ManaAvatarState.isSpeaking ||
+                ManaAvatarState.isListening || ManaAvatarState.isThinking ||
+                (ManaAvatarState.manualAnimationName != null && ManaAvatarState.manualAnimationName != "Walk")
+            if (!conversationActive && now >= walkPausedUntil) {
+                val metrics = resources.displayMetrics
+                val maxX = (metrics.widthPixels - params.width).coerceAtLeast(0)
+                val targetY = (metrics.heightPixels - params.height - dp(56)).coerceAtLeast(dp(48))
+                params.y = targetY
+                if (ManaAvatarState.animationName != "Walk") ManaAvatarState.playAnimation("Walk")
+                params.x += walkDirection * dp(3)
+                if (params.x >= maxX) {
+                    params.x = maxX
+                    walkDirection = -1
+                } else if (params.x <= 0) {
+                    params.x = 0
+                    walkDirection = 1
+                }
+                try { windowManager.updateViewLayout(view, params) }
+                catch (_: IllegalArgumentException) { avatarView = null }
+            }
+            if (avatarView != null) walkHandler.postDelayed(this, 80L)
+        }
+    }
+
+    private fun pauseAutonomousWalk() {
+        walkPausedUntil = SystemClock.uptimeMillis() + 5_000L
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -69,9 +111,7 @@ class ManaFloatingAvatarService : LifecycleService() {
             setContent {
                 val engine = rememberEngine()
                 val modelLoader = rememberModelLoader(engine)
-                val isSpeaking = ManaAvatarState.isSpeaking
-                val expression = ManaAvatarState.expressionIndex
-                val animationName = when { isSpeaking -> "Speaking"; expression == 1 -> "Happy"; expression == 2 -> "Playful"; else -> "Idle" }
+                val animationName = ManaAvatarState.animationName
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -79,7 +119,11 @@ class ManaFloatingAvatarService : LifecycleService() {
                         .background(Color.Transparent)
                         .pointerInput(Unit) {
                             detectDragGestures(
-                                onDragStart = { dragged = false },
+                                onDragStart = {
+                                    dragged = false
+                                    pauseAutonomousWalk()
+                                    ManaAvatarState.onUserInteraction()
+                                },
                                 onDragEnd = { if (dragged) snapToEdge() },
                                 onDragCancel = { if (dragged) snapToEdge() },
                                 onDrag = { change, amount ->
@@ -93,7 +137,11 @@ class ManaFloatingAvatarService : LifecycleService() {
                             )
                         }
                         .pointerInput(Unit) {
-                            detectTapGestures(onTap = { openAssistant() })
+                            detectTapGestures(onTap = {
+                                pauseAutonomousWalk()
+                                ManaAvatarState.onUserInteraction()
+                                openAssistant()
+                            })
                         }
                 ) {
                     SceneView(
@@ -113,12 +161,18 @@ class ManaFloatingAvatarService : LifecycleService() {
                             )
                         }
                     }
+                    BasicText(
+                        text = ManaAvatarState.statusLabel,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                        style = TextStyle(color = Color.White, fontSize = 10.sp)
+                    )
                 }
             }
         }
         avatarView = compose
         try {
             windowManager.addView(compose, params)
+            walkHandler.postDelayed(autonomousWalk, 700L)
         } catch (_: SecurityException) {
             avatarView = null
             stopSelf()
@@ -185,6 +239,7 @@ class ManaFloatingAvatarService : LifecycleService() {
     override fun onBind(intent: Intent): IBinder? = super.onBind(intent)
 
     override fun onDestroy() {
+        walkHandler.removeCallbacks(autonomousWalk)
         avatarView?.let {
             try {
                 windowManager.removeView(it)

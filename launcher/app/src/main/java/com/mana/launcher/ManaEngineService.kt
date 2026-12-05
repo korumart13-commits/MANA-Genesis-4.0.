@@ -10,15 +10,33 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.Binder
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Owns MANA Engine initialization and exposes a narrow local Binder API to app clients.
  * This is an app-level foreground service, not a privileged Android system daemon.
+ *
+ * Heavy runtime construction is deliberately kept off the Android main thread.
  */
 class ManaEngineService : Service() {
+    private val initializationExecutor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "MANA-Engine-Initialization")
+    }
+    private val ownerAcquired = AtomicBoolean(false)
+    private val destroyed = AtomicBoolean(false)
+    @Volatile private var initializationComplete = false
+    @Volatile private var initializationFailure: String? = null
+
     inner class LocalBinder : Binder() {
-        fun isInitialized(): Boolean = ManaEngineProcessOwner.isPrepared() && ManaEngineProcessOwner.isInstalled()
-        fun isReady(): Boolean = ManaEngineProcessOwner.isRunning()
+        fun isInitializationComplete(): Boolean = initializationComplete
+        fun initializationError(): String? = initializationFailure
+        fun isInitialized(): Boolean =
+            initializationComplete &&
+                initializationFailure == null &&
+                ManaEngineProcessOwner.isPrepared() &&
+                ManaEngineProcessOwner.isInstalled()
+        fun isReady(): Boolean = isInitialized() && ManaEngineProcessOwner.isRunning()
         fun localModelRuntime(): LocalModelRuntime = checkNotNull(ManaEngineProcessOwner.localModelRuntime())
         fun memoryService(): com.mana.os.core.ManaMemoryService? = ManaEngineProcessOwner.memoryService()
         fun cloudGateway(): ManaCloudGateway = checkNotNull(ManaEngineProcessOwner.cloudGateway())
@@ -69,12 +87,31 @@ class ManaEngineService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
-        try {
-            ManaEngineProcessOwner.acquire(this, ManaAndroidKeyProvider())
-            startGenesisBootstrapJobs()
-        } catch (error: Exception) {
-            android.util.Log.e("MANA", "Unable to initialize MANA Engine in service", error)
-            stopSelf()
+
+        // Service.onCreate() runs on the app main thread. Model/runtime composition can do
+        // disk and keystore work, so it must not block first-frame rendering.
+        initializationExecutor.execute {
+            try {
+                ManaEngineProcessOwner.acquire(this, ManaAndroidKeyProvider())
+                ownerAcquired.set(true)
+                if (destroyed.get()) {
+                    releaseOwnerIfAcquired()
+                    return@execute
+                }
+                startGenesisBootstrapJobs()
+            } catch (error: Exception) {
+                initializationFailure = error.message ?: error.javaClass.simpleName
+                android.util.Log.e("MANA", "Unable to initialize MANA Engine in service", error)
+                stopSelf()
+            } finally {
+                initializationComplete = true
+            }
+        }
+    }
+
+    private fun releaseOwnerIfAcquired() {
+        if (ownerAcquired.compareAndSet(true, false)) {
+            ManaEngineProcessOwner.release()
         }
     }
 
@@ -104,7 +141,7 @@ class ManaEngineService : Service() {
         runCatching {
             ManaGenesisWorkScheduler.ensureScheduled(this)
         }.onFailure { error ->
-            android.util.Log.w("MANA-Genesis", "Background inventory/source discovery could not be scheduled", error)
+            android.util.Log.w("MANA-Genesis", "Periodic inventory scheduling could not be scheduled", error)
         }
     }
 
@@ -113,7 +150,9 @@ class ManaEngineService : Service() {
     override fun onBind(intent: Intent?): IBinder = localBinder
 
     override fun onDestroy() {
-        ManaEngineProcessOwner.release()
+        destroyed.set(true)
+        initializationExecutor.shutdownNow()
+        releaseOwnerIfAcquired()
         super.onDestroy()
     }
 
