@@ -137,7 +137,7 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
 
         // Use up to six CPU worker threads on devices that expose them. On the
         // eight-core RMX5566 this reserves room for Android/UI while giving local
-        // Gemma inference a larger CPU budget; smaller devices use their real core count.
+        // local inference a bounded CPU budget; smaller devices use their real core count.
         val cpuThreadCount = Runtime.getRuntime().availableProcessors().coerceAtLeast(1).coerceAtMost(6)
         android.util.Log.i("MANA-LiteRT-LM", "Starting CPU fallback with $cpuThreadCount worker threads")
         val cpuEngine = Engine(
