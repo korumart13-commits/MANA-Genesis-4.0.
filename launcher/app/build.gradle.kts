@@ -7,11 +7,13 @@ android {
     namespace = "com.mana.launcher"
     compileSdk = 36
     defaultConfig {
+        // Preserve the established MANA app identity so this remains an update
+        // to the existing application, not a second app with a new package ID.
         applicationId = "com.mana.launcher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "4.0.3"
+        versionCode = 5
+        versionName = "4.0.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     compileOptions {
@@ -36,6 +38,7 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.11.00"))
     implementation(project(":core"))
     implementation(project(":brain"))
+    implementation(project(":mana-voice"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")
