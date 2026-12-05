@@ -11,15 +11,15 @@ import androidx.core.view.inputmethod.EditorInfoCompat
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.Path
+import android.graphics.Bitmap
 import android.graphics.Rect
-import android.graphics.RectF
+import android.graphics.Path
+import android.graphics.LinearGradient
 import android.graphics.Shader
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
 import android.inputmethodservice.InputMethodService
 import android.provider.Settings
 import android.speech.RecognitionListener
@@ -38,7 +38,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
-import android.view.inputmethod.InputMethodManager
 import kotlin.math.floor
 
 /**
@@ -49,7 +48,21 @@ class ManaImeService : InputMethodService() {
     private var keyboard: ManaKeyboardView? = null
     private var speechRecognizer: SpeechRecognizer? = null
 
-    fun startVoiceRecognition(useEnglish: Boolean) {
+    private fun isSensitiveEditor(): Boolean {
+        val info = currentInputEditorInfo ?: return false
+        return ManaInputPolicy.isSensitive(info.inputType, info.imeOptions)
+    }
+
+    private fun allowsAutoReplace(): Boolean {
+        val info = currentInputEditorInfo ?: return false
+        return ManaInputPolicy.allowsAutoReplace(info.inputType, info.imeOptions)
+    }
+
+    fun startVoiceRecognition(languageTag: String) {
+        if (isSensitiveEditor()) {
+            Toast.makeText(this, "Голосовой ввод отключён для защищённого поля", Toast.LENGTH_SHORT).show()
+            return
+        }
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             Toast.makeText(this, "Разреши доступ к микрофону в приложении Mana Voice", Toast.LENGTH_LONG).show()
             return
@@ -79,7 +92,7 @@ class ManaImeService : InputMethodService() {
                 })
                 val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (useEnglish) "en-US" else "ru-RU")
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
                     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
                 }
                 recognizer.startListening(intent)
@@ -89,7 +102,15 @@ class ManaImeService : InputMethodService() {
         }
     }
 
+    override fun onFinishInputView(finishingInput: Boolean) {
+        keyboard?.cancelPendingGestures()
+        keyboard?.resetShiftState()
+        speechRecognizer?.cancel()
+        super.onFinishInputView(finishingInput)
+    }
+
     override fun onDestroy() {
+        keyboard?.cancelPendingGestures()
         speechRecognizer?.destroy()
         speechRecognizer = null
         super.onDestroy()
@@ -101,13 +122,12 @@ class ManaImeService : InputMethodService() {
         val isLandscape = dm.widthPixels > dm.heightPixels
 
         // Landscape displays are short: cap the IME to the available height.
-        // The 280dp artwork canvas is scaled proportionally below, and the
-        // same scale is used by touch handling so keys remain aligned.
+        // The 280dp layout canvas and touch coordinates use the same scale.
         if (isLandscape) {
             return (screenDp.coerceAtMost(314f) * dm.density).toInt()
         }
 
-        // Portrait: preserve the 34dp bottom clearance and approved geometry.
+        // Portrait: preserve the 34dp bottom clearance and established keyboard dimensions.
         val artworkDp = (screenDp * 0.5f - 54f).coerceIn(270f, 360f)
         return ((artworkDp + 34f) * dm.density).toInt()
     }
@@ -128,17 +148,13 @@ class ManaImeService : InputMethodService() {
     inner class ManaKeyboardView : View(this@ManaImeService) {
         private val d = resources.displayMetrics.density
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val wallpaper: Bitmap by lazy { ManaWallpaper.load(context) }
-        private val bg = Color.rgb(3, 8, 24)
-        private val panel = Color.rgb(5, 23, 53)
-        private val silver = Color.rgb(117, 190, 255)
-        private val ink = Color.rgb(180, 230, 255)
-        private val keyText = Color.rgb(116, 214, 255)
-        private val activeKeyText = Color.rgb(158, 238, 255)
-        private val neon = Color.rgb(0, 153, 255)
-        private val deepBlue = Color.rgb(4, 17, 43)
+        private val themeBitmaps by lazy { mapOf(
+            R.drawable.mana_voice_wallpaper to BitmapFactory.decodeResource(resources, R.drawable.mana_voice_wallpaper),
+            R.drawable.mana_infinity_wallpaper to BitmapFactory.decodeResource(resources, R.drawable.mana_infinity_wallpaper)
+        ) }
         private val rowsRu = listOf("йцукенгшщзх", "фывапролджэ", "ячсмитьбю")
         private val rowsEn = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
+        private val rowsJa = listOf("あかさたなはまやらわ", "いきしちにひみりをん", "うくすつぬふむゆるー")
         private val emoji = listOf(
             "😀","😂","🥹","😍","😘","😎",
             "😭","😡","🥰","🤔","🙄","😴",
@@ -152,8 +168,17 @@ class ManaImeService : InputMethodService() {
         private var stickerPage = 0
         private var stickerTouchStartX = 0f
         private var stickerTouchStartY = 0f
-        private var english = false
-        private var shifted = false
+        private val languageState = ManaLanguageState(
+            getSharedPreferences("mana_voice", MODE_PRIVATE)
+                .getString("input_language", "ru") ?: "ru"
+        )
+        private val english: Boolean get() = languageState.english
+        private val japanese: Boolean get() = languageState.japanese
+        private var autoReplaceEnabled = getSharedPreferences("mana_voice", MODE_PRIVATE)
+            .getBoolean("auto_replace", true)
+        private val shiftState = ManaShiftState()
+        private val shifted: Boolean get() = shiftState.shifted
+        private val capsLocked: Boolean get() = shiftState.capsLocked
         private var symbols = false
         private var symbolPage = 0
         private val longPressHandler = Handler(Looper.getMainLooper())
@@ -179,7 +204,7 @@ class ManaImeService : InputMethodService() {
                 // Match drawThirdRow(): keep long-press detection on the exact
                 // visible Backspace key, including symbol-page layouts.
                 val side = dp(3f); val gap = dp(2.8f)
-                val row = if (symbols) symbolRows()[2] else (if (english) rowsEn else rowsRu)[2]
+                val row = currentRows()[2]
                 val controlWeight = 1.35f
                 val unit = (w - side * 2 - gap * (row.length + 1)) / (row.length + controlWeight * 2f)
                 if (logicalX >= w - side - unit * controlWeight) {
@@ -190,19 +215,34 @@ class ManaImeService : InputMethodService() {
                     return@Runnable
                 }
             }
-            if (panelMode == 0 && !symbols && !english && logicalY in dp(90f)..dp(125f)) {
+            if (logicalY <= dp(42f) && themeId == 2 && logicalX in (w * .55f)..(w * .74f)) {
+                startVoiceRecognition(speechLanguageTag())
+                longPressTriggered = true
+                return@Runnable
+            }
+            if (logicalY <= dp(42f) && themeId == 1 && logicalX in (w * .515f)..(w * .675f)) {
+                panelMode = 3
+                val selected = currentInputConnection?.getSelectedText(0)?.toString().orEmpty()
+                sourceWasSelected = selected.isNotBlank()
+                selectedSourceText = if (sourceWasSelected) selected else currentInputConnection?.getTextBeforeCursor(300, 0)?.toString().orEmpty().takeLast(300)
+                translationStatus = if (selectedSourceText.isBlank()) "Введи текст, затем нажми Переводчик" else "Выбери язык и нажми Перевести"
+                translatedText = ""
+                longPressTriggered = true
+                invalidate()
+                return@Runnable
+            }
+            if (panelMode == 0 && !symbols && !english && !japanese && logicalY in dp(90f)..dp(125f)) {
                 // Match drawLetterRow(row = 0), preventing Ё long-press
                 // from triggering on a neighboring letter at some screen widths.
                 val chars = rowsRu[0]; val side = dp(3f); val gap = dp(2.8f)
                 val kw = (w - side * 2 - gap * (chars.length - 1)) / chars.length
                 if (floor((logicalX - side) / (kw + gap)).toInt() == 4) {
-                    currentInputConnection?.commitText(if (shifted) "Ё" else "ё", 1)
-                    shifted = false
+                    currentInputConnection?.let { commitChar(it, 'ё') }
                     longPressTriggered = true
                     invalidate()
                 }
             }
-            if (panelMode == 0 && logicalY in dp(219f)..dp(258f) &&
+            if (themeId == 1 && panelMode == 0 && logicalY in dp(219f)..dp(258f) &&
                 logicalX in (w * .140f)..(w * .216f)) {
                 punctuationPicker = true
                 punctuationPickerAwaitTap = true
@@ -218,23 +258,114 @@ class ManaImeService : InputMethodService() {
         private var translationStatus = "Выдели текст в сообщении и нажми Перевести"
         private var translating = false
 
+        fun resetShiftState() {
+            shiftState.reset()
+            invalidate()
+        }
+
+        fun cancelPendingGestures() {
+            longPressHandler.removeCallbacks(longPressAction)
+            longPressHandler.removeCallbacks(backspaceRepeat)
+            backspaceRepeating = false
+            punctuationPickerAwaitTap = false
+        }
+
         private fun dp(v: Float) = v * d
+        private val themeId: Int
+            get() = getSharedPreferences("mana_voice", MODE_PRIVATE).getInt("keyboard_theme", 1)
+
+        private fun currentRows(): List<String> = when {
+            symbols -> symbolRows()
+            japanese -> rowsJa
+            english -> rowsEn
+            else -> rowsRu
+        }
+
+        private fun languageLabel(): String = languageState.label
+
+        private fun editorActionGlyph(): String {
+            val action = (currentInputEditorInfo?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
+            return when (action) {
+                EditorInfo.IME_ACTION_GO -> "➜"
+                EditorInfo.IME_ACTION_SEARCH -> "⌕"
+                EditorInfo.IME_ACTION_SEND -> "➤"
+                EditorInfo.IME_ACTION_NEXT -> "→"
+                EditorInfo.IME_ACTION_DONE -> "✓"
+                else -> "↵"
+            }
+        }
+
+        private fun speechLanguageTag(): String = languageState.speechLanguageTag
+
+        private fun cycleLanguage(direction: Int = 1) {
+            val selectedLanguage = languageState.cycle(direction)
+            shiftState.reset()
+            getSharedPreferences("mana_voice", MODE_PRIVATE).edit()
+                .putString("input_language", selectedLanguage).apply()
+            invalidate()
+        }
+
+        private fun toggleAutoReplace() {
+            autoReplaceEnabled = !autoReplaceEnabled
+            getSharedPreferences("mana_voice", MODE_PRIVATE).edit()
+                .putBoolean("auto_replace", autoReplaceEnabled).apply()
+            invalidate()
+        }
+
+        private fun correctPreviousWord(input: InputConnection) {
+            if (!autoReplaceEnabled || japanese || !allowsAutoReplace()) return
+            // Never replace text behind an active selection: the next key should
+            // act on the selection, not silently rewrite an unrelated prior word.
+            if (!input.getSelectedText(0).isNullOrEmpty()) return
+            val before = input.getTextBeforeCursor(80, 0)?.toString().orEmpty()
+            val word = Regex("[\\p{L}']+$").find(before)?.value ?: return
+            val corrected = ManaTextCorrection.correctTrailingWord(before, english) ?: return
+            input.deleteSurroundingText(word.length, 0)
+            input.commitText(corrected, 1)
+        }
+
+        private fun commitBoundary(input: InputConnection, boundary: String) {
+            if (boundary == " " || boundary in setOf(",", ".", ";", ":", "!", "?", "…")) {
+                correctPreviousWord(input)
+            }
+            input.commitText(boundary, 1)
+        }
+
+        private fun commitSpace(input: InputConnection) = commitBoundary(input, " ")
+
+        private fun drawBitmapCover(c: Canvas, bitmap: Bitmap?, target: RectF, alpha: Int = 255) {
+            if (bitmap == null || bitmap.isRecycled) return
+            val sourceRatio = bitmap.width.toFloat() / bitmap.height
+            val targetRatio = target.width() / target.height()
+            val src = if (sourceRatio > targetRatio) { val cw = (bitmap.height * targetRatio).toInt().coerceAtLeast(1); val left = (bitmap.width - cw) / 2; Rect(left, 0, left + cw, bitmap.height) } else { val ch = (bitmap.width / targetRatio).toInt().coerceAtLeast(1); val top = (bitmap.height - ch) / 2; Rect(0, top, bitmap.width, top + ch) }
+            p.shader = null; p.style = Paint.Style.FILL; p.alpha = alpha; c.drawBitmap(bitmap, src, target, p); p.alpha = 255
+        }
+        private fun drawImageFrame(c: Canvas, bitmap: Bitmap?, target: RectF, radius: Float) {
+            val save = c.save(); val clip = Path().apply { addRoundRect(target, radius, radius, Path.Direction.CW) }; c.clipPath(clip)
+            drawBitmapCover(c, bitmap, target); c.restoreToCount(save)
+            p.shader = null; p.style = Paint.Style.STROKE; p.strokeWidth = dp(1.1f); p.color = Color.argb(210, 45, 165, 255)
+            c.drawRoundRect(target, radius, radius, p); p.style = Paint.Style.FILL
+        }
+        private fun drawThemeBackdrop(c: Canvas, w: Float, h: Float) {
+            val infinity = themeId == 2; c.drawColor(Color.rgb(2, 5, 17))
+            val id = if (infinity) R.drawable.mana_infinity_wallpaper else R.drawable.mana_voice_wallpaper
+            drawBitmapCover(c, themeBitmaps[id], RectF(0f, 0f, w, h), if (infinity) 188 else 172)
+            p.shader = null; p.style = Paint.Style.FILL; p.color = Color.argb(if (infinity) 88 else 104, 0, 5, 22); c.drawRect(0f, 0f, w, h, p)
+            p.style = Paint.Style.STROKE; p.strokeWidth = dp(if (infinity) 1.7f else 1.1f); p.color = Color.argb(220, 0, 145, 255)
+            c.drawRoundRect(RectF(dp(2f), dp(2f), w-dp(2f), h-dp(2f)), dp(12f), dp(12f), p); p.style = Paint.Style.FILL
+        }
         private fun drawText(c: Canvas, value: String, x: Float, y: Float, size: Float,
-                             color: Int = ink) {
+                             color: Int = Color.WHITE) {
             p.shader = null
             p.style = Paint.Style.FILL
+            p.alpha = 255
             p.color = color
             p.textAlign = Paint.Align.CENTER
             p.textSize = dp(size)
-            p.typeface = android.graphics.Typeface.create(
-                "sans-serif", android.graphics.Typeface.NORMAL
-            )
+            p.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
             c.drawText(value, x, y - (p.ascent() + p.descent()) / 2f, p)
         }
 
-        // Scale the complete artwork canvas to the real IME height. In
-        // landscape the reserved strip is smaller because the display is short.
-        // Drawing and touch hit-testing always use this same scale.
         private fun currentScale(): Float {
             val landscape = resources.displayMetrics.widthPixels > resources.displayMetrics.heightPixels
             val bottomClearance = dp(if (landscape) 8f else 34f)
@@ -242,26 +373,17 @@ class ManaImeService : InputMethodService() {
         }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            setMeasuredDimension(
-                MeasureSpec.getSize(widthMeasureSpec),
-                desiredKeyboardHeightPx()
-            )
+            setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), desiredKeyboardHeightPx())
         }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            // Every frame starts opaque: Paint alpha is shared between all draw calls.
-            p.alpha = 255
             val scale = currentScale()
             canvas.save()
             canvas.scale(1f, scale)
             val w = width.toFloat()
             val h = dp(280f)
-            canvas.drawColor(bg)
-            p.shader = LinearGradient(0f, 0f, w, h, bg, panel, Shader.TileMode.CLAMP)
-            canvas.drawRect(0f, 0f, w, h, p)
-            p.shader = null
-            drawBackdrop(canvas, w, h)
+            drawThemeBackdrop(canvas, w, h)
             drawToolbar(canvas, w)
             when (panelMode) {
                 1 -> drawEmojiPanel(canvas, w)
@@ -273,184 +395,143 @@ class ManaImeService : InputMethodService() {
             canvas.restore()
         }
 
-        private fun drawBackdrop(c: Canvas, w: Float, h: Float) {
+        private fun simpleKey(c: Canvas, rect: RectF, label: String, size: Float = 17f,
+                              special: Boolean = false) {
+            val second = themeId == 2
+            val radius = dp(if (second) 9f else 7f)
             p.alpha = 255
-            // Keep the character artwork visible through the translucent glass keys.
-            val area = Rect(0, dp(42f).toInt(), w.toInt(), h.toInt())
-            p.alpha = 255
-            p.isFilterBitmap = true
-            // Crop to the keyboard's wide viewport without stretching the portrait.
-            val bitmapWidth = wallpaper.width.toFloat()
-            val bitmapHeight = wallpaper.height.toFloat()
-            val targetRatio = area.width().toFloat() / area.height().toFloat()
-            val bitmapRatio = bitmapWidth / bitmapHeight
-            val source = if (bitmapRatio > targetRatio) {
-                val cropWidth = bitmapHeight * targetRatio
-                val left = ((bitmapWidth - cropWidth) * 0.5f).toInt()
-                Rect(left, 0, (left + cropWidth).toInt(), wallpaper.height)
-            } else {
-                val cropHeight = bitmapWidth / targetRatio
-                val top = ((bitmapHeight - cropHeight) * 0.32f).toInt()
-                Rect(0, top, wallpaper.width, (top + cropHeight).toInt())
-            }
-            c.drawBitmap(wallpaper, source, area, p)
-            p.alpha = 255
-            // Keep the supplied character artwork clearly visible beneath the glass keys.
-            p.shader = LinearGradient(
-                0f, area.top.toFloat(), 0f, area.bottom.toFloat(),
-                Color.argb(22, 1, 8, 28), Color.argb(42, 0, 5, 22),
-                Shader.TileMode.CLAMP
-            )
-            c.drawRect(area, p)
-            p.shader = null
-            // A restrained blue haze echoes the supplied reference without covering the portrait.
             p.style = Paint.Style.FILL
-            p.color = Color.argb(24, 0, 132, 255)
-            c.drawOval(RectF(w * .05f, dp(72f), w * .95f, dp(250f)), p)
+            p.shader = LinearGradient(rect.left, rect.top, rect.left, rect.bottom,
+                if (second) Color.argb(if (special) 174 else 132, 8, 57, 118)
+                else Color.argb(if (special) 160 else 112, 11, 61, 105),
+                if (second) Color.argb(if (special) 112 else 76, 2, 17, 47)
+                else Color.argb(if (special) 106 else 62, 3, 20, 45),
+                Shader.TileMode.CLAMP)
+            c.drawRoundRect(rect, radius, radius, p)
+            p.shader = null
+
+            // Subtle cut-glass facets sit inside the existing key geometry.
+            val saved = c.save()
+            val glassClip = Path().apply {
+                addRoundRect(rect, radius, radius, Path.Direction.CW)
+            }
+            c.clipPath(glassClip)
+            p.style = Paint.Style.FILL
+            p.color = Color.argb(if (second) 30 else 22, 72, 180, 255)
+            val upperFacet = Path().apply {
+                moveTo(rect.left + radius, rect.top + dp(1f))
+                lineTo(rect.left + rect.width() * .46f, rect.top + dp(1f))
+                lineTo(rect.left + rect.width() * .29f, rect.top + rect.height() * .42f)
+                lineTo(rect.left + radius * .45f, rect.top + rect.height() * .30f)
+                close()
+            }
+            c.drawPath(upperFacet, p)
+            p.color = Color.argb(if (second) 24 else 17, 0, 126, 255)
+            val lowerFacet = Path().apply {
+                moveTo(rect.right - radius * .5f, rect.bottom - dp(1f))
+                lineTo(rect.right - rect.width() * .12f, rect.bottom - dp(1f))
+                lineTo(rect.right - dp(1f), rect.bottom - rect.height() * .38f)
+                lineTo(rect.right - rect.width() * .34f, rect.bottom - rect.height() * .23f)
+                close()
+            }
+            c.drawPath(lowerFacet, p)
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = dp(.65f)
+            p.color = Color.argb(if (second) 95 else 70, 90, 190, 255)
+            c.drawLine(rect.left + dp(3f), rect.top + rect.height() * .64f,
+                rect.left + rect.width() * .27f, rect.top + dp(3f), p)
+            c.drawLine(rect.right - rect.width() * .30f, rect.bottom - dp(3f),
+                rect.right - dp(3f), rect.top + rect.height() * .48f, p)
+            c.restoreToCount(saved)
+
+            // Soft outer edge and a crisp cyan inner rim.
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = dp(if (second) 2.6f else 2f)
+            p.color = Color.argb(if (second) 75 else 55, 0, 145, 255)
+            c.drawRoundRect(rect, radius, radius, p)
+            p.strokeWidth = dp(if (second) 1.45f else 0.95f)
+            p.color = if (second) Color.argb(235, 0, 158, 255) else Color.argb(205, 57, 169, 255)
+            c.drawRoundRect(rect, radius, radius, p)
+            // Thin glass highlight along the upper edge.
+            p.strokeWidth = dp(.55f)
+            p.color = Color.argb(if (second) 115 else 85, 190, 232, 255)
+            c.drawLine(rect.left + radius * .7f, rect.top + dp(1.2f),
+                rect.right - radius * .7f, rect.top + dp(1.2f), p)
+            p.style = Paint.Style.FILL
+            drawText(c, label, rect.centerX(), rect.centerY(), size,
+                if (special) Color.rgb(111, 215, 255) else Color.rgb(239, 247, 255))
         }
 
         private fun drawToolbar(c: Canvas, w: Float) {
-            p.alpha = 255
-            val header = RectF(dp(2f), dp(2f), w - dp(2f), dp(41f))
-            p.shader = LinearGradient(
-                0f, header.top, 0f, header.bottom,
-                Color.argb(226, 0, 7, 23), Color.argb(210, 0, 3, 14),
-                Shader.TileMode.CLAMP
-            )
-            c.drawRoundRect(header, dp(10f), dp(10f), p)
-            p.shader = null
-            p.style = Paint.Style.STROKE
-            p.strokeWidth = dp(1.1f)
-            p.color = Color.argb(185, 0, 132, 255)
-            c.drawRoundRect(header, dp(10f), dp(10f), p)
-            p.style = Paint.Style.FILL
-
-            fun button(left: Float, right: Float, selected: Boolean = false): RectF {
-                p.alpha = 255
-                val r = RectF(w * left, dp(5f), w * right, dp(37f))
-                p.shader = LinearGradient(
-                    r.left, r.top, r.right, r.bottom,
-                    Color.argb(if (selected) 128 else 88, 8, 42, 91),
-                    Color.argb(78, 0, 5, 20), Shader.TileMode.CLAMP
-                )
-                c.drawRoundRect(r, dp(9f), dp(9f), p)
-                p.shader = null
-                p.style = Paint.Style.STROKE
-                p.strokeWidth = dp(1.05f)
-                p.color = if (selected) Color.rgb(0, 195, 255) else Color.rgb(38, 133, 220)
-                c.drawRoundRect(r, dp(9f), dp(9f), p)
-                p.style = Paint.Style.FILL
-                return r
+            if (themeId == 2) {
+                // MANA Infinity: compact icon strip, mascot, center infinity mark,
+                // sticker chip, language globe and settings.
+                simpleKey(c, RectF(w*.012f, dp(4f), w*.075f, dp(39f)), "▦", 14f, true)
+                drawImageFrame(c, themeBitmaps[R.drawable.mana_infinity_wallpaper],
+                    RectF(w*.086f, dp(2f), w*.177f, dp(40f)), dp(8f))
+                p.color = Color.argb(170, 104, 190, 245); p.strokeWidth = dp(1f)
+                c.drawLine(w*.19f, dp(7f), w*.19f, dp(36f), p)
+                simpleKey(c, RectF(w*.205f, dp(4f), w*.275f, dp(39f)), "⌨", 15f)
+                simpleKey(c, RectF(w*.286f, dp(4f), w*.356f, dp(39f)), "🐱", 15f)
+                simpleKey(c, RectF(w*.367f, dp(4f), w*.437f, dp(39f)), "文", 16f)
+                simpleKey(c, RectF(w*.448f, dp(4f), w*.518f, dp(39f)), "☺", 16f)
+                p.color = Color.argb(170, 104, 190, 245)
+                c.drawLine(w*.535f, dp(7f), w*.535f, dp(36f), p)
+                drawText(c, "∞", w*.595f, dp(20f), 31f, Color.rgb(40,190,255))
+                drawText(c, "⚡", w*.655f, dp(19f), 21f, Color.rgb(72,200,255))
+                drawText(c, "M A N A", w*.71f, dp(20f), 8f, Color.rgb(205,231,255))
+                simpleKey(c, RectF(w*.755f, dp(4f), w*.866f, dp(39f)), "🐱 Стикеры", 8f, true)
+                simpleKey(c, RectF(w*.875f, dp(4f), w*.937f, dp(39f)), "◎", 15f, true)
+                simpleKey(c, RectF(w*.945f, dp(4f), w*.99f, dp(39f)), "⚙", 15f, true)
+            } else {
+                // MANA Voice: brand at left, clipboard and Auto Replace controls,
+                // emoji/sticker controls, settings, and the character portrait.
+                drawText(c, "∞", w*.075f, dp(21f), 29f, Color.rgb(36,190,255))
+                drawText(c, "MANA Voice", w*.205f, dp(15f), 16f, Color.WHITE)
+                drawText(c, "AI • Infinity • Your Assistant", w*.205f, dp(30f), 6f, Color.rgb(117,190,255))
+                simpleKey(c, RectF(w*.375f, dp(4f), w*.505f, dp(39f)), "▤ Буфер", 8f, true)
+                simpleKey(c, RectF(w*.515f, dp(4f), w*.675f, dp(39f)),
+                    if (autoReplaceEnabled) "Aa Автозамена Вкл." else "Aa Автозамена Выкл.", 6.4f, autoReplaceEnabled)
+                simpleKey(c, RectF(w*.685f, dp(4f), w*.745f, dp(39f)), "☺", 16f)
+                simpleKey(c, RectF(w*.755f, dp(4f), w*.815f, dp(39f)), "🐱", 15f)
+                simpleKey(c, RectF(w*.825f, dp(4f), w*.9f, dp(39f)), "⚙", 15f)
+                drawImageFrame(c, themeBitmaps[R.drawable.mana_voice_wallpaper],
+                    RectF(w*.915f, dp(1f), w*.995f, dp(41f)), dp(9f))
             }
-
-            // Compact MANA toolbar: clipboard, keyboard switch, stickers, translator,
-            // emoji and language controls. No generic Android suggestion strip.
-            val clipboard = button(.012f, .075f)
-            drawClipboardIcon(c, clipboard.centerX(), clipboard.centerY())
-
-            val keyboardButton = button(.084f, .147f)
-            drawText(c, "▦", keyboardButton.centerX(), keyboardButton.centerY(), 22f, ink)
-
-            val stickerButton = button(.156f, .219f, panelMode == 2)
-            drawCatIcon(c, stickerButton.centerX(), stickerButton.centerY())
-
-            val translateButton = button(.228f, .291f, panelMode == 3)
-            drawText(c, "文A", translateButton.centerX(), translateButton.centerY(), 14f, Color.rgb(195, 232, 255))
-
-            val emojiButton = button(.300f, .363f, panelMode == 1)
-            drawText(c, "☺", emojiButton.centerX(), emojiButton.centerY(), 22f, ink)
-
-            val languageButton = button(.372f, .435f)
-            drawGlobeIcon(c, languageButton.centerX(), languageButton.centerY())
-            drawText(c, if (english) "EN" else "RU", languageButton.centerX(), dp(35f), 5.5f, silver)
-
-            // Infinity crossed by lightning sits immediately to the left of the MANA wordmark.
-            drawManaMark(c, w * .565f, dp(21f), dp(10f))
-            drawText(c, "MANA", w * .705f, dp(21f), 17f, Color.rgb(95, 202, 255))
-            drawText(c, "VOICE  •  GENESIS 4.0", w * .705f, dp(32f), 5.8f, silver)
-
-            val settings = button(.925f, .988f)
-            drawText(c, "⚙", settings.centerX(), settings.centerY(), 21f, ink)
         }
 
-        private fun outline(c: Canvas, r: RectF) {
-            // Thin luminous rim + a soft outer halo: glass, not a solid neon button.
-            p.shader = null
-            p.style = Paint.Style.STROKE
-            p.strokeWidth = dp(6f)
-            p.color = Color.argb(25, 0, 164, 255)
-            c.drawRoundRect(r, dp(10f), dp(10f), p)
-            p.strokeWidth = dp(1.15f)
-            p.color = Color.argb(205, 54, 166, 255)
-            c.drawRoundRect(r, dp(10f), dp(10f), p)
-            p.strokeWidth = dp(.65f)
-            p.color = Color.argb(105, 208, 237, 255)
-            val inner = RectF(r.left + dp(1.7f), r.top + dp(1.7f), r.right - dp(1.7f), r.bottom - dp(1.7f))
-            c.drawRoundRect(inner, dp(8.2f), dp(8.2f), p)
-            p.style = Paint.Style.FILL
-        }
-
-        private fun key(c: Canvas, x: Float, y: Float, ww: Float, hh: Float,
-                        label: String, active: Boolean = false, size: Float = 17f) {
-            // Reset inherited Paint alpha before applying the glass gradient.
-            p.alpha = 255
-            val r = RectF(x, y, x + ww, y + hh)
-            p.shader = LinearGradient(
-                x, y, x, y + hh,
-                if (active) Color.argb(190, 12, 76, 126) else Color.argb(166, 7, 29, 56),
-                if (active) Color.argb(178, 3, 25, 55) else Color.argb(150, 2, 12, 31),
-                Shader.TileMode.CLAMP
-            )
-            c.drawRoundRect(r, dp(10f), dp(10f), p)
-            p.shader = null
-            // Narrow glass reflection at the top of every keycap.
-            // Raised lower shadow and a brighter bevel make the glass caps feel tactile.
-            p.color = Color.argb(112, 0, 2, 12)
-            c.drawRoundRect(RectF(r.left + dp(1f), r.top + dp(2.6f),
-                r.right + dp(1f), r.bottom + dp(3f)), dp(10f), dp(10f), p)
-            p.color = Color.argb(48, 174, 222, 255)
-            c.drawRoundRect(
-                RectF(r.left + dp(4f), r.top + dp(2f), r.right - dp(4f), r.top + dp(4f)),
-                dp(2f), dp(2f), p
-            )
-            outline(c, r)
-            p.style = Paint.Style.STROKE
-            p.strokeWidth = dp(.8f)
-            p.color = Color.argb(92, 0, 205, 255)
-            c.drawLine(r.left + dp(7f), r.bottom - dp(3f), r.right - dp(7f), r.bottom - dp(3f), p)
-            p.style = Paint.Style.FILL
-            drawText(c, label, r.centerX(), r.centerY(), size,
-                if (active) activeKeyText else keyText)
-        }
-
-        // The numeric row is drawn separately; these are the three rows below it.
+        // Three symbol layouts used by the ?123 key. Keep each row as a
+        // string so the same renderer and hit-testing logic can handle it.
         private fun symbolRows(): List<String> = when (symbolPage) {
-            0 -> listOf("@#$%&-+()=", "*/:;!?'\"", "[]{}<>^~`")
-            1 -> listOf("€£¥¢§©®™₽", "_\\|•·…—", "±×÷≈≠≤≥°")
-            else -> listOf("°′″¿¡§¶※¤", "→←↑↓↔✓✕★☆", "©®™℃℉‰√∑∞")
+            0 -> listOf("@#$%&*-+()", "/\\'\":;!?", "=<>[]{}")
+            1 -> listOf("€£¥¢§©®™°", "_\\|~`^•√π÷×", "±≤≥≠∞∫∑∆")
+            else -> listOf("[]{}<>!?@#", "%^&*+=-/\\:", ";:'()_~")
         }
 
         private fun drawKeys(c: Canvas, w: Float, h: Float) {
-            val rows = if (symbols) symbolRows() else if (english) rowsEn else rowsRu
-            val labels = "1234567890".map { it.toString() }
+            val rows = currentRows()
+            val digits = "1234567890"
             val gap = dp(2.8f)
             val side = dp(3f)
-            val kw = (w - side * 2 - gap * (labels.size - 1)) / labels.size
-            labels.forEachIndexed { i, label -> key(c, side + i * (kw + gap), dp(52f), kw, dp(30f), label, false, 18f) }
+            val kw = (w - side * 2 - gap * 9) / 10f
+            digits.forEachIndexed { i, ch ->
+                val x = side + i * (kw + gap)
+                simpleKey(c, RectF(x, dp(52f), x + kw, dp(82f)), ch.toString(), 16f)
+            }
             drawLetterRow(c, w, dp(90f), dp(35f), rows[0], 0)
             drawLetterRow(c, w, dp(133f), dp(35f), rows[1], 1)
             drawThirdRow(c, w, dp(175f), dp(36f), rows[2])
             drawBottomBar(c, w, h)
         }
 
-        private fun drawLetterRow(c: Canvas, w: Float, y: Float, hh: Float,
-                                  chars: String, row: Int) {
+        private fun drawLetterRow(c: Canvas, w: Float, y: Float, hh: Float, chars: String, row: Int) {
             val gap = dp(2.8f)
             val side = dp(if (row == 1) 5f else 3f)
             val kw = (w - side * 2 - gap * (chars.length - 1)) / chars.length
             chars.forEachIndexed { i, ch ->
-                key(c, side + i * (kw + gap), y, kw, hh,
-                    if (shifted) ch.uppercaseChar().toString() else ch.toString())
+                val x = side + i * (kw + gap)
+                simpleKey(c, RectF(x, y, x + kw, y + hh),
+                    if (shifted) ch.uppercaseChar().toString() else ch.toString(), 17f)
             }
         }
 
@@ -461,215 +542,54 @@ class ManaImeService : InputMethodService() {
             val unit = (w - side * 2 - gap * (chars.length + 1)) /
                 (chars.length + controlWeight * 2f)
             var x = side
-            key(c, x, y, unit * controlWeight, hh, "⇧", true)
+            simpleKey(c, RectF(x, y, x + unit * controlWeight, y + hh),
+                if (capsLocked) "⇪" else "⇧", 16f, true)
             x += unit * controlWeight + gap
             chars.forEach { ch ->
-                key(c, x, y, unit, hh,
-                    if (shifted) ch.uppercaseChar().toString() else ch.toString())
+                simpleKey(c, RectF(x, y, x + unit, y + hh),
+                    if (shifted) ch.uppercaseChar().toString() else ch.toString(), 16f)
                 x += unit + gap
             }
-            key(c, x, y, unit * controlWeight, hh, "⌫", true)
+            simpleKey(c, RectF(x, y, x + unit * controlWeight, y + hh), "⌫", 16f, true)
         }
 
         private fun drawBottomBar(c: Canvas, w: Float, h: Float) {
-            val y = dp(219f)
-            val hh = dp(37f)
-            val r123 = RectF(w * .010f, y, w * .130f, y + hh)
-            val rDot = RectF(w * .140f, y, w * .216f, y + hh)
-            val rEmoji = RectF(w * .229f, y, w * .303f, y + hh)
-            // The center is one broad spacebar. Translation is kept in the top toolbar only.
-            val rMana = RectF(w * .313f, y, w * .780f, y + hh)
-            val rMic = RectF(w * .790f, y, w * .868f, y + hh)
-            val rEnter = RectF(w * .880f, y, w * .992f, y + hh)
-
-            key(c, r123.left, r123.top, r123.width(), hh,
-                if (!symbols) "?123" else when (symbolPage) { 0 -> "=\\<"; 1 -> "#+="; else -> "ABC" },
-                true, 16f)
-            key(c, rDot.left, rDot.top, rDot.width(), hh, ".", false, 23f)
-            key(c, rEmoji.left, rEmoji.top, rEmoji.width(), hh, "☺", false, 22f)
-
-            // One uninterrupted blank spacebar: no logo, no EN/RU button, no extra label.
-            p.alpha = 255
-            p.shader = LinearGradient(rMana.left, rMana.top, rMana.left, rMana.bottom,
-                Color.argb(88, 5, 43, 76), Color.argb(48, 0, 8, 25), Shader.TileMode.CLAMP)
-            c.drawRoundRect(rMana, dp(10f), dp(10f), p)
-            p.shader = null
-            outline(c, rMana)
-
-            key(c, rMic.left, rMic.top, rMic.width(), hh, "", false, 19f)
-            drawMicrophoneIcon(c, rMic.centerX(), rMic.centerY())
-            key(c, rEnter.left, rEnter.top, rEnter.width(), hh, "↵", true, 27f)
-
-            // Thin lower status rail from the reference, beneath the action keys.
-            p.style = Paint.Style.FILL
-            p.color = Color.argb(190, 0, 165, 255)
-            c.drawRect(dp(4f), dp(262f), w - dp(4f), dp(262.7f), p)
-            drawText(c, "⌄", w * .045f, dp(272f), 17f, ink)
-            drawText(c, "MANA Genesis 4.0", w * .235f, dp(272f), 8.2f, Color.rgb(55, 169, 255))
-            drawText(c, "Вместе с тобой  ♡", w * .775f, dp(272f), 8.2f, Color.rgb(55, 169, 255))
-            drawText(c, "▮▮▮", w * .96f, dp(272f), 8f, Color.rgb(55, 169, 255))
-        }
-
-        private fun drawManaMark(c: Canvas, cx: Float, cy: Float, radius: Float) {
-            val loop = Path().apply {
-                moveTo(cx, cy)
-                cubicTo(cx - radius * .48f, cy - radius * .82f,
-                    cx - radius * 1.28f, cy - radius * .82f,
-                    cx - radius * 1.28f, cy)
-                cubicTo(cx - radius * 1.28f, cy + radius * .82f,
-                    cx - radius * .48f, cy + radius * .82f, cx, cy)
-                cubicTo(cx + radius * .48f, cy - radius * .82f,
-                    cx + radius * 1.28f, cy - radius * .82f,
-                    cx + radius * 1.28f, cy)
-                cubicTo(cx + radius * 1.28f, cy + radius * .82f,
-                    cx + radius * .48f, cy + radius * .82f, cx, cy)
+            val y = dp(219f); val hh = dp(37f)
+            fun r(l: Float, rr: Float) = RectF(w * l, y, w * rr, y + hh)
+            simpleKey(c, r(.010f, .130f),
+                if (!symbols) "?123" else when (symbolPage) { 0 -> "=\\<"; 1 -> "#+="; else -> "ABC" }, 12f, true)
+            if (themeId == 2) {
+                simpleKey(c, r(.140f, .225f), "☺", 20f)
+                drawImageFrame(c, themeBitmaps[R.drawable.mana_infinity_wallpaper],
+                    r(.235f, .315f), dp(7f))
+                simpleKey(c, r(.325f, .875f), "", 15f, true)
+                simpleKey(c, r(.885f, .992f), editorActionGlyph(), 21f, true)
+            } else {
+                simpleKey(c, r(.140f, .216f), ",", 18f, true)
+                simpleKey(c, r(.229f, .303f), "☺", 20f)
+                simpleKey(c, r(.313f, .780f), "", 11f, true)
+                simpleKey(c, r(.790f, .868f), "🎙", 16f, true)
+                simpleKey(c, r(.880f, .992f), editorActionGlyph(), 21f, true)
             }
-            p.shader = null
-            p.style = Paint.Style.STROKE
-            p.strokeCap = Paint.Cap.ROUND
-            p.strokeJoin = Paint.Join.ROUND
-            p.color = Color.argb(52, 0, 174, 255)
-            p.strokeWidth = dp(5.2f)
-            c.drawPath(loop, p)
-            p.color = Color.rgb(0, 177, 255)
-            p.strokeWidth = dp(2.1f)
-            c.drawPath(loop, p)
-
-            // Make the lightning a bold, unmistakable part of the monogram.
-            // Its wider zig-zag must remain legible at the compact toolbar size.
-            val bolt = Path().apply {
-                moveTo(cx - radius * .42f, cy - radius * 1.02f)
-                lineTo(cx + radius * .18f, cy - radius * .20f)
-                lineTo(cx - radius * .10f, cy - radius * .08f)
-                lineTo(cx + radius * .40f, cy + radius * 1.02f)
-                lineTo(cx - radius * .16f, cy + radius * .18f)
-                lineTo(cx + radius * .12f, cy + radius * .04f)
-                close()
-            }
-            p.style = Paint.Style.STROKE
-            p.strokeCap = Paint.Cap.ROUND
-            p.strokeJoin = Paint.Join.ROUND
-            p.strokeWidth = dp(2.4f)
-            p.color = Color.argb(185, 0, 190, 255)
-            c.drawPath(bolt, p)
-            p.style = Paint.Style.FILL
-            p.color = Color.rgb(207, 246, 255)
-            c.drawPath(bolt, p)
-            p.style = Paint.Style.FILL
-        }
-
-        private fun drawClipboardIcon(c: Canvas, cx: Float, cy: Float) {
-            val r = dp(7f)
-            p.shader = null
-            p.style = Paint.Style.STROKE
-            p.strokeWidth = dp(1.5f)
-            p.strokeJoin = Paint.Join.ROUND
-            p.color = ink
-            val body = RectF(cx - r * .78f, cy - r * .82f, cx + r * .78f, cy + r)
-            c.drawRoundRect(body, dp(2f), dp(2f), p)
-            val clasp = RectF(cx - r * .38f, cy - r * 1.15f, cx + r * .38f, cy - r * .58f)
-            c.drawRoundRect(clasp, dp(2f), dp(2f), p)
-            c.drawLine(cx - r * .42f, cy - r * .24f, cx + r * .42f, cy - r * .24f, p)
-            c.drawLine(cx - r * .42f, cy + r * .20f, cx + r * .42f, cy + r * .20f, p)
-            c.drawLine(cx - r * .42f, cy + r * .62f, cx + r * .25f, cy + r * .62f, p)
-            p.style = Paint.Style.FILL
-        }
-
-        private fun drawCatIcon(c: Canvas, cx: Float, cy: Float) {
-            val r = dp(8f)
-            val face = Path().apply {
-                moveTo(cx - r, cy - r * .18f)
-                lineTo(cx - r, cy - r)
-                lineTo(cx - r * .24f, cy - r * .58f)
-                quadTo(cx, cy - r * .72f, cx + r * .24f, cy - r * .58f)
-                lineTo(cx + r, cy - r)
-                lineTo(cx + r, cy - r * .18f)
-                cubicTo(cx + r, cy + r * .58f, cx + r * .42f, cy + r, cx, cy + r)
-                cubicTo(cx - r * .42f, cy + r, cx - r, cy + r * .58f, cx - r, cy - r * .18f)
-                close()
-            }
-            p.shader = null
-            p.style = Paint.Style.STROKE
-            p.strokeWidth = dp(1.5f)
-            p.strokeJoin = Paint.Join.ROUND
-            p.strokeCap = Paint.Cap.ROUND
-            p.color = ink
-            c.drawPath(face, p)
-            p.style = Paint.Style.FILL
-            c.drawCircle(cx - r * .34f, cy + r * .12f, dp(1f), p)
-            c.drawCircle(cx + r * .34f, cy + r * .12f, dp(1f), p)
-            val nose = Path().apply {
-                moveTo(cx - dp(1.1f), cy + r * .42f)
-                lineTo(cx + dp(1.1f), cy + r * .42f)
-                lineTo(cx, cy + r * .62f)
-                close()
-            }
-            c.drawPath(nose, p)
-            p.style = Paint.Style.STROKE
-            p.strokeWidth = dp(.9f)
-            c.drawLine(cx, cy + r * .62f, cx, cy + r * .78f, p)
-            c.drawLine(cx - r * .18f, cy + r * .70f, cx - r * .46f, cy + r * .58f, p)
-            c.drawLine(cx + r * .18f, cy + r * .70f, cx + r * .46f, cy + r * .58f, p)
-            p.style = Paint.Style.FILL
-        }
-
-        private fun drawGlobeIcon(c: Canvas, cx: Float, cy: Float) {
-            val r = dp(8f)
-            p.shader = null
-            p.style = Paint.Style.STROKE
-            p.strokeWidth = dp(1.35f)
-            p.color = ink
-            c.drawCircle(cx, cy, r, p)
-            c.drawOval(RectF(cx - r * .42f, cy - r, cx + r * .42f, cy + r), p)
-            c.drawLine(cx - r, cy, cx + r, cy, p)
-            c.drawArc(RectF(cx - r, cy - r * .48f, cx + r, cy + r * .48f), 0f, 180f, false, p)
-            c.drawArc(RectF(cx - r, cy - r * .48f, cx + r, cy + r * .48f), 180f, 180f, false, p)
-            p.style = Paint.Style.FILL
-        }
-
-        private fun drawMicrophoneIcon(c: Canvas, cx: Float, cy: Float) {
-            p.shader = null
-            p.style = Paint.Style.STROKE
-            p.strokeWidth = dp(1.7f)
-            p.strokeCap = Paint.Cap.ROUND
-            p.strokeJoin = Paint.Join.ROUND
-            p.color = ink
-            val capsule = RectF(cx - dp(3.2f), cy - dp(9f), cx + dp(3.2f), cy + dp(3f))
-            c.drawRoundRect(capsule, dp(4f), dp(4f), p)
-            val arc = RectF(cx - dp(7f), cy - dp(5f), cx + dp(7f), cy + dp(8f))
-            c.drawArc(arc, 0f, 180f, false, p)
-            c.drawLine(cx, cy + dp(8f), cx, cy + dp(11f), p)
-            c.drawLine(cx - dp(4f), cy + dp(11f), cx + dp(4f), cy + dp(11f), p)
-            p.style = Paint.Style.FILL
         }
 
         private fun drawPunctuationPicker(c: Canvas, w: Float) {
-            val side = dp(7f)
-            val gap = dp(3f)
-            val hh = dp(38f)
-            val y = dp(174f)
+            val side = dp(7f); val gap = dp(3f); val hh = dp(38f); val y = dp(174f)
             val kw = (w - side * 2 - gap * (punctuationOptions.size - 1)) / punctuationOptions.size
-            val panelRect = RectF(side - dp(3f), y - dp(4f), w - side + dp(3f), y + hh + dp(4f))
-            p.color = Color.argb(238, 1, 12, 34)
-            c.drawRoundRect(panelRect, dp(10f), dp(10f), p)
-            outline(c, panelRect)
-            punctuationOptions.forEachIndexed { index, symbol ->
-                key(c, side + index * (kw + gap), y, kw, hh, symbol, false, 18f)
+            punctuationOptions.forEachIndexed { i, symbol ->
+                val x = side + i * (kw + gap)
+                simpleKey(c, RectF(x, y, x + kw, y + hh), symbol, 17f)
             }
         }
 
         private fun drawEmojiPanel(c: Canvas, w: Float) {
-            drawText(c, "ЭМОДЗИ", w * .5f, dp(52f), 10f, silver)
-            val cols = 6
-            val cellW = w / cols
+            drawText(c, "Эмодзи", w * .5f, dp(48f), 13f)
+            val cellW = w / 6f
             emoji.forEachIndexed { i, face ->
-                val row = i / cols
-                val col = i % cols
-                val r = RectF(col * cellW + dp(3f), dp(66f) + row * dp(51f),
-                    (col + 1) * cellW - dp(3f), dp(111f) + row * dp(51f))
-                p.color = Color.argb(185, 5, 29, 68)
-                c.drawRoundRect(r, dp(9f), dp(9f), p)
-                drawText(c, face, r.centerX(), r.centerY(), 25f)
+                val row = i / 6; val col = i % 6
+                val x = col * cellW
+                val y = dp(66f) + row * dp(51f)
+                simpleKey(c, RectF(x + dp(3f), y, x + cellW - dp(3f), y + dp(45f)), face, 24f)
             }
         }
 
@@ -678,60 +598,39 @@ class ManaImeService : InputMethodService() {
             val pageSize = 12
             val pageCount = maxOf(1, (files.size + pageSize - 1) / pageSize)
             stickerPage = stickerPage.coerceIn(0, pageCount - 1)
-            drawText(c, "СТИКЕРЫ MANA", w * .5f, dp(51f), 10f, silver)
-            drawText(c, if (files.isEmpty()) "Нет добавленных изображений" else
-                files.size.toString() + " стикеров • " + (stickerPage + 1) + "/" + pageCount, w * .5f, dp(68f), 8f, silver)
-            if (files.isEmpty()) {
-                drawText(c, "Открой приложение Mana Voice", w * .5f, dp(130f), 11f, ink)
-                drawText(c, "и добавь ZIP-пак с PNG / JPG / WebP", w * .5f, dp(151f), 9f, silver)
-                return
-            }
-            val cols = 4
-            val cellW = w / cols
-            val visible = files.drop(stickerPage * pageSize).take(pageSize)
-            visible.forEachIndexed { i, file ->
-                val col = i % cols
-                val row = i / cols
-                val r = RectF(col * cellW + dp(3f), dp(79f) + row * dp(55f),
-                    (col + 1) * cellW - dp(3f), dp(130f) + row * dp(55f))
-                p.color = Color.argb(190, 5, 28, 65)
-                c.drawRoundRect(r, dp(8f), dp(8f), p)
-                outline(c, r)
-                val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
-                val bitmap = BitmapFactory.decodeFile(file.absolutePath, opts)
+            drawText(c, if (files.isEmpty()) "Добавь стикеры в приложении" else "Стикеры  ${stickerPage + 1}/$pageCount", w * .5f, dp(49f), 12f)
+            if (files.isEmpty()) return
+            val cellW = w / 4f
+            files.drop(stickerPage * pageSize).take(pageSize).forEachIndexed { i, file ->
+                val col = i % 4; val row = i / 4
+                val x = col * cellW; val y = dp(70f) + row * dp(56f)
+                val rect = RectF(x + dp(3f), y, x + cellW - dp(3f), y + dp(52f))
+                simpleKey(c, rect, "", 12f)
+                val bitmap = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = 4 })
                 if (bitmap != null) {
-                    c.drawBitmap(bitmap, null, RectF(r.left + dp(3f), r.top + dp(3f), r.right - dp(3f), r.bottom - dp(3f)), p)
+                    c.drawBitmap(bitmap, null, RectF(rect.left + dp(3f), rect.top + dp(3f),
+                        rect.right - dp(3f), rect.bottom - dp(3f)), p)
                     bitmap.recycle()
                 }
             }
-            drawText(c, "Проведи влево или вправо для других страниц", w * .5f, dp(254f), 8f, silver)
         }
 
         private fun drawTranslatorPanel(c: Canvas, w: Float) {
-            drawText(c, "MANA TRANSLATOR", w * .5f, dp(58f), 12f, Color.rgb(90, 205, 255))
-            drawText(c, "Перевод между русским, английским и японским", w * .5f, dp(78f), 8f, silver)
+            drawText(c, "Перевод", w * .5f, dp(48f), 14f)
             val targets = listOf(TranslateLanguage.RUSSIAN to "РУС", TranslateLanguage.ENGLISH to "ENG", TranslateLanguage.JAPANESE to "日本語")
-            val gap = dp(6f)
-            val side = dp(12f)
+            val gap = dp(6f); val side = dp(12f)
             val cellW = (w - side * 2 - gap * 2) / 3f
             targets.forEachIndexed { i, pair ->
-                val r = RectF(side + i * (cellW + gap), dp(91f), side + i * (cellW + gap) + cellW, dp(126f))
-                p.color = if (translatorTarget == pair.first) Color.rgb(8, 77, 145) else Color.rgb(5, 25, 58)
-                c.drawRoundRect(r, dp(8f), dp(8f), p)
-                outline(c, r)
-                drawText(c, pair.second, r.centerX(), r.centerY(), 13f,
-                    if (translatorTarget == pair.first) Color.WHITE else silver)
+                val x = side + i * (cellW + gap)
+                simpleKey(c, RectF(x, dp(91f), x + cellW, dp(126f)), pair.second, 13f, translatorTarget == pair.first)
             }
-            val preview = if (selectedSourceText.isBlank()) "Сначала выдели фразу в поле ввода" else selectedSourceText
-            drawText(c, preview.take(58), w * .5f, dp(151f), 9f, ink)
-            drawText(c, translationStatus.take(64), w * .5f, dp(174f), 8f, silver)
-            val translate = RectF(w * .12f, dp(191f), w * .48f, dp(229f))
-            val insert = RectF(w * .52f, dp(191f), w * .88f, dp(229f))
-            p.color = Color.rgb(5, 55, 112); c.drawRoundRect(translate, dp(8f), dp(8f), p); outline(c, translate)
-            p.color = Color.rgb(5, 55, 112); c.drawRoundRect(insert, dp(8f), dp(8f), p); outline(c, insert)
-            drawText(c, if (translating) "..." else "Перевести", translate.centerX(), translate.centerY(), 11f)
-            drawText(c, "Вставить", insert.centerX(), insert.centerY(), 11f)
-            if (translatedText.isNotBlank()) drawText(c, translatedText.take(70), w * .5f, dp(247f), 8f, Color.rgb(105, 218, 255))
+            drawText(c, selectedSourceText.ifBlank { "Выдели или введи текст" }.take(54), w * .5f, dp(143f), 9f)
+            drawText(c, translationStatus.take(60), w * .5f, dp(165f), 8f)
+            val translate = RectF(w * .12f, dp(190f), w * .48f, dp(230f))
+            val insert = RectF(w * .52f, dp(190f), w * .88f, dp(230f))
+            simpleKey(c, translate, if (translating) "..." else "Перевести", 11f, true)
+            simpleKey(c, insert, "Вставить", 11f, true)
+            if (translatedText.isNotBlank()) drawText(c, translatedText.take(70), w * .5f, dp(248f), 8f)
         }
 
         private fun runTranslation() {
@@ -823,7 +722,7 @@ class ManaImeService : InputMethodService() {
                 val kw = (width - side * 2 - gap * (punctuationOptions.size - 1)) / punctuationOptions.size
                 if (logicalY in dp(170f)..dp(218f) && event.x >= side && event.x <= width - side) {
                     val index = floor((event.x - side) / (kw + gap)).toInt().coerceIn(0, punctuationOptions.lastIndex)
-                    currentInputConnection?.commitText(punctuationOptions[index], 1)
+                    currentInputConnection?.let { commitBoundary(it, punctuationOptions[index]) }
                 }
                 punctuationPicker = false
                 invalidate()
@@ -873,37 +772,50 @@ class ManaImeService : InputMethodService() {
 
             // Swipe across the spacebar to change language; no duplicate globe key.
             val startY = downY / currentScale()
+            val spaceLeft = if (themeId == 2) .325f else .313f
+            val spaceRight = if (themeId == 2) .875f else .780f
             if (startY in dp(219f)..dp(258f) &&
-                downX in (w * .313f)..(w * .780f) &&
+                downX in (w * spaceLeft)..(w * spaceRight) &&
                 kotlin.math.abs(x - downX) > dp(34f)) {
-                english = !english
-                shifted = false
-                invalidate()
+                // A left swipe advances RU → EN → JA; a right swipe goes back.
+                cycleLanguage(if (x < downX) 1 else -1)
                 return true
             }
 
             if (y <= dp(42f)) {
-                when {
-                    x in (w * .012f)..(w * .075f) -> pasteClipboard(input)
-                    x in (w * .084f)..(w * .147f) -> (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
-                    x in (w * .156f)..(w * .219f) -> { panelMode = if (panelMode == 2) 0 else 2; invalidate() }
-                    x in (w * .228f)..(w * .291f) -> {
-                        if (panelMode != 3) {
-                            val selected = input.getSelectedText(0)?.toString().orEmpty()
-                            sourceWasSelected = selected.isNotBlank()
-                            selectedSourceText = if (sourceWasSelected) selected
-                                else input.getTextBeforeCursor(300, 0)?.toString().orEmpty().takeLast(300)
-                            translatedText = ""
-                            translationStatus = if (selectedSourceText.isBlank()) "Введи текст, затем нажми Переводчик" else "Выбери язык и нажми Перевести"
+                if (themeId == 2) {
+                    when {
+                        x in (w * .012f)..(w * .075f) -> pasteClipboard(input)
+                        x in (w * .205f)..(w * .275f) -> cycleLanguage()
+                        x in (w * .286f)..(w * .356f) -> { panelMode = if (panelMode == 2) 0 else 2; invalidate() }
+                        x in (w * .367f)..(w * .437f) -> {
+                            if (panelMode != 3) {
+                                val selected = input.getSelectedText(0)?.toString().orEmpty()
+                                sourceWasSelected = selected.isNotBlank()
+                                selectedSourceText = if (sourceWasSelected) selected else input.getTextBeforeCursor(300, 0)?.toString().orEmpty().takeLast(300)
+                                translatedText = ""
+                                translationStatus = if (selectedSourceText.isBlank()) "Введи текст, затем нажми Переводчик" else "Выбери язык и нажми Перевести"
+                            }
+                            panelMode = if (panelMode == 3) 0 else 3
+                            invalidate()
                         }
-                        panelMode = if (panelMode == 3) 0 else 3
-                        invalidate()
+                        x in (w * .448f)..(w * .518f) -> { panelMode = if (panelMode == 1) 0 else 1; invalidate() }
+                        x in (w * .755f)..(w * .866f) -> { panelMode = if (panelMode == 2) 0 else 2; invalidate() }
+                        x in (w * .875f)..(w * .937f) -> cycleLanguage()
+                        x in (w * .945f)..(w * .99f) -> try {
+                            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        } catch (_: Exception) { }
                     }
-                    x in (w * .300f)..(w * .363f) -> { panelMode = if (panelMode == 1) 0 else 1; invalidate() }
-                    x in (w * .372f)..(w * .435f) -> { english = !english; shifted = false; invalidate() }
-                    x in (w * .925f)..(w * .988f) -> try {
-                        startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    } catch (_: Exception) { }
+                } else {
+                    when {
+                        x in (w * .375f)..(w * .505f) -> pasteClipboard(input)
+                        x in (w * .515f)..(w * .675f) -> toggleAutoReplace()
+                        x in (w * .685f)..(w * .745f) -> { panelMode = if (panelMode == 1) 0 else 1; invalidate() }
+                        x in (w * .755f)..(w * .815f) -> { panelMode = if (panelMode == 2) 0 else 2; invalidate() }
+                        x in (w * .825f)..(w * .9f) -> try {
+                            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        } catch (_: Exception) { }
+                    }
                 }
                 return true
             }
@@ -963,7 +875,7 @@ class ManaImeService : InputMethodService() {
                 input.commitText(chars[index], 1)
                 return true
             }
-            val rows = if (symbols) symbolRows() else if (english) rowsEn else rowsRu
+            val rows = currentRows()
             when {
                 y in dp(90f)..dp(125f) -> commitFromRow(input, x, rows[0], 0)
                 y in dp(133f)..dp(168f) -> commitFromRow(input, x, rows[1], 1)
@@ -976,7 +888,7 @@ class ManaImeService : InputMethodService() {
                     val leftControlEnd = side + unit * controlWeight
                     val rightControlStart = w - side - unit * controlWeight
                     when {
-                        x < leftControlEnd -> { shifted = !shifted; invalidate() }
+                        x < leftControlEnd -> { handleShiftTap(); invalidate() }
                         x >= rightControlStart -> input.deleteSurroundingText(1, 0)
                         else -> {
                             val index = floor((x - leftControlEnd - gap) / (unit + gap))
@@ -998,9 +910,24 @@ class ManaImeService : InputMethodService() {
             commitChar(input, chars[index])
         }
 
+        /**
+         * Gboard-style shift: one tap capitalizes the next character; two quick
+         * taps lock uppercase until shift is tapped again.
+         */
+        private fun handleShiftTap() {
+            shiftState.tap(android.os.SystemClock.uptimeMillis())
+        }
+
         private fun commitChar(input: InputConnection, ch: Char) {
-            input.commitText(if (shifted) ch.uppercaseChar().toString() else ch.toString(), 1)
-            if (shifted) { shifted = false; invalidate() }
+            val output = shiftState.transform(ch)
+            if (output in setOf(',', '.', ';', ':', '!', '?', '…')) {
+                commitBoundary(input, output.toString())
+            } else {
+                input.commitText(output, 1)
+            }
+            val wasOneShot = shifted && !capsLocked
+            shiftState.consumeCharacter()
+            if (wasOneShot) invalidate()
         }
 
         private fun deletePreviousWord() {
@@ -1018,23 +945,40 @@ class ManaImeService : InputMethodService() {
         }
 
         private fun handleBottomBar(input: InputConnection, x: Float, w: Float) {
+            if (themeId == 2) {
+                when {
+                    x in (w * .010f)..(w * .130f) -> {
+                        if (!symbols) { symbols = true; symbolPage = 0 }
+                        else if (symbolPage < 2) symbolPage++ else { symbols = false; symbolPage = 0 }
+                        invalidate()
+                    }
+                    x in (w * .140f)..(w * .225f) -> { panelMode = if (panelMode == 1) 0 else 1; invalidate() }
+                    x in (w * .235f)..(w * .315f) -> { panelMode = if (panelMode == 2) 0 else 2; invalidate() }
+                    x in (w * .325f)..(w * .875f) -> commitSpace(input)
+                    x in (w * .885f)..(w * .992f) -> {
+                        val opts = currentInputEditorInfo?.imeOptions ?: 0
+                        val action = opts and EditorInfo.IME_MASK_ACTION
+                        if (action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED)
+                            input.performEditorAction(action) else input.commitText("\n", 1)
+                    }
+                }
+                return
+            }
             when {
                 x in (w * .010f)..(w * .130f) -> {
                     if (!symbols) { symbols = true; symbolPage = 0 }
-                    else if (symbolPage < 2) symbolPage++
-                    else { symbols = false; symbolPage = 0 }
+                    else if (symbolPage < 2) symbolPage++ else { symbols = false; symbolPage = 0 }
                     invalidate()
                 }
-                x in (w * .140f)..(w * .216f) -> input.commitText(".", 1)
+                x in (w * .140f)..(w * .216f) -> commitBoundary(input, ",")
                 x in (w * .229f)..(w * .303f) -> { panelMode = if (panelMode == 1) 0 else 1; invalidate() }
-                x in (w * .313f)..(w * .780f) -> input.commitText(" ", 1)
-                x in (w * .790f)..(w * .868f) -> startVoiceRecognition(english)
+                x in (w * .313f)..(w * .780f) -> commitSpace(input)
+                x in (w * .790f)..(w * .868f) -> startVoiceRecognition(speechLanguageTag())
                 x in (w * .880f)..(w * .992f) -> {
                     val opts = currentInputEditorInfo?.imeOptions ?: 0
                     val action = opts and EditorInfo.IME_MASK_ACTION
                     if (action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED)
-                        input.performEditorAction(action)
-                    else input.commitText("\n", 1)
+                        input.performEditorAction(action) else input.commitText("\n", 1)
                 }
             }
         }

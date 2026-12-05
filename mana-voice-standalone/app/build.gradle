@@ -11,8 +11,8 @@ android {
         applicationId 'com.mana.voice'
         minSdk 26
         targetSdk 35
-        versionCode 1
-        versionName '1.0.0'
+        versionCode 3
+        versionName '1.2.0'
     }
 
     sourceSets {
@@ -33,4 +33,56 @@ dependencies {
     implementation 'androidx.core:core-ktx:1.15.0'
     implementation 'com.google.mlkit:translate:17.0.3'
     implementation 'com.google.mlkit:language-id:17.0.6'
+    testImplementation 'junit:junit:4.13.2'
+}
+
+
+// Theme art is stored as compact base64 source parts in the repository.
+// Decode it before Android resource processing so local and CI builds use
+// the exact same original artwork.
+def manaArtPartsDir = rootProject.file("../tools/mana_voice_assets")
+def manaArtResDir = rootProject.file("../mana-voice/app/src/main/res/drawable-nodpi")
+def manaArtChecksums = [
+    "mana_voice_wallpaper.webp": "a8f09705c759911283e17555cea03c913a2203e006762430c34602305115e9de",
+    "mana_infinity_wallpaper.webp": "dec966e2106bed6f15f21d5be0f7f6f2e6d07c7378610b7f01fba3a4927b3310",
+]
+def manaArtFiles = manaArtChecksums.keySet().toList()
+
+tasks.register("decodeManaKeyboardArt") {
+    inputs.dir(manaArtPartsDir)
+    outputs.files(manaArtFiles.collect { new File(manaArtResDir, it) })
+    doLast {
+        manaArtResDir.mkdirs()
+        manaArtFiles.each { assetName ->
+            def prefix = assetName + ".b64."
+            def parts = manaArtPartsDir.listFiles()
+                ?.findAll { it.isFile() && it.name.startsWith(prefix) }
+                ?.sort { a, b -> a.name <=> b.name } ?: []
+            if (parts.isEmpty()) {
+                throw new GradleException("Missing MANA keyboard art source parts for " + assetName)
+            }
+            def encoded = parts.collect { it.getText("UTF-8").trim() }.join("")
+            byte[] bytes
+            try {
+                bytes = java.util.Base64.getDecoder().decode(encoded)
+            } catch (Exception ex) {
+                throw new GradleException("Invalid base64 MANA art: " + assetName, ex)
+            }
+            if (bytes.length < 1024 ||
+                new String(bytes, 0, 4, "US-ASCII") != "RIFF" ||
+                new String(bytes, 8, 4, "US-ASCII") != "WEBP") {
+                throw new GradleException("Decoded MANA art is not a valid WebP: " + assetName)
+            }
+            def digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+                .collect { String.format("%02x", it) }.join()
+            if (digest != manaArtChecksums[assetName]) {
+                throw new GradleException("MANA art checksum mismatch for " + assetName + ": " + digest)
+            }
+            new File(manaArtResDir, assetName).bytes = bytes
+        }
+    }
+}
+
+tasks.named("preBuild").configure {
+    dependsOn("decodeManaKeyboardArt")
 }

@@ -2,12 +2,16 @@ name: MANA Voice standalone keyboard APK
 
 on:
   push:
-    branches: [chatgpt/mana-voice-standalone-app]
+    branches: [chatgpt/mana-voice-standalone-app, chatgpt/mana-voice-rebuild-from-scratch]
     paths:
       - 'mana-voice/**'
       - 'mana-voice-standalone/**'
       - '.github/workflows/mana-voice-standalone.yml'
   workflow_dispatch:
+
+concurrency:
+  group: mana-voice-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -29,8 +33,22 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.14.3'
-      - name: Build standalone MANA Voice APK
-        run: gradle --no-daemon --stacktrace --console=plain -p mana-voice-standalone :app:assembleDebug
+      - name: Build standalone MANA Voice APK (retry transient repository throttling)
+        shell: bash
+        run: |
+          set +e
+          for attempt in 1 2 3 4; do
+            echo "Gradle build attempt $attempt/4"
+            gradle --no-daemon --stacktrace --console=plain -p mana-voice-standalone :app:testDebugUnitTest :app:assembleDebug
+            status=$?
+            if [ "$status" -eq 0 ]; then exit 0; fi
+            if [ "$attempt" -lt 4 ]; then
+              wait_seconds=$((attempt * 20))
+              echo "Build failed with exit $status; retrying after ${wait_seconds}s"
+              sleep "$wait_seconds"
+            fi
+          done
+          exit "$status"
       - name: Verify standalone package and keyboard service
         run: |
           APK="mana-voice-standalone/app/build/outputs/apk/debug/app-debug.apk"
@@ -39,6 +57,23 @@ jobs:
           "$AAPT" dump badging "$APK" | head -n 1 | grep -F "package: name='com.mana.voice'"
           "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -F 'com.mana.voice.ManaImeService'
           "$AAPT" dump badging "$APK" | grep -F "launchable-activity: name='com.mana.voice.MainActivity'"
+          "$AAPT" dump resources "$APK" | grep -F "mana_voice_wallpaper"
+          "$AAPT" dump resources "$APK" | grep -F "mana_infinity_wallpaper"
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          resources = Path("mana-voice/app/src/main/res/drawable-nodpi")
+          expected = {
+              "mana_voice_wallpaper.webp": "a8f09705c759911283e17555cea03c913a2203e006762430c34602305115e9de",
+              "mana_infinity_wallpaper.webp": "dec966e2106bed6f15f21d5be0f7f6f2e6d07c7378610b7f01fba3a4927b3310"
+          }
+          for name, digest in expected.items():
+              data = (resources / name).read_bytes()
+              assert data[:4] == b"RIFF" and data[8:12] == b"WEBP", f"Not WebP: {name}"
+              actual = hashlib.sha256(data).hexdigest()
+              assert actual == digest, f"Artwork mismatch: {name}, sha256={actual}"
+              print(f"Verified {name}: {len(data)} bytes, SHA-256 {actual}")
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: MANA-Voice-Standalone-Keyboard
