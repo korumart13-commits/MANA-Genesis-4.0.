@@ -309,8 +309,8 @@ class ManaImeService : InputMethodService() {
         private fun drawToolbar(c: Canvas, w: Float) {
             // Keep each control aligned with its existing touch target.
             val buttons = if (themeId == 2) listOf(
-                Triple(.012f, .075f, "▦"),
-                Triple(.084f, .147f, "🌐"),
+                Triple(.012f, .075f, "▤"),
+                Triple(.084f, .147f, if (english) "EN" else "RU"),
                 Triple(.156f, .219f, "🐱"),
                 Triple(.228f, .291f, "文"),
                 Triple(.300f, .363f, "☺"),
@@ -322,7 +322,7 @@ class ManaImeService : InputMethodService() {
                 Triple(.156f, .219f, "Стик."),
                 Triple(.228f, .291f, "文"),
                 Triple(.300f, .363f, "☺"),
-                Triple(.372f, .435f, if (english) "EN" else "RU"),
+                Triple(.372f, .435f, "⇧"),
                 Triple(.925f, .988f, "⚙")
             )
             buttons.forEachIndexed { i, item ->
@@ -618,7 +618,7 @@ class ManaImeService : InputMethodService() {
             if (y <= dp(42f)) {
                 when {
                     x in (w * .012f)..(w * .075f) -> pasteClipboard(input)
-                    x in (w * .084f)..(w * .147f) -> (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
+                    x in (w * .084f)..(w * .147f) -> { english = !english; shifted = false; invalidate() }
                     x in (w * .156f)..(w * .219f) -> { panelMode = if (panelMode == 2) 0 else 2; invalidate() }
                     x in (w * .228f)..(w * .291f) -> {
                         if (panelMode != 3) {
@@ -635,7 +635,7 @@ class ManaImeService : InputMethodService() {
                     x in (w * .300f)..(w * .363f) -> { panelMode = if (panelMode == 1) 0 else 1; invalidate() }
                     x in (w * .372f)..(w * .435f) -> {
                         if (themeId == 2) startVoiceRecognition(english)
-                        else { english = !english; shifted = false; invalidate() }
+                        else { shifted = !shifted; invalidate() }
                     }
                     x in (w * .925f)..(w * .988f) -> try {
                         startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
