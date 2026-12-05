@@ -36,6 +36,7 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.11.00"))
     implementation(project(":core"))
     implementation(project(":brain"))
+    implementation(project(":mana-voice"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")
