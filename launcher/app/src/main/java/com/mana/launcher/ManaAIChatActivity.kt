@@ -30,6 +30,9 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlin.coroutines.coroutineContext
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
@@ -63,6 +66,8 @@ class ManaAIChatActivity : Activity() {
     @Volatile private var localRuntime: LocalModelRuntime? = null
     private var bound = false
     private val requestInFlight = AtomicBoolean(false)
+    private val cancelRequested = AtomicBoolean(false)
+    private val activeChatJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
     private var pendingAttachmentText: String? = null
     private var pendingAttachmentName: String? = null
 
@@ -176,7 +181,7 @@ class ManaAIChatActivity : Activity() {
             setTextColor(backgroundColor)
             textSize = 13f
             background = rounded(accentColor, dp(18))
-            setOnClickListener { sendMessage() }
+            setOnClickListener { if (requestInFlight.get()) cancelChatRequest() else sendMessage() }
         }
         val sendParams = LinearLayout.LayoutParams(-2, dp(48))
         sendParams.marginStart = dp(8)
@@ -252,26 +257,43 @@ class ManaAIChatActivity : Activity() {
             append(text)
         }
         if (!requestInFlight.compareAndSet(false, true)) return
+        cancelRequested.set(false)
         addMessage(true, if (text.isBlank()) "Проанализируй вложенный файл." else text)
         composer.setText("")
         pendingAttachmentText = null
         pendingAttachmentName = null
         val thinking = addMessage(false, "MANA анализирует задачу…")
-        sendButton.isEnabled = false
+        val thinkingText = (thinking as FrameLayout).getChildAt(0) as TextView
+        sendButton.text = "Отмена"
+        sendButton.isEnabled = true
         Thread {
             try {
                 val binder = checkNotNull(engineBinder) { "MANA Engine не подключён." }
                 val response = runBlocking {
-                    binder.think(
-                        text = prompt,
-                        allowCloud = false,
-                        sensitive = isSensitivePrompt(prompt),
-                        preferredCloudProvider = null,
-                        includePersonalMemory = true,
-                        memoryQuery = prompt,
-                        executeActions = true,
-                        principal = "owner"
-                    )
+                    val chatJob = coroutineContext[Job]
+                    activeChatJob.set(chatJob)
+                    if (cancelRequested.get()) chatJob?.cancel(CancellationException("MANA chat request cancelled"))
+                    try {
+                        binder.think(
+                            text = prompt,
+                            allowCloud = false,
+                            sensitive = isSensitivePrompt(prompt),
+                            preferredCloudProvider = null,
+                            includePersonalMemory = true,
+                            memoryQuery = prompt,
+                            executeActions = true,
+                            principal = "owner",
+                            onChunk = { chunk ->
+                                if (chunk.isNotEmpty()) runOnUiThread {
+                                    if (thinkingText.text == "MANA анализирует задачу…") thinkingText.text = ""
+                                    thinkingText.append(chunk)
+                                    scrollView.fullScroll(View.FOCUS_DOWN)
+                                }
+                            }
+                        )
+                    } finally {
+                        activeChatJob.compareAndSet(chatJob, null)
+                    }
                 }
                 runOnUiThread {
                     messageColumn.removeView(thinking)
@@ -292,16 +314,30 @@ class ManaAIChatActivity : Activity() {
             } catch (error: Exception) {
                 runOnUiThread {
                     messageColumn.removeView(thinking)
-                    addMessage(false, "Не удалось выполнить запрос: ${error.message}")
+                    if (error is CancellationException || cancelRequested.get()) {
+                        addMessage(false, "Запрос отменён.")
+                    } else {
+                        addMessage(false, "Не удалось выполнить запрос: ${error.message}")
+                    }
                 }
             } finally {
                 requestInFlight.set(false)
+                cancelRequested.set(false)
+                activeChatJob.set(null)
                 runOnUiThread {
+                    sendButton.text = "Отправить"
                     sendButton.isEnabled = true
                     composer.requestFocus()
                 }
             }
         }.start()
+    }
+
+    private fun cancelChatRequest() {
+        cancelRequested.set(true)
+        activeChatJob.get()?.cancel(CancellationException("MANA chat request cancelled"))
+        sendButton.isEnabled = false
+        statusText.text = "Останавливаю генерацию…"
     }
 
     private fun isSensitivePrompt(text: String): Boolean {
