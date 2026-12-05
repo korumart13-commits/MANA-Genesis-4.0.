@@ -290,91 +290,62 @@ class ManaImeService : InputMethodService() {
             val header = RectF(dp(2f), dp(2f), w - dp(2f), dp(41f))
             p.shader = LinearGradient(
                 0f, header.top, 0f, header.bottom,
-                Color.argb(236, 1, 14, 38), Color.argb(220, 0, 5, 20),
+                Color.argb(226, 0, 7, 23), Color.argb(210, 0, 3, 14),
                 Shader.TileMode.CLAMP
             )
             c.drawRoundRect(header, dp(10f), dp(10f), p)
             p.shader = null
             p.style = Paint.Style.STROKE
-            p.strokeWidth = dp(1.3f)
-            p.color = Color.argb(235, 0, 140, 255)
+            p.strokeWidth = dp(1.1f)
+            p.color = Color.argb(185, 0, 132, 255)
             c.drawRoundRect(header, dp(10f), dp(10f), p)
             p.style = Paint.Style.FILL
 
-            // Brand block on the left, matching the supplied MANA Voice reference.
-            drawManaMark(c, w * .075f, dp(20f), dp(10f))
-            drawText(c, "MANA Voice", w * .245f, dp(15f), 16f, ink)
-            drawText(c, "AI  •  Infinity  •  Your Assistant", w * .245f, dp(29f), 6.8f, silver)
-
-            fun toolbarButton(r: RectF, selected: Boolean = false) {
+            fun button(left: Float, right: Float, selected: Boolean = false): RectF {
+                val r = RectF(w * left, dp(5f), w * right, dp(37f))
                 p.shader = LinearGradient(
                     r.left, r.top, r.right, r.bottom,
-                    Color.argb(if (selected) 150 else 112, 5, 34, 79),
-                    Color.argb(118, 0, 7, 24),
-                    Shader.TileMode.CLAMP
+                    Color.argb(if (selected) 128 else 88, 8, 42, 91),
+                    Color.argb(78, 0, 5, 20), Shader.TileMode.CLAMP
                 )
                 c.drawRoundRect(r, dp(9f), dp(9f), p)
                 p.shader = null
                 p.style = Paint.Style.STROKE
-                p.strokeWidth = dp(1.2f)
-                p.color = if (selected) Color.rgb(0, 195, 255) else Color.rgb(48, 151, 238)
+                p.strokeWidth = dp(1.05f)
+                p.color = if (selected) Color.rgb(0, 195, 255) else Color.rgb(38, 133, 220)
                 c.drawRoundRect(r, dp(9f), dp(9f), p)
                 p.style = Paint.Style.FILL
+                return r
             }
 
-            val clipboard = RectF(w * .382f, dp(5f), w * .502f, dp(36f))
-            toolbarButton(clipboard)
-            drawClipboardIcon(c, clipboard.left + clipboard.width() * .23f, clipboard.centerY())
-            drawText(c, "Буфер", clipboard.left + clipboard.width() * .69f, dp(16f), 9.5f, ink)
-            drawText(c, "обмена", clipboard.left + clipboard.width() * .69f, dp(27f), 9.5f, ink)
+            // Compact MANA toolbar: clipboard, keyboard switch, stickers, translator,
+            // emoji and language controls. No generic Android suggestion strip.
+            val clipboard = button(.012f, .075f)
+            drawClipboardIcon(c, clipboard.centerX(), clipboard.centerY())
 
-            val autocorrect = RectF(w * .514f, dp(5f), w * .652f, dp(36f))
-            toolbarButton(autocorrect)
-            drawText(c, "Aa", autocorrect.left + autocorrect.width() * .23f, autocorrect.centerY(), 17f, ink)
-            drawText(c, "Автозамена", autocorrect.left + autocorrect.width() * .68f, dp(16f), 7.8f, ink)
-            drawText(c, "Вкл.", autocorrect.left + autocorrect.width() * .68f, dp(27f), 8.5f, silver)
+            val keyboardButton = button(.084f, .147f)
+            drawText(c, "▦", keyboardButton.centerX(), keyboardButton.centerY(), 22f, ink)
 
-            val emojiButton = RectF(w * .664f, dp(6f), w * .721f, dp(35f))
-            toolbarButton(emojiButton, panelMode == 1)
-            drawText(c, "☺", emojiButton.centerX(), emojiButton.centerY(), 22f, ink)
-
-            val stickerButton = RectF(w * .733f, dp(6f), w * .780f, dp(35f))
-            toolbarButton(stickerButton, panelMode == 2)
+            val stickerButton = button(.156f, .219f, panelMode == 2)
             drawCatIcon(c, stickerButton.centerX(), stickerButton.centerY())
 
-            val settingsButton = RectF(w * .785f, dp(6f), w * .838f, dp(35f))
-            toolbarButton(settingsButton)
-            drawText(c, "⚙", settingsButton.centerX(), settingsButton.centerY(), 21f, ink)
+            val translateButton = button(.228f, .291f, panelMode == 3)
+            drawText(c, "文A", translateButton.centerX(), translateButton.centerY(), 14f, Color.rgb(195, 232, 255))
 
-            // The one additional control requested: language translation.
-            val translateButton = RectF(w * .846f, dp(6f), w * .904f, dp(35f))
-            toolbarButton(translateButton, panelMode == 3)
-            drawText(c, "文A", translateButton.centerX(), translateButton.centerY(), 12f, Color.rgb(195, 232, 255))
+            val emojiButton = button(.300f, .363f, panelMode == 1)
+            drawText(c, "☺", emojiButton.centerX(), emojiButton.centerY(), 22f, ink)
 
-            p.style = Paint.Style.FILL
-            p.color = neon
-            c.drawRect(w * .909f, dp(8f), w * .911f, dp(34f), p)
+            val languageButton = button(.372f, .435f)
+            drawGlobeIcon(c, languageButton.centerX(), languageButton.centerY())
+            drawText(c, if (english) "EN" else "RU", languageButton.centerX(), dp(35f), 5.5f, silver)
 
-            val avatar = RectF(w * .918f, dp(3f), w * .995f, dp(39f))
-            val avatarClip = Path().apply {
-                addRoundRect(avatar, dp(8f), dp(8f), Path.Direction.CW)
-            }
-            val avatarCrop = Rect(
-                (wallpaper.width * .31f).toInt(), 0,
-                (wallpaper.width * .79f).toInt(), (wallpaper.height * .92f).toInt()
-            )
-            c.save()
-            c.clipPath(avatarClip)
-            p.alpha = 255
-            c.drawBitmap(wallpaper, avatarCrop, avatar, p)
-            c.restore()
-            p.style = Paint.Style.STROKE
-            p.strokeWidth = dp(1.4f)
-            p.color = neon
-            c.drawRoundRect(avatar, dp(8f), dp(8f), p)
-            p.style = Paint.Style.FILL
-            drawText(c, "♡", avatar.right - dp(3f), avatar.bottom - dp(4f), 11f, neon)
-            p.alpha = 255
+            // Infinity crossed by lightning sits immediately to the left of the MANA wordmark.
+            drawManaMark(c, w * .565f, dp(21f), dp(10f))
+            drawText(c, "MANA", w * .705f, dp(21f), 17f, Color.rgb(95, 202, 255))
+            drawText(c, "VOICE  •  GENESIS 4.0", w * .705f, dp(32f), 5.8f, silver)
+
+            val settings = button(.925f, .988f)
+            drawText(c, "⚙", settings.centerX(), settings.centerY(), 21f, ink)
         }
 
         private fun outline(c: Canvas, r: RectF) {
@@ -880,13 +851,10 @@ class ManaImeService : InputMethodService() {
 
             if (y <= dp(42f)) {
                 when {
-                    x in (w * .382f)..(w * .502f) -> pasteClipboard(input)
-                    x in (w * .664f)..(w * .721f) -> { panelMode = if (panelMode == 1) 0 else 1; invalidate() }
-                    x in (w * .733f)..(w * .780f) -> { panelMode = if (panelMode == 2) 0 else 2; invalidate() }
-                    x in (w * .785f)..(w * .838f) -> try {
-                        startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    } catch (_: Exception) { }
-                    x in (w * .846f)..(w * .904f) -> {
+                    x in (w * .012f)..(w * .075f) -> pasteClipboard(input)
+                    x in (w * .084f)..(w * .147f) -> showInputMethodPicker()
+                    x in (w * .156f)..(w * .219f) -> { panelMode = if (panelMode == 2) 0 else 2; invalidate() }
+                    x in (w * .228f)..(w * .291f) -> {
                         if (panelMode != 3) {
                             val selected = input.getSelectedText(0)?.toString().orEmpty()
                             sourceWasSelected = selected.isNotBlank()
@@ -898,6 +866,11 @@ class ManaImeService : InputMethodService() {
                         panelMode = if (panelMode == 3) 0 else 3
                         invalidate()
                     }
+                    x in (w * .300f)..(w * .363f) -> { panelMode = if (panelMode == 1) 0 else 1; invalidate() }
+                    x in (w * .372f)..(w * .435f) -> { english = !english; shifted = false; invalidate() }
+                    x in (w * .925f)..(w * .988f) -> try {
+                        startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    } catch (_: Exception) { }
                 }
                 return true
             }
