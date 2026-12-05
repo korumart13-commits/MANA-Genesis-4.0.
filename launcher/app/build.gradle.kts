@@ -7,7 +7,9 @@ android {
     namespace = "com.mana.launcher"
     compileSdk = 36
     defaultConfig {
-        applicationId = "com.mana.genesis.voice"
+        // Preserve the established MANA app identity so this remains an update
+        // to the existing application, not a second app with a new package ID.
+        applicationId = "com.mana.launcher"
         minSdk = 26
         targetSdk = 35
         versionCode = 5
