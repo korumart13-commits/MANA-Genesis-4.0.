@@ -168,7 +168,9 @@ class ManaImeService : InputMethodService() {
             val logicalX = downX
             val w = width.toFloat()
             if (panelMode == 0 && logicalY in dp(175f)..dp(211f)) {
-                val side = dp(5f); val gap = dp(4f)
+                // Match drawThirdRow(): keep long-press detection on the exact
+                // visible Backspace key, including symbol-page layouts.
+                val side = dp(3f); val gap = dp(2.8f)
                 val row = if (symbols) symbolRows()[2] else (if (english) rowsEn else rowsRu)[2]
                 val controlWeight = 1.35f
                 val unit = (w - side * 2 - gap * (row.length + 1)) / (row.length + controlWeight * 2f)
@@ -181,7 +183,9 @@ class ManaImeService : InputMethodService() {
                 }
             }
             if (panelMode == 0 && !symbols && !english && logicalY in dp(90f)..dp(125f)) {
-                val chars = rowsRu[0]; val side = dp(5f); val gap = dp(4f)
+                // Match drawLetterRow(row = 0), preventing Ё long-press
+                // from triggering on a neighboring letter at some screen widths.
+                val chars = rowsRu[0]; val side = dp(3f); val gap = dp(2.8f)
                 val kw = (w - side * 2 - gap * (chars.length - 1)) / chars.length
                 if (floor((logicalX - side) / (kw + gap)).toInt() == 4) {
                     currentInputConnection?.commitText(if (shifted) "Ё" else "ё", 1)
