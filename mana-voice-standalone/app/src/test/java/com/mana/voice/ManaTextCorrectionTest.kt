@@ -28,6 +28,13 @@ class ManaTextCorrectionTest {
         assertEquals("Separate", ManaTextCorrection.correct("Seperate", true))
     }
 
+    @Test fun correctsTrailingWordBeforeSpaceOrPunctuation() {
+        assertEquals("don't", ManaTextCorrection.correctTrailingWord("please dont", true))
+        assertEquals("Пожалуйста", ManaTextCorrection.correctTrailingWord("Скажи Пожалуста", false))
+        assertNull(ManaTextCorrection.correctTrailingWord("please ", true))
+        assertNull(ManaTextCorrection.correctTrailingWord("hello", true))
+    }
+
     @Test fun leavesUnknownWordsUnchanged() {
         assertNull(ManaTextCorrection.correct("Mana", false))
         assertNull(ManaTextCorrection.correct("keyboard", true))
