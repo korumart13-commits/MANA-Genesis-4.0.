@@ -65,7 +65,13 @@ adb shell pm list instrumentation | grep -F 'com.mana.launcher.test/androidx.tes
 
 # Start with a clean log so any ANR belongs to this instrumentation attempt.
 adb logcat -c
+# Some Android 16 AOSP ATD images return a non-zero adb instrumentation process
+# status even after the runner has printed a complete successful test summary.
+# Capture that status explicitly; the test summary remains the source of truth.
+set +e
 adb shell am instrument -w -r com.mana.launcher.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$DIAG_DIR/instrumentation.log"
+instrumentation_exit=${PIPESTATUS[0]}
+set -e
 
 if ! grep -Eq 'OK ([0-9]+ tests?)' "$DIAG_DIR/instrumentation.log"; then
   echo "Instrumentation did not report a passing test suite; collecting ANR state." >&2
@@ -75,6 +81,9 @@ if ! grep -Eq 'OK ([0-9]+ tests?)' "$DIAG_DIR/instrumentation.log"; then
   adb shell ls -l /data/anr > "$DIAG_DIR/anr-directory.txt" 2>&1 || true
   adb shell cat /data/anr/anr_* > "$DIAG_DIR/anr-traces.txt" 2>&1 || true
   exit 1
+fi
+if [ "$instrumentation_exit" -ne 0 ]; then
+  echo "NOTICE: adb instrumentation returned $instrumentation_exit, but the runner reported a successful test summary."
 fi
 
 adb shell monkey -p com.mana.launcher -c android.intent.category.LAUNCHER 1
