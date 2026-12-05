@@ -32,6 +32,11 @@ internal object ManaTextCorrection {
         "dont" to "don't"
     )
 
+    fun correctTrailingWord(textBeforeCursor: String, isEnglish: Boolean): String? {
+        val word = Regex("[\\p{L}']+$").find(textBeforeCursor)?.value ?: return null
+        return correct(word, isEnglish)
+    }
+
     fun correct(word: String, isEnglish: Boolean): String? {
         if (word.isBlank()) return null
         val replacement = (if (isEnglish) english else russian)[word.lowercase()] ?: return null
