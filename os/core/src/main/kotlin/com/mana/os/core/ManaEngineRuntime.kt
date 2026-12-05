@@ -277,13 +277,13 @@ class ManaEngineRuntime(
         val service = personality ?: return
         val normalized = text.trim().take(2_000)
         val patterns = listOf(
-            Regex("""(?iu)\\b(?:запомни(?:,? что)?\\s+)?я предпочитаю\\s+(.{3,240})""") to true,
-            Regex("""(?iu)\\b(?:запомни(?:,? что)?\\s+)?мне нравится,? когда\\s+(.{3,240})""") to false,
-            Regex("""(?iu)\\b(?:запомни(?:,? что)?\\s+)?мне не нравится,? когда\\s+(.{3,240})""") to false,
-            Regex("""(?iu)\\bremember that I prefer\\s+(.{3,240})""") to true,
-            Regex("""(?iu)\\bI prefer\\s+(.{3,240})""") to true,
-            Regex("""(?iu)\\bI like it when\\s+(.{3,240})""") to false,
-            Regex("""(?iu)\\bI don't like it when\\s+(.{3,240})""") to false
+            Regex("""(?iu)\b(?:запомни(?:,? что)?\s+)?я предпочитаю\s+(.{3,240})""") to true,
+            Regex("""(?iu)\b(?:запомни(?:,? что)?\s+)?мне нравится,? когда\s+(.{3,240})""") to false,
+            Regex("""(?iu)\b(?:запомни(?:,? что)?\s+)?мне не нравится,? когда\s+(.{3,240})""") to false,
+            Regex("""(?iu)\bremember that I prefer\s+(.{3,240})""") to true,
+            Regex("""(?iu)\bI prefer\s+(.{3,240})""") to true,
+            Regex("""(?iu)\bI like it when\s+(.{3,240})""") to false,
+            Regex("""(?iu)\bI don't like it when\s+(.{3,240})""") to false
         )
         val match = patterns.firstNotNullOfOrNull { (pattern, explicit) ->
             pattern.find(normalized)?.let { it.groupValues[1].trim().trimEnd('.', '!', '?') to explicit }
