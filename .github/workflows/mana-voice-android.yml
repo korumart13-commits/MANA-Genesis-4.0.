@@ -59,7 +59,7 @@ jobs:
           APK="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
           test -n "$APK"
           AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
-          "$AAPT" dump badging "$APK" | head -n 1 | grep -F "package: name='com.mana.launcher'"
+          "$AAPT" dump badging "$APK" | head -n 1 | grep -F "package: name='com.mana.genesis.voice'"
           "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -F "com.mana.voice.ManaImeService"
           echo "MANA Voice input method is packaged inside the main MANA app."
 
