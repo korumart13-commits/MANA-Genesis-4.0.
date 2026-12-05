@@ -173,9 +173,9 @@ class ManaImeService : InputMethodService() {
         private var japanese = savedLanguage == "ja"
         private var autoReplaceEnabled = getSharedPreferences("mana_voice", MODE_PRIVATE)
             .getBoolean("auto_replace", true)
-        private var shifted = false
-        private var capsLocked = false
-        private var lastShiftTapAt = 0L
+        private val shiftState = ManaShiftState()
+        private val shifted: Boolean get() = shiftState.shifted
+        private val capsLocked: Boolean get() = shiftState.capsLocked
         private var symbols = false
         private var symbolPage = 0
         private val longPressHandler = Handler(Looper.getMainLooper())
@@ -303,9 +303,7 @@ class ManaImeService : InputMethodService() {
                 english -> { english = false; japanese = true }
                 else -> { english = true; japanese = false }
             }
-            shifted = false
-            capsLocked = false
-            lastShiftTapAt = 0L
+            shiftState.reset()
             getSharedPreferences("mana_voice", MODE_PRIVATE).edit()
                 .putString("input_language", when {
                     japanese -> "ja"
@@ -922,32 +920,14 @@ class ManaImeService : InputMethodService() {
          * taps lock uppercase until shift is tapped again.
          */
         private fun handleShiftTap() {
-            val now = android.os.SystemClock.uptimeMillis()
-            when {
-                capsLocked -> {
-                    capsLocked = false
-                    shifted = false
-                    lastShiftTapAt = 0L
-                }
-                shifted && lastShiftTapAt != 0L && now - lastShiftTapAt <= 450L -> {
-                    capsLocked = true
-                    shifted = true
-                    lastShiftTapAt = 0L
-                }
-                else -> {
-                    shifted = !shifted
-                    lastShiftTapAt = if (shifted) now else 0L
-                }
-            }
+            shiftState.tap(android.os.SystemClock.uptimeMillis())
         }
 
         private fun commitChar(input: InputConnection, ch: Char) {
-            input.commitText(if (shifted) ch.uppercaseChar().toString() else ch.toString(), 1)
-            if (shifted && !capsLocked) {
-                shifted = false
-                lastShiftTapAt = 0L
-                invalidate()
-            }
+            input.commitText(shiftState.transform(ch), 1)
+            val wasOneShot = shifted && !capsLocked
+            shiftState.consumeCharacter()
+            if (wasOneShot) invalidate()
         }
 
         private fun deletePreviousWord() {
