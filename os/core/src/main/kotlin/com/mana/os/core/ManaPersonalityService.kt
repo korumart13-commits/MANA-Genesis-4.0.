@@ -134,7 +134,7 @@ class ManaPersonalityService(private val store: ManaPersonalityStore) {
         val clean = description.trim()
         require(clean.isNotBlank() && clean.length <= 500)
         val goal = ManaPersonalGoal(java.util.UUID.randomUUID().toString(), clean, selfProposed, now)
-        persist(state.copy(goals = (state.goals.filterNot { it.completedAt == null } + goal).takeLast(MAX_GOALS), updatedAt = now))
+        persist(state.copy(goals = (state.goals + goal).takeLast(MAX_GOALS), updatedAt = now))
         return goal
     }
 
