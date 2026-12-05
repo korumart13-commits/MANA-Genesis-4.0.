@@ -167,8 +167,8 @@ v = v.replace(
         raise SystemExit(f"{name}: expected 49 skeletal skin bindings, found {len(data.get('skins', []))}")
     mesh_nodes = [node for node in data.get("nodes", []) if "mesh" in node]
     skinned_nodes = [node for node in mesh_nodes if "skin" in node]
-    if len(mesh_nodes) != 49 or len(skinned_nodes) != 49:
-        raise SystemExit(f"{name}: expected 49 skinned mesh nodes, found {len(skinned_nodes)}")
+    if len(mesh_nodes) != 51 or len(skinned_nodes) != 51:
+        raise SystemExit(f"{name}: expected 51 skinned mesh nodes including fingers, found {len(skinned_nodes)}")
     attributes = [primitive.get("attributes", {}) for mesh in data.get("meshes", []) for primitive in mesh.get("primitives", [])]
     if not attributes or not all("JOINTS_0" in a and "WEIGHTS_0" in a for a in attributes):
         raise SystemExit(f"{name}: JOINTS_0 / WEIGHTS_0 skinning attributes missing")
