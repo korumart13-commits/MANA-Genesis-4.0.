@@ -52,7 +52,7 @@ jobs:
           gradle-version: '8.13'
       - name: Run MANA Brain, OS core and Android app unit tests; build debug APK
         working-directory: launcher
-        run: gradle --no-daemon :brain:test :core:test :app:testDebugUnitTest :app:assembleDebug
+        run: gradle --no-daemon :brain:test :core:test :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Run instrumentation tests, then install/launch MANA on Android API ${{ matrix.api-level }} emulator
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -66,18 +66,33 @@ jobs:
           emulator-boot-timeout: 1800
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 -cores 2
           script: |
-            set -euo pipefail; DIAG_DIR="$GITHUB_WORKSPACE/.mana-emulator-${{ matrix.api-level }}"; mkdir -p "$DIAG_DIR"; trap 'adb logcat -d -v threadtime > "$DIAG_DIR/logcat.txt" 2>&1 || true; adb shell dumpsys meminfo > "$DIAG_DIR/meminfo.txt" 2>&1 || true; adb shell dumpsys activity activities > "$DIAG_DIR/activities.txt" 2>&1 || true' EXIT; gradle --no-daemon -p "$GITHUB_WORKSPACE/launcher" :app:connectedDebugAndroidTest 2>&1 | tee "$DIAG_DIR/instrumentation.log"; APK="$GITHUB_WORKSPACE/launcher/app/build/outputs/apk/debug/app-debug.apk"
+            set -euo pipefail
+            DIAG_DIR="$GITHUB_WORKSPACE/.mana-emulator-${{ matrix.api-level }}"
+            mkdir -p "$DIAG_DIR"
+            trap 'adb logcat -d -v threadtime > "$DIAG_DIR/logcat.txt" 2>&1 || true; adb shell dumpsys meminfo > "$DIAG_DIR/meminfo.txt" 2>&1 || true; adb shell dumpsys activity activities > "$DIAG_DIR/activities.txt" 2>&1 || true' EXIT
+            APK="$GITHUB_WORKSPACE/launcher/app/build/outputs/apk/debug/app-debug.apk"
+            TEST_APK="$GITHUB_WORKSPACE/launcher/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
             test -s "$APK"
+            test -s "$TEST_APK"
             adb wait-for-device
             for attempt in $(seq 1 120); do
-              if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
+              if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r')" = "1" ]; then
                 break
               fi
               sleep 5
             done
-            test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
-            adb install -r "$APK"
-            adb shell pm path com.mana.launcher
+            test "$(adb shell getprop sys.boot_completed | tr -d '\\r')" = "1"
+            SDK="$(adb shell getprop ro.build.version.sdk | tr -d '\\r')"
+            echo "Detected emulator SDK: $SDK"
+            test "$SDK" = "${{ matrix.api-level }}"
+            adb shell getprop ro.build.version.release | tr -d '\\r' | tee "$DIAG_DIR/android-release.txt"
+            # Bypass ddmlib/UTP API-level detection bug on this API-36 image.
+            adb install -r "$APK" 2>&1 | tee "$DIAG_DIR/install-app.log"
+            adb install -r "$TEST_APK" 2>&1 | tee "$DIAG_DIR/install-test.log"
+            adb shell pm list instrumentation | tee "$DIAG_DIR/instrumentation-list.txt"
+            adb shell pm list instrumentation | grep -F 'com.mana.launcher.test/androidx.test.runner.AndroidJUnitRunner'
+            adb shell am instrument -w -r com.mana.launcher.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$DIAG_DIR/instrumentation.log"
+            grep -E 'OK ([0-9]+ tests?\)' "$DIAG_DIR/instrumentation.log"
             adb shell monkey -p com.mana.launcher -c android.intent.category.LAUNCHER 1
             for attempt in $(seq 1 30); do
               if adb shell pidof com.mana.launcher >/dev/null 2>&1; then
@@ -86,12 +101,12 @@ jobs:
               sleep 2
             done
             adb shell pidof com.mana.launcher
-            if adb logcat -d -t 12000 | grep -E 'FATAL EXCEPTION|Fatal signal [0-9]+|Process: com.mana.launcher' ; then
+            if adb logcat -d -t 12000 | grep -E 'FATAL EXCEPTION|Fatal signal [0-9]+|Process: com.mana.launcher'; then
               echo "A fatal application crash was detected in the emulator log." >&2
               exit 1
             fi
             adb shell dumpsys activity activities | grep -E 'com.mana.launcher|mResumedActivity'
-            echo "PASS: emulator booted, APK installed, MANA launch process observed, no fatal crash signature found."
+            echo "PASS: Android API $SDK, app/test APK installed, instrumentation passed, MANA launch process observed."
 
       - name: Upload RMX5566RU-targeted Android 16 debug APK
         if: always()
