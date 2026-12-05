@@ -58,7 +58,7 @@ jobs:
           gradle = (root / "app/build.gradle.kts").read_text()
           manifest = ET.parse(root / "app/src/main/AndroidManifest.xml").getroot()
           android = "{http://schemas.android.com/apk/res/android}"
-          app_id = re.search(r'applicationId\\s*=\\s*"([^"]+)"', gradle)
+          app_id = re.search(r'applicationId\s*=\s*"([^"]+)"', gradle)
           assert app_id and app_id.group(1) == "com.mana.launcher.shell", "Unexpected launcher package ID"
           permissions = {node.attrib.get(android + "name", "") for node in manifest.findall("uses-permission")}
           forbidden = {
