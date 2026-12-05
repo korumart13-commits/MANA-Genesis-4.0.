@@ -410,7 +410,46 @@ class ManaImeService : InputMethodService() {
                 Shader.TileMode.CLAMP)
             c.drawRoundRect(rect, radius, radius, p)
             p.shader = null
+
+            // Subtle cut-glass facets sit inside the existing key geometry.
+            val saved = c.save()
+            val glassClip = Path().apply {
+                addRoundRect(rect, radius, radius, Path.Direction.CW)
+            }
+            c.clipPath(glassClip)
+            p.style = Paint.Style.FILL
+            p.color = Color.argb(if (second) 30 else 22, 72, 180, 255)
+            val upperFacet = Path().apply {
+                moveTo(rect.left + radius, rect.top + dp(1f))
+                lineTo(rect.left + rect.width() * .46f, rect.top + dp(1f))
+                lineTo(rect.left + rect.width() * .29f, rect.top + rect.height() * .42f)
+                lineTo(rect.left + radius * .45f, rect.top + rect.height() * .30f)
+                close()
+            }
+            c.drawPath(upperFacet, p)
+            p.color = Color.argb(if (second) 24 else 17, 0, 126, 255)
+            val lowerFacet = Path().apply {
+                moveTo(rect.right - radius * .5f, rect.bottom - dp(1f))
+                lineTo(rect.right - rect.width() * .12f, rect.bottom - dp(1f))
+                lineTo(rect.right - dp(1f), rect.bottom - rect.height() * .38f)
+                lineTo(rect.right - rect.width() * .34f, rect.bottom - rect.height() * .23f)
+                close()
+            }
+            c.drawPath(lowerFacet, p)
             p.style = Paint.Style.STROKE
+            p.strokeWidth = dp(.65f)
+            p.color = Color.argb(if (second) 95 else 70, 90, 190, 255)
+            c.drawLine(rect.left + dp(3f), rect.top + rect.height() * .64f,
+                rect.left + rect.width() * .27f, rect.top + dp(3f), p)
+            c.drawLine(rect.right - rect.width() * .30f, rect.bottom - dp(3f),
+                rect.right - dp(3f), rect.top + rect.height() * .48f, p)
+            c.restoreToCount(saved)
+
+            // Soft outer edge and a crisp cyan inner rim.
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = dp(if (second) 2.6f else 2f)
+            p.color = Color.argb(if (second) 75 else 55, 0, 145, 255)
+            c.drawRoundRect(rect, radius, radius, p)
             p.strokeWidth = dp(if (second) 1.45f else 0.95f)
             p.color = if (second) Color.argb(235, 0, 158, 255) else Color.argb(205, 57, 169, 255)
             c.drawRoundRect(rect, radius, radius, p)
