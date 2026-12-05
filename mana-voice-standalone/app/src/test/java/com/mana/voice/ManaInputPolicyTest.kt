@@ -29,6 +29,22 @@ class ManaInputPolicyTest {
         ))
     }
 
+    @Test fun disablesAutoReplaceForVisibleAndWebPasswords() {
+        assertFalse(ManaInputPolicy.allowsAutoReplace(
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, 0
+        ))
+        assertFalse(ManaInputPolicy.allowsAutoReplace(
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD, 0
+        ))
+    }
+
+    @Test fun disablesAutoReplaceWhenNoPersonalizedLearningIsRequested() {
+        assertFalse(ManaInputPolicy.allowsAutoReplace(
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_NORMAL,
+            EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        ))
+    }
+
     @Test fun autocorrectionIsAllowedOnlyForOrdinaryText() {
         assertTrue(ManaInputPolicy.allowsAutoReplace(
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_NORMAL, 0
