@@ -18,7 +18,7 @@ data class ManaModelArtifact(
 ) {
     init {
         require(id.matches(Regex("[a-zA-Z0-9][a-zA-Z0-9._-]{1,63}"))) { "Invalid model identifier." }
-        require(fileName.matches(Regex("[a-zA-Z0-9][a-zA-Z0-9._-]{1,127}\\.litertlm"))) { "Model file name must be a safe .litertlm name." }
+        require(fileName.matches(Regex("[a-zA-Z0-9][a-zA-Z0-9._-]{1,127}\\.(?:litertlm|gguf)", RegexOption.IGNORE_CASE))) { "Model file name must be a safe .litertlm or .gguf name." }
         require(expectedBytes in 1..maxBytes) { "Model size is outside the configured safe limit." }
         require(expectedSha256.matches(Regex("[a-fA-F0-9]{64}"))) { "A SHA-256 checksum is required." }
         require(licenseId.isNotBlank() && licenseId.length <= 160) { "Model license identifier is required." }
