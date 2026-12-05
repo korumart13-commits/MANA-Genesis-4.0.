@@ -72,6 +72,17 @@ class ManaPersonalityServiceTest {
     }
 
     @Test
+    fun addingNewSelfDevelopmentGoalDoesNotDiscardExistingActiveGoals() {
+        val service = ManaPersonalityService(InMemoryManaPersonalityStore())
+        service.addGoal("Improve reasoning")
+        service.addGoal("Improve verification")
+        assertEquals(
+            setOf("Improve reasoning", "Improve verification"),
+            service.snapshot().goals.map { it.description }.toSet()
+        )
+    }
+
+    @Test
     fun affectVocabularyAndIntensityAreBounded() {
         val service = ManaPersonalityService(InMemoryManaPersonalityStore())
         kotlin.test.assertFailsWith<IllegalArgumentException> {
