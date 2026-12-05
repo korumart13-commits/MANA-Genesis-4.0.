@@ -115,6 +115,7 @@ class ManaEngineRuntime(
 
     suspend fun think(request: ManaEngineRequest): ManaEngineResponse {
         check(engineState == ManaEngineState.READY) { "MANA Engine is not ready" }
+        captureExplicitPersonalityFeedback(request.text, request.requestedAt)
         runCatching { personality?.updateAffect("focused", 2, "Working through a new request", request.requestedAt) }
         val selectedMemory = selectMemory(request)
         val availableSkills = skillEvolution?.find(request.text, 4).orEmpty()
@@ -270,6 +271,42 @@ class ManaEngineRuntime(
             lastFailure = lastFailure,
             verifiedSkillCount = skillEvolution?.all()?.count { it.enabled } ?: 0
         )
+    }
+
+    private fun captureExplicitPersonalityFeedback(text: String, at: Instant) {
+        val service = personality ?: return
+        val normalized = text.trim().take(2_000)
+        val patterns = listOf(
+            Regex("""(?iu)\\b(?:запомни(?:,? что)?\\s+)?я предпочитаю\\s+(.{3,240})""") to true,
+            Regex("""(?iu)\\b(?:запомни(?:,? что)?\\s+)?мне нравится,? когда\\s+(.{3,240})""") to false,
+            Regex("""(?iu)\\b(?:запомни(?:,? что)?\\s+)?мне не нравится,? когда\\s+(.{3,240})""") to false,
+            Regex("""(?iu)\\bremember that I prefer\\s+(.{3,240})""") to true,
+            Regex("""(?iu)\\bI prefer\\s+(.{3,240})""") to true,
+            Regex("""(?iu)\\bI like it when\\s+(.{3,240})""") to false,
+            Regex("""(?iu)\\bI don't like it when\\s+(.{3,240})""") to false
+        )
+        val match = patterns.firstNotNullOfOrNull { (pattern, explicit) ->
+            pattern.find(normalized)?.let { it.groupValues[1].trim().trimEnd('.', '!', '?') to explicit }
+        } ?: return
+        val preference = match.first
+        val interactionTopics = listOf(
+            "ответ", "стил", "обща", "объясн", "формат", "код", "инструкц",
+            "подроб", "корот", "подтвержд", "действ", "вопрос", "язык",
+            "локальн", "модел", "response", "style", "explain", "format",
+            "instruction", "detail", "concise", "confirmation", "action", "language", "local"
+        )
+        if (interactionTopics.none { preference.contains(it, ignoreCase = true) }) return
+        if (Regex("""(?iu)(?:api[_-]?key|password|парол|токен|secret|sk-[a-z0-9]{12,})""").containsMatchIn(preference)) return
+        runCatching {
+            service.observePreference(
+                value = "Interaction preference: $preference",
+                evidenceId = "user-feedback-${java.util.UUID.randomUUID()}",
+                explicitlyConfirmedByOwner = match.second,
+                now = at
+            )
+        }.onFailure { failure ->
+            lastFailure = "Personality preference capture failed: ${failure.message ?: failure::class.java.simpleName}"
+        }
     }
 
     private fun recordReasoningOutcome(
