@@ -73,7 +73,7 @@ class ManaEngineService : Service() {
         val openPending = PendingIntent.getActivity(
             this,
             4120,
-            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            Intent(this, ManaAIChatActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notification = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
