@@ -40,3 +40,8 @@ Wave, Walk, Run, Nod, Laugh, Dance, Sit и Surprised. Весь персонаж 
 полноценного production weighted skeletal rig, IK или facial blendshape rig; части
 связаны иерархией glTF, но клипы всё ещё используют жёсткие keyframe-преобразования мешей. Голос приложения использует установленный
 Android TextToSpeech-движок; отдельный голосовой пакет не включён.
+
+
+## Weighted skeleton status
+
+The six Android and Godot glTF variants now carry 49 animated joint nodes, 49 separate skinned-mesh nodes and 49 skin bindings. Each mesh part has normalized JOINTS_0/WEIGHTS_0 data rigidly bound to its matching joint. This establishes actual glTF skeletal skinning while preserving the existing 14 animation clips. It does not yet provide blended deformation across joints, inverse kinematics, facial blendshapes or phoneme-driven lip sync; these remain explicit release gates.
