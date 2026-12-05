@@ -253,9 +253,11 @@ class ManaImeService : InputMethodService() {
             val h = dp(280f)
             if (panelMode == 0 && !symbols) {
                 val reference = if (voiceDesign) voiceReference else keyboardReference
+                val artworkWidth = minOf(w, h * scale * (1024f / 576f))
+                val artworkLeft = (w - artworkWidth) / 2f
                 p.isFilterBitmap = true
                 p.alpha = 255
-                canvas.drawBitmap(reference, null, RectF(0f, 0f, w, h), p)
+                canvas.drawBitmap(reference, null, RectF(artworkLeft, 0f, artworkLeft + artworkWidth, h), p)
             } else {
                 canvas.drawColor(bg)
                 p.shader = LinearGradient(0f, 0f, w, h, bg, panel, Shader.TileMode.CLAMP)
@@ -807,7 +809,9 @@ class ManaImeService : InputMethodService() {
 
         private fun handleReferenceTouch(event: MotionEvent): Boolean {
             val scale = currentScale()
-            val x = event.x / width.toFloat()
+            val artworkWidth = minOf(width.toFloat(), dp(280f) * scale * (1024f / 576f))
+            val artworkLeft = (width.toFloat() - artworkWidth) / 2f
+            val x = ((event.x - artworkLeft) / artworkWidth).coerceIn(0f, 1f)
             val y = (event.y / scale) / dp(280f)
             if (event.action == MotionEvent.ACTION_DOWN) { downX = event.x; downY = event.y; return true }
             if (event.action == MotionEvent.ACTION_CANCEL) return true
@@ -815,7 +819,7 @@ class ManaImeService : InputMethodService() {
             val input = currentInputConnection ?: return true
             val startY = (downY / scale) / dp(280f)
             val dx = event.x - downX
-            if (startY in 0.84f.. 0.99f && downX / width.toFloat() in 0.34f.. 0.69f && kotlin.math.abs(dx) > dp(28f)) {
+            if (startY in 0.84f.. 0.99f && ((downX - artworkLeft) / artworkWidth) in 0.34f.. 0.69f && kotlin.math.abs(dx) > dp(28f)) {
                 english = !english; shifted = false; invalidate(); return true
             }
             if (voiceDesign) {
