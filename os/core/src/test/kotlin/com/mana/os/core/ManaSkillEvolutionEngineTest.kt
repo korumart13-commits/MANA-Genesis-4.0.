@@ -123,6 +123,44 @@ class ManaSkillEvolutionEngineTest {
         }
     }
 
+    @Test fun generalizesRepeatedInputsWithoutChangingTheStableActionContext() {
+        val first = listOf(ManaSkillStep("device.open_settings", "settings: wifi panel"))
+        val second = listOf(ManaSkillStep("device.open_settings", "settings: bluetooth panel"))
+
+        val generalized = ManaSkillTemplateGeneralizer.generalize(first, second)
+
+        assertEquals("settings: {{input_1}} panel", generalized?.single()?.inputTemplate)
+    }
+
+    @Test fun generalizesSimpleDynamicValuesAndRejectsUnrelatedFreeFormInputs() {
+        val first = listOf(ManaSkillStep("device.open_settings", "wifi"))
+        val second = listOf(ManaSkillStep("device.open_settings", "bluetooth"))
+        assertEquals("{{input_1}}", ManaSkillTemplateGeneralizer.generalize(first, second)?.single()?.inputTemplate)
+
+        val unrelatedA = listOf(ManaSkillStep("device.open_settings", "open settings"))
+        val unrelatedB = listOf(ManaSkillStep("device.open_settings", "launch camera"))
+        assertEquals(null, ManaSkillTemplateGeneralizer.generalize(unrelatedA, unrelatedB))
+    }
+
+    @Test fun generalizedSkillExecutesWithTheCurrentRequestValue() {
+        val (engine, security, calls) = setup()
+        val capability = SecurityCapability("owner", "device.settings", SecurityAction.EXECUTE)
+        security.grant(SecurityGrant(capability))
+        val generalized = ManaSkillTemplateGeneralizer.generalize(
+            listOf(ManaSkillStep("device.open_settings", "settings: wifi panel")),
+            listOf(ManaSkillStep("device.open_settings", "settings: bluetooth panel"))
+        )!!.single()
+        val learned = engine.learn(
+            draft().copy(steps = listOf(generalized)),
+            ManaSkillEvidence(report("discovery", "device.open_settings"), report("validation", "device.open_settings"))
+        )
+
+        val result = engine.execute(learned.id, "owner", mapOf("input_1" to "mobile data"))
+
+        assertTrue(result.completed)
+        assertEquals(listOf("settings: mobile data panel"), calls)
+    }
+
     @Test fun threeConsecutiveFailuresDisableAStoredSkill() {
         val (engine, _, _) = setup()
         val skill = engine.learn(
