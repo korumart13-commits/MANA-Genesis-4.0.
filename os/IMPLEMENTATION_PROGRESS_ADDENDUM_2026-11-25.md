@@ -12,7 +12,7 @@ This addendum records work completed after the original progress snapshot. All A
 | Avatar | Bundled original glTF full-body model, multiple wardrobe/accessory variants, Idle/Speaking/Happy/Playful animation clips, animated mouth/eyes/brows/head/hair nodes, SceneView preview and foreground floating overlay. Appearance state is shared between launcher and overlay. | No complete glTF skin/skeleton or blendshape rig yet; verify outfit/state/TTS synchronization and rendering on the target GPU |
 | Adaptive learning | Scheduled Yandex Search workflow, explicit owner-approved topics and sources, encrypted local knowledge cache, source-review screen and persisted last-run status | Needs live owner API credentials, relevance/freshness checks, prompt-injection tests and on-device scheduling tests. This is retrieval/knowledge-base growth, not model-weight training |
 | Device ecosystem | Bluetooth paired-device dashboard and owner-controlled permission flow; local device discovery and car profile UI | Real watch/earbud pairing and vehicle-specific protocols must be tested; no generic safe control API exists for every car |
-| MANA local model | Gemma 4 E2B LiteRT-LM download prototype (Wi-Fi-only, upstream SHA-256 verification), local-first Brain routing and CPU fallback path | Measure actual memory use, thermal throttling, token speed, GPU/CPU compatibility and long-session stability on RMX5566RU |
+| MANA local model | совместимая локальная модель LiteRT-LM download prototype (Wi-Fi-only, upstream SHA-256 verification), local-first Brain routing and CPU fallback path | Measure actual memory use, thermal throttling, token speed, GPU/CPU compatibility and long-session stability on RMX5566RU |
 
 ## Verified automated runs
 
