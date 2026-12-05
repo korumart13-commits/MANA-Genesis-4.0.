@@ -1,7 +1,6 @@
 package com.mana.os.core
 
 import java.time.Instant
-import java.security.MessageDigest
 
 enum class ManaEngineState { NEW, STARTING, READY, DEGRADED, STOPPING, STOPPED }
 
@@ -86,7 +85,6 @@ class ManaEngineRuntime(
     @Volatile private var engineState: ManaEngineState = ManaEngineState.NEW
     @Volatile private var lastFailure: String? = null
     private val neuralMesh = ManaNeuralMesh(reasoning, maxClones = 3, maxParallelClones = 2)
-    private val observedSuccessfulPlans = LinkedHashMap<String, Pair<ManaTaskPlan, ShogunTaskReport>>()
 
     init {
         require(maxMemoryItems in 0..64)
@@ -454,57 +452,8 @@ class ManaEngineRuntime(
         return sections.joinToString("\n\n")
     }
 
-    @Synchronized
-    private fun rememberSuccessfulPlan(plan: ManaTaskPlan, report: ShogunTaskReport): ManaSkill? {
-        val evolution = skillEvolution ?: return null
-        // Match repeated intent and tool sequence, not literal argument values.
-        // This lets MANA learn a bounded reusable template from two successful runs.
-        val canonical = buildString {
-            append(plan.objective.trim().lowercase())
-            plan.steps.forEach { step ->
-                append('|').append(step.toolId).append('|').append(step.sensitivity.name)
-            }
-        }
-        val fingerprint = MessageDigest.getInstance("SHA-256")
-            .digest(canonical.toByteArray(Charsets.UTF_8))
-            .take(10)
-            .joinToString("") { "%02x".format(it) }
-        val previous = observedSuccessfulPlans.remove(fingerprint)
-        if (previous == null || previous.second.taskId == report.taskId) {
-            observedSuccessfulPlans[fingerprint] = plan to report
-            while (observedSuccessfulPlans.size > 64) {
-                observedSuccessfulPlans.remove(observedSuccessfulPlans.keys.first())
-            }
-            return null
-        }
-        val firstSteps = previous.first.steps.map { step ->
-            ManaSkillStep(step.toolId, step.input, step.sensitivity)
-        }
-        val currentSteps = plan.steps.map { step ->
-            ManaSkillStep(step.toolId, step.input, step.sensitivity)
-        }
-        val reusableTemplate = ManaSkillTemplateGeneralizer.generalize(firstSteps, currentSteps)
-            ?: run {
-                // Keep the newest successful trace as the next comparison candidate.
-                observedSuccessfulPlans[fingerprint] = plan to report
-                return null
-            }
-        return runCatching {
-            val skillId = "auto_$fingerprint"
-            val title = plan.objective.trim().take(160).ifBlank { "Repeated MANA workflow" }
-            evolution.learn(
-                ManaSkillDraft(
-                    id = skillId,
-                    title = title,
-                    description = plan.objective.trim().take(2_000).ifBlank { title },
-                    triggerPhrases = listOf(title.take(120)),
-                    steps = reusableTemplate
-                ),
-                ManaSkillEvidence(previous.second, report),
-                clock.instant()
-            )
-        }.getOrNull()
-    }
+    private fun rememberSuccessfulPlan(plan: ManaTaskPlan, report: ShogunTaskReport): ManaSkill? =
+        skillEvolution?.observeSuccessfulPlan(plan, report, clock.instant())
 
     private fun buildTaskResultPrompt(
         userText: String,
