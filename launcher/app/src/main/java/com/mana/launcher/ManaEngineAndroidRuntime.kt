@@ -3,6 +3,7 @@ package com.mana.launcher
 import android.content.Context
 import android.os.Build
 import com.mana.os.core.EncryptedFileMicroworldStore
+import com.mana.os.core.EncryptedFileManaDiaryStore
 import com.mana.os.core.ManaEngineHealth
 import com.mana.os.core.ManaEngineRequest
 import com.mana.os.core.ManaEngineRuntime
