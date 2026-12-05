@@ -73,7 +73,7 @@ adb shell am instrument -w -r com.mana.launcher.test/androidx.test.runner.Androi
 instrumentation_exit=${PIPESTATUS[0]}
 set -e
 
-if ! grep -Eq 'OK ([0-9]+ tests?)' "$DIAG_DIR/instrumentation.log"; then
+if ! grep -Eq 'OK \\([0-9]+ tests?\\)' "$DIAG_DIR/instrumentation.log"; then
   echo "Instrumentation did not report a passing test suite; collecting ANR state." >&2
   adb shell dumpsys activity lastanr > "$DIAG_DIR/last-anr.txt" 2>&1 || true
   adb shell dumpsys activity processes > "$DIAG_DIR/activity-processes.txt" 2>&1 || true
