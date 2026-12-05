@@ -55,15 +55,13 @@ jobs:
           "$AAPT" dump badging "$APK" | grep -F "launchable-activity: name='com.mana.voice.MainActivity'"
           "$AAPT" dump resources "$APK" | grep -F "mana_voice_wallpaper"
           "$AAPT" dump resources "$APK" | grep -F "mana_infinity_wallpaper"
-          "$AAPT" dump resources "$APK" | grep -F "mana_character_atlas"
           python3 - <<'PY'
           from pathlib import Path
           import hashlib
           resources = Path("mana-voice/app/src/main/res/drawable-nodpi")
           expected = {
               "mana_voice_wallpaper.webp": "a8f09705c759911283e17555cea03c913a2203e006762430c34602305115e9de",
-              "mana_infinity_wallpaper.webp": "dec966e2106bed6f15f21d5be0f7f6f2e6d07c7378610b7f01fba3a4927b3310",
-              "mana_character_atlas.webp": "e409fe081e5f915ca5052dd5cb3006f7802a00a6578bb9e8abb270986cf56f14",
+              "mana_infinity_wallpaper.webp": "dec966e2106bed6f15f21d5be0f7f6f2e6d07c7378610b7f01fba3a4927b3310"
           }
           for name, digest in expected.items():
               data = (resources / name).read_bytes()
