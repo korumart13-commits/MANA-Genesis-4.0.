@@ -64,6 +64,30 @@ class ManaEngineAndroidRuntime(
     private val hydra = ManaHydraRegistry(security)
     private val shogun = ManaShogun(hydra)
     private val androidCapabilities = ManaAndroidCapabilityBridge(appContext, security, hydra).also { it.register() }
+    private val personality = run {
+        val personalityFile = File(appContext.filesDir, "mana/personality.bin")
+        try {
+            ManaPersonalityService(
+                EncryptedFileManaPersonalityStore(
+                    EncryptedFileManaDiaryStore(personalityFile, keyProvider, "mana.personality.v1")
+                )
+            )
+        } catch (error: Exception) {
+            val recovery = runCatching {
+                ManaEncryptedDataRecovery.preserve(
+                    personalityFile,
+                    File(appContext.filesDir, "mana/recovery"),
+                    "personality"
+                )
+            }.getOrNull()
+            android.util.Log.e(
+                "MANA-Personality",
+                "Encrypted personality state could not be opened; starting a fresh personality record. Recovery: ${recovery?.name ?: "unavailable"}",
+                error
+            )
+            ManaPersonalityService(InMemoryManaPersonalityStore())
+        }
+    }
     private val skillEvolution = run {
         val skillFile = File(appContext.filesDir, "mana/skills.bin")
         try {
@@ -145,7 +169,8 @@ class ManaEngineAndroidRuntime(
         })
         runtime = ManaEngineRuntime(
             system, reasoning, memory, microworld, shogun,
-            skillEvolution = skillEvolution
+            skillEvolution = skillEvolution,
+            personality = personality
         )
     }
 
@@ -184,6 +209,15 @@ class ManaEngineAndroidRuntime(
     )
 
     fun health(): ManaEngineHealth = runtime.health()
+
+    fun personalitySnapshot() = runtime.personalitySnapshot()
+    fun recordPersonalityPreference(value: String, evidenceId: String, explicitlyConfirmedByOwner: Boolean = false) =
+        runtime.recordPersonalityPreference(value, evidenceId, explicitlyConfirmedByOwner)
+    fun addPersonalityGoal(description: String, selfProposed: Boolean = true) =
+        runtime.addPersonalityGoal(description, selfProposed)
+    fun updatePersonalityAffect(label: String, intensity: Int, reason: String) =
+        runtime.updatePersonalityAffect(label, intensity, reason)
+    fun addPersonalityReflection(text: String) = runtime.addPersonalityReflection(text)
 
     fun availableSkills(query: String, limit: Int = 5) = runtime.availableSkills(query, limit)
 
