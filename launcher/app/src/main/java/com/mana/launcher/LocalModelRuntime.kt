@@ -99,7 +99,10 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
         }
         try {
             executor.execute {
-                if (cancellation.isCancelled()) return@execute
+                if (cancellation.isCancelled()) {
+                    complete(Result.failure(CancellationException("MANA inference request cancelled")))
+                    return@execute
+                }
                 try {
                     require(prompt.isNotBlank()) { "Пустой запрос." }
                     val native = llamaRuntime
