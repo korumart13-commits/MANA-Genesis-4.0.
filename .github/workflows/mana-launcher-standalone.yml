@@ -46,6 +46,49 @@ jobs:
           echo "PROJECT_DIR=$RUNNER_TEMP/mana-launcher/MANA-Launcher" >> "$GITHUB_ENV"
       - name: Validate bundled glTF assets and standalone boundary
         run: python3 "$PROJECT_DIR/scripts/check_assets.py"
+      - name: Enforce standalone launcher and Android system boundaries
+        run: |
+          python3 - "$PROJECT_DIR" <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+          import xml.etree.ElementTree as ET
+
+          root = Path(sys.argv[1])
+          gradle = (root / "app/build.gradle.kts").read_text()
+          manifest = ET.parse(root / "app/src/main/AndroidManifest.xml").getroot()
+          android = "{http://schemas.android.com/apk/res/android}"
+          app_id = re.search(r'applicationId\\s*=\\s*"([^"]+)"', gradle)
+          assert app_id and app_id.group(1) == "com.mana.launcher.shell", "Unexpected launcher package ID"
+          permissions = {node.attrib.get(android + "name", "") for node in manifest.findall("uses-permission")}
+          forbidden = {
+              "android.permission.INTERNET",
+              "android.permission.RECORD_AUDIO",
+              "android.permission.READ_CONTACTS",
+              "android.permission.CAMERA",
+              "com.mana.permission.BIND_BRAIN",
+          }
+          assert not (permissions & forbidden), f"Standalone launcher gained unrelated permissions: {sorted(permissions & forbidden)}"
+          actions = {
+              item.attrib.get(android + "name", "")
+              for activity in manifest.findall("./application/activity")
+              for item in activity.findall("./intent-filter/action")
+          }
+          categories = {
+              item.attrib.get(android + "name", "")
+              for activity in manifest.findall("./application/activity")
+              for item in activity.findall("./intent-filter/category")
+          }
+          assert "android.intent.action.MAIN" in actions
+          assert "android.intent.category.HOME" in categories
+          service_names = {
+              item.attrib.get(android + "name", "")
+              for item in manifest.findall("./application/service")
+          }
+          assert not any("ManaEngine" in name or "Brain" in name for name in service_names), "AI engine must remain a separate app"
+          print("Standalone package, HOME role, permissions and AI separation verified.")
+          print("Lock screen and notification shade remain Android SystemUI responsibilities.")
+          PY
       - name: Run unit tests
         run: gradle --no-daemon -p "$PROJECT_DIR" :app:testDebugUnitTest
       - name: Build debug APK
