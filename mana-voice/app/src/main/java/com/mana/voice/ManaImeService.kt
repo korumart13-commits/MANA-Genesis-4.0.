@@ -51,30 +51,12 @@ class ManaImeService : InputMethodService() {
 
     private fun isSensitiveEditor(): Boolean {
         val info = currentInputEditorInfo ?: return false
-        val inputType = info.inputType
-        val variation = inputType and InputType.TYPE_MASK_VARIATION
-        val inputClass = inputType and InputType.TYPE_MASK_CLASS
-        val password = (inputClass == InputType.TYPE_CLASS_TEXT && variation in setOf(
-            InputType.TYPE_TEXT_VARIATION_PASSWORD,
-            InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
-            InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
-        )) || (inputClass == InputType.TYPE_CLASS_NUMBER &&
-            variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
-        val noLearning = info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
-        return password || noLearning
+        return ManaInputPolicy.isSensitive(info.inputType, info.imeOptions)
     }
 
     private fun allowsAutoReplace(): Boolean {
         val info = currentInputEditorInfo ?: return false
-        if (isSensitiveEditor()) return false
-        val inputType = info.inputType
-        if ((inputType and InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT) return false
-        val variation = inputType and InputType.TYPE_MASK_VARIATION
-        return variation !in setOf(
-            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
-            InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
-            InputType.TYPE_TEXT_VARIATION_URI
-        )
+        return ManaInputPolicy.allowsAutoReplace(info.inputType, info.imeOptions)
     }
 
     fun startVoiceRecognition(languageTag: String) {
