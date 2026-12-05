@@ -309,18 +309,8 @@ class ManaImeService : InputMethodService() {
                 val before = input.getTextBeforeCursor(80, 0)?.toString().orEmpty()
                 val word = Regex("[\\p{L}']+$").find(before)?.value
                 if (!word.isNullOrBlank()) {
-                    val corrections = if (english) mapOf(
-                        "teh" to "the", "adn" to "and", "recieve" to "receive",
-                        "wierd" to "weird", "becuase" to "because", "thier" to "their"
-                    ) else mapOf(
-                        "превет" to "привет", "спосибо" to "спасибо",
-                        "пажалуйста" to "пожалуйста", "севодня" to "сегодня",
-                        "здраствуй" to "здравствуй"
-                    )
-                    val replacement = corrections[word.lowercase()]
-                    if (replacement != null) {
-                        val corrected = if (word.first().isUpperCase())
-                            replacement.replaceFirstChar { it.uppercase() } else replacement
+                    val corrected = ManaTextCorrection.correct(word, english)
+                    if (corrected != null) {
                         input.deleteSurroundingText(word.length, 0)
                         input.commitText(corrected, 1)
                     }
