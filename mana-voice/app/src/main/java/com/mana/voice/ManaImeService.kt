@@ -312,20 +312,23 @@ class ManaImeService : InputMethodService() {
             invalidate()
         }
 
-        private fun commitSpace(input: InputConnection) {
-            if (autoReplaceEnabled && !japanese && allowsAutoReplace()) {
-                val before = input.getTextBeforeCursor(80, 0)?.toString().orEmpty()
-                val word = Regex("[\\p{L}']+$").find(before)?.value
-                if (!word.isNullOrBlank()) {
-                    val corrected = ManaTextCorrection.correct(word, english)
-                    if (corrected != null) {
-                        input.deleteSurroundingText(word.length, 0)
-                        input.commitText(corrected, 1)
-                    }
-                }
-            }
-            input.commitText(" ", 1)
+        private fun correctPreviousWord(input: InputConnection) {
+            if (!autoReplaceEnabled || japanese || !allowsAutoReplace()) return
+            val before = input.getTextBeforeCursor(80, 0)?.toString().orEmpty()
+            val word = Regex("[\\p{L}']+$").find(before)?.value ?: return
+            val corrected = ManaTextCorrection.correctTrailingWord(before, english) ?: return
+            input.deleteSurroundingText(word.length, 0)
+            input.commitText(corrected, 1)
         }
+
+        private fun commitBoundary(input: InputConnection, boundary: String) {
+            if (boundary == " " || boundary in setOf(",", ".", ";", ":", "!", "?", "…")) {
+                correctPreviousWord(input)
+            }
+            input.commitText(boundary, 1)
+        }
+
+        private fun commitSpace(input: InputConnection) = commitBoundary(input, " ")
 
         private fun drawBitmapCover(c: Canvas, bitmap: Bitmap?, target: RectF, alpha: Int = 255) {
             if (bitmap == null || bitmap.isRecycled) return
@@ -716,7 +719,7 @@ class ManaImeService : InputMethodService() {
                 val kw = (width - side * 2 - gap * (punctuationOptions.size - 1)) / punctuationOptions.size
                 if (logicalY in dp(170f)..dp(218f) && event.x >= side && event.x <= width - side) {
                     val index = floor((event.x - side) / (kw + gap)).toInt().coerceIn(0, punctuationOptions.lastIndex)
-                    currentInputConnection?.commitText(punctuationOptions[index], 1)
+                    currentInputConnection?.let { commitBoundary(it, punctuationOptions[index]) }
                 }
                 punctuationPicker = false
                 invalidate()
@@ -913,7 +916,12 @@ class ManaImeService : InputMethodService() {
         }
 
         private fun commitChar(input: InputConnection, ch: Char) {
-            input.commitText(shiftState.transform(ch), 1)
+            val output = shiftState.transform(ch)
+            if (output in setOf(',', '.', ';', ':', '!', '?', '…')) {
+                commitBoundary(input, output.toString())
+            } else {
+                input.commitText(output, 1)
+            }
             val wasOneShot = shifted && !capsLocked
             shiftState.consumeCharacter()
             if (wasOneShot) invalidate()
@@ -959,7 +967,7 @@ class ManaImeService : InputMethodService() {
                     else if (symbolPage < 2) symbolPage++ else { symbols = false; symbolPage = 0 }
                     invalidate()
                 }
-                x in (w * .140f)..(w * .216f) -> input.commitText(",", 1)
+                x in (w * .140f)..(w * .216f) -> commitBoundary(input, ",")
                 x in (w * .229f)..(w * .303f) -> { panelMode = if (panelMode == 1) 0 else 1; invalidate() }
                 x in (w * .313f)..(w * .780f) -> commitSpace(input)
                 x in (w * .790f)..(w * .868f) -> startVoiceRecognition(speechLanguageTag())
