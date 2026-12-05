@@ -4,7 +4,7 @@ set -Eeuo pipefail
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 cd "$ROOT"
 API_LEVEL="${ANDROID_API_LEVEL:-36}"
-DIAG_DIR="$ROOT/.mana-emulator-$API_LEVEL"
+DIAG_DIR="$ROOT/mana-emulator-diagnostics/api-$API_LEVEL"
 mkdir -p "$DIAG_DIR"
 trap 'adb logcat -d -v threadtime > "$DIAG_DIR/logcat.txt" 2>&1 || true; adb shell dumpsys meminfo > "$DIAG_DIR/meminfo.txt" 2>&1 || true; adb shell dumpsys activity activities > "$DIAG_DIR/activities.txt" 2>&1 || true' EXIT
 
