@@ -86,3 +86,8 @@ The current six glTF variants remain articulated node-transform assets. A produc
 - physical RMX5566 thermal, frame-time, memory and battery checks.
 
 The existing 14 clips and node hierarchy are retained as a fallback while the rig is built. No existing avatar assets should be discarded or replaced without an owner-approved visual comparison.
+
+
+## Weighted skeleton status
+
+The six Android and Godot glTF variants now carry 49 animated joint nodes, 49 separate skinned-mesh nodes and 49 skin bindings. Each mesh part has normalized JOINTS_0/WEIGHTS_0 data rigidly bound to its matching joint. This establishes actual glTF skeletal skinning while preserving the existing 14 animation clips. It does not yet provide blended deformation across joints, inverse kinematics, facial blendshapes or phoneme-driven lip sync; these remain explicit release gates.
