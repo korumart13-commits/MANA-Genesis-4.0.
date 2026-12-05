@@ -54,11 +54,12 @@ class ManaImeService : InputMethodService() {
         val inputType = info.inputType
         val variation = inputType and InputType.TYPE_MASK_VARIATION
         val inputClass = inputType and InputType.TYPE_MASK_CLASS
-        val password = inputClass == InputType.TYPE_CLASS_TEXT && variation in setOf(
+        val password = (inputClass == InputType.TYPE_CLASS_TEXT && variation in setOf(
             InputType.TYPE_TEXT_VARIATION_PASSWORD,
             InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
             InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
-        )
+        )) || (inputClass == InputType.TYPE_CLASS_NUMBER &&
+            variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
         val noLearning = info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
         return password || noLearning
     }
