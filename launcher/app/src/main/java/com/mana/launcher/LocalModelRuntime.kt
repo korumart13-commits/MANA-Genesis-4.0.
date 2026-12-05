@@ -149,15 +149,27 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
         loadedBackend = null
     }
 
-    private fun buildLlamaPrompt(currentUserPrompt: String): String = buildString {
-        append(ManaPersona.SYSTEM_PROMPT)
-        llamaHistory.forEach { (user, assistant) ->
-            append("\\n\\nUser: ").append(user)
-            append("\\nAssistant: ").append(assistant)
+    private fun buildLlamaPrompt(currentUserPrompt: String): String {
+        val system = ManaPersona.SYSTEM_PROMPT + "\n\n"
+        val current = "User: $currentUserPrompt\nAssistant:"
+        require(system.length + current.length <= MAX_LLAMA_PROMPT_CHARS) {
+            "Запрос слишком длинный для текущего локального контекста. Раздели его на части."
         }
-        append("\\n\\nUser: ").append(currentUserPrompt)
-        append("\\nAssistant:")
-    }.takeLast(MAX_LLAMA_PROMPT_CHARS)
+        val selectedHistory = mutableListOf<String>()
+        var remaining = MAX_LLAMA_PROMPT_CHARS - system.length - current.length
+        for ((user, assistant) in llamaHistory.asReversed()) {
+            val turn = "\n\nUser: $user\nAssistant: $assistant"
+            if (turn.length > remaining) break
+            selectedHistory.add(0, turn)
+            remaining -= turn.length
+        }
+        return buildString {
+            append(system)
+            selectedHistory.forEach(::append)
+            append("\n\n")
+            append(current)
+        }
+    }
 
     private fun createConversation(engine: Engine): Conversation =
         engine.createConversation(
