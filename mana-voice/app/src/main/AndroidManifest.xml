@@ -1,0 +1,30 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
+    <application>
+        <activity
+            android:name=".MainActivity"
+            android:exported="false" />
+        <provider
+            android:name=".ManaStickerProvider"
+            android:authorities="com.mana.voice.stickers"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+        <service
+            android:name=".ManaImeService"
+            android:label="MANA Voice"
+            android:permission="android.permission.BIND_INPUT_METHOD"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/method" />
+        </service>
+    </application>
+</manifest>
