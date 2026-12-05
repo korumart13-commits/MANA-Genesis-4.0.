@@ -258,6 +258,47 @@ class ManaSkillEvolutionEngine(
     private fun persist() = store.writeAll(skills.values.toList())
 }
 
+/**
+ * Derives a reusable input template from two independently successful executions.
+ * It only abstracts bounded input values while preserving stable surrounding text.
+ * Completely unrelated free-form inputs are rejected rather than guessed.
+ */
+internal object ManaSkillTemplateGeneralizer {
+    private val SIMPLE_VALUE = Regex("[\\\\p{L}\\\\p{N}_.:-]{1,80}")
+
+    fun generalize(first: List<ManaSkillStep>, second: List<ManaSkillStep>): List<ManaSkillStep>? {
+        if (first.isEmpty() || first.size != second.size) return null
+        return first.zip(second).mapIndexed { index, (left, right) ->
+            if (left.toolId != right.toolId || left.sensitivity != right.sensitivity) return null
+            val template = if (left.inputTemplate == right.inputTemplate) {
+                left.inputTemplate
+            } else {
+                val a = left.inputTemplate
+                val b = right.inputTemplate
+                var prefix = 0
+                while (prefix < minOf(a.length, b.length) && a[prefix] == b[prefix]) prefix++
+                var suffix = 0
+                while (
+                    suffix < a.length - prefix &&
+                    suffix < b.length - prefix &&
+                    a[a.length - suffix - 1] == b[b.length - suffix - 1]
+                ) suffix++
+                val aValue = a.substring(prefix, a.length - suffix)
+                val bValue = b.substring(prefix, b.length - suffix)
+                val variable = "{{input_${index + 1}}}"
+                when {
+                    aValue.isNotEmpty() && bValue.isNotEmpty() && prefix + suffix >= 4 ->
+                        a.substring(0, prefix) + variable + if (suffix > 0) a.takeLast(suffix) else ""
+                    SIMPLE_VALUE.matches(a) && SIMPLE_VALUE.matches(b) -> variable
+                    else -> return null
+                }
+            }
+            runCatching { ManaSkillStep(left.toolId, template, left.sensitivity) }.getOrNull()
+                ?: return null
+        }
+    }
+}
+
 private object ManaSkillValidation {
     val PLACEHOLDER = Regex("""\{\{([a-z][a-z0-9_]{0,31})\}\}""")
     private val SECRET = Regex(
