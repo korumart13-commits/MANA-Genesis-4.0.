@@ -1,15 +1,51 @@
 package com.mana.voice
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.util.Base64
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
 
-/** Small bundled portrait artwork for the dark keyboard background. */
+/**
+ * Loads the approved 16:13 portrait when it is supplied as an app asset.
+ * Until then, use a neutral MANA navy backdrop rather than showing the
+ * known-unapproved legacy portrait as if it were the user's chosen artwork.
+ */
 internal object ManaWallpaper {
-    private const val DATA = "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"
+    private const val APPROVED_ASSET = "mana_character_approved_2026-12-05_1613.webp"
 
-    val bitmap: Bitmap by lazy {
-        val bytes = Base64.decode(DATA, Base64.DEFAULT)
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    fun load(context: Context): Bitmap {
+        val approved = runCatching {
+            context.assets.open(APPROVED_ASSET).use { input ->
+                BitmapFactory.decodeStream(input)
+            }
+        }.getOrNull()
+        return approved ?: createNeutralFallback()
+    }
+
+    private fun createNeutralFallback(): Bitmap {
+        val width = 480
+        val height = 900
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.shader = LinearGradient(
+            0f, 0f, width.toFloat(), height.toFloat(),
+            Color.rgb(3, 8, 24), Color.rgb(5, 23, 53),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+        paint.shader = RadialGradient(
+            width * 0.52f, height * 0.48f, width * 0.62f,
+            intArrayOf(Color.argb(48, 0, 115, 220), Color.TRANSPARENT),
+            null, Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+        paint.shader = null
+        return bitmap
     }
 }
