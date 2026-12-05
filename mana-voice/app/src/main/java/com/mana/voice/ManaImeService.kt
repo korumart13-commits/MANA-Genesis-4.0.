@@ -234,8 +234,7 @@ class ManaImeService : InputMethodService() {
                 val chars = rowsRu[0]; val side = dp(3f); val gap = dp(2.8f)
                 val kw = (w - side * 2 - gap * (chars.length - 1)) / chars.length
                 if (floor((logicalX - side) / (kw + gap)).toInt() == 4) {
-                    currentInputConnection?.commitText(if (shifted) "Ё" else "ё", 1)
-                    shifted = false
+                    currentInputConnection?.let { commitChar(it, 'ё') }
                     longPressTriggered = true
                     invalidate()
                 }
