@@ -349,14 +349,18 @@ class ManaImeService : InputMethodService() {
         private fun drawThirdRow(c: Canvas, w: Float, y: Float, hh: Float, chars: String) {
             val gap = dp(4f)
             val side = dp(5f)
-            val count = chars.length + 2
-            val kw = (w - side * 2 - gap * (count - 1)) / count
-            key(c, side, y, kw, hh, "⇧", true)
-            chars.forEachIndexed { i, ch ->
-                key(c, side + (i + 1) * (kw + gap), y, kw, hh,
+            val controlWeight = 1.35f
+            val unit = (w - side * 2 - gap * (chars.length + 1)) /
+                (chars.length + controlWeight * 2f)
+            var x = side
+            key(c, x, y, unit * controlWeight, hh, "⇧", true)
+            x += unit * controlWeight + gap
+            chars.forEach { ch ->
+                key(c, x, y, unit, hh,
                     if (shifted) ch.uppercaseChar().toString() else ch.toString())
+                x += unit + gap
             }
-            key(c, side + (count - 1) * (kw + gap), y, kw, hh, "⌫", true)
+            key(c, x, y, unit * controlWeight, hh, "⌫", true)
         }
 
         private fun drawBottomBar(c: Canvas, w: Float, h: Float) {
@@ -631,13 +635,19 @@ class ManaImeService : InputMethodService() {
                 y in dp(174f)..dp(213f) -> {
                     val side = dp(5f)
                     val gap = dp(4f)
-                    val count = rows[2].length + 2
-                    val kw = (w - side * 2 - gap * (count - 1)) / count
-                    val index = floor((x - side) / (kw + gap)).toInt().coerceIn(0, count - 1)
-                    when (index) {
-                        0 -> { shifted = !shifted; invalidate() }
-                        count - 1 -> input.deleteSurroundingText(1, 0)
-                        else -> commitChar(input, rows[2][index - 1])
+                    val controlWeight = 1.35f
+                    val unit = (w - side * 2 - gap * (rows[2].length + 1)) /
+                        (rows[2].length + controlWeight * 2f)
+                    val leftControlEnd = side + unit * controlWeight
+                    val rightControlStart = w - side - unit * controlWeight
+                    when {
+                        x < leftControlEnd -> { shifted = !shifted; invalidate() }
+                        x >= rightControlStart -> input.deleteSurroundingText(1, 0)
+                        else -> {
+                            val index = floor((x - leftControlEnd - gap) / (unit + gap))
+                                .toInt().coerceIn(0, rows[2].lastIndex)
+                            commitChar(input, rows[2][index])
+                        }
                     }
                 }
                 y >= dp(223f) -> handleBottomBar(input, x, w)
