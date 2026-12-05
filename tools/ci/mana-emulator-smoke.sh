@@ -54,6 +54,12 @@ adb shell getprop ro.build.version.release | tr -d '\r' | tee "$DIAG_DIR/android
 # Direct adb installation avoids the ddmlib/UTP API-level detection bug.
 adb install -r "$APK" 2>&1 | tee "$DIAG_DIR/install-app.log"
 adb install -r "$TEST_APK" 2>&1 | tee "$DIAG_DIR/install-test.log"
+
+# A cold x86_64 Android 16 runner spends a large portion of its first launch
+# verifying WorkManager/coroutines bytecode. AOT-compile both APKs before
+# instrumentation so the smoke test measures MANA startup, not dex verification.
+adb shell cmd package compile -m speed -f com.mana.launcher 2>&1 | tee "$DIAG_DIR/compile-app.log"
+adb shell cmd package compile -m speed -f com.mana.launcher.test 2>&1 | tee "$DIAG_DIR/compile-test.log"
 adb shell pm list instrumentation | tee "$DIAG_DIR/instrumentation-list.txt"
 adb shell pm list instrumentation | grep -F 'com.mana.launcher.test/androidx.test.runner.AndroidJUnitRunner'
 
