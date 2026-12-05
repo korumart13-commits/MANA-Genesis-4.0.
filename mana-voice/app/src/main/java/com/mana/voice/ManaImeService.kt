@@ -283,6 +283,18 @@ class ManaImeService : InputMethodService() {
             else -> "RU"
         }
 
+        private fun editorActionGlyph(): String {
+            val action = (currentInputEditorInfo?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
+            return when (action) {
+                EditorInfo.IME_ACTION_GO -> "➜"
+                EditorInfo.IME_ACTION_SEARCH -> "⌕"
+                EditorInfo.IME_ACTION_SEND -> "➤"
+                EditorInfo.IME_ACTION_NEXT -> "→"
+                EditorInfo.IME_ACTION_DONE -> "✓"
+                else -> "↵"
+            }
+        }
+
         private fun speechLanguageTag(): String = when {
             japanese -> "ja-JP"
             english -> "en-US"
@@ -519,7 +531,7 @@ class ManaImeService : InputMethodService() {
                 simpleKey(c, r(.325f, .680f), "∞  M A N A", 15f, true)
                 simpleKey(c, r(.690f, .775f), languageLabel(), 13f, true)
                 simpleKey(c, r(.785f, .875f), "文", 18f, true)
-                simpleKey(c, r(.885f, .992f), "↵", 21f, true)
+                simpleKey(c, r(.885f, .992f), editorActionGlyph(), 21f, true)
             } else {
                 simpleKey(c, r(.140f, .216f), "◎", 17f, true)
                 simpleKey(c, r(.229f, .303f), "☺", 20f)
@@ -527,7 +539,7 @@ class ManaImeService : InputMethodService() {
                 val lang = r(.600f, .780f)
                 simpleKey(c, lang, "RU     EN     日本", 9f, true)
                 simpleKey(c, r(.790f, .868f), "🎙", 16f, true)
-                simpleKey(c, r(.880f, .992f), "↵", 21f, true)
+                simpleKey(c, r(.880f, .992f), editorActionGlyph(), 21f, true)
             }
         }
 
