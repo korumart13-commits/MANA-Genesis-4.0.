@@ -193,9 +193,9 @@ object ManaEngineProcessOwner {
         }
     }
 
-    fun isPrepared(): Boolean = synchronized(lock) {
-        brain != null && inference != null && memory != null
-    }
+    // These references are volatile, so a lock-free readiness read avoids blocking
+    // the UI thread while the background service owns the initialization lock.
+    fun isPrepared(): Boolean = brain != null && inference != null && memory != null
     fun isInstalled(): Boolean = engine != null
     fun engineRuntime(): ManaEngineAndroidRuntime? = engine
     fun brainBridge(): ManaBrainBridge? = brain
