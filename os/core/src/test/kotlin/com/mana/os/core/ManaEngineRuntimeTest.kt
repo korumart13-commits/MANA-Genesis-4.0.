@@ -1,5 +1,7 @@
 package com.mana.os.core
 
+import kotlinx.coroutines.runBlocking
+
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -157,4 +159,24 @@ class ManaEngineRuntimeTest {
         assertEquals(ManaEngineState.DEGRADED, health.state)
         assertNotNull(health.lastFailure)
     }
+    @Test fun complexRequestsUseCollectiveNeuralMeshBeforeSynthesis() = runBlocking {
+        val fixture = fixture(FakeReasoner())
+        fixture.engine.start()
+        val response = fixture.engine.think(
+            ManaEngineRequest(
+                text = "Разработай архитектуру приложения, сравни несколько вариантов, проанализируй риски и предложи пошаговый план реализации с проверками безопасности и производительности."
+            )
+        )
+        assertNotNull(response.neuralMeshReport)
+        assertEquals(3, response.neuralMeshReport!!.successfulClones)
+        assertEquals(0, response.neuralMeshReport!!.failedClones)
+    }
+
+    @Test fun simpleRequestsKeepSinglePassReasoning() = runBlocking {
+        val fixture = fixture(FakeReasoner())
+        fixture.engine.start()
+        val response = fixture.engine.think(ManaEngineRequest("Привет!"))
+        assertEquals(null, response.neuralMeshReport)
+    }
+
 }

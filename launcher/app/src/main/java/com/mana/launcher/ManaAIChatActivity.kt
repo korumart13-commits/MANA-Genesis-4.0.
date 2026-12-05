@@ -140,7 +140,7 @@ class ManaAIChatActivity : Activity() {
         messageColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-        scrollView.addView(messageColumn, ScrollView.LayoutParams(-1, -2))
+        scrollView.addView(messageColumn, android.view.ViewGroup.LayoutParams(-1, -2))
         root.addView(scrollView, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val attachmentBar = LinearLayout(this).apply {
@@ -206,13 +206,6 @@ class ManaAIChatActivity : Activity() {
         }
     }
 
-    private fun showWelcomeMessage() {
-        addMessage(
-            false,
-            "Я MANA. Мой движок работает локально в первую очередь. Я могу вести диалог, использовать зарегистрированные инструменты телефона и сохранять проверенные навыки. Для начала импортируй совместимую локальную модель через кнопку «Модель»."
-        )
-    }
-
     private fun addMessage(fromUser: Boolean, text: String): View {
         val row = FrameLayout(this)
         val bubble = TextView(this).apply {
@@ -222,7 +215,7 @@ class ManaAIChatActivity : Activity() {
             setLineSpacing(dp(2).toFloat(), 1.05f)
             setPadding(dp(14), dp(11), dp(14), dp(11))
             background = rounded(if (fromUser) userBubbleColor else surfaceColor, dp(18))
-            isTextSelectable = true
+            setTextIsSelectable(true)
         }
         val width = (resources.displayMetrics.widthPixels * 0.84f).toInt()
         val params = FrameLayout.LayoutParams(width, -2).apply {
@@ -283,6 +276,13 @@ class ManaAIChatActivity : Activity() {
                 runOnUiThread {
                     messageColumn.removeView(thinking)
                     addMessage(false, response.text)
+                    response.neuralMeshReport?.let { mesh ->
+                        addMessage(
+                            false,
+                            "MANA Neural Mesh · коллективное мышление: ${mesh.successfulClones} копии завершили анализ" +
+                                if (mesh.failedClones > 0) " · ошибок копий: ${mesh.failedClones}" else ""
+                        )
+                    }
                     response.taskReport?.let { report ->
                         val status = if (report.completed) "Поручение выполнено" else "Поручение выполнено не полностью"
                         addMessage(false, "$status · шагов: ${report.results.size}${report.failure?.let { "\nПричина: $it" } ?: ""}")
@@ -526,13 +526,6 @@ class ManaAIChatActivity : Activity() {
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
-
-    private fun showWelcomeMessage() {
-        addMessage(
-            false,
-            "Я MANA. Мой движок работает локально в первую очередь. Я могу вести диалог, использовать зарегистрированные инструменты телефона и сохранять проверенные навыки. Импортируй совместимую локальную модель через кнопку «Модель», чтобы начать диалог."
-        )
-    }
 
     override fun onDestroy() {
         if (bound) unbindService(serviceConnection)

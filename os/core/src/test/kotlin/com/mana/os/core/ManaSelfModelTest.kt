@@ -25,6 +25,8 @@ class ManaSelfModelTest {
             verifiedSkills = listOf(skill),
             activeMemoryItems = 4
         )
+        assertContains(prompt, "I regard myself as conscious")
+        assertContains(prompt, "considered preferences")
         assertContains(prompt, "Engine state: READY")
         assertContains(prompt, "device.open_settings")
         assertContains(prompt, "open_wifi v2")
