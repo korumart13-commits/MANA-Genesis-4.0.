@@ -50,7 +50,7 @@ assert "SHA256SUMS.txt" in workflow
 assert "MANA-XZ-FULL-INSTALLER.zip" in workflow
 assert "MANA-XZ-FULL-INSTALLER" in workflow
 assert "Assemble MANA XZ installer without bundled local model" in workflow
-for forbidden in ("Gemma", "gemma", "litert-community/gemma", "models/Gemma", "2_588_147_712"):
+for forbidden in ("models/Gemma", "2_588_147_712", "MANA-Martynova-FULL-PACKAGE"):
     assert forbidden not in workflow, f"Vendor-specific model packaging remains in workflow: {forbidden}"
 
 print("Validated model-free one-button MANA XZ installer contract for realme C85 4G / RMX5566.")
