@@ -391,9 +391,10 @@ class ManaImeService : InputMethodService() {
                 if (active) Color.rgb(105, 220, 255) else ink)
         }
 
+        // The numeric row is drawn separately; these are the three rows below it.
         private fun symbolRows(): List<String> = if (symbolPage == 0)
-            listOf("1234567890", "@#$%&-+()=", "*/:;!?'\"")
-        else listOf("[]{}<>^~`", "€£¥¢§©®™", "_\\|•·…—")
+            listOf("@#$%&-+()=", "*/:;!?'\"", "[]{}<>^~`")
+        else listOf("€£¥¢§©®™", "_\\|•·…—", "±×÷≈≠≤≥°")
 
         private fun drawKeys(c: Canvas, w: Float, h: Float) {
             val rows = if (symbols) symbolRows() else if (english) rowsEn else rowsRu
@@ -845,7 +846,7 @@ class ManaImeService : InputMethodService() {
             }
 
             if (y in dp(52f)..dp(81f)) {
-                val chars = (if (symbols) symbolRows()[0] else "1234567890").map { it.toString() }
+                val chars = "1234567890".map { it.toString() }
                 // Match the exact inset and gap geometry used by drawKeys().
                 val side = dp(5f)
                 val gap = dp(4f)
