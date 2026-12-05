@@ -97,7 +97,7 @@ class ManaImeService : InputMethodService() {
         val dm = resources.displayMetrics
         val screenDp = dm.heightPixels / dm.density
         // Keep the keyboard clear of the gesture/navigation area; shorten it slightly.
-        val targetDp = (screenDp * 0.5f - 48f).coerceIn(270f, 360f)
+        val targetDp = (screenDp * 0.5f - 54f).coerceIn(270f, 360f)
         return (targetDp * dm.density).toInt()
     }
 
@@ -270,20 +270,20 @@ class ManaImeService : InputMethodService() {
             toolbarButton(stickerButton, panelMode == 2)
             drawText(c, "♧", stickerButton.centerX(), stickerButton.centerY(), 21f, ink)
 
-            val settingsButton = RectF(w * .792f, dp(6f), w * .850f, dp(35f))
+            val settingsButton = RectF(w * .785f, dp(6f), w * .838f, dp(35f))
             toolbarButton(settingsButton)
             drawText(c, "⚙", settingsButton.centerX(), settingsButton.centerY(), 21f, ink)
 
             // The one additional control requested: language translation.
-            val translateButton = RectF(w * .858f, dp(6f), w * .891f, dp(35f))
+            val translateButton = RectF(w * .846f, dp(6f), w * .904f, dp(35f))
             toolbarButton(translateButton, panelMode == 3)
             drawText(c, "文A", translateButton.centerX(), translateButton.centerY(), 12f, Color.rgb(195, 232, 255))
 
             p.style = Paint.Style.FILL
             p.color = neon
-            c.drawRect(w * .899f, dp(8f), w * .901f, dp(34f), p)
+            c.drawRect(w * .909f, dp(8f), w * .911f, dp(34f), p)
 
-            val avatar = RectF(w * .911f, dp(3f), w * .995f, dp(39f))
+            val avatar = RectF(w * .918f, dp(3f), w * .995f, dp(39f))
             val avatarClip = Path().apply {
                 addRoundRect(avatar, dp(8f), dp(8f), Path.Direction.CW)
             }
@@ -342,11 +342,11 @@ class ManaImeService : InputMethodService() {
         }
 
         private fun drawKeys(c: Canvas, w: Float, h: Float) {
-            val labels = if (symbols) listOf("!","@","#","$","%","&","-","+","(",")")
+            val labels = if (symbols) listOf("!","@","#","$","%",",","&","-","+","(",")")
                          else "1234567890".map { it.toString() }
             val gap = dp(4f)
             val side = dp(5f)
-            val kw = (w - side * 2 - gap * 9) / 10f
+            val kw = (w - side * 2 - gap * (labels.size - 1)) / labels.size
             labels.forEachIndexed { i, s -> key(c, side + i * (kw + gap), dp(52f), kw, dp(29f), s) }
 
             val rows = if (english) rowsEn else rowsRu
@@ -651,10 +651,10 @@ class ManaImeService : InputMethodService() {
                     x in (w * .382f)..(w * .502f) -> pasteClipboard(input)
                     x in (w * .664f)..(w * .721f) -> { panelMode = if (panelMode == 1) 0 else 1; invalidate() }
                     x in (w * .733f)..(w * .780f) -> { panelMode = if (panelMode == 2) 0 else 2; invalidate() }
-                    x in (w * .792f)..(w * .850f) -> try {
+                    x in (w * .785f)..(w * .838f) -> try {
                         startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     } catch (_: Exception) { }
-                    x in (w * .858f)..(w * .891f) -> {
+                    x in (w * .846f)..(w * .904f) -> {
                         if (panelMode != 3) {
                             val selected = input.getSelectedText(0)?.toString().orEmpty()
                             sourceWasSelected = selected.isNotBlank()
@@ -718,9 +718,10 @@ class ManaImeService : InputMethodService() {
             }
 
             if (y in dp(52f)..dp(81f)) {
-                val index = floor(x / (w / 10f)).toInt().coerceIn(0, 9)
-                val chars = if (symbols) "!@#$%&-+()" else "1234567890"
-                input.commitText(chars[index].toString(), 1)
+                val chars = if (symbols) listOf("!","@","#","$","%",",","&","-","+","(",")")
+                    else "1234567890".map { it.toString() }
+                val index = floor(x / (w / chars.size)).toInt().coerceIn(0, chars.lastIndex)
+                input.commitText(chars[index], 1)
                 return true
             }
             val rows = if (english) rowsEn else rowsRu
