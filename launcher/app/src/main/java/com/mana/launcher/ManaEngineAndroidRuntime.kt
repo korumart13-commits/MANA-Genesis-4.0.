@@ -65,10 +65,11 @@ class ManaEngineAndroidRuntime(
     private val shogun = ManaShogun(hydra)
     private val skillEvolution = run {
         val skillFile = File(appContext.filesDir, "mana/skills.bin")
-        val skillStore = try {
-            EncryptedFileManaSkillStore(
+        try {
+            val store = EncryptedFileManaSkillStore(
                 EncryptedFileManaDiaryStore(skillFile, keyProvider, "mana.skills.v1")
             )
+            ManaSkillEvolutionEngine(store, shogun, hydra)
         } catch (error: Exception) {
             val recovery = runCatching {
                 ManaEncryptedDataRecovery.preserve(
@@ -82,9 +83,8 @@ class ManaEngineAndroidRuntime(
                 "Encrypted skill library could not be opened; using an empty in-memory library. Recovery: ${recovery?.name ?: "unavailable"}",
                 error
             )
-            InMemoryManaSkillStore()
+            ManaSkillEvolutionEngine(InMemoryManaSkillStore(), shogun, hydra)
         }
-        ManaSkillEvolutionEngine(skillStore, shogun, hydra)
     }
     private val reasoning = ManaReasoningPort { request ->
         val result = brain.respondDetailed(
