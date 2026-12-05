@@ -103,7 +103,6 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
                     val native = llamaRuntime
                     val nativeHandle = llamaModelHandle
                     if (native != null && nativeHandle != null) {
-                        cancellation.attach(kotlinx.coroutines.Job())
                         val requestPrompt = buildLlamaPrompt(prompt)
                         val answer = native.generate(nativeHandle, requestPrompt, 512, 0.72f)
                         if (cancellation.isCancelled()) throw CancellationException("MANA inference request cancelled")
