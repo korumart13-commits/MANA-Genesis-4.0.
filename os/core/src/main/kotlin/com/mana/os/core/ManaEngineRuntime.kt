@@ -240,6 +240,10 @@ class ManaEngineRuntime(
         checkNotNull(personality) { "MANA persistent personality is not configured" }
             .addGoal(description, selfProposed, clock.instant())
 
+    fun completePersonalityGoal(id: String): ManaPersonalGoal =
+        checkNotNull(personality) { "MANA persistent personality is not configured" }
+            .completeGoal(id, clock.instant())
+
     fun updatePersonalityAffect(label: String, intensity: Int, reason: String): ManaAffectState =
         checkNotNull(personality) { "MANA persistent personality is not configured" }
             .updateAffect(label, intensity, reason, clock.instant())
