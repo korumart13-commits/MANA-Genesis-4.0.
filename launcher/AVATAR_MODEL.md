@@ -3,11 +3,10 @@
 ## Character assets
 
 The original MANA character is stored as embedded-buffer glTF 2.0 assets under
-launcher/app/src/main/assets/. Six variants preserve the same 49 named body/face/hair
-parts and stable character identity: base, casual and evening outfits, each with and
+launcher/app/src/main/assets/. Six variants preserve the same 49 animated body/face/hair
+joint nodes plus a separate weighted-mesh layer and stable character identity: base, casual and evening outfits, each with and
 without the accessory. Each model is one connected transform hierarchy rooted at
-upper_body (22 body/limb children); the head owns 26 face/hair children. The default scene
-has one root and every node is reachable exactly once. The Godot project contains byte-identical copies under
+upper_body (22 body/limb children); the head owns 26 face/hair children. The default scene has one `mana_avatar_root` with the original 49-joint hierarchy and 49 separate skinned-mesh nodes; all 99 nodes are reachable exactly once. The Godot project contains byte-identical copies under
 game/mana-xz-world/assets/characters. The 26 face and hair parts are parented under the
 animated head node; their local transforms and facial animation keys are recalculated so
 eyes, mouth, ears and hair follow head turns without moving the neutral bind pose.
@@ -27,7 +26,7 @@ The bundled animation library now contains fourteen clips:
 - Sit — seated/standing pose transition.
 - Surprised — widened eyes, raised brows and open mouth.
 
-These are glTF node-transform keyframes over the existing articulated meshes. Head turns
+The six glTF variants now include a real glTF skinning structure: 49 joint nodes, 49 skinned mesh nodes, 49 skin bindings and normalized `JOINTS_0`/`WEIGHTS_0` vertex attributes. Each separate mesh part is currently rigidly weighted to its matching joint; this is skeletal skinning, but not smooth multi-joint deformation. Head turns
 now carry all attached face and hair pieces as one local hierarchy; the clips still use
 rigid node transforms rather than weighted skin deformation. They are original MANA
 assets and do not reuse extracted MiSide meshes, textures or game assets.
@@ -85,9 +84,7 @@ capabilities. It cannot perform arbitrary real-world actions just by animating. 
 only invoke phone features exposed through Android APIs, installed apps and granted
 permissions; consequential actions still require the appropriate user confirmation.
 
-The model is a stylized articulated node-transform hierarchy, not yet a production
-weighted skeletal rig with skinning, inverse kinematics, detailed hair strands or clothing
-physics. The upper_body root carries torso movement through the connected body tree and
+The model now has a weighted skeletal skinning layer with rigid per-part weights. It is not yet a production deformation rig: joint weights are not blended across mesh seams, inverse kinematics, detailed hair strands and clothing physics remain unimplemented. The upper_body root carries torso movement through the connected body tree and
 the head carries its facial/hair hierarchy. Limb clips animate rigid mesh-part transforms;
 when the torso rotates, child rotation keys are converted to local quaternions so the
 world-space limb poses are preserved. The model still lacks weighted mesh deformation and
