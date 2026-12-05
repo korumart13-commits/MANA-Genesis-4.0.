@@ -380,11 +380,20 @@ class ManaImeService : InputMethodService() {
             fun r(l: Float, rr: Float) = RectF(w * l, y, w * rr, y + hh)
             simpleKey(c, r(.010f, .130f),
                 if (!symbols) "?123" else when (symbolPage) { 0 -> "=\\<"; 1 -> "#+="; else -> "ABC" }, 12f, true)
-            simpleKey(c, r(.140f, .216f), ".", 20f)
-            simpleKey(c, r(.229f, .303f), "☺", 20f)
-            simpleKey(c, r(.313f, .780f), " ", 16f)
-            simpleKey(c, r(.790f, .868f), "🎙", 16f, true)
-            simpleKey(c, r(.880f, .992f), "↵", 21f, true)
+            if (themeId == 2) {
+                simpleKey(c, r(.140f, .225f), "☺", 20f)
+                simpleKey(c, r(.235f, .315f), "🐱", 17f)
+                simpleKey(c, r(.325f, .680f), "∞  MANA", 15f, true)
+                simpleKey(c, r(.690f, .775f), "RU", 14f, true)
+                simpleKey(c, r(.785f, .875f), "文", 18f, true)
+                simpleKey(c, r(.885f, .992f), "↵", 21f, true)
+            } else {
+                simpleKey(c, r(.140f, .216f), ".", 20f)
+                simpleKey(c, r(.229f, .303f), "☺", 20f)
+                simpleKey(c, r(.313f, .780f), "∞  MANA Voice", 13f, true)
+                simpleKey(c, r(.790f, .868f), "🎙", 16f, true)
+                simpleKey(c, r(.880f, .992f), "↵", 21f, true)
+            }
         }
 
         private fun drawPunctuationPicker(c: Canvas, w: Float) {
