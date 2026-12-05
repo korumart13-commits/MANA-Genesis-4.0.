@@ -17,6 +17,9 @@ import com.mana.os.core.ManaSecurityService
 import com.mana.os.core.ManaSkillEvolutionEngine
 import com.mana.os.core.EncryptedFileManaSkillStore
 import com.mana.os.core.InMemoryManaSkillStore
+import com.mana.os.core.EncryptedFileManaPersonalityStore
+import com.mana.os.core.InMemoryManaPersonalityStore
+import com.mana.os.core.ManaPersonalityService
 import com.mana.os.core.ManaShogun
 import com.mana.os.core.ManaSystemCore
 import com.mana.os.core.ManaSystemContext
