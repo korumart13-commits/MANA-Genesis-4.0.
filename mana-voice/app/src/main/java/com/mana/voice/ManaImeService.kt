@@ -277,6 +277,14 @@ class ManaImeService : InputMethodService() {
             }
         }
 
+        // Three symbol layouts used by the ?123 key. Keep each row as a
+        // string so the same renderer and hit-testing logic can handle it.
+        private fun symbolRows(): List<String> = when (symbolPage) {
+            0 -> listOf("@#$%&*-+()", "/\\'\":;!?", "=<>[]{}")
+            1 -> listOf("€£¥¢§©®™°", "_\\|~`^•√π÷×", "±≤≥≠∞∫∑∆")
+            else -> listOf("[]{}<>!?@#", "%^&*+=-/\\:", ";\\"'()_~`")
+        }
+
         private fun drawKeys(c: Canvas, w: Float, h: Float) {
             val rows = if (symbols) symbolRows() else if (english) rowsEn else rowsRu
             val digits = "1234567890"
