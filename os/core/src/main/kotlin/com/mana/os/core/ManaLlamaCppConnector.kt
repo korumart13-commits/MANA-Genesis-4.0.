@@ -45,15 +45,11 @@ class JniManaLlamaCppRuntime : ManaLlamaCppRuntime {
         maxTokens: Int,
         temperature: Float,
         requestId: Long,
-        callback: NativeTokenCallback
+        callback: java.util.function.Consumer<String>
     ): String
     private external fun nativeCancelGeneration(modelHandle: Long, requestId: Long)
     private external fun nativeReleaseModel(modelHandle: Long)
 
-    private class NativeTokenCallback(private val consumer: (String) -> Unit) {
-        @Suppress("unused")
-        fun onChunk(text: String) = consumer(text)
-    }
 
     override fun loadModel(modelPath: String, contextSize: Int, threads: Int): Long =
         nativeLoadModel(modelPath, contextSize, threads)
@@ -69,7 +65,7 @@ class JniManaLlamaCppRuntime : ManaLlamaCppRuntime {
         requestId: Long,
         onChunk: (String) -> Unit
     ): String = nativeGenerateStreaming(
-        modelHandle, prompt, maxTokens, temperature, requestId, NativeTokenCallback(onChunk)
+        modelHandle, prompt, maxTokens, temperature, requestId, java.util.function.Consumer(onChunk)
     )
 
     override fun cancelGeneration(modelHandle: Long, requestId: Long) =
