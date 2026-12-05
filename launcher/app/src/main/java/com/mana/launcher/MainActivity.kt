@@ -99,6 +99,8 @@ class MainActivity : Activity() {
     private var futureUpdateService: ManaFutureUpdateService? = null
     private var manaEngineBinder: ManaEngineService.LocalBinder? = null
     private var manaEngineBound = false
+    private val engineInitHandler by lazy { android.os.Handler(mainLooper) }
+    private var engineInitPoll: Runnable? = null
     private var reconnectController: ManaEngineReconnectController? = null
     private var activityResumed = false
     private var uiInitialized = false
@@ -119,28 +121,12 @@ class MainActivity : Activity() {
     private val manaEngineConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             val binder = service as? ManaEngineService.LocalBinder ?: return
-            if (!binder.isInitialized()) {
-                runCatching { unbindService(this) }
-                manaEngineBound = false
-                reconnectController?.onFailure()
-                showEngineUnavailableScreen("MANA Engine не смог запуститься. Доступна диагностика; ядро не будет имитировать готовность.")
-                return
-            }
-            reconnectController?.onConnected()
             manaEngineBinder = binder
-            localRuntime = binder.localModelRuntime()
-            cloudGateway = binder.cloudGateway()
-            yandexProvider = binder.yandexProvider()
-            memoryService = binder.memoryService()
-            initializeUiAfterEngineConnected()
-            modelStatus?.text = if (binder.isReady()) {
-                "MANA Engine подключён и готов."
-            } else {
-                "MANA Engine подключён; выполняется инициализация."
-            }
+            awaitEngineInitialization(binder)
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
+            cancelEngineInitializationWait()
             manaEngineBinder = null
             manaEngineBound = false
             runCatching { unbindService(this) }
@@ -149,6 +135,7 @@ class MainActivity : Activity() {
         }
 
         override fun onBindingDied(name: ComponentName?) {
+            cancelEngineInitializationWait()
             manaEngineBinder = null
             modelStatus?.text = "Соединение со службой MANA Engine завершилось."
             if (manaEngineBound) {
@@ -159,6 +146,7 @@ class MainActivity : Activity() {
         }
 
         override fun onNullBinding(name: ComponentName?) {
+            cancelEngineInitializationWait()
             manaEngineBinder = null
             modelStatus?.text = "Служба MANA Engine не предоставила Binder-интерфейс."
             if (manaEngineBound) {
@@ -318,6 +306,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         activityResumed = false
+        cancelEngineInitializationWait()
         reconnectController?.cancel()
         stopModelProgressUpdates()
         if (modelDownloadReceiverRegistered) {
@@ -344,6 +333,61 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun cancelEngineInitializationWait() {
+        engineInitPoll?.let(engineInitHandler::removeCallbacks)
+        engineInitPoll = null
+    }
+
+    private fun awaitEngineInitialization(binder: ManaEngineService.LocalBinder) {
+        if (!activityResumed || isFinishing) return
+        if (engineInitPoll != null) return
+        val startedAt = android.os.SystemClock.elapsedRealtime()
+        lateinit var poll: Runnable
+        poll = Runnable {
+            if (manaEngineBinder !== binder || !manaEngineBound || isFinishing) {
+                engineInitPoll = null
+                return@Runnable
+            }
+            when {
+                binder.isInitialized() -> {
+                    engineInitPoll = null
+                    reconnectController?.onConnected()
+                    localRuntime = binder.localModelRuntime()
+                    cloudGateway = binder.cloudGateway()
+                    yandexProvider = binder.yandexProvider()
+                    memoryService = binder.memoryService()
+                    initializeUiAfterEngineConnected()
+                    modelStatus?.text = if (binder.isReady()) {
+                        "MANA Engine подключён и готов."
+                    } else {
+                        "MANA Engine подключён; локальная модель подготавливается."
+                    }
+                }
+                binder.isInitializationComplete() -> {
+                    val detail = binder.initializationError() ?: "Android не подтвердил готовность движка."
+                    failEngineInitialization("MANA Engine не запустился: $detail")
+                }
+                android.os.SystemClock.elapsedRealtime() - startedAt >= ENGINE_INIT_TIMEOUT_MS -> {
+                    failEngineInitialization("MANA Engine не ответил за отведённое время. Можно безопасно повторить запуск.")
+                }
+                else -> engineInitHandler.postDelayed(poll, ENGINE_INIT_POLL_MS)
+            }
+        }
+        engineInitPoll = poll
+        engineInitHandler.post(poll)
+    }
+
+    private fun failEngineInitialization(message: String) {
+        cancelEngineInitializationWait()
+        manaEngineBinder = null
+        if (manaEngineBound) {
+            runCatching { unbindService(manaEngineConnection) }
+            manaEngineBound = false
+        }
+        showEngineUnavailableScreen(message)
+        reconnectController?.onFailure()
+    }
+
     private fun showEngineUnavailableScreen(message: String) {
         val fallback = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -359,7 +403,11 @@ class MainActivity : Activity() {
             setPadding(0, 0, 0, dp(18))
         })
         fallback.addView(action(if (setupRunning) "MANA XZ УСТАНАВЛИВАЕТСЯ…" else "ПОВТОРИТЬ ЗАПУСК MANA XZ") {
-            if (!setupRunning) attemptEngineConnection()
+            if (!setupRunning) {
+                val pendingBinder = manaEngineBinder
+                if (manaEngineBound && pendingBinder != null) awaitEngineInitialization(pendingBinder)
+                else attemptEngineConnection()
+            }
         }, LinearLayout.LayoutParams(-1, dp(56)))
         setContentView(fallback)
     }
@@ -467,8 +515,8 @@ class MainActivity : Activity() {
             !setupPreferences.getBoolean("setup_completed", false)
         if (incompleteSetup && !setupRunning) {
             startManaOneTapSetup()
-        } else if (setupStarted && manaEngineBound && manaEngineBinder?.isInitialized() == true) {
-            reconnectController?.onConnected()
+        } else if (setupStarted && manaEngineBound && manaEngineBinder != null) {
+            awaitEngineInitialization(manaEngineBinder!!)
         } else if (setupStarted && !manaEngineBound && manaEngineBinder == null) {
             attemptEngineConnection()
         }
@@ -1945,6 +1993,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        cancelEngineInitializationWait()
         reconnectController?.cancel()
         if (manaEngineBound) {
             runCatching { unbindService(manaEngineConnection) }
@@ -2070,6 +2119,8 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        private const val ENGINE_INIT_POLL_MS = 250L
+        private const val ENGINE_INIT_TIMEOUT_MS = 120_000L
         private const val OFFICIAL_GEMMA_4_E2B_SHA256 =
             "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c"
         const val EXTRA_OPEN_AVATAR = "com.mana.launcher.OPEN_AVATAR_FROM_SYSTEM_ASSISTANT"

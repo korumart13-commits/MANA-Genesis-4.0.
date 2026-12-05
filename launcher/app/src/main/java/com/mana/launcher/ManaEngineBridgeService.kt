@@ -22,6 +22,9 @@ import kotlinx.coroutines.launch
 class ManaEngineBridgeService : Service() {
     private val work = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var initialized = false
+    @Volatile private var ownerAcquired = false
+    @Volatile private var destroyed = false
+    private val ownerLock = Any()
 
     private val binder = object : IManaEngineBackend.Stub() {
         override fun getProtocolVersion(): Int {
@@ -84,17 +87,31 @@ class ManaEngineBridgeService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        try {
-            ManaEngineProcessOwner.acquire(this, ManaAndroidKeyProvider())
-            initialized = true
-            ManaEngineProcessOwner.ensureSavedModelLoaded(this) { result ->
-                result.onFailure { error ->
-                    android.util.Log.w(TAG, "Verified local model is not ready", error)
+        // The Binder endpoint must return promptly; keystore/disk/runtime setup belongs on IO.
+        work.launch {
+            try {
+                ManaEngineProcessOwner.acquire(this@ManaEngineBridgeService, ManaAndroidKeyProvider())
+                val releaseImmediately = synchronized(ownerLock) {
+                    if (destroyed) true
+                    else {
+                        ownerAcquired = true
+                        initialized = true
+                        false
+                    }
                 }
+                if (releaseImmediately) {
+                    ManaEngineProcessOwner.release()
+                    return@launch
+                }
+                ManaEngineProcessOwner.ensureSavedModelLoaded(this@ManaEngineBridgeService) { result ->
+                    result.onFailure { error ->
+                        android.util.Log.w(TAG, "Verified local model is not ready", error)
+                    }
+                }
+            } catch (error: Exception) {
+                initialized = false
+                android.util.Log.e(TAG, "Unable to acquire MANA Engine for platform bridge", error)
             }
-        } catch (error: Exception) {
-            initialized = false
-            android.util.Log.e(TAG, "Unable to acquire MANA Engine for platform bridge", error)
         }
     }
 
@@ -104,9 +121,15 @@ class ManaEngineBridgeService : Service() {
     }
 
     override fun onDestroy() {
+        synchronized(ownerLock) {
+            destroyed = true
+            if (ownerAcquired) {
+                ownerAcquired = false
+                ManaEngineProcessOwner.release()
+            }
+            initialized = false
+        }
         work.cancel()
-        if (initialized) ManaEngineProcessOwner.release()
-        initialized = false
         super.onDestroy()
     }
 
