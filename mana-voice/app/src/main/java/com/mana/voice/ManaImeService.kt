@@ -310,11 +310,11 @@ class ManaImeService : InputMethodService() {
             // Keep each control aligned with its existing touch target.
             val buttons = if (themeId == 2) listOf(
                 Triple(.012f, .075f, "▦"),
-                Triple(.084f, .147f, "☺"),
+                Triple(.084f, .147f, "🌐"),
                 Triple(.156f, .219f, "🐱"),
                 Triple(.228f, .291f, "文"),
-                Triple(.300f, .363f, "☻"),
-                Triple(.372f, .435f, if (english) "EN" else "RU"),
+                Triple(.300f, .363f, "☺"),
+                Triple(.372f, .435f, "🎙"),
                 Triple(.925f, .988f, "⚙")
             ) else listOf(
                 Triple(.012f, .075f, "Буфер"),
@@ -393,7 +393,7 @@ class ManaImeService : InputMethodService() {
                 simpleKey(c, r(.140f, .225f), "☺", 20f)
                 simpleKey(c, r(.235f, .315f), "🐱", 17f)
                 simpleKey(c, r(.325f, .680f), "∞  MANA", 15f, true)
-                simpleKey(c, r(.690f, .775f), "RU", 14f, true)
+                simpleKey(c, r(.690f, .775f), if (english) "EN" else "RU", 14f, true)
                 simpleKey(c, r(.785f, .875f), "文", 18f, true)
                 simpleKey(c, r(.885f, .992f), "↵", 21f, true)
             } else {
@@ -633,7 +633,10 @@ class ManaImeService : InputMethodService() {
                         invalidate()
                     }
                     x in (w * .300f)..(w * .363f) -> { panelMode = if (panelMode == 1) 0 else 1; invalidate() }
-                    x in (w * .372f)..(w * .435f) -> { english = !english; shifted = false; invalidate() }
+                    x in (w * .372f)..(w * .435f) -> {
+                        if (themeId == 2) startVoiceRecognition(english)
+                        else { english = !english; shifted = false; invalidate() }
+                    }
                     x in (w * .925f)..(w * .988f) -> try {
                         startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     } catch (_: Exception) { }
@@ -761,7 +764,7 @@ class ManaImeService : InputMethodService() {
                     x in (w * .140f)..(w * .225f) -> { panelMode = if (panelMode == 1) 0 else 1; invalidate() }
                     x in (w * .235f)..(w * .315f) -> { panelMode = if (panelMode == 2) 0 else 2; invalidate() }
                     x in (w * .325f)..(w * .680f) -> input.commitText(" ", 1)
-                    x in (w * .690f)..(w * .775f) -> startVoiceRecognition(english)
+                    x in (w * .690f)..(w * .775f) -> { english = !english; shifted = false; invalidate() }
                     x in (w * .785f)..(w * .875f) -> {
                         if (panelMode != 3) {
                             selectedSourceText = input.getSelectedText(0)?.toString()
