@@ -140,7 +140,7 @@ class ManaAIChatActivity : Activity() {
         messageColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-        scrollView.addView(messageColumn, ScrollView.LayoutParams(-1, -2))
+        scrollView.addView(messageColumn, android.view.ViewGroup.LayoutParams(-1, -2))
         root.addView(scrollView, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val attachmentBar = LinearLayout(this).apply {
@@ -215,7 +215,7 @@ class ManaAIChatActivity : Activity() {
             setLineSpacing(dp(2).toFloat(), 1.05f)
             setPadding(dp(14), dp(11), dp(14), dp(11))
             background = rounded(if (fromUser) userBubbleColor else surfaceColor, dp(18))
-            isTextSelectable = true
+            setTextIsSelectable(true)
         }
         val width = (resources.displayMetrics.widthPixels * 0.84f).toInt()
         val params = FrameLayout.LayoutParams(width, -2).apply {
