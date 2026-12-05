@@ -282,7 +282,7 @@ class ManaImeService : InputMethodService() {
         private fun symbolRows(): List<String> = when (symbolPage) {
             0 -> listOf("@#$%&*-+()", "/\\'\":;!?", "=<>[]{}")
             1 -> listOf("€£¥¢§©®™°", "_\\|~`^•√π÷×", "±≤≥≠∞∫∑∆")
-            else -> listOf("[]{}<>!?@#", "%^&*+=-/\\:", ";\\"'()_~`")
+            else -> listOf("[]{}<>!?@#", "%^&*+=-/\\:", ";:'()_~")
         }
 
         private fun drawKeys(c: Canvas, w: Float, h: Float) {
