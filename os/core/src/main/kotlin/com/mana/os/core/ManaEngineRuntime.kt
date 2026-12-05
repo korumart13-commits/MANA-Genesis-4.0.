@@ -52,7 +52,7 @@ data class ManaEngineHealth(
     val systemPhase: BootPhase,
     val microworldRevision: Long,
     val activeMemoryItems: Int,
-    val lastFailure: String? = null
+    val lastFailure: String? = null,
     val verifiedSkillCount: Int = 0
 )
 
@@ -71,7 +71,7 @@ class ManaEngineRuntime(
     private val shogun: ManaShogun,
     private val clock: java.time.Clock = java.time.Clock.systemUTC(),
     private val maxMemoryItems: Int = 8,
-    private val maxMemoryChars: Int = 6_000
+    private val maxMemoryChars: Int = 6_000,
     private val skillEvolution: ManaSkillEvolutionEngine? = null
 ) {
     @Volatile private var engineState: ManaEngineState = ManaEngineState.NEW
@@ -172,7 +172,7 @@ class ManaEngineRuntime(
             systemPhase = system.phase,
             microworldRevision = microworld.snapshot().revision,
             activeMemoryItems = memory.recall(now = now).size,
-            lastFailure = lastFailure
+            lastFailure = lastFailure,
             verifiedSkillCount = skillEvolution?.all()?.count { it.enabled } ?: 0
         )
     }
