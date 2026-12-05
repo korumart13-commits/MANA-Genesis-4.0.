@@ -65,10 +65,13 @@ jobs:
               meta = data.get("asset", {}).get("extras", {}).get("manaGeometry", {})
               assert meta.get("materialMeshesSubdivided") == 12, f"{path.name}: material subdivision missing"
               assert meta.get("individualSkinnedParts") == 49, f"{path.name}: per-part sculpting missing"
+              assert meta.get("additionalFingerMeshes") == 2, f"{path.name}: skinned finger geometry missing"
               nodes = [node for node in data.get("nodes", []) if "mesh" in node]
               mesh_ids = [node["mesh"] for node in nodes]
-              assert len(nodes) == 49 and len(set(mesh_ids)) == 49, f"{path.name}: each skinned part must own a unique mesh"
+              assert len(nodes) == 51 and len(set(mesh_ids)) == 51, f"{path.name}: 49 body parts and two finger meshes must be unique"
               assert len(data.get("skins", [])) == 49, f"{path.name}: skeleton binding count changed"
+              names = {node.get("name", "") for node in nodes}
+              assert "hand_left_fingers_skinned_mesh" in names and "hand_right_fingers_skinned_mesh" in names, f"{path.name}: hand finger nodes missing"
               assert len(data.get("animations", [])) == 14, f"{path.name}: animation clips changed"
               for node in nodes:
                   primitive = data["meshes"][node["mesh"]]["primitives"][0]
