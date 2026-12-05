@@ -767,7 +767,7 @@ class ManaImeService : InputMethodService() {
             // Swipe across the spacebar to change language; no duplicate globe key.
             val startY = downY / currentScale()
             val spaceLeft = if (themeId == 2) .325f else .313f
-            val spaceRight = if (themeId == 2) .680f else .780f
+            val spaceRight = if (themeId == 2) .875f else .780f
             if (startY in dp(219f)..dp(258f) &&
                 downX in (w * spaceLeft)..(w * spaceRight) &&
                 kotlin.math.abs(x - downX) > dp(34f)) {
