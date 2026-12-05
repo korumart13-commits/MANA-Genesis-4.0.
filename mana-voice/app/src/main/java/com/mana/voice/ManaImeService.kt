@@ -669,7 +669,7 @@ class ManaImeService : InputMethodService() {
         }
 
         private fun handleBottomBar(input: InputConnection, x: Float, w: Float) {
-            val weights = listOf(.9f, .8f, .8f, 2.7f, 1.15f, .9f)
+            val weights = listOf(.95f, .95f, .65f, 2.7f, 1.0f, .85f)
             val gap = dp(4f)
             val side = dp(5f)
             val unit = (w - side * 2 - gap * 5) / weights.sum()
