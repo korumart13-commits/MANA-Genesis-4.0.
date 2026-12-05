@@ -26,7 +26,6 @@ import java.util.UUID
 class MainActivity : Activity() {
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
-  installBuiltInStickerPack()
   val box=LinearLayout(this).apply { orientation=1; setPadding(32,48,32,32); setBackgroundColor(0xFF101114.toInt()) }
   box.addView(TextView(this).apply { text="MANA VOICE"; textSize=28f; setTextColor(0xFFE0E3E8.toInt()) })
   box.addView(TextView(this).apply { text="Клавиатура MANA • голос и стикеры"; textSize=16f; setTextColor(0xFFEAF4FF.toInt()); setPadding(0,12,0,28) })
@@ -64,51 +63,6 @@ class MainActivity : Activity() {
    textSize=13f; setTextColor(0xFFB7BBC3.toInt()); setPadding(0,16,0,0)
   })
   setContentView(box)
- }
-
- // The archive is packaged in app/src/main/assets/mana_stickers.zip.
- // Extraction is idempotent: existing built-in and user-imported files are never overwritten.
- private fun installBuiltInStickerPack() {
-  val dir=File(filesDir,"stickers").apply { mkdirs() }
-  try {
-   assets.open("mana_stickers.zip").use { raw ->
-    ZipInputStream(raw).use { zip ->
-     var count=0
-     var total=0L
-     while(true) {
-      val entry=zip.nextEntry ?: break
-      if(!entry.isDirectory && count<32) {
-       val leaf=entry.name.substringAfterLast('/').substringAfterLast('\\')
-       val ext=leaf.substringAfterLast('.', "").lowercase()
-       if(ext in setOf("png","jpg","jpeg","webp")) {
-        val safeName=leaf.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        val target=File(dir,"builtin_$safeName")
-        if(!target.exists()) {
-         val temp=File(dir,".$safeName.tmp")
-         try {
-          temp.outputStream().use { out ->
-           val buffer=ByteArray(8192)
-           var entryBytes=0L
-           while(true) {
-            val n=zip.read(buffer); if(n<=0) break
-            entryBytes+=n; total+=n
-            if(entryBytes>2L*1024*1024 || total>20L*1024*1024) throw IOException("Built-in sticker pack exceeds size limit")
-            out.write(buffer,0,n)
-           }
-          }
-          if(!temp.renameTo(target)) throw IOException("Cannot install built-in sticker")
-          count++
-         } finally { if(temp.exists()) temp.delete() }
-        }
-       }
-      }
-      zip.closeEntry()
-     }
-    }
-   }
-  } catch (_: IOException) {
-   // A missing or damaged optional asset must not prevent the keyboard app from opening.
-  }
  }
 
  override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
