@@ -51,6 +51,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Reject vendor-specific model references in MANA app and release docs
+        run: |
+          if grep -RniE 'gemma|litert-community/gemma' launcher .github/workflows docs os game MANA_GENESIS_4.0_MASTER_FILE_RU.md; then
+            echo "Vendor-specific model references must not be present in MANA XZ." >&2
+            exit 1
+          fi
+          test ! -e launcher/app/src/main/java/com/mana/launcher/ManaModelCatalog.kt
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
