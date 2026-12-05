@@ -243,14 +243,12 @@ class ManaImeService : InputMethodService() {
             val w = width.toFloat()
             val h = dp(280f)
             canvas.drawColor(Color.rgb(25, 27, 31))
+            drawToolbar(canvas, w)
             when (panelMode) {
                 1 -> drawEmojiPanel(canvas, w)
                 2 -> drawStickerPanel(canvas, w)
                 3 -> drawTranslatorPanel(canvas, w)
-                else -> {
-                    drawToolbar(canvas, w)
-                    drawKeys(canvas, w, h)
-                }
+                else -> drawKeys(canvas, w, h)
             }
             if (punctuationPicker && panelMode == 0) drawPunctuationPicker(canvas, w)
             canvas.restore()
@@ -268,14 +266,20 @@ class ManaImeService : InputMethodService() {
         }
 
         private fun drawToolbar(c: Canvas, w: Float) {
-            val labels = listOf("Буфер", "Клав.", "Стикеры", "Перевод", "☺", if (english) "EN" else "RU", "Настр.")
-            val left = dp(3f)
-            val gap = dp(3f)
-            val cell = (w - left * 2 - gap * 6) / 7f
-            labels.forEachIndexed { i, label ->
-                val r = RectF(left + i * (cell + gap), dp(4f),
-                    left + i * (cell + gap) + cell, dp(39f))
-                simpleKey(c, r, label, if (label.length > 4) 8f else 12f, i == 2 && panelMode == 2 || i == 3 && panelMode == 3)
+            // Keep each control aligned with its existing touch target.
+            val buttons = listOf(
+                Triple(.012f, .075f, "Буфер"),
+                Triple(.084f, .147f, "Клав."),
+                Triple(.156f, .219f, "Стикеры"),
+                Triple(.228f, .291f, "Перевод"),
+                Triple(.300f, .363f, "☺"),
+                Triple(.372f, .435f, if (english) "EN" else "RU"),
+                Triple(.925f, .988f, "Настр.")
+            )
+            buttons.forEachIndexed { i, item ->
+                val rect = RectF(w * item.first, dp(4f), w * item.second, dp(39f))
+                simpleKey(c, rect, item.third, if (item.third.length > 4) 8f else 11f,
+                    (i == 2 && panelMode == 2) || (i == 3 && panelMode == 3) || (i == 4 && panelMode == 1))
             }
         }
 
