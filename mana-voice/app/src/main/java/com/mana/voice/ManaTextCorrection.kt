@@ -26,10 +26,10 @@ internal object ManaTextCorrection {
     fun correct(word: String, isEnglish: Boolean): String? {
         if (word.isBlank()) return null
         val replacement = (if (isEnglish) english else russian)[word.lowercase()] ?: return null
-        return if (word.first().isUpperCase()) {
-            replacement.replaceFirstChar { it.uppercase() }
-        } else {
-            replacement
+        return when {
+            word.all { it.isUpperCase() } -> replacement.uppercase()
+            word.first().isUpperCase() -> replacement.replaceFirstChar { it.uppercase() }
+            else -> replacement
         }
     }
 }
