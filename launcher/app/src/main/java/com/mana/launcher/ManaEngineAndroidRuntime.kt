@@ -114,14 +114,30 @@ class ManaEngineAndroidRuntime(
             ManaSkillEvolutionEngine(InMemoryManaSkillStore(), shogun, hydra)
         }
     }
-    private val reasoning = ManaReasoningPort { request ->
-        val result = brain.respondDetailed(
-            prompt = request.prompt,
-            allowCloud = request.allowCloud,
-            sensitive = request.sensitive,
-            preferredCloudProvider = request.preferredCloudProvider
-        )
-        ManaReasoningResult(result.text, result.provider, result.local)
+    private val reasoning = object : ManaReasoningPort {
+        override suspend fun respond(request: ManaReasoningRequest): ManaReasoningResult {
+            val result = brain.respondDetailed(
+                prompt = request.prompt,
+                allowCloud = request.allowCloud,
+                sensitive = request.sensitive,
+                preferredCloudProvider = request.preferredCloudProvider
+            )
+            return ManaReasoningResult(result.text, result.provider, result.local)
+        }
+
+        override suspend fun respondStreaming(
+            request: ManaReasoningRequest,
+            onChunk: (String) -> Unit
+        ): ManaReasoningResult {
+            val result = brain.respondDetailed(
+                prompt = request.prompt,
+                allowCloud = request.allowCloud,
+                sensitive = request.sensitive,
+                preferredCloudProvider = request.preferredCloudProvider,
+                onChunk = onChunk
+            )
+            return ManaReasoningResult(result.text, result.provider, result.local)
+        }
     }
     private val system = ManaSystemCore(
         DeviceFacts(
@@ -196,7 +212,8 @@ class ManaEngineAndroidRuntime(
         memoryQuery: String = text,
         allowPersonalMemoryToCloud: Boolean = false,
         executeActions: Boolean = true,
-        principal: String = "owner"
+        principal: String = "owner",
+        onChunk: (String) -> Unit = {}
     ) = runtime.think(
         ManaEngineRequest(
             text = text,
@@ -208,7 +225,7 @@ class ManaEngineAndroidRuntime(
             allowPersonalMemoryToCloud = allowPersonalMemoryToCloud,
             executeActions = executeActions,
             principal = principal
-        )
+        ), onChunk
     )
 
     fun health(): ManaEngineHealth = runtime.health()
