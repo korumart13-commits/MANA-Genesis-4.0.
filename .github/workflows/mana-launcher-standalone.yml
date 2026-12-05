@@ -93,6 +93,17 @@ jobs:
         run: gradle --no-daemon -p "$PROJECT_DIR" :app:testDebugUnitTest
       - name: Build debug APK
         run: gradle --no-daemon -p "$PROJECT_DIR" :app:assembleDebug
+      - name: Package launcher source for review
+        run: |
+          cd "$(dirname "$PROJECT_DIR")"
+          zip -qr "$RUNNER_TEMP/MANA-Launcher-source.zip" "$(basename "$PROJECT_DIR")"
+      - name: Upload launcher source package
+        uses: actions/upload-artifact@v4
+        with:
+          name: mana-launcher-source
+          path: ${{ runner.temp }}/MANA-Launcher-source.zip
+          if-no-files-found: error
+          retention-days: 30
       - name: Upload installable debug APK
         uses: actions/upload-artifact@v4
         with:
