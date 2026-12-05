@@ -16,6 +16,18 @@ class ManaTextCorrectionTest {
         assertEquals("THE", ManaTextCorrection.correct("TEH", true))
     }
 
+    @Test fun correctsAdditionalCommonRussianAndEnglishTypos() {
+        assertEquals("пожалуйста", ManaTextCorrection.correct("пожалуста", false))
+        assertEquals("Короче", ManaTextCorrection.correct("Кароче", false))
+        assertEquals("DEFINITELY", ManaTextCorrection.correct("DEFINATELY", true))
+        assertEquals("don't", ManaTextCorrection.correct("dont", true))
+    }
+
+    @Test fun preservesInitialCapitalizationForNewEntries() {
+        assertEquals("Извините", ManaTextCorrection.correct("Извените", false))
+        assertEquals("Separate", ManaTextCorrection.correct("Seperate", true))
+    }
+
     @Test fun leavesUnknownWordsUnchanged() {
         assertNull(ManaTextCorrection.correct("Mana", false))
         assertNull(ManaTextCorrection.correct("keyboard", true))
