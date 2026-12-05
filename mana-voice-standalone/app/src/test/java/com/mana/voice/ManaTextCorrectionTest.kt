@@ -13,6 +13,7 @@ class ManaTextCorrectionTest {
     @Test fun correctsKnownEnglishTypos() {
         assertEquals("the", ManaTextCorrection.correct("teh", true))
         assertEquals("Because", ManaTextCorrection.correct("Becuase", true))
+        assertEquals("THE", ManaTextCorrection.correct("TEH", true))
     }
 
     @Test fun leavesUnknownWordsUnchanged() {
