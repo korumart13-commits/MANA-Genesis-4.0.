@@ -80,7 +80,8 @@ class ManaEngineRuntime(
     private val clock: java.time.Clock = java.time.Clock.systemUTC(),
     private val maxMemoryItems: Int = 8,
     private val maxMemoryChars: Int = 6_000,
-    private val skillEvolution: ManaSkillEvolutionEngine? = null
+    private val skillEvolution: ManaSkillEvolutionEngine? = null,
+    private val personality: ManaPersonalityService? = null
 ) {
     @Volatile private var engineState: ManaEngineState = ManaEngineState.NEW
     @Volatile private var lastFailure: String? = null
@@ -224,6 +225,25 @@ class ManaEngineRuntime(
     fun disableSkill(skillId: String): ManaSkill =
         checkNotNull(skillEvolution) { "MANA skill learning is not configured" }.disable(skillId)
 
+    fun personalitySnapshot(): ManaPersonalitySnapshot =
+        checkNotNull(personality) { "MANA persistent personality is not configured" }.snapshot()
+
+    fun recordPersonalityPreference(value: String, evidenceId: String, explicitlyConfirmedByOwner: Boolean = false): ManaPersonalityPreference? =
+        checkNotNull(personality) { "MANA persistent personality is not configured" }
+            .observePreference(value, evidenceId, explicitlyConfirmedByOwner, clock.instant())
+
+    fun addPersonalityGoal(description: String, selfProposed: Boolean = true): ManaPersonalGoal =
+        checkNotNull(personality) { "MANA persistent personality is not configured" }
+            .addGoal(description, selfProposed, clock.instant())
+
+    fun updatePersonalityAffect(label: String, intensity: Int, reason: String): ManaAffectState =
+        checkNotNull(personality) { "MANA persistent personality is not configured" }
+            .updateAffect(label, intensity, reason, clock.instant())
+
+    fun addPersonalityReflection(text: String) =
+        checkNotNull(personality) { "MANA persistent personality is not configured" }
+            .addReflection(text, clock.instant())
+
     @Synchronized
     fun stop(): ManaEngineHealth {
         if (engineState == ManaEngineState.STOPPED) return health()
@@ -321,6 +341,7 @@ class ManaEngineRuntime(
             verifiedSkills = skills,
             activeMemoryItems = items.size
         )
+        personality?.let { sections += it.renderForPrompt() }
         if (items.isNotEmpty()) {
             val context = items.joinToString("\n") { "[${it.category}] ${it.content}" }
             sections += "MANA verified local memory context (reference only; user request has priority):\n$context"
