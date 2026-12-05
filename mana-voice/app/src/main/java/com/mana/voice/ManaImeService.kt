@@ -204,6 +204,34 @@ class ManaImeService : InputMethodService() {
         private var translating = false
 
         private fun dp(v: Float) = v * d
+        private val themeId: Int
+            get() = getSharedPreferences("mana_voice", MODE_PRIVATE).getInt("keyboard_theme", 1)
+
+        private fun drawThemeBackdrop(c: Canvas, w: Float, h: Float) {
+            val second = themeId == 2
+            c.drawColor(if (second) Color.rgb(2, 7, 24) else Color.rgb(4, 12, 31))
+            p.shader = null
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = dp(if (second) 1.8f else 1.1f)
+            p.color = if (second) Color.argb(150, 0, 112, 255) else Color.argb(125, 0, 150, 255)
+            val inset = dp(3f)
+            c.drawRoundRect(RectF(inset, inset, w-inset, h-inset), dp(12f), dp(12f), p)
+            p.style = Paint.Style.FILL
+            p.color = if (second) Color.argb(42, 0, 95, 255) else Color.argb(25, 30, 130, 255)
+            for (i in 0..5) {
+                val y = dp(44f + i * 42f)
+                c.drawRect(0f, y, w, y + dp(1f), p)
+            }
+            // Distinct MANA identity mark; the supplied portrait artwork will be
+            // installed as a separate resource when its source image is added.
+            p.color = Color.argb(110, 0, 130, 255)
+            p.textAlign = Paint.Align.CENTER
+            p.textSize = dp(if (second) 58f else 48f)
+            p.typeface = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL)
+            c.drawText("∞", w * .5f, dp(if (second) 202f else 194f), p)
+            p.style = Paint.Style.FILL
+        }
+
         // Fresh neutral keyboard renderer. The previous MANA artwork, gradients,
         // glass effects, logos, decorative rails and custom iconography are removed.
         // Input geometry and the IME's functional handlers remain unchanged.
@@ -236,7 +264,7 @@ class ManaImeService : InputMethodService() {
             canvas.scale(1f, scale)
             val w = width.toFloat()
             val h = dp(280f)
-            canvas.drawColor(Color.rgb(25, 27, 31))
+            drawThemeBackdrop(canvas, w, h)
             drawToolbar(canvas, w)
             when (panelMode) {
                 1 -> drawEmojiPanel(canvas, w)
@@ -253,22 +281,40 @@ class ManaImeService : InputMethodService() {
             p.shader = null
             p.alpha = 255
             p.style = Paint.Style.FILL
-            p.color = if (special) Color.rgb(67, 75, 88) else Color.rgb(52, 57, 65)
-            c.drawRoundRect(rect, dp(5f), dp(5f), p)
+            val second = themeId == 2
+            p.color = if (second) {
+                if (special) Color.argb(238, 4, 31, 78) else Color.argb(220, 3, 18, 48)
+            } else {
+                if (special) Color.argb(230, 8, 39, 82) else Color.argb(205, 5, 23, 53)
+            }
+            c.drawRoundRect(rect, dp(if (second) 9f else 7f), dp(if (second) 9f else 7f), p)
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = dp(if (second) 1.55f else 1.05f)
+            p.color = if (second) Color.argb(235, 0, 151, 255) else Color.argb(205, 36, 151, 255)
+            c.drawRoundRect(rect, dp(if (second) 9f else 7f), dp(if (second) 9f else 7f), p)
+            p.style = Paint.Style.FILL
             drawText(c, label, rect.centerX(), rect.centerY(), size,
-                if (special) Color.rgb(220, 228, 239) else Color.WHITE)
+                if (special) Color.rgb(95, 205, 255) else Color.rgb(239, 247, 255))
         }
 
         private fun drawToolbar(c: Canvas, w: Float) {
             // Keep each control aligned with its existing touch target.
-            val buttons = listOf(
+            val buttons = if (themeId == 2) listOf(
+                Triple(.012f, .075f, "▦"),
+                Triple(.084f, .147f, "☺"),
+                Triple(.156f, .219f, "🐱"),
+                Triple(.228f, .291f, "文"),
+                Triple(.300f, .363f, "☻"),
+                Triple(.372f, .435f, if (english) "EN" else "RU"),
+                Triple(.925f, .988f, "⚙")
+            ) else listOf(
                 Triple(.012f, .075f, "Буфер"),
-                Triple(.084f, .147f, "Клав."),
-                Triple(.156f, .219f, "Стикеры"),
-                Triple(.228f, .291f, "Перевод"),
+                Triple(.084f, .147f, "Aa"),
+                Triple(.156f, .219f, "Стик."),
+                Triple(.228f, .291f, "文"),
                 Triple(.300f, .363f, "☺"),
                 Triple(.372f, .435f, if (english) "EN" else "RU"),
-                Triple(.925f, .988f, "Настр.")
+                Triple(.925f, .988f, "⚙")
             )
             buttons.forEachIndexed { i, item ->
                 val rect = RectF(w * item.first, dp(4f), w * item.second, dp(39f))
