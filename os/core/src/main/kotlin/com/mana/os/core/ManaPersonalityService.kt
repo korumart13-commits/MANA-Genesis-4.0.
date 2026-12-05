@@ -109,7 +109,7 @@ class ManaPersonalityService(private val store: ManaPersonalityStore) {
         require(evidence.isNotBlank() && evidence.length <= 128)
         val key = clean.lowercase()
         val previous = state.preferences.firstOrNull { it.value.lowercase() == key }
-        val evidenceIds = (previous?.evidenceIds.orEmpty() + evidence).takeLast(MAX_EVIDENCE).toSet()
+        val evidenceIds = (previous?.evidenceIds.orEmpty() + evidence).toList().takeLast(MAX_EVIDENCE).toSet()
         val confirmed = explicitlyConfirmedByOwner || previous?.ownerConfirmed == true
         if (!confirmed && evidenceIds.size < MIN_INFERRED_EVIDENCE) {
             val pending = ManaPersonalityPreference(clean, evidenceIds, false, now)
