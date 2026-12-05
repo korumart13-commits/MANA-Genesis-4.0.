@@ -1,0 +1,35 @@
+package com.mana.voice
+
+/**
+ * Small, deterministic typo correction used only when the user explicitly
+ * enables Auto Replace. This is intentionally not presented as a full
+ * predictive or spell-checking engine.
+ */
+internal object ManaTextCorrection {
+    private val russian = mapOf(
+        "превет" to "привет",
+        "спосибо" to "спасибо",
+        "пажалуйста" to "пожалуйста",
+        "севодня" to "сегодня",
+        "здраствуй" to "здравствуй"
+    )
+
+    private val english = mapOf(
+        "teh" to "the",
+        "adn" to "and",
+        "recieve" to "receive",
+        "wierd" to "weird",
+        "becuase" to "because",
+        "thier" to "their"
+    )
+
+    fun correct(word: String, isEnglish: Boolean): String? {
+        if (word.isBlank()) return null
+        val replacement = (if (isEnglish) english else russian)[word.lowercase()] ?: return null
+        return if (word.first().isUpperCase()) {
+            replacement.replaceFirstChar { it.uppercase() }
+        } else {
+            replacement
+        }
+    }
+}
