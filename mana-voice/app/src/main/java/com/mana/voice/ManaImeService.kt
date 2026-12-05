@@ -12,6 +12,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Shader
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
@@ -209,32 +211,34 @@ class ManaImeService : InputMethodService() {
 
         private fun drawThemeBackdrop(c: Canvas, w: Float, h: Float) {
             val second = themeId == 2
-            c.drawColor(if (second) Color.rgb(2, 7, 24) else Color.rgb(4, 12, 31))
+            c.drawColor(if (second) Color.rgb(2, 7, 22) else Color.rgb(5, 13, 30))
             p.shader = null
+            p.style = Paint.Style.FILL
+            // Subtle translucent blue atmosphere; the keyboard remains readable
+            // and the two themes retain different visual identities.
+            p.color = if (second) Color.argb(34, 0, 86, 220) else Color.argb(24, 0, 116, 190)
+            c.drawRoundRect(RectF(dp(2f), dp(2f), w-dp(2f), h-dp(2f)),
+                dp(if (second) 15f else 11f), dp(if (second) 15f else 11f), p)
             p.style = Paint.Style.STROKE
-            p.strokeWidth = dp(if (second) 1.8f else 1.1f)
-            p.color = if (second) Color.argb(150, 0, 112, 255) else Color.argb(125, 0, 150, 255)
-            val inset = dp(3f)
-            c.drawRoundRect(RectF(inset, inset, w-inset, h-inset), dp(12f), dp(12f), p)
+            p.strokeWidth = dp(if (second) 1.65f else 1.0f)
+            p.color = if (second) Color.argb(205, 0, 145, 255) else Color.argb(150, 38, 164, 255)
+            val inset = dp(if (second) 2.5f else 4f)
+            c.drawRoundRect(RectF(inset, inset, w-inset, h-inset),
+                dp(if (second) 15f else 10f), dp(if (second) 15f else 10f), p)
             p.style = Paint.Style.FILL
-            p.color = if (second) Color.argb(42, 0, 95, 255) else Color.argb(25, 30, 130, 255)
-            for (i in 0..5) {
-                val y = dp(44f + i * 42f)
-                c.drawRect(0f, y, w, y + dp(1f), p)
+            p.shader = null
+            if (second) {
+                drawText(c, "MANA", w * .67f, dp(22f), 17f, Color.rgb(125, 213, 255))
+                drawText(c, "I N F I N I T Y", w * .67f, dp(34f), 6f, Color.rgb(105, 173, 235))
+            } else {
+                drawText(c, "MANA VOICE", w * .68f, dp(22f), 13f, Color.rgb(155, 220, 255))
+                drawText(c, "VOICE  •  SMART KEYBOARD", w * .68f, dp(33f), 5.5f, Color.rgb(103, 166, 218))
             }
-            // Distinct MANA identity mark; the supplied portrait artwork will be
-            // installed as a separate resource when its source image is added.
-            p.color = Color.argb(110, 0, 130, 255)
-            p.textAlign = Paint.Align.CENTER
-            p.textSize = dp(if (second) 58f else 48f)
-            p.typeface = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL)
-            c.drawText("∞", w * .5f, dp(if (second) 202f else 194f), p)
-            p.style = Paint.Style.FILL
         }
 
-        // Fresh neutral keyboard renderer. The previous MANA artwork, gradients,
-        // glass effects, logos, decorative rails and custom iconography are removed.
-        // Input geometry and the IME's functional handlers remain unchanged.
+        // Shared renderer with two separately styled MANA themes. The original user
+        // portrait assets are not present in this repository yet; do not substitute
+        // an unrelated or generated face and claim it matches the supplied reference.
         private fun drawText(c: Canvas, value: String, x: Float, y: Float, size: Float,
                              color: Int = Color.WHITE) {
             p.shader = null
@@ -278,23 +282,30 @@ class ManaImeService : InputMethodService() {
 
         private fun simpleKey(c: Canvas, rect: RectF, label: String, size: Float = 17f,
                               special: Boolean = false) {
-            p.shader = null
+            val second = themeId == 2
+            val radius = dp(if (second) 9f else 7f)
             p.alpha = 255
             p.style = Paint.Style.FILL
-            val second = themeId == 2
-            p.color = if (second) {
-                if (special) Color.argb(238, 4, 31, 78) else Color.argb(220, 3, 18, 48)
-            } else {
-                if (special) Color.argb(230, 8, 39, 82) else Color.argb(205, 5, 23, 53)
-            }
-            c.drawRoundRect(rect, dp(if (second) 9f else 7f), dp(if (second) 9f else 7f), p)
+            p.shader = LinearGradient(rect.left, rect.top, rect.left, rect.bottom,
+                if (second) Color.argb(if (special) 174 else 132, 8, 57, 118)
+                else Color.argb(if (special) 160 else 112, 11, 61, 105),
+                if (second) Color.argb(if (special) 112 else 76, 2, 17, 47)
+                else Color.argb(if (special) 106 else 62, 3, 20, 45),
+                Shader.TileMode.CLAMP)
+            c.drawRoundRect(rect, radius, radius, p)
+            p.shader = null
             p.style = Paint.Style.STROKE
-            p.strokeWidth = dp(if (second) 1.55f else 1.05f)
-            p.color = if (second) Color.argb(235, 0, 151, 255) else Color.argb(205, 36, 151, 255)
-            c.drawRoundRect(rect, dp(if (second) 9f else 7f), dp(if (second) 9f else 7f), p)
+            p.strokeWidth = dp(if (second) 1.45f else 0.95f)
+            p.color = if (second) Color.argb(235, 0, 158, 255) else Color.argb(205, 57, 169, 255)
+            c.drawRoundRect(rect, radius, radius, p)
+            // Thin glass highlight along the upper edge.
+            p.strokeWidth = dp(.55f)
+            p.color = Color.argb(if (second) 115 else 85, 190, 232, 255)
+            c.drawLine(rect.left + radius * .7f, rect.top + dp(1.2f),
+                rect.right - radius * .7f, rect.top + dp(1.2f), p)
             p.style = Paint.Style.FILL
             drawText(c, label, rect.centerX(), rect.centerY(), size,
-                if (special) Color.rgb(95, 205, 255) else Color.rgb(239, 247, 255))
+                if (special) Color.rgb(111, 215, 255) else Color.rgb(239, 247, 255))
         }
 
         private fun drawToolbar(c: Canvas, w: Float) {
