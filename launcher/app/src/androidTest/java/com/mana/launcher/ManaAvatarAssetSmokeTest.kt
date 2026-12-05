@@ -91,9 +91,11 @@ class ManaAvatarAssetSmokeTest {
             }
             assertNotNull("$assetName has no head node", headIndex)
             val headChildren = nodes.getJSONObject(requireNotNull(headIndex)).getJSONArray("children")
-            assertEquals("$assetName head child count", 26, headChildren.length())
+            val headJointIds = (0 until headChildren.length()).map { headChildren.getInt(it) }
+                .filter { !nodes.getJSONObject(it).optString("name").endsWith("_skinned_mesh") }.toSet()
+            assertEquals("$assetName head joint count", 26, headJointIds.size)
             val childIds = (0 until headChildren.length()).map { headChildren.getInt(it) }.toSet()
-            val childNames = childIds.map { nodes.getJSONObject(it).getString("name") }.toSet()
+            val childNames = headJointIds.map { nodes.getJSONObject(it).getString("name") }.toSet()
             val requiredHeadParts = setOf(
                 "hair_back", "hair_left_lock", "hair_right_lock", "hair_left_glint",
                 "hair_right_glint", "ear_left", "ear_right", "hair_cap", "fringe_left",
@@ -109,18 +111,43 @@ class ManaAvatarAssetSmokeTest {
             assertNotNull("$assetName has no upper_body root", bodyRootIndex)
             val rootIndex = requireNotNull(bodyRootIndex)
             val bodyChildren = nodes.getJSONObject(rootIndex).getJSONArray("children")
-            assertEquals("$assetName body child count", 22, bodyChildren.length())
-            val bodyChildIds = (0 until bodyChildren.length()).map { bodyChildren.getInt(it) }.toSet()
-            assertTrue("$assetName head is not attached to upper_body", bodyChildIds.contains(requireNotNull(headIndex)))
-            assertEquals("$assetName node count", 49, nodes.length())
+            val bodyJointIds = (0 until bodyChildren.length()).map { bodyChildren.getInt(it) }
+                .filter { !nodes.getJSONObject(it).optString("name").endsWith("_skinned_mesh") }.toSet()
+            assertEquals("$assetName body joint count", 22, bodyJointIds.size)
+            assertTrue("$assetName head is not attached to upper_body", bodyJointIds.contains(requireNotNull(headIndex)))
+            assertEquals("$assetName node count", 99, nodes.length())
+            val skins = json.getJSONArray("skins")
+            assertEquals("$assetName skin binding count", 49, skins.length())
+            val skinnedNodes = (0 until nodes.length()).filter {
+                nodes.getJSONObject(it).optString("name").endsWith("_skinned_mesh")
+            }
+            assertEquals("$assetName skinned mesh node count", 49, skinnedNodes.size)
+            skinnedNodes.forEach { meshNodeIndex ->
+                val meshNode = nodes.getJSONObject(meshNodeIndex)
+                val skin = skins.getJSONObject(meshNode.getInt("skin"))
+                val jointIndex = skin.getJSONArray("joints").getInt(0)
+                assertEquals("$assetName mesh is not bound to its matching joint",
+                    meshNode.getString("name").removeSuffix("_skinned_mesh"),
+                    nodes.getJSONObject(jointIndex).getString("name"))
+                val primitive = json.getJSONArray("meshes").getJSONObject(meshNode.getInt("mesh"))
+                    .getJSONArray("primitives").getJSONObject(0)
+                val attrs = primitive.getJSONObject("attributes")
+                assertTrue("$assetName missing JOINTS_0", attrs.has("JOINTS_0"))
+                assertTrue("$assetName missing WEIGHTS_0", attrs.has("WEIGHTS_0"))
+            }
             val totalChannels = (0 until animations.length()).sumOf { index ->
                 animations.getJSONObject(index).getJSONArray("channels").length()
             }
             assertEquals("$assetName animation channel count", 78, totalChannels)
 
+            val avatarRootIndex = (0 until nodes.length()).firstOrNull { index ->
+                nodes.getJSONObject(index).optString("name") == "mana_avatar_root"
+            }
+            assertNotNull("$assetName has no scene root", avatarRootIndex)
             val sceneRoots = json.getJSONArray("scenes").getJSONObject(0).getJSONArray("nodes")
             val rootIds = (0 until sceneRoots.length()).map { sceneRoots.getInt(it) }.toSet()
-            assertEquals("$assetName must have one upper_body scene root", setOf(rootIndex), rootIds)
+            assertEquals("$assetName must have one mana_avatar_root scene root",
+                setOf(requireNotNull(avatarRootIndex)), rootIds)
             assertTrue("$assetName head children are duplicated as scene roots", childIds.intersect(rootIds).isEmpty())
 
             val parentCounts = IntArray(nodes.length())
@@ -133,15 +160,15 @@ class ManaAvatarAssetSmokeTest {
                     assertEquals("$assetName node $childIndex has multiple parents", 1, parentCounts[childIndex])
                 }
             }
-            assertEquals("$assetName root has a parent", 0, parentCounts[rootIndex])
+            assertEquals("$assetName avatar root has a parent", 0, parentCounts[requireNotNull(avatarRootIndex)])
             for (index in 0 until nodes.length()) {
-                if (index != rootIndex) {
+                if (index != avatarRootIndex) {
                     assertEquals("$assetName node $index is detached", 1, parentCounts[index])
                 }
             }
 
             val visited = mutableSetOf<Int>()
-            val pending = mutableListOf(rootIndex)
+            val pending = mutableListOf(requireNotNull(avatarRootIndex))
             while (pending.isNotEmpty()) {
                 val current = pending.removeAt(pending.lastIndex)
                 assertTrue("$assetName hierarchy has a cycle or duplicate node $current", visited.add(current))
