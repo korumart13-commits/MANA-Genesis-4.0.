@@ -25,13 +25,12 @@ internal class ManaLanguageState(initialLanguage: String = "ru") {
             else -> "ru-RU"
         }
 
-    /** Advances to the next keyboard language and returns its persisted tag. */
-    fun cycle(): String {
-        selected = when (selected) {
-            "ru" -> "en"
-            "en" -> "ja"
-            else -> "ru"
-        }
+    /** Moves through RU → EN → JA; negative direction reverses the order. */
+    fun cycle(direction: Int = 1): String {
+        val languages = listOf("ru", "en", "ja")
+        val currentIndex = languages.indexOf(selected).coerceAtLeast(0)
+        val step = if (direction < 0) -1 else 1
+        selected = languages[Math.floorMod(currentIndex + step, languages.size)]
         return selected
     }
 }
