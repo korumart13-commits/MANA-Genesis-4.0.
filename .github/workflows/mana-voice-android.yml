@@ -51,8 +51,9 @@ jobs:
           disable-animations: true
           script: |
             adb install mana-voice/app/build/outputs/apk/debug/app-debug.apk
-            adb shell ime enable com.mana.voice/.ManaImeService
-            adb shell ime set com.mana.voice/.ManaImeService
+            adb shell ime list -a
+            adb shell ime enable com.mana.voice/com.mana.voice.ManaImeService
+            adb shell ime set com.mana.voice/com.mana.voice.ManaImeService
             adb shell am start -n com.mana.voice/.KeyboardPreviewActivity
             sleep 8
             adb shell dumpsys input_method > /tmp/mana-ime-state.txt
