@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Sculpt MANA's low-poly ellipsoid primitives into softer stylized anime-game forms.
-
-Preserves glTF node hierarchy, animation clips, skin bindings and per-part weights.
-It does not copy proprietary MiSide meshes or textures.
-"""
+"""Sculpt and subdivide MANA's stylized glTF meshes while retaining skinning."""
 from pathlib import Path
 import base64, json, math, struct, sys
 import numpy as np
@@ -16,6 +12,37 @@ if not files:
 def align4(buf):
     while len(buf) % 4:
         buf.append(0)
+
+def read_accessor(data, raw, accessor_index):
+    acc = data["accessors"][accessor_index]
+    view = data["bufferViews"][acc["bufferView"]]
+    offset = view.get("byteOffset", 0) + acc.get("byteOffset", 0)
+    component = {5123: ("H", np.uint16), 5126: ("f", np.float32)}[acc["componentType"]]
+    width = {"SCALAR": 1, "VEC3": 3, "VEC4": 4}[acc["type"]]
+    values = np.frombuffer(raw, dtype=component[1], count=acc["count"] * width, offset=offset).copy()
+    return values.reshape(acc["count"], width) if width > 1 else values
+
+def append_accessor(data, raw, values, component_type, kind, target, with_bounds=False):
+    values = np.ascontiguousarray(values)
+    align4(raw)
+    offset = len(raw)
+    raw.extend(values.tobytes())
+    view_index = len(data["bufferViews"])
+    data["bufferViews"].append({
+        "buffer": 0, "byteOffset": offset, "byteLength": values.nbytes, "target": target
+    })
+    accessor = {
+        "bufferView": view_index,
+        "componentType": component_type,
+        "count": len(values),
+        "type": kind
+    }
+    if with_bounds:
+        accessor["min"] = values.min(axis=0).tolist()
+        accessor["max"] = values.max(axis=0).tolist()
+    accessor_index = len(data["accessors"])
+    data["accessors"].append(accessor)
+    return accessor_index
 
 def profile(kind, x, y, z):
     theta = math.atan2(z, x)
@@ -77,46 +104,85 @@ def calculate_normals(pos, indices):
     lengths[lengths < 1e-10] = 1.0
     return (normals / lengths[:, None]).astype("<f4")
 
+def subdivide_once(positions, joints, weights, indices):
+    """Split every triangle into four and interpolate four-joint skin weights."""
+    p = [v.copy() for v in positions]
+    j = [v.copy() for v in joints]
+    w = [v.copy() for v in weights]
+    edge_cache = {}
+
+    def midpoint(a, b):
+        edge = (a, b) if a < b else (b, a)
+        if edge in edge_cache:
+            return edge_cache[edge]
+        idx = len(p)
+        edge_cache[edge] = idx
+        p.append((positions[a] + positions[b]) * 0.5)
+        influence = {}
+        for source in (a, b):
+            for joint, weight in zip(joints[source], weights[source]):
+                influence[int(joint)] = influence.get(int(joint), 0.0) + float(weight) * 0.5
+        strongest = sorted(influence.items(), key=lambda item: item[1], reverse=True)[:4]
+        total = sum(value for _, value in strongest)
+        if total <= 1e-12:
+            j.append(np.zeros(4, dtype=np.uint16))
+            w.append(np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32))
+        else:
+            jrow = np.zeros(4, dtype=np.uint16)
+            wrow = np.zeros(4, dtype=np.float32)
+            for slot, (joint, weight) in enumerate(strongest):
+                jrow[slot] = joint
+                wrow[slot] = weight / total
+            j.append(jrow)
+            w.append(wrow)
+        return idx
+
+    out = []
+    for a, b, c in indices.reshape(-1, 3):
+        ab = midpoint(int(a), int(b))
+        bc = midpoint(int(b), int(c))
+        ca = midpoint(int(c), int(a))
+        out.extend((a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca))
+    return (
+        np.asarray(p, dtype="<f4"),
+        np.asarray(j, dtype="<u2"),
+        np.asarray(w, dtype="<f4"),
+        np.asarray(out, dtype="<u2")
+    )
+
 kinds = ["skin", "hair", "hairBlue", "coat", "cloth", "trim",
          "white", "iris", "black", "blush", "boot", "lip"]
 
 for path in files:
     data = json.loads(path.read_text(encoding="utf-8"))
     raw = bytearray(base64.b64decode(data["buffers"][0]["uri"].split(",", 1)[1]))
-    acc = data["accessors"][0]
-    view = data["bufferViews"][acc["bufferView"]]
-    offset = view.get("byteOffset", 0) + acc.get("byteOffset", 0)
-    count = acc["count"]
-    base = np.array(struct.unpack_from("<" + "f" * count * 3, raw, offset), dtype=np.float64).reshape(count, 3)
-    ia = data["accessors"][2]
-    iv = data["bufferViews"][ia["bufferView"]]
-    ioffset = iv.get("byteOffset", 0) + ia.get("byteOffset", 0)
-    indices = np.array(struct.unpack_from("<" + "H" * ia["count"], raw, ioffset), dtype=np.uint16)
+    original_indices = read_accessor(data, raw, data["meshes"][0]["primitives"][0]["indices"]).astype(np.uint16)
 
     for mesh_index, kind in enumerate(kinds):
-        positions = np.array([profile(kind, *v) for v in base], dtype="<f4")
-        normals = calculate_normals(positions.astype(np.float64), indices)
-        align4(raw)
-        poff = len(raw)
-        raw.extend(positions.tobytes())
-        pview = len(data["bufferViews"])
-        data["bufferViews"].append({"buffer": 0, "byteOffset": poff, "byteLength": positions.nbytes, "target": 34962})
-        pacc = len(data["accessors"])
-        data["accessors"].append({"bufferView": pview, "componentType": 5126, "count": count, "type": "VEC3",
-                                  "min": positions.min(axis=0).tolist(), "max": positions.max(axis=0).tolist()})
-        align4(raw)
-        noff = len(raw)
-        raw.extend(normals.tobytes())
-        nview = len(data["bufferViews"])
-        data["bufferViews"].append({"buffer": 0, "byteOffset": noff, "byteLength": normals.nbytes, "target": 34962})
-        nacc = len(data["accessors"])
-        data["accessors"].append({"bufferView": nview, "componentType": 5126, "count": count, "type": "VEC3"})
         primitive = data["meshes"][mesh_index]["primitives"][0]
-        primitive["attributes"]["POSITION"] = pacc
-        primitive["attributes"]["NORMAL"] = nacc
+        attrs = primitive["attributes"]
+        base = read_accessor(data, raw, attrs["POSITION"]).astype(np.float64)
+        positions = np.asarray([profile(kind, *v) for v in base], dtype="<f4")
+        joints = read_accessor(data, raw, attrs["JOINTS_0"]).astype("<u2")
+        weights = read_accessor(data, raw, attrs["WEIGHTS_0"]).astype("<f4")
+
+        positions, joints, weights, indices = subdivide_once(
+            positions, joints, weights, original_indices
+        )
+        normals = calculate_normals(positions.astype(np.float64), indices)
+
+        attrs["POSITION"] = append_accessor(data, raw, positions, 5126, "VEC3", 34962, True)
+        attrs["NORMAL"] = append_accessor(data, raw, normals, 5126, "VEC3", 34962)
+        attrs["JOINTS_0"] = append_accessor(data, raw, joints, 5123, "VEC4", 34962)
+        attrs["WEIGHTS_0"] = append_accessor(data, raw, weights, 5126, "VEC4", 34962)
+        primitive["indices"] = append_accessor(data, raw, indices, 5123, "SCALAR", 34963)
 
     data["buffers"][0]["byteLength"] = len(raw)
     data["buffers"][0]["uri"] = "data:application/octet-stream;base64," + base64.b64encode(raw).decode("ascii")
-    data.setdefault("asset", {})["generator"] = "MANA Genesis stylized character geometry sculpt pass"
+    data.setdefault("asset", {})["generator"] = "MANA Genesis stylized sculpt + skinned subdivision"
     path.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
-    print(f"{path.name}: sculpted 12 mesh shapes; retained 49 skins and {len(data.get('animations', []))} animation clips")
+    print(
+        f"{path.name}: sculpted and subdivided 12 meshes; "
+        f"{len(positions)} vertices per mesh; retained {len(data.get('skins', []))} skins "
+        f"and {len(data.get('animations', []))} animation clips"
+    )
