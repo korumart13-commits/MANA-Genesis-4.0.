@@ -61,7 +61,9 @@ jobs:
           AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
           "$AAPT" dump badging "$APK" | head -n 1 | grep -F "package: name='com.mana.genesis.voice'"
           "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -F "com.mana.voice.ManaImeService"
-          echo "MANA Voice input method is packaged inside the main MANA app."
+          unzip -l "$APK" | grep -F "assets/mana_keyboard_reference.webp"
+          unzip -l "$APK" | grep -F "assets/mana_voice_reference.webp"
+          echo "MANA Voice IME and both approved keyboard reference images are packaged inside the main MANA app."
 
       - name: Upload integrated MANA APK
         uses: actions/upload-artifact@v4
