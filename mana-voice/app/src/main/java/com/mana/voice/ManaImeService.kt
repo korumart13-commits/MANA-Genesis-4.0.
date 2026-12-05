@@ -127,7 +127,10 @@ class ManaImeService : InputMethodService() {
     inner class ManaKeyboardView : View(this@ManaImeService) {
         private val d = resources.displayMetrics.density
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val themeBitmaps by lazy { mapOf(R.drawable.mana_voice_wallpaper to BitmapFactory.decodeResource(resources, R.drawable.mana_voice_wallpaper), R.drawable.mana_infinity_wallpaper to BitmapFactory.decodeResource(resources, R.drawable.mana_infinity_wallpaper), R.drawable.mana_voice_avatar to BitmapFactory.decodeResource(resources, R.drawable.mana_voice_avatar), R.drawable.mana_infinity_mascot_top to BitmapFactory.decodeResource(resources, R.drawable.mana_infinity_mascot_top), R.drawable.mana_infinity_mascot_bottom to BitmapFactory.decodeResource(resources, R.drawable.mana_infinity_mascot_bottom)) }
+        private val themeBitmaps by lazy { mapOf(
+            R.drawable.mana_voice_wallpaper to BitmapFactory.decodeResource(resources, R.drawable.mana_voice_wallpaper),
+            R.drawable.mana_infinity_wallpaper to BitmapFactory.decodeResource(resources, R.drawable.mana_infinity_wallpaper)
+        ) }
         private val rowsRu = listOf("йцукенгшщзх", "фывапролджэ", "ячсмитьбю")
         private val rowsEn = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
         private val emoji = listOf(
