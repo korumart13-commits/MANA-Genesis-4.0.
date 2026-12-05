@@ -1,0 +1,54 @@
+name: MANA Launcher standalone Android build
+
+on:
+  push:
+    branches:
+      - "codex/mana-launcher-standalone"
+    paths:
+      - "standalone-launcher/**"
+      - ".github/workflows/mana-launcher-standalone.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13.2"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install Android 16 SDK packages
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Rebuild launcher source package
+        run: |
+          cat standalone-launcher/source-parts/*.b64 | tr -d '\n' | base64 --decode > "$RUNNER_TEMP/MANA-Launcher-ci-source.zip"
+          mkdir -p "$RUNNER_TEMP/mana-launcher"
+          unzip -q "$RUNNER_TEMP/MANA-Launcher-ci-source.zip" -d "$RUNNER_TEMP/mana-launcher"
+          mkdir -p "$RUNNER_TEMP/mana-launcher/MANA-Launcher/app/src/main/assets"
+          cp standalone-launcher/assets/*.gltf "$RUNNER_TEMP/mana-launcher/MANA-Launcher/app/src/main/assets/"
+          echo "PROJECT_DIR=$RUNNER_TEMP/mana-launcher/MANA-Launcher" >> "$GITHUB_ENV"
+      - name: Validate bundled glTF assets and standalone boundary
+        run: python3 "$PROJECT_DIR/scripts/check_assets.py"
+      - name: Run unit tests
+        run: gradle --no-daemon -p "$PROJECT_DIR" :app:testDebugUnitTest
+      - name: Build debug APK
+        run: gradle --no-daemon -p "$PROJECT_DIR" :app:assembleDebug
+      - name: Upload installable debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: mana-launcher-debug-apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
