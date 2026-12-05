@@ -47,4 +47,32 @@ class ManaShiftStateTest {
         assertFalse(state.shifted)
         assertFalse(state.capsLocked)
     }
+
+    @Test fun doubleTapAtExactWindowBoundaryLocks() {
+        val state = ManaShiftState(doubleTapWindowMs = 450L)
+        state.tap(1000L)
+        state.tap(1450L)
+        assertTrue(state.capsLocked)
+        assertEquals("Я", state.transform('я'))
+    }
+
+    @Test fun capsLockPersistsAcrossMultipleCharacters() {
+        val state = ManaShiftState()
+        state.tap(1000L)
+        state.tap(1200L)
+        listOf('m', 'a', 'n', 'a').forEach { ch ->
+            assertEquals(ch.uppercaseChar().toString(), state.transform(ch))
+            state.consumeCharacter()
+            assertTrue(state.capsLocked)
+        }
+    }
+
+    @Test fun secondTapAfterWindowCancelsOneShotShift() {
+        val state = ManaShiftState()
+        state.tap(1000L)
+        state.tap(1451L)
+        assertFalse(state.capsLocked)
+        assertFalse(state.shifted)
+        assertEquals("a", state.transform('a'))
+    }
 }
