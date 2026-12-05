@@ -27,6 +27,8 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import com.google.mlkit.nl.languageid.LanguageIdentification
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.nl.translate.TranslateLanguage
@@ -96,9 +98,9 @@ class ManaImeService : InputMethodService() {
     private fun desiredKeyboardHeightPx(): Int {
         val dm = resources.displayMetrics
         val screenDp = dm.heightPixels / dm.density
-        // Keep the keyboard clear of the gesture/navigation area; shorten it slightly.
-        val targetDp = (screenDp * 0.5f - 54f).coerceIn(270f, 360f)
-        return (targetDp * dm.density).toInt()
+        // Reserve a real 30dp (about 8mm) clear strip below the keyboard artwork.
+        val artworkDp = (screenDp * 0.5f - 54f).coerceIn(270f, 360f)
+        return ((artworkDp + 30f) * dm.density).toInt()
     }
 
     override fun onCreateInputView(): View =
@@ -142,6 +144,52 @@ class ManaImeService : InputMethodService() {
         private var english = false
         private var shifted = false
         private var symbols = false
+        private var symbolPage = 0
+        private val longPressHandler = Handler(Looper.getMainLooper())
+        private var downX = 0f
+        private var downY = 0f
+        private var longPressTriggered = false
+        private var backspaceRepeating = false
+        private val backspaceRepeat = object : Runnable {
+            override fun run() {
+                if (!backspaceRepeating) return
+                deletePreviousWord()
+                longPressHandler.postDelayed(this, 260L)
+            }
+        }
+        private val longPressAction = Runnable {
+            val logicalY = downY / currentScale()
+            val logicalX = downX
+            val w = width.toFloat()
+            if (panelMode == 0 && logicalY in dp(175f)..dp(211f)) {
+                val side = dp(5f); val gap = dp(4f)
+                val row = if (symbols) symbolRows()[2] else (if (english) rowsEn else rowsRu)[2]
+                val controlWeight = 1.35f
+                val unit = (w - side * 2 - gap * (row.length + 1)) / (row.length + controlWeight * 2f)
+                if (logicalX >= w - side - unit * controlWeight) {
+                    longPressTriggered = true
+                    backspaceRepeating = true
+                    deletePreviousWord()
+                    longPressHandler.postDelayed(backspaceRepeat, 420L)
+                    return@Runnable
+                }
+            }
+            if (panelMode == 0 && !symbols && !english && logicalY in dp(90f)..dp(125f)) {
+                val chars = rowsRu[0]; val side = dp(5f); val gap = dp(4f)
+                val kw = (w - side * 2 - gap * (chars.length - 1)) / chars.length
+                if (floor((logicalX - side) / (kw + gap)).toInt() == 4) {
+                    currentInputConnection?.commitText(if (shifted) "Ё" else "ё", 1)
+                    shifted = false
+                    longPressTriggered = true
+                    invalidate()
+                }
+            }
+            if (panelMode == 0 && logicalY in dp(219f)..dp(258f) &&
+                logicalX in (w * .140f)..(w * .216f)) {
+                currentInputConnection?.commitText(",", 1)
+                longPressTriggered = true
+            }
+        }
         private var panelMode = 0 // 0 keyboard, 1 emoji, 2 sticker pack, 3 translator
         private var translatorTarget = TranslateLanguage.RUSSIAN
         private var selectedSourceText = ""
@@ -166,6 +214,8 @@ class ManaImeService : InputMethodService() {
             c.drawText(value, x, y - (p.ascent() + p.descent()) / 2f, p)
         }
 
+        private fun currentScale(): Float = (height - dp(30f)).coerceAtLeast(dp(240f)) / dp(280f)
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             setMeasuredDimension(
                 MeasureSpec.getSize(widthMeasureSpec),
@@ -175,7 +225,7 @@ class ManaImeService : InputMethodService() {
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val scale = height / dp(280f)
+            val scale = currentScale()
             canvas.save()
             canvas.scale(1f, scale)
             val w = width.toFloat()
@@ -341,18 +391,19 @@ class ManaImeService : InputMethodService() {
                 if (active) Color.rgb(105, 220, 255) else ink)
         }
 
+        private fun symbolRows(): List<String> = if (symbolPage == 0)
+            listOf("1234567890", "@#$%&-+()=", "*/:;!?'\"")
+        else listOf("[]{}<>^~`", "€£¥¢§©®™", "_\\|•·…—")
+
         private fun drawKeys(c: Canvas, w: Float, h: Float) {
-            val labels = if (symbols) listOf("!","@","#","$","%",",","&","-","+","(",")")
-                         else "1234567890".map { it.toString() }
+            val rows = if (symbols) symbolRows() else if (english) rowsEn else rowsRu
+            val labels = rows[0].map { it.toString() }
             val gap = dp(4f)
             val side = dp(5f)
             val kw = (w - side * 2 - gap * (labels.size - 1)) / labels.size
-            labels.forEachIndexed { i, s -> key(c, side + i * (kw + gap), dp(52f), kw, dp(29f), s) }
-
-            val rows = if (english) rowsEn else rowsRu
-            drawLetterRow(c, w, dp(90f), dp(35f), rows[0], 0)
-            drawLetterRow(c, w, dp(133f), dp(35f), rows[1], 1)
-            drawThirdRow(c, w, dp(175f), dp(36f), rows[2])
+            labels.forEachIndexed { i, label -> key(c, side + i * (kw + gap), dp(52f), kw, dp(29f), label) }
+            drawLetterRow(c, w, dp(90f), dp(35f), rows[1], 0)
+            drawThirdRow(c, w, dp(133f), dp(35f), rows[2])
             drawBottomBar(c, w, h)
         }
 
@@ -388,16 +439,15 @@ class ManaImeService : InputMethodService() {
             val y = dp(219f)
             val hh = dp(37f)
             val r123 = RectF(w * .010f, y, w * .130f, y + hh)
-            val rLanguage = RectF(w * .140f, y, w * .216f, y + hh)
+            val rDot = RectF(w * .140f, y, w * .216f, y + hh)
             val rEmoji = RectF(w * .229f, y, w * .303f, y + hh)
             val rMana = RectF(w * .313f, y, w * .592f, y + hh)
             val rTarget = RectF(w * .600f, y, w * .780f, y + hh)
             val rMic = RectF(w * .790f, y, w * .868f, y + hh)
             val rEnter = RectF(w * .880f, y, w * .992f, y + hh)
 
-            key(c, r123.left, r123.top, r123.width(), hh, if (symbols) "ABC" else "?123", true, 16f)
-            key(c, rLanguage.left, rLanguage.top, rLanguage.width(), hh, "", false, 23f)
-            drawGlobeIcon(c, rLanguage.centerX(), rLanguage.centerY())
+            key(c, r123.left, r123.top, r123.width(), hh, if (!symbols) "?123" else if (symbolPage == 0) "=\\<" else "ABC", true, 16f)
+            key(c, rDot.left, rDot.top, rDot.width(), hh, ".", false, 23f)
             key(c, rEmoji.left, rEmoji.top, rEmoji.width(), hh, "☺", false, 22f)
 
             p.shader = LinearGradient(rMana.left, rMana.top, rMana.right, rMana.bottom,
@@ -682,12 +732,12 @@ class ManaImeService : InputMethodService() {
         override fun onTouchEvent(event: MotionEvent): Boolean {
             if (panelMode == 2 && event.action == MotionEvent.ACTION_DOWN) {
                 stickerTouchStartX = event.x
-                stickerTouchStartY = event.y / (height / dp(280f))
+                stickerTouchStartY = event.y / currentScale()
                 return true
             }
             if (panelMode == 2 && event.action == MotionEvent.ACTION_UP) {
                 val dx = event.x - stickerTouchStartX
-                val dy = event.y / (height / dp(280f)) - stickerTouchStartY
+                val dy = event.y / currentScale() - stickerTouchStartY
                 if (kotlin.math.abs(dx) > dp(35f) && kotlin.math.abs(dx) > kotlin.math.abs(dy)) {
                     val pages = maxOf(1, (stickerFiles().size + 11) / 12)
                     stickerPage = (stickerPage + if (dx < 0) 1 else -1).coerceIn(0, pages - 1)
@@ -695,9 +745,30 @@ class ManaImeService : InputMethodService() {
                     return true
                 }
             }
+            if (event.action == MotionEvent.ACTION_DOWN) {
+                downX = event.x
+                downY = event.y
+                longPressTriggered = false
+                longPressHandler.removeCallbacks(longPressAction)
+                longPressHandler.postDelayed(longPressAction, 430L)
+                return true
+            }
+            if (event.action == MotionEvent.ACTION_CANCEL) {
+                longPressHandler.removeCallbacks(longPressAction)
+                backspaceRepeating = false
+                longPressHandler.removeCallbacks(backspaceRepeat)
+                return true
+            }
             if (event.action != MotionEvent.ACTION_UP) return true
+            longPressHandler.removeCallbacks(longPressAction)
+            backspaceRepeating = false
+            longPressHandler.removeCallbacks(backspaceRepeat)
+            if (longPressTriggered) {
+                longPressTriggered = false
+                return true
+            }
             val x = event.x
-            val y = event.y / (height / dp(280f))
+            val y = event.y / currentScale()
             val w = width.toFloat()
             val input = currentInputConnection ?: return true
 
@@ -773,8 +844,7 @@ class ManaImeService : InputMethodService() {
             }
 
             if (y in dp(52f)..dp(81f)) {
-                val chars = if (symbols) listOf("!","@","#","$","%",",","&","-","+","(",")")
-                    else "1234567890".map { it.toString() }
+                val chars = (if (symbols) symbolRows()[0] else "1234567890").map { it.toString() }
                 // Match the exact inset and gap geometry used by drawKeys().
                 val side = dp(5f)
                 val gap = dp(4f)
@@ -784,7 +854,7 @@ class ManaImeService : InputMethodService() {
                 input.commitText(chars[index], 1)
                 return true
             }
-            val rows = if (english) rowsEn else rowsRu
+            val rows = if (symbols) symbolRows() else if (english) rowsEn else rowsRu
             when {
                 y in dp(90f)..dp(125f) -> commitFromRow(input, x, rows[0], 0)
                 y in dp(133f)..dp(168f) -> commitFromRow(input, x, rows[1], 1)
@@ -824,10 +894,29 @@ class ManaImeService : InputMethodService() {
             if (shifted) { shifted = false; invalidate() }
         }
 
+        private fun deletePreviousWord() {
+            val input = currentInputConnection ?: return
+            val before = input.getTextBeforeCursor(500, 0)?.toString().orEmpty()
+            if (before.isEmpty()) return
+            var count = 0
+            var index = before.length - 1
+            while (index >= 0 && before[index].isWhitespace()) { count++; index-- }
+            while (index >= 0 && (before[index].isLetterOrDigit() || before[index] == '_' || before[index] == '\'')) {
+                count++; index--
+            }
+            if (count == 0) count = 1
+            input.deleteSurroundingText(count, 0)
+        }
+
         private fun handleBottomBar(input: InputConnection, x: Float, w: Float) {
             when {
-                x in (w * .010f)..(w * .130f) -> { symbols = !symbols; invalidate() }
-                x in (w * .140f)..(w * .216f) -> { english = !english; invalidate() }
+                x in (w * .010f)..(w * .130f) -> {
+                    if (!symbols) { symbols = true; symbolPage = 0 }
+                    else if (symbolPage == 0) symbolPage = 1
+                    else { symbols = false; symbolPage = 0 }
+                    invalidate()
+                }
+                x in (w * .140f)..(w * .216f) -> input.commitText(".", 1)
                 x in (w * .229f)..(w * .303f) -> { panelMode = if (panelMode == 1) 0 else 1; invalidate() }
                 x in (w * .313f)..(w * .592f) -> input.commitText(" ", 1)
                 x in (w * .600f)..(w * .780f) -> {
