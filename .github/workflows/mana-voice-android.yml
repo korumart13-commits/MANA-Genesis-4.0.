@@ -44,7 +44,7 @@ jobs:
         run: |
           test -d "$ANDROID_HOME/platforms/android-36"
           test -x "$ANDROID_HOME/build-tools/36.0.0/aapt"
-          sdkmanager --list_installed
+          echo "Android SDK 36 and Build Tools 36.0.0 are installed."
 
       - name: Build Android 16 APK
         working-directory: mana-voice
