@@ -38,6 +38,36 @@ class MainActivity : Activity() {
    contentDescription="Состояние включения клавиатуры MANA Voice"
   }
   box.addView(statusView)
+  val themeTitle = TextView(this).apply {
+   text = "ВНЕШНИЙ ВИД КЛАВИАТУРЫ"
+   textSize = 14f; setTextColor(0xFF54C8F5.toInt()); setPadding(0, 8, 0, 8)
+  }
+  box.addView(themeTitle)
+  val themeStatus = TextView(this).apply {
+   textSize = 13f; setTextColor(0xFFEAF4FF.toInt()); setPadding(0, 0, 0, 8)
+  }
+  fun refreshThemeStatus() {
+   val selected = getSharedPreferences("mana_voice", MODE_PRIVATE).getInt("keyboard_theme", 1)
+   themeStatus.text = "Выбрана тема: " + if (selected == 1) "MANA Voice" else "MANA Infinity"
+  }
+  box.addView(themeStatus)
+  box.addView(Button(this).apply {
+   text = "Тема 1 — MANA Voice"
+   setOnClickListener {
+    getSharedPreferences("mana_voice", MODE_PRIVATE).edit().putInt("keyboard_theme", 1).apply()
+    refreshThemeStatus()
+    Toast.makeText(this@MainActivity, "Тема MANA Voice выбрана", Toast.LENGTH_SHORT).show()
+   }
+  })
+  box.addView(Button(this).apply {
+   text = "Тема 2 — MANA Infinity"
+   setOnClickListener {
+    getSharedPreferences("mana_voice", MODE_PRIVATE).edit().putInt("keyboard_theme", 2).apply()
+    refreshThemeStatus()
+    Toast.makeText(this@MainActivity, "Тема MANA Infinity выбрана", Toast.LENGTH_SHORT).show()
+   }
+  })
+  refreshThemeStatus()
   enableButton = Button(this).apply {
    text="1. Включить MANA Voice"
    setOnClickListener { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
