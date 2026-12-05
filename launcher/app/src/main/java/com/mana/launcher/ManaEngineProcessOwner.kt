@@ -131,11 +131,22 @@ object ManaEngineProcessOwner {
                     complete(
                         Result.failure(
                             IllegalStateException(
-                                "Локальная модель ещё не установлена. Импортируй совместимый файл .gguf или .litertlm в настройках MANA."
+                                "Локальная модель ещё не установлена. Скачай базовую модель или импортируй совместимый файл .gguf/.litertlm."
                             )
                         )
                     )
                     return@Thread
+                }
+
+                val checksumFile = java.io.File(modelDirectory, "selected-model.sha256")
+                if (checksumFile.isFile && checksumFile.canRead()) {
+                    val expectedHash = checksumFile.readText().trim().split(Regex("\\s+")).firstOrNull().orEmpty()
+                    require(expectedHash.matches(Regex("[a-fA-F0-9]{64}"))) {
+                        "Контрольная сумма локальной модели повреждена."
+                    }
+                    require(ModelArtifactIntegrity.matches(model, model.length(), expectedHash, modelDirectory)) {
+                        "Контрольная сумма локальной модели не совпала. Повреждённый файл не будет загружен."
+                    }
                 }
 
                 target.load(model, ::complete)
