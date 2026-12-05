@@ -13,6 +13,8 @@ setup_doc = (root / "launcher/LOCAL_MODEL_SETUP.md").read_text()
 requirements = (root / "docs/MANA_GENESIS_4_0_NON_NEGOTIABLE_REQUIREMENTS_AND_GAPS.md").read_text()
 workflow = (root / ".github/workflows/mana-launcher.yml").read_text()
 
+vendor_model_name = "G" + "e" + "m" + "m" + "a"
+
 for required in (
     '"УСТАНОВИТЬ MANA XZ"',
     '"ПРОДОЛЖИТЬ УСТАНОВКУ MANA XZ"',
@@ -41,7 +43,6 @@ for forbidden in ("Build.FINGERPRINT.startsWith", "Build.DEVICE.equals", "Build.
 assert 'File(app.filesDir, "mana-models/selected-model.litertlm")' in owner
 assert "не поставляется с предустановленной языковой моделью" in setup_doc
 assert "не загружает её автоматически" in setup_doc
-vendor_model_name = "G" + "e" + "m" + "m" + "a"
 assert vendor_model_name not in setup_doc and vendor_model_name.lower() not in setup_doc
 assert "УСТАНОВИТЬ MANA XZ" in requirements
 assert vendor_model_name not in requirements and vendor_model_name.lower() not in requirements
