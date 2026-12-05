@@ -98,8 +98,16 @@ class ManaImeService : InputMethodService() {
     private fun desiredKeyboardHeightPx(): Int {
         val dm = resources.displayMetrics
         val screenDp = dm.heightPixels / dm.density
-        // Fixed bottom clearance: 34dp is approximately 0.54cm.
-        // Keep the 280dp artwork canvas and key geometry unchanged.
+        val isLandscape = dm.widthPixels > dm.heightPixels
+
+        // Landscape displays are short: cap the IME to the available height.
+        // The 280dp artwork canvas is scaled proportionally below, and the
+        // same scale is used by touch handling so keys remain aligned.
+        if (isLandscape) {
+            return (screenDp.coerceAtMost(314f) * dm.density).toInt()
+        }
+
+        // Portrait: preserve the 34dp bottom clearance and approved geometry.
         val artworkDp = (screenDp * 0.5f - 54f).coerceIn(270f, 360f)
         return ((artworkDp + 34f) * dm.density).toInt()
     }
@@ -224,8 +232,14 @@ class ManaImeService : InputMethodService() {
             c.drawText(value, x, y - (p.ascent() + p.descent()) / 2f, p)
         }
 
-        // Exclude the reserved bottom clearance from scaling so key geometry is unchanged.
-        private fun currentScale(): Float = (height - dp(34f)).coerceAtLeast(dp(220f)) / dp(280f)
+        // Scale the complete artwork canvas to the real IME height. In
+        // landscape the reserved strip is smaller because the display is short.
+        // Drawing and touch hit-testing always use this same scale.
+        private fun currentScale(): Float {
+            val landscape = resources.displayMetrics.widthPixels > resources.displayMetrics.heightPixels
+            val bottomClearance = dp(if (landscape) 8f else 34f)
+            return ((height - bottomClearance) / dp(280f)).coerceIn(0.35f, 1.28f)
+        }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             setMeasuredDimension(
