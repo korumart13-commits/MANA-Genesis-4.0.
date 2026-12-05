@@ -388,7 +388,7 @@ class ManaImeService : InputMethodService() {
             val cellW = (w - side * 2 - gap * 2) / 3f
             targets.forEachIndexed { i, pair ->
                 val x = side + i * (cellW + gap)
-                simpleKey(c, RectF(x, dp(78f), x + cellW, dp(116f)), pair.second, 13f, translatorTarget == pair.first)
+                simpleKey(c, RectF(x, dp(91f), x + cellW, dp(126f)), pair.second, 13f, translatorTarget == pair.first)
             }
             drawText(c, selectedSourceText.ifBlank { "Выдели или введи текст" }.take(54), w * .5f, dp(143f), 9f)
             drawText(c, translationStatus.take(60), w * .5f, dp(165f), 8f)
