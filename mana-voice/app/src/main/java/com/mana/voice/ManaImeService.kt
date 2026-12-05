@@ -39,6 +39,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputMethodManager
 import kotlin.math.floor
 
 /**
@@ -98,10 +99,10 @@ class ManaImeService : InputMethodService() {
     private fun desiredKeyboardHeightPx(): Int {
         val dm = resources.displayMetrics
         val screenDp = dm.heightPixels / dm.density
-        // Fixed bottom clearance: 20dp is approximately 0.5–0.6cm on common
-        // phone densities. The artwork canvas itself remains the same size.
+        // Fixed bottom clearance: 34dp is approximately 0.54cm.
+        // Keep the 280dp artwork canvas and key geometry unchanged.
         val artworkDp = (screenDp * 0.5f - 54f).coerceIn(270f, 360f)
-        return ((artworkDp + 20f) * dm.density).toInt()
+        return ((artworkDp + 34f) * dm.density).toInt()
     }
 
     override fun onCreateInputView(): View =
@@ -221,7 +222,7 @@ class ManaImeService : InputMethodService() {
         }
 
         // Exclude the reserved bottom clearance from scaling so key geometry is unchanged.
-        private fun currentScale(): Float = (height - dp(20f)).coerceAtLeast(dp(220f)) / dp(280f)
+        private fun currentScale(): Float = (height - dp(34f)).coerceAtLeast(dp(220f)) / dp(280f)
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             setMeasuredDimension(
@@ -854,7 +855,7 @@ class ManaImeService : InputMethodService() {
             if (y <= dp(42f)) {
                 when {
                     x in (w * .012f)..(w * .075f) -> pasteClipboard(input)
-                    x in (w * .084f)..(w * .147f) -> showInputMethodPicker()
+                    x in (w * .084f)..(w * .147f) -> (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
                     x in (w * .156f)..(w * .219f) -> { panelMode = if (panelMode == 2) 0 else 2; invalidate() }
                     x in (w * .228f)..(w * .291f) -> {
                         if (panelMode != 3) {
