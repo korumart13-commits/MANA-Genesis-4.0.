@@ -98,9 +98,9 @@ class ManaImeService : InputMethodService() {
     private fun desiredKeyboardHeightPx(): Int {
         val dm = resources.displayMetrics
         val screenDp = dm.heightPixels / dm.density
-        // Reserve a real 30dp (about 8mm) clear strip below the keyboard artwork.
+        // Reserve 50dp (about 8mm) below the artwork so the bottom edge is not clipped.
         val artworkDp = (screenDp * 0.5f - 54f).coerceIn(270f, 360f)
-        return ((artworkDp + 30f) * dm.density).toInt()
+        return ((artworkDp + 50f) * dm.density).toInt()
     }
 
     override fun onCreateInputView(): View =
@@ -219,7 +219,7 @@ class ManaImeService : InputMethodService() {
             c.drawText(value, x, y - (p.ascent() + p.descent()) / 2f, p)
         }
 
-        private fun currentScale(): Float = (height - dp(30f)).coerceAtLeast(dp(240f)) / dp(280f)
+        private fun currentScale(): Float = (height - dp(50f)).coerceAtLeast(dp(220f)) / dp(280f)
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             setMeasuredDimension(
