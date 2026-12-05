@@ -720,7 +720,12 @@ class ManaImeService : InputMethodService() {
             if (y in dp(52f)..dp(81f)) {
                 val chars = if (symbols) listOf("!","@","#","$","%",",","&","-","+","(",")")
                     else "1234567890".map { it.toString() }
-                val index = floor(x / (w / chars.size)).toInt().coerceIn(0, chars.lastIndex)
+                // Match the exact inset and gap geometry used by drawKeys().
+                val side = dp(5f)
+                val gap = dp(4f)
+                val keyWidth = (w - side * 2 - gap * (chars.size - 1)) / chars.size
+                val index = floor((x - side) / (keyWidth + gap))
+                    .toInt().coerceIn(0, chars.lastIndex)
                 input.commitText(chars[index], 1)
                 return true
             }
