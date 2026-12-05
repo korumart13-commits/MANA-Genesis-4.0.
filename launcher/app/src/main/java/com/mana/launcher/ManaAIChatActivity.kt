@@ -206,13 +206,6 @@ class ManaAIChatActivity : Activity() {
         }
     }
 
-    private fun showWelcomeMessage() {
-        addMessage(
-            false,
-            "Я MANA. Мой движок работает локально в первую очередь. Я могу вести диалог, использовать зарегистрированные инструменты телефона и сохранять проверенные навыки. Для начала импортируй совместимую локальную модель через кнопку «Модель»."
-        )
-    }
-
     private fun addMessage(fromUser: Boolean, text: String): View {
         val row = FrameLayout(this)
         val bubble = TextView(this).apply {
@@ -283,6 +276,13 @@ class ManaAIChatActivity : Activity() {
                 runOnUiThread {
                     messageColumn.removeView(thinking)
                     addMessage(false, response.text)
+                    response.neuralMeshReport?.let { mesh ->
+                        addMessage(
+                            false,
+                            "MANA Neural Mesh · коллективное мышление: ${mesh.successfulClones} копии завершили анализ" +
+                                if (mesh.failedClones > 0) " · ошибок копий: ${mesh.failedClones}" else ""
+                        )
+                    }
                     response.taskReport?.let { report ->
                         val status = if (report.completed) "Поручение выполнено" else "Поручение выполнено не полностью"
                         addMessage(false, "$status · шагов: ${report.results.size}${report.failure?.let { "\nПричина: $it" } ?: ""}")
