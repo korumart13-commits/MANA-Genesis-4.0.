@@ -158,7 +158,9 @@ class ManaEngineAndroidRuntime(
         preferredCloudProvider: String? = null,
         includePersonalMemory: Boolean = true,
         memoryQuery: String = text,
-        allowPersonalMemoryToCloud: Boolean = false
+        allowPersonalMemoryToCloud: Boolean = false,
+        executeActions: Boolean = true,
+        principal: String = "owner"
     ) = runtime.think(
         ManaEngineRequest(
             text = text,
@@ -167,7 +169,9 @@ class ManaEngineAndroidRuntime(
             preferredCloudProvider = preferredCloudProvider,
             includePersonalMemory = includePersonalMemory,
             memoryQuery = memoryQuery,
-            allowPersonalMemoryToCloud = allowPersonalMemoryToCloud
+            allowPersonalMemoryToCloud = allowPersonalMemoryToCloud,
+            executeActions = executeActions,
+            principal = principal
         )
     )
 
