@@ -2,7 +2,7 @@ name: MANA Voice standalone keyboard APK
 
 on:
   push:
-    branches: [chatgpt/mana-voice-standalone-app]
+    branches: [chatgpt/mana-voice-standalone-app, chatgpt/mana-voice-rebuild-from-scratch]
     paths:
       - 'mana-voice/**'
       - 'mana-voice-standalone/**'
