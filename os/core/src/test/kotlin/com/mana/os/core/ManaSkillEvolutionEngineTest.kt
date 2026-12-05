@@ -161,6 +161,40 @@ class ManaSkillEvolutionEngineTest {
         assertEquals(listOf("settings: mobile data panel"), calls)
     }
 
+    @Test fun pendingLearningEvidenceSurvivesEngineRecreation() {
+        val diary = object : ManaDiaryStore {
+            private var entries = emptyList<ManaDiaryEntry>()
+            override fun readAll(): List<ManaDiaryEntry> = entries.toList()
+            override fun writeAll(entries: List<ManaDiaryEntry>) { this.entries = entries.toList() }
+        }
+        val security = ManaSecurityService()
+        val hydra = ManaHydraRegistry(security)
+        hydra.register(object : ManaHydraTool {
+            override val id = "device.open_settings"
+            override val capability = SecurityCapability("owner", "device.settings", SecurityAction.EXECUTE)
+            override fun execute(input: String) = "opened:$input"
+        })
+        val shogun = ManaShogun(hydra)
+        val firstEngine = ManaSkillEvolutionEngine(EncryptedFileManaSkillStore(diary), shogun, hydra)
+        val firstPlan = ManaTaskPlan(
+            "Open the requested settings panel",
+            listOf(ManaTaskPlanStep("device.open_settings", "settings: wifi panel", DataSensitivity.PUBLIC))
+        )
+        assertEquals(null, firstEngine.observeSuccessfulPlan(firstPlan, report("first-run", "device.open_settings")))
+
+        val restoredEngine = ManaSkillEvolutionEngine(EncryptedFileManaSkillStore(diary), shogun, hydra)
+        val secondPlan = firstPlan.copy(
+            steps = listOf(ManaTaskPlanStep("device.open_settings", "settings: bluetooth panel", DataSensitivity.PUBLIC))
+        )
+        val learned = restoredEngine.observeSuccessfulPlan(
+            secondPlan,
+            report("second-run", "device.open_settings")
+        )
+
+        assertEquals("settings: {{input_1}} panel", learned?.steps?.single()?.inputTemplate)
+        assertEquals(1, EncryptedFileManaSkillStore(diary).readObservations().size)
+    }
+
     @Test fun threeConsecutiveFailuresDisableAStoredSkill() {
         val (engine, _, _) = setup()
         val skill = engine.learn(
