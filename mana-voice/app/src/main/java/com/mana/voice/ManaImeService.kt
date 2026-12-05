@@ -198,7 +198,7 @@ class ManaImeService : InputMethodService() {
                 }
             }
             if (panelMode == 0 && logicalY in dp(219f)..dp(258f) &&
-                logicalX in (w * .140f)..(w * .216f)) {
+                logicalX in (w * 0.140f)..(w * 0.216f)) {
                 punctuationPicker = true
                 punctuationPickerAwaitTap = true
                 longPressTriggered = true
@@ -306,7 +306,7 @@ class ManaImeService : InputMethodService() {
             // A restrained blue haze echoes the supplied reference without covering the portrait.
             p.style = Paint.Style.FILL
             p.color = Color.argb(24, 0, 132, 255)
-            c.drawOval(RectF(w * .05f, dp(72f), w * .95f, dp(250f)), p)
+            c.drawOval(RectF(w * 0.05f, dp(72f), w * 0.95f, dp(250f)), p)
         }
 
         private fun drawToolbar(c: Canvas, w: Float) {
@@ -345,31 +345,31 @@ class ManaImeService : InputMethodService() {
 
             // Compact MANA toolbar: clipboard, keyboard switch, stickers, translator,
             // emoji and language controls. No generic Android suggestion strip.
-            val clipboard = button(.012f, .075f)
+            val clipboard = button(0.012f, 0.075f)
             drawClipboardIcon(c, clipboard.centerX(), clipboard.centerY())
 
-            val keyboardButton = button(.084f, .147f)
+            val keyboardButton = button(0.084f, 0.147f)
             drawText(c, "▦", keyboardButton.centerX(), keyboardButton.centerY(), 22f, ink)
 
-            val stickerButton = button(.156f, .219f, panelMode == 2)
+            val stickerButton = button(0.156f, 0.219f, panelMode == 2)
             drawCatIcon(c, stickerButton.centerX(), stickerButton.centerY())
 
-            val translateButton = button(.228f, .291f, panelMode == 3)
+            val translateButton = button(0.228f, 0.291f, panelMode == 3)
             drawText(c, "文A", translateButton.centerX(), translateButton.centerY(), 14f, Color.rgb(195, 232, 255))
 
-            val emojiButton = button(.300f, .363f, panelMode == 1)
+            val emojiButton = button(0.300f, 0.363f, panelMode == 1)
             drawText(c, "☺", emojiButton.centerX(), emojiButton.centerY(), 22f, ink)
 
-            val languageButton = button(.372f, .435f)
+            val languageButton = button(0.372f, 0.435f)
             drawGlobeIcon(c, languageButton.centerX(), languageButton.centerY())
             drawText(c, if (english) "EN" else "RU", languageButton.centerX(), dp(35f), 5.5f, silver)
 
             // Infinity crossed by lightning sits immediately to the left of the MANA wordmark.
-            drawManaMark(c, w * .565f, dp(21f), dp(10f))
-            drawText(c, "MANA", w * .705f, dp(21f), 17f, Color.rgb(95, 202, 255))
-            drawText(c, "VOICE  •  GENESIS 4.0", w * .705f, dp(32f), 5.8f, silver)
+            drawManaMark(c, w * 0.565f, dp(21f), dp(10f))
+            drawText(c, "MANA", w * 0.705f, dp(21f), 17f, Color.rgb(95, 202, 255))
+            drawText(c, "VOICE  •  GENESIS 4.0", w * 0.705f, dp(32f), 5.8f, silver)
 
-            val settings = button(.925f, .988f)
+            val settings = button(0.925f, 0.988f)
             drawText(c, "⚙", settings.centerX(), settings.centerY(), 21f, ink)
         }
 
@@ -383,7 +383,7 @@ class ManaImeService : InputMethodService() {
             p.strokeWidth = dp(1.15f)
             p.color = Color.argb(205, 54, 166, 255)
             c.drawRoundRect(r, dp(10f), dp(10f), p)
-            p.strokeWidth = dp(.65f)
+            p.strokeWidth = dp(0.65f)
             p.color = Color.argb(105, 208, 237, 255)
             val inner = RectF(r.left + dp(1.7f), r.top + dp(1.7f), r.right - dp(1.7f), r.bottom - dp(1.7f))
             c.drawRoundRect(inner, dp(8.2f), dp(8.2f), p)
@@ -415,7 +415,7 @@ class ManaImeService : InputMethodService() {
             )
             outline(c, r)
             p.style = Paint.Style.STROKE
-            p.strokeWidth = dp(.8f)
+            p.strokeWidth = dp(0.8f)
             p.color = Color.argb(92, 0, 205, 255)
             c.drawLine(r.left + dp(7f), r.bottom - dp(3f), r.right - dp(7f), r.bottom - dp(3f), p)
             p.style = Paint.Style.FILL
@@ -474,13 +474,13 @@ class ManaImeService : InputMethodService() {
         private fun drawBottomBar(c: Canvas, w: Float, h: Float) {
             val y = dp(219f)
             val hh = dp(37f)
-            val r123 = RectF(w * .010f, y, w * .130f, y + hh)
-            val rDot = RectF(w * .140f, y, w * .216f, y + hh)
-            val rEmoji = RectF(w * .229f, y, w * .303f, y + hh)
+            val r123 = RectF(w * 0.010f, y, w * 0.130f, y + hh)
+            val rDot = RectF(w * 0.140f, y, w * 0.216f, y + hh)
+            val rEmoji = RectF(w * 0.229f, y, w * 0.303f, y + hh)
             // The center is one broad spacebar. Translation is kept in the top toolbar only.
-            val rMana = RectF(w * .313f, y, w * .780f, y + hh)
-            val rMic = RectF(w * .790f, y, w * .868f, y + hh)
-            val rEnter = RectF(w * .880f, y, w * .992f, y + hh)
+            val rMana = RectF(w * 0.313f, y, w * 0.780f, y + hh)
+            val rMic = RectF(w * 0.790f, y, w * 0.868f, y + hh)
+            val rEnter = RectF(w * 0.880f, y, w * 0.992f, y + hh)
 
             key(c, r123.left, r123.top, r123.width(), hh,
                 if (!symbols) "?123" else when (symbolPage) { 0 -> "=\\<"; 1 -> "#+="; else -> "ABC" },
@@ -504,25 +504,25 @@ class ManaImeService : InputMethodService() {
             p.style = Paint.Style.FILL
             p.color = Color.argb(190, 0, 165, 255)
             c.drawRect(dp(4f), dp(262f), w - dp(4f), dp(262.7f), p)
-            drawText(c, "⌄", w * .045f, dp(272f), 17f, ink)
-            drawText(c, "MANA Genesis 4.0", w * .235f, dp(272f), 8.2f, Color.rgb(55, 169, 255))
-            drawText(c, "Вместе с тобой  ♡", w * .775f, dp(272f), 8.2f, Color.rgb(55, 169, 255))
-            drawText(c, "▮▮▮", w * .96f, dp(272f), 8f, Color.rgb(55, 169, 255))
+            drawText(c, "⌄", w * 0.045f, dp(272f), 17f, ink)
+            drawText(c, "MANA Genesis 4.0", w * 0.235f, dp(272f), 8.2f, Color.rgb(55, 169, 255))
+            drawText(c, "Вместе с тобой  ♡", w * 0.775f, dp(272f), 8.2f, Color.rgb(55, 169, 255))
+            drawText(c, "▮▮▮", w * 0.96f, dp(272f), 8f, Color.rgb(55, 169, 255))
         }
 
         private fun drawManaMark(c: Canvas, cx: Float, cy: Float, radius: Float) {
             val loop = Path().apply {
                 moveTo(cx, cy)
-                cubicTo(cx - radius * .48f, cy - radius * .82f,
-                    cx - radius * 1.28f, cy - radius * .82f,
+                cubicTo(cx - radius * 0.48f, cy - radius * 0.82f,
+                    cx - radius * 1.28f, cy - radius * 0.82f,
                     cx - radius * 1.28f, cy)
-                cubicTo(cx - radius * 1.28f, cy + radius * .82f,
-                    cx - radius * .48f, cy + radius * .82f, cx, cy)
-                cubicTo(cx + radius * .48f, cy - radius * .82f,
-                    cx + radius * 1.28f, cy - radius * .82f,
+                cubicTo(cx - radius * 1.28f, cy + radius * 0.82f,
+                    cx - radius * 0.48f, cy + radius * 0.82f, cx, cy)
+                cubicTo(cx + radius * 0.48f, cy - radius * 0.82f,
+                    cx + radius * 1.28f, cy - radius * 0.82f,
                     cx + radius * 1.28f, cy)
-                cubicTo(cx + radius * 1.28f, cy + radius * .82f,
-                    cx + radius * .48f, cy + radius * .82f, cx, cy)
+                cubicTo(cx + radius * 1.28f, cy + radius * 0.82f,
+                    cx + radius * 0.48f, cy + radius * 0.82f, cx, cy)
             }
             p.shader = null
             p.style = Paint.Style.STROKE
@@ -538,12 +538,12 @@ class ManaImeService : InputMethodService() {
             // Make the lightning a bold, unmistakable part of the monogram.
             // Its wider zig-zag must remain legible at the compact toolbar size.
             val bolt = Path().apply {
-                moveTo(cx - radius * .42f, cy - radius * 1.02f)
-                lineTo(cx + radius * .18f, cy - radius * .20f)
-                lineTo(cx - radius * .10f, cy - radius * .08f)
-                lineTo(cx + radius * .40f, cy + radius * 1.02f)
-                lineTo(cx - radius * .16f, cy + radius * .18f)
-                lineTo(cx + radius * .12f, cy + radius * .04f)
+                moveTo(cx - radius * 0.42f, cy - radius * 1.02f)
+                lineTo(cx + radius * 0.18f, cy - radius * 0.20f)
+                lineTo(cx - radius * 0.10f, cy - radius * 0.08f)
+                lineTo(cx + radius * 0.40f, cy + radius * 1.02f)
+                lineTo(cx - radius * 0.16f, cy + radius * 0.18f)
+                lineTo(cx + radius * 0.12f, cy + radius * 0.04f)
                 close()
             }
             p.style = Paint.Style.STROKE
@@ -565,27 +565,27 @@ class ManaImeService : InputMethodService() {
             p.strokeWidth = dp(1.5f)
             p.strokeJoin = Paint.Join.ROUND
             p.color = ink
-            val body = RectF(cx - r * .78f, cy - r * .82f, cx + r * .78f, cy + r)
+            val body = RectF(cx - r * 0.78f, cy - r * 0.82f, cx + r * 0.78f, cy + r)
             c.drawRoundRect(body, dp(2f), dp(2f), p)
-            val clasp = RectF(cx - r * .38f, cy - r * 1.15f, cx + r * .38f, cy - r * .58f)
+            val clasp = RectF(cx - r * 0.38f, cy - r * 1.15f, cx + r * 0.38f, cy - r * 0.58f)
             c.drawRoundRect(clasp, dp(2f), dp(2f), p)
-            c.drawLine(cx - r * .42f, cy - r * .24f, cx + r * .42f, cy - r * .24f, p)
-            c.drawLine(cx - r * .42f, cy + r * .20f, cx + r * .42f, cy + r * .20f, p)
-            c.drawLine(cx - r * .42f, cy + r * .62f, cx + r * .25f, cy + r * .62f, p)
+            c.drawLine(cx - r * 0.42f, cy - r * 0.24f, cx + r * 0.42f, cy - r * 0.24f, p)
+            c.drawLine(cx - r * 0.42f, cy + r * 0.20f, cx + r * 0.42f, cy + r * 0.20f, p)
+            c.drawLine(cx - r * 0.42f, cy + r * 0.62f, cx + r * 0.25f, cy + r * 0.62f, p)
             p.style = Paint.Style.FILL
         }
 
         private fun drawCatIcon(c: Canvas, cx: Float, cy: Float) {
             val r = dp(8f)
             val face = Path().apply {
-                moveTo(cx - r, cy - r * .18f)
+                moveTo(cx - r, cy - r * 0.18f)
                 lineTo(cx - r, cy - r)
-                lineTo(cx - r * .24f, cy - r * .58f)
-                quadTo(cx, cy - r * .72f, cx + r * .24f, cy - r * .58f)
+                lineTo(cx - r * 0.24f, cy - r * 0.58f)
+                quadTo(cx, cy - r * 0.72f, cx + r * 0.24f, cy - r * 0.58f)
                 lineTo(cx + r, cy - r)
-                lineTo(cx + r, cy - r * .18f)
-                cubicTo(cx + r, cy + r * .58f, cx + r * .42f, cy + r, cx, cy + r)
-                cubicTo(cx - r * .42f, cy + r, cx - r, cy + r * .58f, cx - r, cy - r * .18f)
+                lineTo(cx + r, cy - r * 0.18f)
+                cubicTo(cx + r, cy + r * 0.58f, cx + r * 0.42f, cy + r, cx, cy + r)
+                cubicTo(cx - r * 0.42f, cy + r, cx - r, cy + r * 0.58f, cx - r, cy - r * 0.18f)
                 close()
             }
             p.shader = null
@@ -596,20 +596,20 @@ class ManaImeService : InputMethodService() {
             p.color = ink
             c.drawPath(face, p)
             p.style = Paint.Style.FILL
-            c.drawCircle(cx - r * .34f, cy + r * .12f, dp(1f), p)
-            c.drawCircle(cx + r * .34f, cy + r * .12f, dp(1f), p)
+            c.drawCircle(cx - r * 0.34f, cy + r * 0.12f, dp(1f), p)
+            c.drawCircle(cx + r * 0.34f, cy + r * 0.12f, dp(1f), p)
             val nose = Path().apply {
-                moveTo(cx - dp(1.1f), cy + r * .42f)
-                lineTo(cx + dp(1.1f), cy + r * .42f)
-                lineTo(cx, cy + r * .62f)
+                moveTo(cx - dp(1.1f), cy + r * 0.42f)
+                lineTo(cx + dp(1.1f), cy + r * 0.42f)
+                lineTo(cx, cy + r * 0.62f)
                 close()
             }
             c.drawPath(nose, p)
             p.style = Paint.Style.STROKE
-            p.strokeWidth = dp(.9f)
-            c.drawLine(cx, cy + r * .62f, cx, cy + r * .78f, p)
-            c.drawLine(cx - r * .18f, cy + r * .70f, cx - r * .46f, cy + r * .58f, p)
-            c.drawLine(cx + r * .18f, cy + r * .70f, cx + r * .46f, cy + r * .58f, p)
+            p.strokeWidth = dp(0.9f)
+            c.drawLine(cx, cy + r * 0.62f, cx, cy + r * 0.78f, p)
+            c.drawLine(cx - r * 0.18f, cy + r * 0.70f, cx - r * 0.46f, cy + r * 0.58f, p)
+            c.drawLine(cx + r * 0.18f, cy + r * 0.70f, cx + r * 0.46f, cy + r * 0.58f, p)
             p.style = Paint.Style.FILL
         }
 
@@ -620,10 +620,10 @@ class ManaImeService : InputMethodService() {
             p.strokeWidth = dp(1.35f)
             p.color = ink
             c.drawCircle(cx, cy, r, p)
-            c.drawOval(RectF(cx - r * .42f, cy - r, cx + r * .42f, cy + r), p)
+            c.drawOval(RectF(cx - r * 0.42f, cy - r, cx + r * 0.42f, cy + r), p)
             c.drawLine(cx - r, cy, cx + r, cy, p)
-            c.drawArc(RectF(cx - r, cy - r * .48f, cx + r, cy + r * .48f), 0f, 180f, false, p)
-            c.drawArc(RectF(cx - r, cy - r * .48f, cx + r, cy + r * .48f), 180f, 180f, false, p)
+            c.drawArc(RectF(cx - r, cy - r * 0.48f, cx + r, cy + r * 0.48f), 0f, 180f, false, p)
+            c.drawArc(RectF(cx - r, cy - r * 0.48f, cx + r, cy + r * 0.48f), 180f, 180f, false, p)
             p.style = Paint.Style.FILL
         }
 
@@ -659,7 +659,7 @@ class ManaImeService : InputMethodService() {
         }
 
         private fun drawEmojiPanel(c: Canvas, w: Float) {
-            drawText(c, "ЭМОДЗИ", w * .5f, dp(52f), 10f, silver)
+            drawText(c, "ЭМОДЗИ", w * 0.5f, dp(52f), 10f, silver)
             val cols = 6
             val cellW = w / cols
             emoji.forEachIndexed { i, face ->
@@ -678,12 +678,12 @@ class ManaImeService : InputMethodService() {
             val pageSize = 12
             val pageCount = maxOf(1, (files.size + pageSize - 1) / pageSize)
             stickerPage = stickerPage.coerceIn(0, pageCount - 1)
-            drawText(c, "СТИКЕРЫ MANA", w * .5f, dp(51f), 10f, silver)
+            drawText(c, "СТИКЕРЫ MANA", w * 0.5f, dp(51f), 10f, silver)
             drawText(c, if (files.isEmpty()) "Нет добавленных изображений" else
-                files.size.toString() + " стикеров • " + (stickerPage + 1) + "/" + pageCount, w * .5f, dp(68f), 8f, silver)
+                files.size.toString() + " стикеров • " + (stickerPage + 1) + "/" + pageCount, w * 0.5f, dp(68f), 8f, silver)
             if (files.isEmpty()) {
-                drawText(c, "Открой приложение Mana Voice", w * .5f, dp(130f), 11f, ink)
-                drawText(c, "и добавь ZIP-пак с PNG / JPG / WebP", w * .5f, dp(151f), 9f, silver)
+                drawText(c, "Открой приложение Mana Voice", w * 0.5f, dp(130f), 11f, ink)
+                drawText(c, "и добавь ZIP-пак с PNG / JPG / WebP", w * 0.5f, dp(151f), 9f, silver)
                 return
             }
             val cols = 4
@@ -704,12 +704,12 @@ class ManaImeService : InputMethodService() {
                     bitmap.recycle()
                 }
             }
-            drawText(c, "Проведи влево или вправо для других страниц", w * .5f, dp(254f), 8f, silver)
+            drawText(c, "Проведи влево или вправо для других страниц", w * 0.5f, dp(254f), 8f, silver)
         }
 
         private fun drawTranslatorPanel(c: Canvas, w: Float) {
-            drawText(c, "MANA TRANSLATOR", w * .5f, dp(58f), 12f, Color.rgb(90, 205, 255))
-            drawText(c, "Перевод между русским, английским и японским", w * .5f, dp(78f), 8f, silver)
+            drawText(c, "MANA TRANSLATOR", w * 0.5f, dp(58f), 12f, Color.rgb(90, 205, 255))
+            drawText(c, "Перевод между русским, английским и японским", w * 0.5f, dp(78f), 8f, silver)
             val targets = listOf(TranslateLanguage.RUSSIAN to "РУС", TranslateLanguage.ENGLISH to "ENG", TranslateLanguage.JAPANESE to "日本語")
             val gap = dp(6f)
             val side = dp(12f)
@@ -723,15 +723,15 @@ class ManaImeService : InputMethodService() {
                     if (translatorTarget == pair.first) Color.WHITE else silver)
             }
             val preview = if (selectedSourceText.isBlank()) "Сначала выдели фразу в поле ввода" else selectedSourceText
-            drawText(c, preview.take(58), w * .5f, dp(151f), 9f, ink)
-            drawText(c, translationStatus.take(64), w * .5f, dp(174f), 8f, silver)
-            val translate = RectF(w * .12f, dp(191f), w * .48f, dp(229f))
-            val insert = RectF(w * .52f, dp(191f), w * .88f, dp(229f))
+            drawText(c, preview.take(58), w * 0.5f, dp(151f), 9f, ink)
+            drawText(c, translationStatus.take(64), w * 0.5f, dp(174f), 8f, silver)
+            val translate = RectF(w * 0.12f, dp(191f), w * 0.48f, dp(229f))
+            val insert = RectF(w * 0.52f, dp(191f), w * 0.88f, dp(229f))
             p.color = Color.rgb(5, 55, 112); c.drawRoundRect(translate, dp(8f), dp(8f), p); outline(c, translate)
             p.color = Color.rgb(5, 55, 112); c.drawRoundRect(insert, dp(8f), dp(8f), p); outline(c, insert)
             drawText(c, if (translating) "..." else "Перевести", translate.centerX(), translate.centerY(), 11f)
             drawText(c, "Вставить", insert.centerX(), insert.centerY(), 11f)
-            if (translatedText.isNotBlank()) drawText(c, translatedText.take(70), w * .5f, dp(247f), 8f, Color.rgb(105, 218, 255))
+            if (translatedText.isNotBlank()) drawText(c, translatedText.take(70), w * 0.5f, dp(247f), 8f, Color.rgb(105, 218, 255))
         }
 
         private fun runTranslation() {
@@ -814,76 +814,76 @@ class ManaImeService : InputMethodService() {
             val input = currentInputConnection ?: return true
             val startY = (downY / scale) / dp(280f)
             val dx = event.x - downX
-            if (startY in .84f.. .99f && downX / width.toFloat() in .34f.. .69f && kotlin.math.abs(dx) > dp(28f)) {
+            if (startY in 0.84f.. 0.99f && downX / width.toFloat() in 0.34f.. 0.69f && kotlin.math.abs(dx) > dp(28f)) {
                 english = !english; shifted = false; invalidate(); return true
             }
             if (voiceDesign) {
-                if (y < .17f) {
+                if (y < 0.17f) {
                     when {
-                        x in .37f.. .51f -> pasteClipboard(input)
-                        x in .52f.. .66f -> Toast.makeText(this@ManaImeService, "Автозамена пока не подключена", Toast.LENGTH_SHORT).show()
-                        x in .67f.. .74f -> { panelMode = 1; invalidate() }
-                        x in .75f.. .83f -> { panelMode = 2; invalidate() }
-                        x in .83f.. .91f -> startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        x > .91f -> { voiceDesign = false; invalidate() }
+                        x in 0.37f.. 0.51f -> pasteClipboard(input)
+                        x in 0.52f.. 0.66f -> Toast.makeText(this@ManaImeService, "Автозамена пока не подключена", Toast.LENGTH_SHORT).show()
+                        x in 0.67f.. 0.74f -> { panelMode = 1; invalidate() }
+                        x in 0.75f.. 0.83f -> { panelMode = 2; invalidate() }
+                        x in 0.83f.. 0.91f -> startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        x > 0.91f -> { voiceDesign = false; invalidate() }
                     }
                     return true
                 }
-                if (y in .18f.. .30f) { input.commitText((x * 10).toInt().coerceIn(0,9).let { if (it == 9) "0" else (it+1).toString() },1); return true }
-                if (y in .31f.. .45f) { commitFromRow(input, x * width, if (english) rowsEn[0] else rowsRu[0],0); return true }
-                if (y in .46f.. .61f) { commitFromRow(input, x * width, if (english) rowsEn[1] else rowsRu[1],1); return true }
-                if (y in .62f.. .77f) {
+                if (y in 0.18f.. 0.30f) { input.commitText((x * 10).toInt().coerceIn(0,9).let { if (it == 9) "0" else (it+1).toString() },1); return true }
+                if (y in 0.31f.. 0.45f) { commitFromRow(input, x * width, if (english) rowsEn[0] else rowsRu[0],0); return true }
+                if (y in 0.46f.. 0.61f) { commitFromRow(input, x * width, if (english) rowsEn[1] else rowsRu[1],1); return true }
+                if (y in 0.62f.. 0.77f) {
                     val row=if(english) rowsEn[2] else rowsRu[2]
-                    when { x<.12f -> { shifted=!shifted; invalidate() }; x>.88f -> input.deleteSurroundingText(1,0); else -> commitFromRow(input,((x-.12f)/.76f*width).coerceIn(0f,width.toFloat()),row,2) }
+                    when { x<0.12f -> { shifted=!shifted; invalidate() }; x>0.88f -> input.deleteSurroundingText(1,0); else -> commitFromRow(input,((x-0.12f)/0.76f*width).coerceIn(0f,width.toFloat()),row,2) }
                     return true
                 }
-                if (y in .78f.. .96f) {
+                if (y in 0.78f.. 0.96f) {
                     when {
-                        x<.12f -> { symbols=!symbols; invalidate() }
-                        x in .12f.. .21f -> { english=!english; invalidate() }
-                        x in .21f.. .30f -> { panelMode=1; invalidate() }
-                        x in .31f.. .60f -> input.commitText(" ",1)
-                        x in .60f.. .79f -> { english=x>.69f; invalidate() }
-                        x in .79f.. .89f -> startVoiceRecognition(english)
-                        x>=.89f -> { val a=(currentInputEditorInfo?.imeOptions?:0) and EditorInfo.IME_MASK_ACTION; if(a!=EditorInfo.IME_ACTION_NONE && a!=EditorInfo.IME_ACTION_UNSPECIFIED) input.performEditorAction(a) else input.commitText("\n",1) }
+                        x<0.12f -> { symbols=!symbols; invalidate() }
+                        x in 0.12f.. 0.21f -> { english=!english; invalidate() }
+                        x in 0.21f.. 0.30f -> { panelMode=1; invalidate() }
+                        x in 0.31f.. 0.60f -> input.commitText(" ",1)
+                        x in 0.60f.. 0.79f -> { english=x>0.69f; invalidate() }
+                        x in 0.79f.. 0.89f -> startVoiceRecognition(english)
+                        x>=0.89f -> { val a=(currentInputEditorInfo?.imeOptions?:0) and EditorInfo.IME_MASK_ACTION; if(a!=EditorInfo.IME_ACTION_NONE && a!=EditorInfo.IME_ACTION_UNSPECIFIED) input.performEditorAction(a) else input.commitText("\n",1) }
                     }
                     return true
                 }
                 return true
             }
-            if (y < .18f) {
+            if (y < 0.18f) {
                 when {
-                    x<.08f -> pasteClipboard(input)
-                    x in .20f.. .29f -> { voiceDesign=true; invalidate() }
-                    x in .29f.. .38f -> { panelMode=2; invalidate() }
-                    x in .38f.. .47f -> { panelMode=3; invalidate() }
-                    x in .47f.. .56f -> { panelMode=1; invalidate() }
-                    x in .86f.. .95f -> { english=!english; invalidate() }
-                    x>=.95f -> startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    x<0.08f -> pasteClipboard(input)
+                    x in 0.20f.. 0.29f -> { voiceDesign=true; invalidate() }
+                    x in 0.29f.. 0.38f -> { panelMode=2; invalidate() }
+                    x in 0.38f.. 0.47f -> { panelMode=3; invalidate() }
+                    x in 0.47f.. 0.56f -> { panelMode=1; invalidate() }
+                    x in 0.86f.. 0.95f -> { english=!english; invalidate() }
+                    x>=0.95f -> startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
                 return true
             }
-            if (y in .34f.. .46f) { val i=(x*10).toInt().coerceIn(0,9); input.commitText(if(i==9) "0" else (i+1).toString(),1); return true }
+            if (y in 0.34f.. 0.46f) { val i=(x*10).toInt().coerceIn(0,9); input.commitText(if(i==9) "0" else (i+1).toString(),1); return true }
             val rows=if(symbols) symbolRows() else if(english) rowsEn else rowsRu
-            if (y in .47f.. .59f) { commitChar(rows[0][(x*rows[0].length).toInt().coerceIn(0,rows[0].lastIndex)]); return true }
-            if (y in .60f.. .71f) { commitChar(rows[1][(x*rows[1].length).toInt().coerceIn(0,rows[1].lastIndex)]); return true }
-            if (y in .72f.. .84f) {
+            if (y in 0.47f.. 0.59f) { commitChar(rows[0][(x*rows[0].length).toInt().coerceIn(0,rows[0].lastIndex)]); return true }
+            if (y in 0.60f.. 0.71f) { commitChar(rows[1][(x*rows[1].length).toInt().coerceIn(0,rows[1].lastIndex)]); return true }
+            if (y in 0.72f.. 0.84f) {
                 when {
-                    x<.12f -> { shifted=!shifted; invalidate() }
-                    x>.88f -> if(event.eventTime-event.downTime>430L) deletePreviousWord() else input.deleteSurroundingText(1,0)
-                    else -> { val i=(((x-.13f)/.74f)*rows[2].length).toInt().coerceIn(0,rows[2].lastIndex); if(event.eventTime-event.downTime>430L && !english && !symbols && i==4) { input.commitText(if(shifted) "Ё" else "ё",1); shifted=false } else commitChar(rows[2][i]) }
+                    x<0.12f -> { shifted=!shifted; invalidate() }
+                    x>0.88f -> if(event.eventTime-event.downTime>430L) deletePreviousWord() else input.deleteSurroundingText(1,0)
+                    else -> { val i=(((x-0.13f)/0.74f)*rows[2].length).toInt().coerceIn(0,rows[2].lastIndex); if(event.eventTime-event.downTime>430L && !english && !symbols && i==4) { input.commitText(if(shifted) "Ё" else "ё",1); shifted=false } else commitChar(rows[2][i]) }
                 }
                 return true
             }
-            if (y in .84f.. .99f) {
+            if (y in 0.84f.. 0.99f) {
                 when {
-                    x<.13f -> { symbols=!symbols; symbolPage=0; invalidate() }
-                    x in .13f.. .23f -> { panelMode=1; invalidate() }
-                    x in .23f.. .34f -> { voiceDesign=true; invalidate() }
-                    x in .34f.. .69f -> input.commitText(" ",1)
-                    x in .69f.. .80f -> { english=!english; invalidate() }
-                    x in .80f.. .90f -> { panelMode=3; invalidate() }
-                    x>=.90f -> { val a=(currentInputEditorInfo?.imeOptions?:0) and EditorInfo.IME_MASK_ACTION; if(a!=EditorInfo.IME_ACTION_NONE && a!=EditorInfo.IME_ACTION_UNSPECIFIED) input.performEditorAction(a) else input.commitText("\n",1) }
+                    x<0.13f -> { symbols=!symbols; symbolPage=0; invalidate() }
+                    x in 0.13f.. 0.23f -> { panelMode=1; invalidate() }
+                    x in 0.23f.. 0.34f -> { voiceDesign=true; invalidate() }
+                    x in 0.34f.. 0.69f -> input.commitText(" ",1)
+                    x in 0.69f.. 0.80f -> { english=!english; invalidate() }
+                    x in 0.80f.. 0.90f -> { panelMode=3; invalidate() }
+                    x>=0.90f -> { val a=(currentInputEditorInfo?.imeOptions?:0) and EditorInfo.IME_MASK_ACTION; if(a!=EditorInfo.IME_ACTION_NONE && a!=EditorInfo.IME_ACTION_UNSPECIFIED) input.performEditorAction(a) else input.commitText("\n",1) }
                 }
             }
             return true
@@ -960,7 +960,7 @@ class ManaImeService : InputMethodService() {
             // Swipe across the spacebar to change language; no duplicate globe key.
             val startY = downY / currentScale()
             if (startY in dp(219f)..dp(258f) &&
-                downX in (w * .313f)..(w * .780f) &&
+                downX in (w * 0.313f)..(w * 0.780f) &&
                 kotlin.math.abs(x - downX) > dp(34f)) {
                 english = !english
                 shifted = false
@@ -970,10 +970,10 @@ class ManaImeService : InputMethodService() {
 
             if (y <= dp(42f)) {
                 when {
-                    x in (w * .012f)..(w * .075f) -> pasteClipboard(input)
-                    x in (w * .084f)..(w * .147f) -> (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
-                    x in (w * .156f)..(w * .219f) -> { panelMode = if (panelMode == 2) 0 else 2; invalidate() }
-                    x in (w * .228f)..(w * .291f) -> {
+                    x in (w * 0.012f)..(w * 0.075f) -> pasteClipboard(input)
+                    x in (w * 0.084f)..(w * 0.147f) -> (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
+                    x in (w * 0.156f)..(w * 0.219f) -> { panelMode = if (panelMode == 2) 0 else 2; invalidate() }
+                    x in (w * 0.228f)..(w * 0.291f) -> {
                         if (panelMode != 3) {
                             val selected = input.getSelectedText(0)?.toString().orEmpty()
                             sourceWasSelected = selected.isNotBlank()
@@ -985,9 +985,9 @@ class ManaImeService : InputMethodService() {
                         panelMode = if (panelMode == 3) 0 else 3
                         invalidate()
                     }
-                    x in (w * .300f)..(w * .363f) -> { panelMode = if (panelMode == 1) 0 else 1; invalidate() }
-                    x in (w * .372f)..(w * .435f) -> { english = !english; shifted = false; invalidate() }
-                    x in (w * .925f)..(w * .988f) -> try {
+                    x in (w * 0.300f)..(w * 0.363f) -> { panelMode = if (panelMode == 1) 0 else 1; invalidate() }
+                    x in (w * 0.372f)..(w * 0.435f) -> { english = !english; shifted = false; invalidate() }
+                    x in (w * 0.925f)..(w * 0.988f) -> try {
                         startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     } catch (_: Exception) { }
                 }
@@ -1004,7 +1004,7 @@ class ManaImeService : InputMethodService() {
                     translationStatus = "Нажми Перевести"
                     invalidate()
                 } else if (y in dp(191f)..dp(229f)) {
-                    if (x < w * .5f) runTranslation()
+                    if (x < w * 0.5f) runTranslation()
                     else if (translatedText.isNotBlank()) {
                         if (!sourceWasSelected && selectedSourceText.isNotBlank()) {
                             input.deleteSurroundingText(selectedSourceText.length, 0)
@@ -1105,17 +1105,17 @@ class ManaImeService : InputMethodService() {
 
         private fun handleBottomBar(input: InputConnection, x: Float, w: Float) {
             when {
-                x in (w * .010f)..(w * .130f) -> {
+                x in (w * 0.010f)..(w * 0.130f) -> {
                     if (!symbols) { symbols = true; symbolPage = 0 }
                     else if (symbolPage < 2) symbolPage++
                     else { symbols = false; symbolPage = 0 }
                     invalidate()
                 }
-                x in (w * .140f)..(w * .216f) -> input.commitText(".", 1)
-                x in (w * .229f)..(w * .303f) -> { panelMode = if (panelMode == 1) 0 else 1; invalidate() }
-                x in (w * .313f)..(w * .780f) -> input.commitText(" ", 1)
-                x in (w * .790f)..(w * .868f) -> startVoiceRecognition(english)
-                x in (w * .880f)..(w * .992f) -> {
+                x in (w * 0.140f)..(w * 0.216f) -> input.commitText(".", 1)
+                x in (w * 0.229f)..(w * 0.303f) -> { panelMode = if (panelMode == 1) 0 else 1; invalidate() }
+                x in (w * 0.313f)..(w * 0.780f) -> input.commitText(" ", 1)
+                x in (w * 0.790f)..(w * 0.868f) -> startVoiceRecognition(english)
+                x in (w * 0.880f)..(w * 0.992f) -> {
                     val opts = currentInputEditorInfo?.imeOptions ?: 0
                     val action = opts and EditorInfo.IME_MASK_ACTION
                     if (action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED)
