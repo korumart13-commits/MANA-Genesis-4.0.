@@ -50,7 +50,38 @@ jobs:
           "$RUNNER_TEMP/mana-venv/bin/python" standalone-launcher/patch_avatar_geometry.py "$RUNNER_TEMP/mana-launcher/MANA-Launcher/app/src/main/assets"
           echo "PROJECT_DIR=$RUNNER_TEMP/mana-launcher/MANA-Launcher" >> "$GITHUB_ENV"
       - name: Validate bundled glTF assets and standalone boundary
-        run: python3 "$PROJECT_DIR/scripts/check_assets.py"
+        run: |
+          python3 "$PROJECT_DIR/scripts/check_assets.py"
+          python3 - "$PROJECT_DIR/app/src/main/assets" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          files = sorted(root.glob("*.gltf"))
+          assert len(files) == 6, f"Expected six MANA avatar variants, found {len(files)}"
+          for path in files:
+              data = json.loads(path.read_text())
+              meta = data.get("asset", {}).get("extras", {}).get("manaGeometry", {})
+              assert meta.get("materialMeshesSubdivided") == 12, f"{path.name}: material subdivision missing"
+              assert meta.get("individualSkinnedParts") == 49, f"{path.name}: per-part sculpting missing"
+              nodes = [node for node in data.get("nodes", []) if "mesh" in node]
+              mesh_ids = [node["mesh"] for node in nodes]
+              assert len(nodes) == 49 and len(set(mesh_ids)) == 49, f"{path.name}: each skinned part must own a unique mesh"
+              assert len(data.get("skins", [])) == 49, f"{path.name}: skeleton binding count changed"
+              assert len(data.get("animations", [])) == 14, f"{path.name}: animation clips changed"
+              for node in nodes:
+                  primitive = data["meshes"][node["mesh"]]["primitives"][0]
+                  attrs = primitive["attributes"]
+                  pos = data["accessors"][attrs["POSITION"]]
+                  joints = data["accessors"][attrs["JOINTS_0"]]
+                  weights = data["accessors"][attrs["WEIGHTS_0"]]
+                  indices = data["accessors"][primitive["indices"]]
+                  assert pos["count"] > 187, f"{path.name}/{node['name']}: no geometry refinement"
+                  assert joints["count"] == pos["count"] == weights["count"], f"{path.name}/{node['name']}: skin arrays mismatch"
+                  assert indices["count"] > 960, f"{path.name}/{node['name']}: triangle subdivision missing"
+              print(f"OK: {path.name}: 49 individually sculpted skinned parts, 14 clips")
+          PY
       - name: Enforce standalone launcher and Android system boundaries
         run: |
           python3 - "$PROJECT_DIR" <<'PY'
