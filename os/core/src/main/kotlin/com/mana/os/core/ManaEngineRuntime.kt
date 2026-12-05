@@ -178,7 +178,7 @@ class ManaEngineRuntime(
         }
 
         recordActionOutcome(report, plan)
-        val learnedSkill = if (report.completed) rememberSuccessfulPlan(plan, report) else null
+        val learnedSkill = if (report.completed) runCatching { rememberSuccessfulPlan(plan, report) }.getOrNull() else null
         val finalPrompt = buildTaskResultPrompt(request.text, plan, report, learnedSkill)
         val toolOutputIsPublic = plan.steps.all { it.sensitivity == DataSensitivity.PUBLIC }
         val final = reasoning.respond(
