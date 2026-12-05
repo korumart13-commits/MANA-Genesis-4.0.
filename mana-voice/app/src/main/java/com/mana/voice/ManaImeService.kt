@@ -97,19 +97,11 @@ class ManaImeService : InputMethodService() {
 
     private fun desiredKeyboardHeightPx(): Int {
         val dm = resources.displayMetrics
-        val screenDp = dm.heightPixels / dm.density
-        val isLandscape = dm.widthPixels > dm.heightPixels
-
-        // Landscape displays are short: cap the IME to the available height.
-        // The 280dp artwork canvas is scaled proportionally below, and the
-        // same scale is used by touch handling so keys remain aligned.
-        if (isLandscape) {
-            return (screenDp.coerceAtMost(314f) * dm.density).toInt()
-        }
-
-        // Portrait: preserve the 34dp bottom clearance and approved geometry.
-        val artworkDp = (screenDp * 0.5f - 54f).coerceIn(270f, 360f)
-        return ((artworkDp + 34f) * dm.density).toInt()
+        val widthDp = dm.widthPixels / dm.density
+        val heightDp = dm.heightPixels / dm.density
+        val landscape = dm.widthPixels > dm.heightPixels
+        val artworkDp = if (landscape) minOf(heightDp - 12f, widthDp / (1024f / 576f)) else widthDp / (1024f / 576f)
+        return ((artworkDp.coerceAtLeast(190f) + if (landscape) 8f else 34f) * dm.density).toInt()
     }
 
     override fun onCreateInputView(): View =
@@ -129,6 +121,9 @@ class ManaImeService : InputMethodService() {
         private val d = resources.displayMetrics.density
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         private val wallpaper: Bitmap by lazy { ManaWallpaper.load(context) }
+        private val keyboardReference: Bitmap by lazy { ManaWallpaper.loadKeyboardReference(context) }
+        private val voiceReference: Bitmap by lazy { ManaWallpaper.loadVoiceReference(context) }
+        private var voiceDesign = false
         private val bg = Color.rgb(3, 8, 24)
         private val panel = Color.rgb(5, 23, 53)
         private val silver = Color.rgb(117, 190, 255)
@@ -250,24 +245,29 @@ class ManaImeService : InputMethodService() {
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            // Every frame starts opaque: Paint alpha is shared between all draw calls.
             p.alpha = 255
             val scale = currentScale()
             canvas.save()
             canvas.scale(1f, scale)
             val w = width.toFloat()
             val h = dp(280f)
-            canvas.drawColor(bg)
-            p.shader = LinearGradient(0f, 0f, w, h, bg, panel, Shader.TileMode.CLAMP)
-            canvas.drawRect(0f, 0f, w, h, p)
-            p.shader = null
-            drawBackdrop(canvas, w, h)
-            drawToolbar(canvas, w)
-            when (panelMode) {
-                1 -> drawEmojiPanel(canvas, w)
-                2 -> drawStickerPanel(canvas, w)
-                3 -> drawTranslatorPanel(canvas, w)
-                else -> drawKeys(canvas, w, h)
+            if (panelMode == 0) {
+                val reference = if (voiceDesign) voiceReference else keyboardReference
+                p.isFilterBitmap = true
+                p.alpha = 255
+                canvas.drawBitmap(reference, null, RectF(0f, 0f, w, h), p)
+            } else {
+                canvas.drawColor(bg)
+                p.shader = LinearGradient(0f, 0f, w, h, bg, panel, Shader.TileMode.CLAMP)
+                canvas.drawRect(0f, 0f, w, h, p)
+                p.shader = null
+                drawBackdrop(canvas, w, h)
+                drawToolbar(canvas, w)
+                when (panelMode) {
+                    1 -> drawEmojiPanel(canvas, w)
+                    2 -> drawStickerPanel(canvas, w)
+                    3 -> drawTranslatorPanel(canvas, w)
+                }
             }
             if (punctuationPicker && panelMode == 0) drawPunctuationPicker(canvas, w)
             canvas.restore()
@@ -804,7 +804,93 @@ class ManaImeService : InputMethodService() {
                 }
         }
 
+        private fun handleReferenceTouch(event: MotionEvent): Boolean {
+            val scale = currentScale()
+            val x = event.x / width.toFloat()
+            val y = (event.y / scale) / dp(280f)
+            if (event.action == MotionEvent.ACTION_DOWN) { downX = event.x; downY = event.y; return true }
+            if (event.action == MotionEvent.ACTION_CANCEL) return true
+            if (event.action != MotionEvent.ACTION_UP) return true
+            val input = currentInputConnection ?: return true
+            val startY = (downY / scale) / dp(280f)
+            val dx = event.x - downX
+            if (startY in .84f.. .99f && downX / width.toFloat() in .34f.. .69f && kotlin.math.abs(dx) > dp(28f)) {
+                english = !english; shifted = false; invalidate(); return true
+            }
+            if (voiceDesign) {
+                if (y < .17f) {
+                    when {
+                        x in .37f.. .51f -> pasteClipboard(input)
+                        x in .52f.. .66f -> Toast.makeText(this@ManaImeService, "Автозамена пока не подключена", Toast.LENGTH_SHORT).show()
+                        x in .67f.. .74f -> { panelMode = 1; invalidate() }
+                        x in .75f.. .83f -> { panelMode = 2; invalidate() }
+                        x in .83f.. .91f -> startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        x > .91f -> { voiceDesign = false; invalidate() }
+                    }
+                    return true
+                }
+                if (y in .18f.. .30f) { input.commitText((x * 10).toInt().coerceIn(0,9).let { if (it == 9) "0" else (it+1).toString() },1); return true }
+                if (y in .31f.. .45f) { commitFromRow(input, x * width, if (english) rowsEn[0] else rowsRu[0],0); return true }
+                if (y in .46f.. .61f) { commitFromRow(input, x * width, if (english) rowsEn[1] else rowsRu[1],1); return true }
+                if (y in .62f.. .77f) {
+                    val row=if(english) rowsEn[2] else rowsRu[2]
+                    when { x<.12f -> { shifted=!shifted; invalidate() }; x>.88f -> input.deleteSurroundingText(1,0); else -> commitFromRow(input,((x-.12f)/.76f*width).coerceIn(0f,width.toFloat()),row,2) }
+                    return true
+                }
+                if (y in .78f.. .96f) {
+                    when {
+                        x<.12f -> { symbols=!symbols; invalidate() }
+                        x in .12f.. .21f -> { english=!english; invalidate() }
+                        x in .21f.. .30f -> { panelMode=1; invalidate() }
+                        x in .31f.. .60f -> input.commitText(" ",1)
+                        x in .60f.. .79f -> { english=x>.69f; invalidate() }
+                        x in .79f.. .89f -> startVoiceRecognition(english)
+                        x>=.89f -> { val a=(currentInputEditorInfo?.imeOptions?:0) and EditorInfo.IME_MASK_ACTION; if(a!=EditorInfo.IME_ACTION_NONE && a!=EditorInfo.IME_ACTION_UNSPECIFIED) input.performEditorAction(a) else input.commitText("\n",1) }
+                    }
+                    return true
+                }
+                return true
+            }
+            if (y < .18f) {
+                when {
+                    x<.08f -> pasteClipboard(input)
+                    x in .20f.. .29f -> { voiceDesign=true; invalidate() }
+                    x in .29f.. .38f -> { panelMode=2; invalidate() }
+                    x in .38f.. .47f -> { panelMode=3; invalidate() }
+                    x in .47f.. .56f -> { panelMode=1; invalidate() }
+                    x in .86f.. .95f -> { english=!english; invalidate() }
+                    x>=.95f -> startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+                return true
+            }
+            if (y in .34f.. .46f) { val i=(x*10).toInt().coerceIn(0,9); input.commitText(if(i==9) "0" else (i+1).toString(),1); return true }
+            val rows=if(symbols) symbolRows() else if(english) rowsEn else rowsRu
+            if (y in .47f.. .59f) { commitChar(rows[0][(x*rows[0].length).toInt().coerceIn(0,rows[0].lastIndex)]); return true }
+            if (y in .60f.. .71f) { commitChar(rows[1][(x*rows[1].length).toInt().coerceIn(0,rows[1].lastIndex)]); return true }
+            if (y in .72f.. .84f) {
+                when {
+                    x<.12f -> { shifted=!shifted; invalidate() }
+                    x>.88f -> if(event.eventTime-event.downTime>430L) deletePreviousWord() else input.deleteSurroundingText(1,0)
+                    else -> { val i=(((x-.13f)/.74f)*rows[2].length).toInt().coerceIn(0,rows[2].lastIndex); if(event.eventTime-event.downTime>430L && !english && !symbols && i==4) { input.commitText(if(shifted) "Ё" else "ё",1); shifted=false } else commitChar(rows[2][i]) }
+                }
+                return true
+            }
+            if (y in .84f.. .99f) {
+                when {
+                    x<.13f -> { symbols=!symbols; symbolPage=0; invalidate() }
+                    x in .13f.. .23f -> { panelMode=1; invalidate() }
+                    x in .23f.. .34f -> { voiceDesign=true; invalidate() }
+                    x in .34f.. .69f -> input.commitText(" ",1)
+                    x in .69f.. .80f -> { english=!english; invalidate() }
+                    x in .80f.. .90f -> { panelMode=3; invalidate() }
+                    x>=.90f -> { val a=(currentInputEditorInfo?.imeOptions?:0) and EditorInfo.IME_MASK_ACTION; if(a!=EditorInfo.IME_ACTION_NONE && a!=EditorInfo.IME_ACTION_UNSPECIFIED) input.performEditorAction(a) else input.commitText("\n",1) }
+                }
+            }
+            return true
+        }
+
         override fun onTouchEvent(event: MotionEvent): Boolean {
+            if (panelMode == 0) return handleReferenceTouch(event)
             if (punctuationPicker && punctuationPickerAwaitTap && event.action == MotionEvent.ACTION_UP) {
                 punctuationPickerAwaitTap = false
                 longPressTriggered = false
