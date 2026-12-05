@@ -218,6 +218,7 @@ class ManaEngineAndroidRuntime(
         runtime.recordPersonalityPreference(value, evidenceId, explicitlyConfirmedByOwner)
     fun addPersonalityGoal(description: String, selfProposed: Boolean = true) =
         runtime.addPersonalityGoal(description, selfProposed)
+    fun completePersonalityGoal(id: String) = runtime.completePersonalityGoal(id)
     fun updatePersonalityAffect(label: String, intensity: Int, reason: String) =
         runtime.updatePersonalityAffect(label, intensity, reason)
     fun addPersonalityReflection(text: String) = runtime.addPersonalityReflection(text)
