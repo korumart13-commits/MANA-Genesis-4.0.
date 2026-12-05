@@ -517,20 +517,25 @@ class ManaImeService : InputMethodService() {
             p.strokeWidth = dp(2.1f)
             c.drawPath(loop, p)
 
-            // The bolt cuts directly through the infinity crossing point.
+            // Make the lightning a bold, unmistakable part of the monogram.
+            // Its wider zig-zag must remain legible at the compact toolbar size.
             val bolt = Path().apply {
-                moveTo(cx - radius * .22f, cy - radius * .98f)
-                lineTo(cx + radius * .10f, cy - radius * .18f)
-                lineTo(cx - radius * .04f, cy - radius * .12f)
-                lineTo(cx + radius * .24f, cy + radius * .98f)
-                lineTo(cx - radius * .12f, cy + radius * .16f)
-                lineTo(cx + radius * .025f, cy + radius * .10f)
+                moveTo(cx - radius * .42f, cy - radius * 1.02f)
+                lineTo(cx + radius * .18f, cy - radius * .20f)
+                lineTo(cx - radius * .10f, cy - radius * .08f)
+                lineTo(cx + radius * .40f, cy + radius * 1.02f)
+                lineTo(cx - radius * .16f, cy + radius * .18f)
+                lineTo(cx + radius * .12f, cy + radius * .04f)
                 close()
             }
-            p.style = Paint.Style.FILL
-            p.color = Color.argb(95, 0, 181, 255)
+            p.style = Paint.Style.STROKE
+            p.strokeCap = Paint.Cap.ROUND
+            p.strokeJoin = Paint.Join.ROUND
+            p.strokeWidth = dp(2.4f)
+            p.color = Color.argb(185, 0, 190, 255)
             c.drawPath(bolt, p)
-            p.color = Color.rgb(186, 239, 255)
+            p.style = Paint.Style.FILL
+            p.color = Color.rgb(207, 246, 255)
             c.drawPath(bolt, p)
             p.style = Paint.Style.FILL
         }
