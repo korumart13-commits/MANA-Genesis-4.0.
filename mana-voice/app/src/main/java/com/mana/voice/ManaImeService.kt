@@ -595,8 +595,10 @@ class ManaImeService : InputMethodService() {
 
             // Swipe across the spacebar to change language; no duplicate globe key.
             val startY = downY / currentScale()
+            val spaceLeft = if (themeId == 2) .325f else .313f
+            val spaceRight = if (themeId == 2) .680f else .780f
             if (startY in dp(219f)..dp(258f) &&
-                downX in (w * .313f)..(w * .780f) &&
+                downX in (w * spaceLeft)..(w * spaceRight) &&
                 kotlin.math.abs(x - downX) > dp(34f)) {
                 english = !english
                 shifted = false
@@ -740,6 +742,38 @@ class ManaImeService : InputMethodService() {
         }
 
         private fun handleBottomBar(input: InputConnection, x: Float, w: Float) {
+            if (themeId == 2) {
+                when {
+                    x in (w * .010f)..(w * .130f) -> {
+                        if (!symbols) { symbols = true; symbolPage = 0 }
+                        else if (symbolPage < 2) symbolPage++ else { symbols = false; symbolPage = 0 }
+                        invalidate()
+                    }
+                    x in (w * .140f)..(w * .225f) -> { panelMode = if (panelMode == 1) 0 else 1; invalidate() }
+                    x in (w * .235f)..(w * .315f) -> { panelMode = if (panelMode == 2) 0 else 2; invalidate() }
+                    x in (w * .325f)..(w * .680f) -> input.commitText(" ", 1)
+                    x in (w * .690f)..(w * .775f) -> startVoiceRecognition(english)
+                    x in (w * .785f)..(w * .875f) -> {
+                        if (panelMode != 3) {
+                            selectedSourceText = input.getSelectedText(0)?.toString()
+                                ?.takeIf { it.isNotBlank() }
+                                ?: input.getTextBeforeCursor(300, 0)?.toString().orEmpty().takeLast(300)
+                            sourceWasSelected = input.getSelectedText(0)?.toString()?.isNotBlank() == true
+                            translatedText = ""
+                            translationStatus = if (selectedSourceText.isBlank()) "Введи текст, затем нажми Переводчик" else "Выбери язык и нажми Перевести"
+                        }
+                        panelMode = if (panelMode == 3) 0 else 3
+                        invalidate()
+                    }
+                    x in (w * .885f)..(w * .992f) -> {
+                        val opts = currentInputEditorInfo?.imeOptions ?: 0
+                        val action = opts and EditorInfo.IME_MASK_ACTION
+                        if (action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED)
+                            input.performEditorAction(action) else input.commitText("\\n", 1)
+                    }
+                }
+                return
+            }
             when {
                 x in (w * .010f)..(w * .130f) -> {
                     if (!symbols) { symbols = true; symbolPage = 0 }
