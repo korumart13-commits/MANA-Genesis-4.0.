@@ -104,6 +104,7 @@ class ManaImeService : InputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         keyboard?.cancelPendingGestures()
+        keyboard?.resetShiftState()
         speechRecognizer?.cancel()
         super.onFinishInputView(finishingInput)
     }
@@ -254,6 +255,11 @@ class ManaImeService : InputMethodService() {
         private var translatedText = ""
         private var translationStatus = "Выдели текст в сообщении и нажми Перевести"
         private var translating = false
+
+        fun resetShiftState() {
+            shiftState.reset()
+            invalidate()
+        }
 
         fun cancelPendingGestures() {
             longPressHandler.removeCallbacks(longPressAction)
