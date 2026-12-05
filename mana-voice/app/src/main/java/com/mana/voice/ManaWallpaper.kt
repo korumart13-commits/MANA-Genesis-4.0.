@@ -18,6 +18,18 @@ import android.graphics.Shader
 internal object ManaWallpaper {
     private const val APPROVED_ASSET = "mana_character_approved_2026-12-05_1613.webp"
 
+    fun loadKeyboardReference(context: Context): Bitmap =
+        loadReference(context, "mana_keyboard_reference.webp")
+
+    fun loadVoiceReference(context: Context): Bitmap =
+        loadReference(context, "mana_voice_reference.webp")
+
+    private fun loadReference(context: Context, name: String): Bitmap {
+        return context.assets.open(name).use { input ->
+            BitmapFactory.decodeStream(input) ?: error("Cannot decode $name")
+        }
+    }
+
     fun load(context: Context): Bitmap {
         val approved = runCatching {
             context.assets.open(APPROVED_ASSET).use { input ->
