@@ -264,7 +264,7 @@ class ManaSkillEvolutionEngine(
  * Completely unrelated free-form inputs are rejected rather than guessed.
  */
 internal object ManaSkillTemplateGeneralizer {
-    private val SIMPLE_VALUE = Regex("""[\\p{L}\\p{N}_.:-]{1,80}""")
+    private val SIMPLE_VALUE = Regex("""[\p{L}\p{N}_.:-]{1,80}""")
 
     fun generalize(first: List<ManaSkillStep>, second: List<ManaSkillStep>): List<ManaSkillStep>? {
         if (first.isEmpty() || first.size != second.size) return null
