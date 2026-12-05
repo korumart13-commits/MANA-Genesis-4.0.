@@ -314,6 +314,9 @@ class ManaImeService : InputMethodService() {
 
         private fun correctPreviousWord(input: InputConnection) {
             if (!autoReplaceEnabled || japanese || !allowsAutoReplace()) return
+            // Never replace text behind an active selection: the next key should
+            // act on the selection, not silently rewrite an unrelated prior word.
+            if (!input.getSelectedText(0).isNullOrEmpty()) return
             val before = input.getTextBeforeCursor(80, 0)?.toString().orEmpty()
             val word = Regex("[\\p{L}']+$").find(before)?.value ?: return
             val corrected = ManaTextCorrection.correctTrailingWord(before, english) ?: return
