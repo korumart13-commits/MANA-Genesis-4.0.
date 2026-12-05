@@ -39,6 +39,8 @@ jobs:
           "$AAPT" dump badging "$APK" | head -n 1 | grep -F "package: name='com.mana.voice'"
           "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -F 'com.mana.voice.ManaImeService'
           "$AAPT" dump badging "$APK" | grep -F "launchable-activity: name='com.mana.voice.MainActivity'"
+          "$AAPT" dump resources "$APK" | grep -F "mana_voice_wallpaper"
+          "$AAPT" dump resources "$APK" | grep -F "mana_infinity_wallpaper"
       - uses: actions/upload-artifact@v4
         with:
           name: MANA-Voice-Standalone-Keyboard
