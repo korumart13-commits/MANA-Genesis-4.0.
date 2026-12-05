@@ -151,6 +151,7 @@ class ManaImeService : InputMethodService() {
         private var longPressTriggered = false
         private var backspaceRepeating = false
         private var punctuationPicker = false
+        private var punctuationPickerAwaitTap = false
         private val punctuationOptions = listOf(",", ";", ":", "!", "?", "…", "—", "(", ")")
         private val backspaceRepeat = object : Runnable {
             override fun run() {
@@ -189,6 +190,7 @@ class ManaImeService : InputMethodService() {
             if (panelMode == 0 && logicalY in dp(219f)..dp(258f) &&
                 logicalX in (w * .140f)..(w * .216f)) {
                 punctuationPicker = true
+                punctuationPickerAwaitTap = true
                 longPressTriggered = true
                 invalidate()
             }
@@ -751,6 +753,11 @@ class ManaImeService : InputMethodService() {
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
+            if (punctuationPicker && punctuationPickerAwaitTap && event.action == MotionEvent.ACTION_UP) {
+                punctuationPickerAwaitTap = false
+                longPressTriggered = false
+                return true
+            }
             if (punctuationPicker && event.action == MotionEvent.ACTION_DOWN) {
                 downX = event.x
                 downY = event.y
