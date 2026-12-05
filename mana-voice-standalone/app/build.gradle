@@ -34,3 +34,49 @@ dependencies {
     implementation 'com.google.mlkit:translate:17.0.3'
     implementation 'com.google.mlkit:language-id:17.0.6'
 }
+
+
+// Theme art is stored as compact base64 source parts in the repository.
+// Decode it before Android resource processing so local and CI builds use
+// the exact same original artwork.
+def manaArtPartsDir = rootProject.file("../tools/mana_voice_assets")
+def manaArtResDir = rootProject.file("../mana-voice/app/src/main/res/drawable-nodpi")
+def manaArtFiles = [
+    "mana_voice_wallpaper.webp",
+    "mana_infinity_wallpaper.webp",
+    "mana_character_atlas.webp"
+]
+
+tasks.register("decodeManaKeyboardArt") {
+    inputs.dir(manaArtPartsDir)
+    outputs.files(manaArtFiles.collect { new File(manaArtResDir, it) })
+    doLast {
+        manaArtResDir.mkdirs()
+        manaArtFiles.each { assetName ->
+            def prefix = assetName + ".b64."
+            def parts = manaArtPartsDir.listFiles()
+                ?.findAll { it.isFile() && it.name.startsWith(prefix) }
+                ?.sort { a, b -> a.name <=> b.name } ?: []
+            if (parts.isEmpty()) {
+                throw new GradleException("Missing MANA keyboard art source parts for " + assetName)
+            }
+            def encoded = parts.collect { it.getText("UTF-8").trim() }.join("")
+            byte[] bytes
+            try {
+                bytes = java.util.Base64.getDecoder().decode(encoded)
+            } catch (Exception ex) {
+                throw new GradleException("Invalid base64 MANA art: " + assetName, ex)
+            }
+            if (bytes.length < 1024 ||
+                new String(bytes, 0, 4, "US-ASCII") != "RIFF" ||
+                new String(bytes, 8, 4, "US-ASCII") != "WEBP") {
+                throw new GradleException("Decoded MANA art is not a valid WebP: " + assetName)
+            }
+            new File(manaArtResDir, assetName).bytes = bytes
+        }
+    }
+}
+
+tasks.named("preBuild").configure {
+    dependsOn("decodeManaKeyboardArt")
+}
