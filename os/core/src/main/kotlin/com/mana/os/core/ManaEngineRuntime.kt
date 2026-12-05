@@ -303,7 +303,7 @@ class ManaEngineRuntime(
         if (Regex("""(?iu)(?:api[_-]?key|password|парол|токен|secret|sk-[a-z0-9]{12,})""").containsMatchIn(preference)) return
         runCatching {
             service.observePreference(
-                value = "Interaction preference: ${preference.take(210)}",
+                value = "Interaction preference: ${preference.take(150)}",
                 evidenceId = "user-feedback-${java.util.UUID.randomUUID()}",
                 explicitlyConfirmedByOwner = match.second,
                 now = at
