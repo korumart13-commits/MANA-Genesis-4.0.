@@ -73,8 +73,7 @@ class ManaImeService : InputMethodService() {
         return variation !in setOf(
             InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
             InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
-            InputType.TYPE_TEXT_VARIATION_URI,
-            InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT
+            InputType.TYPE_TEXT_VARIATION_URI
         )
     }
 
