@@ -527,13 +527,6 @@ class ManaAIChatActivity : Activity() {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
-    private fun showWelcomeMessage() {
-        addMessage(
-            false,
-            "Я MANA. Мой движок работает локально в первую очередь. Я могу вести диалог, использовать зарегистрированные инструменты телефона и сохранять проверенные навыки. Импортируй совместимую локальную модель через кнопку «Модель», чтобы начать диалог."
-        )
-    }
-
     override fun onDestroy() {
         if (bound) unbindService(serviceConnection)
         if (::tts.isInitialized) {
