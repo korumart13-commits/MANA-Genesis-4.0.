@@ -239,7 +239,7 @@ class ManaImeService : InputMethodService() {
             drawText(c, "∞⚡", w * .075f, dp(20f), 25f, neon)
             drawText(c, "MANA Voice", w * .245f, dp(15f), 16f, ink)
             drawText(c, "AI  •  Infinity  •  Your Assistant", w * .245f, dp(29f), 6.8f, silver)
-            val labels = listOf("▤", "Aa", "☺", "♧", "⚙")
+            val labels = listOf("▤", if (english) "EN" else "RU", "☺", "♧", "⚙")
             val starts = listOf(.36f, .45f, .54f, .63f, .72f)
             labels.forEachIndexed { i, label ->
                 val r = RectF(w * starts[i], dp(7f), w * (starts[i] + .08f), dp(35f))
@@ -365,10 +365,10 @@ class ManaImeService : InputMethodService() {
             val hh = dp(40f)
             val gap = dp(4f)
             val side = dp(5f)
-            val weights = listOf(.9f, .8f, .8f, 2.7f, 1.15f, .9f)
+            val weights = listOf(.95f, .95f, .65f, 2.7f, 1.0f, .85f)
             val total = w - side * 2 - gap * (weights.size - 1)
             val unit = total / weights.sum()
-            val labels = listOf(if (symbols) "ABC" else "?123", "◎", "☺", "∞⚡ MANA Voice  •  RU | EN", "🎙", "↵")
+            val labels = listOf(if (symbols) "ABC" else "?123", if (english) "EN" else "RU", ",", "Пробел", "🎙", "↵")
             var x = side
             labels.forEachIndexed { i, label ->
                 val ww = unit * weights[i]
@@ -548,10 +548,14 @@ class ManaImeService : InputMethodService() {
 
             if (y <= dp(42f)) {
                 when {
-                    x < w * .23f -> pasteClipboard(input)
-                    x < w * .48f -> { panelMode = if (panelMode == 1) 0 else 1; invalidate() }
-                    x < w * .73f -> { panelMode = if (panelMode == 2) 0 else 2; invalidate() }
-                    x >= w * .81f && x < w * .90f -> {
+                    x in (w * .35f)..(w * .445f) -> pasteClipboard(input)
+                    x in (w * .445f)..(w * .535f) -> { english = !english; invalidate() }
+                    x in (w * .535f)..(w * .625f) -> { panelMode = if (panelMode == 1) 0 else 1; invalidate() }
+                    x in (w * .625f)..(w * .715f) -> { panelMode = if (panelMode == 2) 0 else 2; invalidate() }
+                    x in (w * .715f)..(w * .805f) -> try {
+                        startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    } catch (_: Exception) { }
+                    x in (w * .805f)..(w * .90f) -> {
                         if (panelMode != 3) {
                             val selected = input.getSelectedText(0)?.toString().orEmpty()
                             sourceWasSelected = selected.isNotBlank()
@@ -563,9 +567,6 @@ class ManaImeService : InputMethodService() {
                         panelMode = if (panelMode == 3) 0 else 3
                         invalidate()
                     }
-                    else -> try {
-                        startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    } catch (_: Exception) { }
                 }
                 return true
             }
@@ -639,7 +640,7 @@ class ManaImeService : InputMethodService() {
                         else -> commitChar(input, rows[2][index - 1])
                     }
                 }
-                y >= dp(232f) -> handleBottomBar(input, x, w)
+                y >= dp(223f) -> handleBottomBar(input, x, w)
             }
             return true
         }
