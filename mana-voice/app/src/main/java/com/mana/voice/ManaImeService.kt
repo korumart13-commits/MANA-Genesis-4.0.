@@ -98,9 +98,10 @@ class ManaImeService : InputMethodService() {
     private fun desiredKeyboardHeightPx(): Int {
         val dm = resources.displayMetrics
         val screenDp = dm.heightPixels / dm.density
-        // Keep only a 2dp safety edge below the keyboard; avoid a large blank strip.
+        // Fixed bottom clearance: 20dp is approximately 0.5–0.6cm on common
+        // phone densities. The artwork canvas itself remains the same size.
         val artworkDp = (screenDp * 0.5f - 54f).coerceIn(270f, 360f)
-        return ((artworkDp + 2f) * dm.density).toInt()
+        return ((artworkDp + 20f) * dm.density).toInt()
     }
 
     override fun onCreateInputView(): View =
@@ -219,7 +220,8 @@ class ManaImeService : InputMethodService() {
             c.drawText(value, x, y - (p.ascent() + p.descent()) / 2f, p)
         }
 
-        private fun currentScale(): Float = (height - dp(2f)).coerceAtLeast(dp(220f)) / dp(280f)
+        // Exclude the reserved bottom clearance from scaling so key geometry is unchanged.
+        private fun currentScale(): Float = (height - dp(20f)).coerceAtLeast(dp(220f)) / dp(280f)
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             setMeasuredDimension(
