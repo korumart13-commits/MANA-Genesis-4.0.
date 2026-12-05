@@ -122,7 +122,14 @@ class ManaImeService : InputMethodService() {
         }
     }
 
+    override fun onFinishInputView(finishingInput: Boolean) {
+        keyboard?.cancelPendingGestures()
+        speechRecognizer?.cancel()
+        super.onFinishInputView(finishingInput)
+    }
+
     override fun onDestroy() {
+        keyboard?.cancelPendingGestures()
         speechRecognizer?.destroy()
         speechRecognizer = null
         super.onDestroy()
@@ -266,6 +273,13 @@ class ManaImeService : InputMethodService() {
         private var translatedText = ""
         private var translationStatus = "Выдели текст в сообщении и нажми Перевести"
         private var translating = false
+
+        fun cancelPendingGestures() {
+            longPressHandler.removeCallbacks(longPressAction)
+            longPressHandler.removeCallbacks(backspaceRepeat)
+            backspaceRepeating = false
+            punctuationPickerAwaitTap = false
+        }
 
         private fun dp(v: Float) = v * d
         private val themeId: Int
