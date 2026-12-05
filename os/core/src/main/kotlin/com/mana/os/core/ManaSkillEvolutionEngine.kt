@@ -64,6 +64,12 @@ interface ManaSkillStore {
     fun writeAll(skills: List<ManaSkill>)
 }
 
+class InMemoryManaSkillStore(initial: List<ManaSkill> = emptyList()) : ManaSkillStore {
+    private var values = initial.toList()
+    @Synchronized override fun readAll(): List<ManaSkill> = values.toList()
+    @Synchronized override fun writeAll(skills: List<ManaSkill>) { values = skills.toList() }
+}
+
 /**
  * Persists reusable MANA skills inside the authenticated encrypted diary envelope.
  * Skills are data-only workflows: no generated source, shell, Python or bytecode is executed.
