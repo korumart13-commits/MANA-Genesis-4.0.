@@ -442,3 +442,53 @@ private object ManaSkillCodec {
 
     private const val MAX_ENCODED_BYTES = 128 * 1024
 }
+
+/** Compact codec for encrypted, pending evidence used across app restarts. */
+private object ManaSkillObservationCodec {
+    private const val MAGIC = "MANA-OBSERVATION-V1"
+    private const val MAX_BYTES = 48 * 1024
+
+    fun encode(observation: ManaSkillObservation): String {
+        val bytes = ByteArrayOutputStream().use { buffer ->
+            DataOutputStream(buffer).use { output ->
+                output.writeUTF(MAGIC)
+                output.writeUTF(observation.fingerprint)
+                output.writeUTF(observation.taskId)
+                output.writeUTF(observation.objective)
+                output.writeLong(observation.observedAt.toEpochMilli())
+                output.writeInt(observation.steps.size)
+                observation.steps.forEach { step ->
+                    output.writeUTF(step.toolId)
+                    output.writeUTF(step.inputTemplate)
+                    output.writeUTF(step.sensitivity.name)
+                }
+            }
+            buffer.toByteArray()
+        }
+        require(bytes.size <= MAX_BYTES) { "MANA learning observation exceeds the safe size limit." }
+        return Base64.getEncoder().encodeToString(bytes)
+    }
+
+    fun decode(encoded: String): ManaSkillObservation {
+        val bytes = Base64.getDecoder().decode(encoded)
+        require(bytes.size <= MAX_BYTES) { "Stored MANA learning observation exceeds the safe size limit." }
+        return DataInputStream(ByteArrayInputStream(bytes)).use { input ->
+            require(input.readUTF() == MAGIC) { "Unknown MANA learning observation format." }
+            val fingerprint = input.readUTF()
+            val taskId = input.readUTF()
+            val objective = input.readUTF()
+            val observedAt = Instant.ofEpochMilli(input.readLong())
+            val stepCount = input.readInt().also { require(it in 1..8) }
+            val steps = List(stepCount) {
+                ManaSkillStep(
+                    toolId = input.readUTF(),
+                    inputTemplate = input.readUTF(),
+                    sensitivity = DataSensitivity.valueOf(input.readUTF())
+                )
+            }
+            require(input.available() == 0) { "Unexpected data after MANA learning observation." }
+            ManaSkillObservation(fingerprint, taskId, objective, steps, observedAt)
+        }
+    }
+}
+
