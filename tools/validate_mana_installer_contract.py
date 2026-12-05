@@ -40,7 +40,7 @@ for forbidden in ("Build.FINGERPRINT.startsWith", "Build.DEVICE.equals", "Build.
 
 assert 'File(app.filesDir, "mana-models/selected-model.litertlm")' in owner
 assert "не поставляется с предустановленной языковой моделью" in setup_doc
-assert "не загружается автоматически" in setup_doc
+assert "не загружает её автоматически" in setup_doc
 assert "Gemma" not in setup_doc and "gemma" not in setup_doc
 assert "УСТАНОВИТЬ MANA XZ" in requirements
 assert "Gemma" not in requirements and "gemma" not in requirements
