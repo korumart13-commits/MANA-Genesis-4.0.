@@ -51,6 +51,27 @@ class ManaPersonalityServiceTest {
     }
 
     @Test
+    fun diaryBackedPersonalityStoreRoundTripsTheSnapshot() {
+        val diary = object : ManaDiaryStore {
+            private var entries = emptyList<ManaDiaryEntry>()
+            override fun readAll(): List<ManaDiaryEntry> = entries
+            override fun writeAll(entries: List<ManaDiaryEntry>) { this.entries = entries.toList() }
+        }
+        val store = EncryptedFileManaPersonalityStore(diary)
+        val service = ManaPersonalityService(store)
+        service.observePreference("Natural conversational style", "feedback-a", explicitlyConfirmedByOwner = true)
+        service.addGoal("Improve context retention")
+        service.updateAffect("interested", 4, "Studying a new approach")
+        service.addReflection("A verified lesson from the last run.")
+
+        val restored = ManaPersonalityService(EncryptedFileManaPersonalityStore(diary)).snapshot()
+        assertEquals("Natural conversational style", restored.preferences.single().value)
+        assertEquals("Improve context retention", restored.goals.single().description)
+        assertEquals("interested", restored.affect.label)
+        assertEquals("A verified lesson from the last run.", restored.reflections.single())
+    }
+
+    @Test
     fun affectVocabularyAndIntensityAreBounded() {
         val service = ManaPersonalityService(InMemoryManaPersonalityStore())
         kotlin.test.assertFailsWith<IllegalArgumentException> {
