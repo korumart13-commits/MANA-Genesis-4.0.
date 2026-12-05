@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Sculpt and subdivide MANA's stylized glTF meshes while retaining skinning."""
 from pathlib import Path
-import base64, json, math, struct, sys
+import base64, copy, json, math, struct, sys
 import numpy as np
 
 root = Path(sys.argv[1])
@@ -176,6 +176,122 @@ for path in files:
         attrs["JOINTS_0"] = append_accessor(data, raw, joints, 5123, "VEC4", 34962)
         attrs["WEIGHTS_0"] = append_accessor(data, raw, weights, 5126, "VEC4", 34962)
         primitive["indices"] = append_accessor(data, raw, indices, 5123, "SCALAR", 34963)
+
+    # Sculpt each articulated mesh instance separately, so hair locks,
+    # bangs, face parts and clothing no longer share one generic sphere.
+    def sculpt_instance(name, source):
+        p = source.astype(np.float64).copy()
+        key = name.lower()
+        for i, (x, y, z) in enumerate(p):
+            theta = math.atan2(z, x)
+            ax, ay, az = x, y, z
+            if "hair_left_lock" in key or "hair_right_lock" in key:
+                t = max(0.0, min(1.0, (1.0 - y) * 0.5))
+                taper = 1.0 - 0.78 * (t ** 1.7)
+                ax *= taper
+                az *= taper
+                ax += (-0.10 if "left" in key else 0.10) * (1.0 - y*y)
+                az += 0.10 * (1.0 - y*y)
+            elif "fringe_" in key:
+                t = max(0.0, min(1.0, (1.0 - y) * 0.5))
+                ax *= 0.95 - 0.72 * (t ** 1.8)
+                az *= 0.82 + 0.22 * max(0.0, y)
+                ay -= 0.10 * (1.0 - abs(x)) * max(0.0, -y)
+                if "center" in key:
+                    ax *= 0.92
+                    ay -= 0.04 * max(0.0, -y)
+            elif "hair_back" in key:
+                ax *= 0.95 - 0.22 * max(0.0, -y)
+                az *= 0.90 + 0.16 * max(0.0, y)
+                ax += 0.05 * math.sin(y * 2.2)
+            elif "hair_cap" in key:
+                ax *= 1.04 - 0.10 * max(0.0, -y)
+                ay += 0.06 * max(0.0, y)
+            elif "head_" in key:
+                jaw = 0.72 + 0.28 * max(0.0, min(1.0, (y + 1.0) / 0.9))
+                ax *= jaw
+                az *= 0.94 + 0.06 * max(0.0, y)
+            elif "ear_" in key:
+                ax *= 0.78 + 0.22 * max(0.0, y)
+                az *= 0.72
+            elif "eye_" in key and "glint" not in key:
+                ax *= 1.0 - 0.26 * (abs(x) ** 2)
+                az *= 0.68
+                ay += 0.08 * (1.0 - abs(x)) * (1.0 - y*y)
+            elif "iris_" in key:
+                ax *= 0.86
+                az *= 0.72
+                ay += 0.06 * max(0.0, y)
+            elif "pupil_" in key:
+                ax *= 0.78
+                az *= 0.64
+            elif "brow_" in key:
+                taper = 1.0 - 0.48 * (abs(x) ** 1.6)
+                ay *= taper
+                az *= 0.55
+                ay += 0.10 * x
+            elif "nose_" in key:
+                ax *= 0.78 + 0.22 * max(0.0, -y)
+                az *= 0.82
+                ay -= 0.06 * max(0.0, -y)
+            elif "mouth_" in key:
+                ax *= 1.0 - 0.24 * (abs(x) ** 2)
+                ay *= 0.42
+                az *= 0.32
+                ay += 0.10 * (x*x - 0.25)
+            elif "upper_body_" in key:
+                ax *= 1.08 - 0.18 * max(0.0, -y)
+                az *= 0.92 + 0.12 * max(0.0, y)
+            elif "waist_" in key:
+                ax *= 0.80 + 0.22 * abs(y)
+            elif "skirt_" in key:
+                flare = 0.82 + 0.28 * max(0.0, -y)
+                pleat = 1.0 + 0.045 * math.cos(theta * 8.0)
+                ax *= flare * pleat
+                az *= flare * pleat
+            elif "upper_arm_" in key or "forearm_" in key:
+                taper = 0.76 + 0.24 * ((y + 1.0) * 0.5)
+                ax *= taper
+                az *= taper
+            elif "hand_" in key:
+                ax *= 1.08
+                ay *= 0.82
+                az *= 0.86
+            elif "leg_" in key or "shin_" in key:
+                taper = 0.76 + 0.24 * ((y + 1.0) * 0.5)
+                ax *= taper
+                az *= taper
+            elif "boot_" in key:
+                ax *= 1.05
+                az *= 0.92 + 0.12 * max(0.0, z)
+                ay -= 0.06 * max(0.0, z)
+            p[i] = (ax, ay, az)
+        return p.astype("<f4")
+
+    instance_nodes = [(i, node) for i, node in enumerate(data.get("nodes", [])) if "mesh" in node]
+    for node_index, node in instance_nodes:
+        source_mesh = data["meshes"][node["mesh"]]
+        primitive = source_mesh["primitives"][0]
+        attrs = primitive["attributes"]
+        source_positions = read_accessor(data, raw, attrs["POSITION"])
+        sculpted = sculpt_instance(node.get("name", f"mesh_{node_index}"), source_positions)
+        source_indices = read_accessor(data, raw, primitive["indices"]).astype(np.uint16)
+        normals = calculate_normals(sculpted.astype(np.float64), source_indices)
+        cloned = copy.deepcopy(source_mesh)
+        cloned_primitive = cloned["primitives"][0]
+        cloned_attrs = cloned_primitive["attributes"]
+        cloned_attrs["POSITION"] = append_accessor(data, raw, sculpted, 5126, "VEC3", 34962, True)
+        cloned_attrs["NORMAL"] = append_accessor(data, raw, normals, 5126, "VEC3", 34962)
+        cloned_primitive["indices"] = primitive["indices"]
+        new_mesh_index = len(data["meshes"])
+        data["meshes"].append(cloned)
+        node["mesh"] = new_mesh_index
+
+    data.setdefault("asset", {}).setdefault("extras", {})["manaGeometry"] = {
+        "materialMeshesSubdivided": len(kinds),
+        "individualSkinnedParts": len(instance_nodes),
+        "subdivision": "one-to-four triangles with interpolated joint weights"
+    }
 
     data["buffers"][0]["byteLength"] = len(raw)
     data["buffers"][0]["uri"] = "data:application/octet-stream;base64," + base64.b64encode(raw).decode("ascii")
