@@ -29,8 +29,22 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.14.3'
-      - name: Build standalone MANA Voice APK
-        run: gradle --no-daemon --stacktrace --console=plain -p mana-voice-standalone :app:assembleDebug
+      - name: Build standalone MANA Voice APK (retry transient repository throttling)
+        shell: bash
+        run: |
+          set +e
+          for attempt in 1 2 3 4; do
+            echo "Gradle build attempt $attempt/4"
+            gradle --no-daemon --stacktrace --console=plain -p mana-voice-standalone :app:assembleDebug
+            status=$?
+            if [ "$status" -eq 0 ]; then exit 0; fi
+            if [ "$attempt" -lt 4 ]; then
+              wait_seconds=$((attempt * 20))
+              echo "Build failed with exit $status; retrying after ${wait_seconds}s"
+              sleep "$wait_seconds"
+            fi
+          done
+          exit "$status"
       - name: Verify standalone package and keyboard service
         run: |
           APK="mana-voice-standalone/app/build/outputs/apk/debug/app-debug.apk"
