@@ -59,12 +59,13 @@ jobs:
           ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: ${{ matrix.api-level }}
-          target: google_apis
+          target: default
           arch: x86_64
           profile: pixel_2
           disable-animations: true
           emulator-boot-timeout: 1800
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 6144 -cores 6
+          # GitHub-hosted runners expose four vCPUs; avoid overcommitting the guest.
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4
           script: bash ./tools/ci/mana-emulator-smoke.sh
 
       - name: Upload RMX5566RU-targeted Android 16 debug APK
