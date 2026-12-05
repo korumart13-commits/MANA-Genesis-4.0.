@@ -45,7 +45,9 @@ jobs:
           python3 standalone-launcher/patch_home.py "$RUNNER_TEMP/mana-launcher/MANA-Launcher"
           mkdir -p "$RUNNER_TEMP/mana-launcher/MANA-Launcher/app/src/main/assets"
           cp standalone-launcher/assets/*.gltf "$RUNNER_TEMP/mana-launcher/MANA-Launcher/app/src/main/assets/"
-          python3 standalone-launcher/patch_avatar_geometry.py "$RUNNER_TEMP/mana-launcher/MANA-Launcher/app/src/main/assets"
+          python3 -m venv "$RUNNER_TEMP/mana-venv"
+          "$RUNNER_TEMP/mana-venv/bin/pip" install --disable-pip-version-check numpy
+          "$RUNNER_TEMP/mana-venv/bin/python" standalone-launcher/patch_avatar_geometry.py "$RUNNER_TEMP/mana-launcher/MANA-Launcher/app/src/main/assets"
           echo "PROJECT_DIR=$RUNNER_TEMP/mana-launcher/MANA-Launcher" >> "$GITHUB_ENV"
       - name: Validate bundled glTF assets and standalone boundary
         run: python3 "$PROJECT_DIR/scripts/check_assets.py"
