@@ -865,13 +865,13 @@ class ManaImeService : InputMethodService() {
             }
             if (y in 0.34f.. 0.46f) { val i=(x*10).toInt().coerceIn(0,9); input.commitText(if(i==9) "0" else (i+1).toString(),1); return true }
             val rows=if(symbols) symbolRows() else if(english) rowsEn else rowsRu
-            if (y in 0.47f.. 0.59f) { commitChar(rows[0][(x*rows[0].length).toInt().coerceIn(0,rows[0].lastIndex)]); return true }
-            if (y in 0.60f.. 0.71f) { commitChar(rows[1][(x*rows[1].length).toInt().coerceIn(0,rows[1].lastIndex)]); return true }
+            if (y in 0.47f.. 0.59f) { commitChar(input, rows[0][(x*rows[0].length).toInt().coerceIn(0,rows[0].lastIndex)]); return true }
+            if (y in 0.60f.. 0.71f) { commitChar(input, rows[1][(x*rows[1].length).toInt().coerceIn(0,rows[1].lastIndex)]); return true }
             if (y in 0.72f.. 0.84f) {
                 when {
                     x<0.12f -> { shifted=!shifted; invalidate() }
                     x>0.88f -> if(event.eventTime-event.downTime>430L) deletePreviousWord() else input.deleteSurroundingText(1,0)
-                    else -> { val i=(((x-0.13f)/0.74f)*rows[2].length).toInt().coerceIn(0,rows[2].lastIndex); if(event.eventTime-event.downTime>430L && !english && !symbols && i==4) { input.commitText(if(shifted) "Ё" else "ё",1); shifted=false } else commitChar(rows[2][i]) }
+                    else -> { val i=(((x-0.13f)/0.74f)*rows[2].length).toInt().coerceIn(0,rows[2].lastIndex); if(event.eventTime-event.downTime>430L && !english && !symbols && i==4) { input.commitText(if(shifted) "Ё" else "ё",1); shifted=false } else commitChar(input, rows[2][i]) }
                 }
                 return true
             }
