@@ -84,24 +84,31 @@ def main(path):
     body_root_index = node_name_to_index.get("upper_body")
     require(body_root_index is not None, "avatar upper_body root is missing")
     scene_roots = {node for scene in scenes for node in scene.get("nodes", [])}
-    require(scene_roots == {body_root_index},
-            "default avatar scene must have exactly one upper_body root")
+    avatar_root_index = node_name_to_index.get("mana_avatar_root")
+    require(avatar_root_index is not None, "avatar scene root is missing")
+    require(scene_roots == {avatar_root_index},
+            "default avatar scene must have exactly one mana_avatar_root")
+    avatar_root_children = nodes[avatar_root_index].get("children", [])
+    require(body_root_index in avatar_root_children,
+            "upper_body skeleton must be attached to mana_avatar_root")
     body_children = nodes[body_root_index].get("children", [])
-    require(len(body_children) == 22,
-            "upper_body must own all 22 non-face body and limb nodes")
+    body_joint_children = [index for index in body_children
+                           if not nodes[index].get("name", "").endswith("_skinned_mesh")]
+    require(len(body_joint_children) == 22,
+            "upper_body must own all 22 non-face body and limb joints")
     parent_counts = [0] * len(nodes)
     for parent_index, node in enumerate(nodes):
         for child_index in node.get("children", []):
             parent_counts[child_index] += 1
             require(parent_counts[child_index] == 1,
                     f"node {child_index} has more than one parent")
-    require(parent_counts[body_root_index] == 0,
-            "upper_body must be the hierarchy root")
+    require(parent_counts[avatar_root_index] == 0,
+            "mana_avatar_root must be the hierarchy root")
     require(all(count == 1 for index, count in enumerate(parent_counts)
-                if index != body_root_index),
+                if index != avatar_root_index),
             "every non-root avatar node must have exactly one parent")
     visited = set()
-    stack = [body_root_index]
+    stack = [avatar_root_index]
     while stack:
         node_index = stack.pop()
         require(node_index not in visited,
@@ -109,15 +116,17 @@ def main(path):
         visited.add(node_index)
         stack.extend(nodes[node_index].get("children", []))
     require(len(visited) == len(nodes),
-            "not all avatar nodes are reachable from upper_body")
+            "not all avatar nodes are reachable from mana_avatar_root")
 
     # Face and hair must follow the animated head instead of remaining scene-root nodes.
     node_name_to_index = {node.get("name"): index for index, node in enumerate(nodes)}
     head_index = node_name_to_index.get("head")
     require(head_index is not None, "avatar head node is missing")
     head_children = nodes[head_index].get("children", [])
-    require(head_index in body_children,
-            "head must be a direct child of upper_body")
+    head_joint_children = [index for index in head_children
+                           if not nodes[index].get("name", "").endswith("_skinned_mesh")]
+    require(head_index in body_joint_children,
+            "head must be a direct child joint of upper_body")
     required_head_parts = {
         "hair_back", "hair_left_lock", "hair_right_lock", "hair_left_glint",
         "hair_right_glint", "ear_left", "ear_right", "hair_cap", "fringe_left",
@@ -126,12 +135,12 @@ def main(path):
         "eye_glint_left", "eye_glint_right", "brow_left", "brow_right",
         "nose", "mouth", "blush_left", "blush_right",
     }
-    head_child_names = {nodes[index].get("name") for index in head_children}
-    require(len(head_children) == 26 and required_head_parts.issubset(head_child_names),
-            "head must own all 26 face and hair nodes")
+    head_child_names = {nodes[index].get("name") for index in head_joint_children}
+    require(len(head_joint_children) == 26 and required_head_parts.issubset(head_child_names),
+            "head must own all 26 face and hair joints")
     require(not scene_roots.intersection(head_children),
             "head child nodes must not also be scene roots")
-    for child_index in head_children:
+    for child_index in head_joint_children:
         child = nodes[child_index]
         translation = child.get("translation", [0.0, 0.0, 0.0])
         scale = child.get("scale", [1.0, 1.0, 1.0])
@@ -152,6 +161,48 @@ def main(path):
             require(0 <= accessor_index < len(accessors), f"skin {skin_index} has invalid inverse bind accessor")
             require(accessors[accessor_index].get("type") == "MAT4", f"skin {skin_index} inverse bind accessor must be MAT4")
             require(accessors[accessor_index].get("count", 0) >= len(joints), f"skin {skin_index} inverse bind matrix count is too small")
+
+    skins = document.get("skins", [])
+    skinned_nodes = [(index, node) for index, node in enumerate(nodes)
+                     if node.get("name", "").endswith("_skinned_mesh")]
+    require(len(skins) == 49 and len(skinned_nodes) == 49,
+            "avatar must have one complete skeletal skin binding for each articulated mesh part")
+    for node_index, node in skinned_nodes:
+        skin_index = node.get("skin", -1)
+        require(0 <= skin_index < len(skins), f"skinned mesh node {node_index} has invalid skin")
+        skin = skins[skin_index]
+        target_joint = skin.get("joints", [None])[0]
+        expected_name = node["name"].removesuffix("_skinned_mesh")
+        require(target_joint is not None and nodes[target_joint].get("name") == expected_name,
+                f"skinned mesh {node_index} is not bound to its matching joint")
+        require(skin.get("skeleton") == body_root_index,
+                f"skin {skin_index} does not use upper_body as its skeleton root")
+        mesh = meshes[node.get("mesh", -1)]
+        for primitive in mesh.get("primitives", []):
+            attributes = primitive.get("attributes", {})
+            require("JOINTS_0" in attributes and "WEIGHTS_0" in attributes,
+                    f"skinned mesh {node_index} is missing JOINTS_0 or WEIGHTS_0")
+            pos = accessors[attributes["POSITION"]]
+            joint_accessor = accessors[attributes["JOINTS_0"]]
+            weight_accessor = accessors[attributes["WEIGHTS_0"]]
+            require(joint_accessor.get("componentType") == 5123 and joint_accessor.get("type") == "VEC4",
+                    "JOINTS_0 must be unsigned-short VEC4")
+            require(weight_accessor.get("componentType") == 5126 and weight_accessor.get("type") == "VEC4",
+                    "WEIGHTS_0 must be float VEC4")
+            require(joint_accessor.get("count") == pos.get("count") == weight_accessor.get("count"),
+                    f"skinned mesh {node_index} vertex attribute counts differ")
+            for accessor, fmt, component in ((joint_accessor, "<4H", 2), (weight_accessor, "<4f", 4)):
+                view = views[accessor["bufferView"]]
+                payload = decoded[view.get("buffer", 0)]
+                stride = view.get("byteStride", component * 4)
+                offset = view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
+                for sample in range(accessor.get("count", 0)):
+                    values = struct.unpack_from(fmt, payload, offset + sample * stride)
+                    if fmt == "<4H":
+                        require(values == (0, 0, 0, 0), "rigid part weights must target skin joint zero")
+                    else:
+                        require(abs(sum(values) - 1.0) <= 1e-5 and values[0] == 1.0,
+                                "rigid part weights must be normalized to one joint")
 
     animations = document.get("animations", [])
     require(bool(animations), "avatar must include at least one animation")
