@@ -53,17 +53,17 @@ jobs:
         working-directory: launcher
         run: gradle --no-daemon --stacktrace --console=plain :app:assembleDebug
 
-      - name: Verify app package and bundled MANA Voice IME
+      - name: Verify existing MANA package and bundled keyboard artwork
         working-directory: launcher
         run: |
           APK="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
           test -n "$APK"
           AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
-          "$AAPT" dump badging "$APK" | head -n 1 | grep -F "package: name='com.mana.genesis.voice'"
+          "$AAPT" dump badging "$APK" | head -n 1 | grep -F "package: name='com.mana.launcher'"
           "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -F "com.mana.voice.ManaImeService"
           unzip -l "$APK" | grep -F "assets/mana_keyboard_reference.webp"
           unzip -l "$APK" | grep -F "assets/mana_voice_reference.webp"
-          echo "MANA Voice IME and both approved keyboard reference images are packaged inside the main MANA app."
+          echo "The existing MANA app package contains the integrated MANA Voice IME and both saved keyboard reference images."
 
       - name: Upload integrated MANA APK
         uses: actions/upload-artifact@v4
