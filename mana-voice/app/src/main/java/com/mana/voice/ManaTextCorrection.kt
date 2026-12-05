@@ -14,9 +14,7 @@ internal object ManaTextCorrection {
         "здраствуй" to "здравствуй",
         "пожалуста" to "пожалуйста",
         "извените" to "извините",
-        "кароче" to "короче",
-        "щас" to "сейчас",
-        "вообщем" to "вообще"
+        "кароче" to "короче"
     )
 
     private val english = mapOf(
