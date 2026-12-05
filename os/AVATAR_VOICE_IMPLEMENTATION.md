@@ -71,3 +71,18 @@ transforms, not captured human motion.
    capture/retargeting.
 5. Port the app-level avatar service into the integrated Soong MANA OS only after the
    target platform build exists.
+
+
+## Release gate — rig completion
+
+The current six glTF variants remain articulated node-transform assets. A production skeletal rig is not yet implemented. Do not mark the avatar complete until all of the following are implemented and verified on every outfit variant:
+
+- weighted skinning with a stable joint hierarchy and inverse bind matrices;
+- constrained joint motion and inverse kinematics for arms, legs, hands and feet;
+- facial blendshape or equivalent deformable facial controls;
+- phoneme/viseme-driven lip synchronisation linked to TTS timestamps;
+- locomotion with root motion or controller-driven displacement rather than in-place-only clips;
+- Android instrumentation that renders the full SceneView/Filament preview, plays clips, tests touch/drag and validates lifecycle teardown;
+- physical RMX5566 thermal, frame-time, memory and battery checks.
+
+The existing 14 clips and node hierarchy are retained as a fallback while the rig is built. No existing avatar assets should be discarded or replaced without an owner-approved visual comparison.
