@@ -43,6 +43,32 @@ class ManaSkillEvolutionEngineTest {
         steps = listOf(ManaSkillStep("device.open_settings", "wifi"))
     )
 
+    @Test fun encryptedDiarySkillStoreRestoresSkillMetadataAndCounters() {
+        val diary = object : ManaDiaryStore {
+            private var entries = emptyList<ManaDiaryEntry>()
+            override fun readAll(): List<ManaDiaryEntry> = entries.toList()
+            override fun writeAll(entries: List<ManaDiaryEntry>) { this.entries = entries.toList() }
+        }
+        val store = EncryptedFileManaSkillStore(diary)
+        val created = Instant.parse("2026-12-05T00:00:00Z")
+        val skill = ManaSkill(
+            id = "open_wifi_settings",
+            title = "Open Wi-Fi settings",
+            description = "Open the Android Wi-Fi settings panel",
+            triggerPhrases = listOf("open wifi settings"),
+            steps = listOf(ManaSkillStep("device.open_settings", "wifi")),
+            version = 2,
+            successCount = 4,
+            failureCount = 1,
+            consecutiveFailures = 0,
+            enabled = true,
+            createdAt = created,
+            lastValidatedAt = created.plusSeconds(60),
+            lastExecutedAt = created.plusSeconds(120)
+        )
+        store.writeAll(listOf(skill))
+        assertEquals(skill, store.readAll().single())
+    }
     @Test fun skillRequiresTwoSuccessfulMatchingExecutionTraces() {
         val (engine, _, _) = setup()
         val failed = ShogunTaskReport("discovery", emptyList(), false, "tool failed")
