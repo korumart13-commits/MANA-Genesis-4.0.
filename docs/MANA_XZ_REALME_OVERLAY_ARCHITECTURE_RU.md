@@ -10,7 +10,7 @@ MANA XZ развивается как совместимый слой над у�
 
 - AOSP Runtime Resource Overlays (RRO): только замена существующих ресурсов; не подменяет код приложений и не даёт обычному APK системные привилегии. Документация: https://source.android.com/docs/core/runtime/rros
 - Google LiteRT-LM: локальный inference runtime для Android и других платформ; использовать официальный Kotlin/Android API и тесты. Репозиторий Apache-2.0: https://github.com/google-ai-edge/LiteRT-LM
-- Google AI Edge LiteRT samples: образцы Android-интеграции Gemma 4 E2B, CPU/GPU fallback и импорта модели: https://github.com/google-ai-edge/litert-samples
+- Google AI Edge LiteRT samples: образцы Android-интеграции совместимая локальная модель, CPU/GPU fallback и импорта модели: https://github.com/google-ai-edge/litert-samples
 - AOSP Launcher3 / Lawnchair 16: ориентир для домашнего экрана и launcher UX; не подменять им системный интерфейс целиком. Перед заимствованием кода отдельно проверить лицензию конкретной ревизии: https://github.com/ryancwalsh/android_launcher_lawnchair
 - Jarvis Android assistant (MIT): ориентир по голосовому циклу, локальному wake-word/STT и адаптерам облачных провайдеров; код переносить только после аудита зависимостей, разрешений и лицензии: https://github.com/judejulius/jarvis
 
@@ -43,7 +43,7 @@ MANA XZ развивается как совместимый слой над у�
 Каждый пункт имеет один из статусов: IMPLEMENTED_AND_TESTED, IMPLEMENTED_NOT_DEVICE_TESTED, PARTIAL, BLOCKED_BY_ANDROID, NEEDS_PROVIDER_KEY, PLANNED. Статус нельзя повышать без теста и доказательства.
 
 - MANA Brain: диалог, планирование, вызов инструментов, журнал решений, подтверждения опасных/необратимых действий.
-- Локальный интеллект: LiteRT-LM + выбранная Gemma-модель; проверка целостности, CPU fallback, оценка памяти/нагрева; без модели показывать честный режим «локальная модель не установлена».
+- Локальный интеллект: LiteRT-LM + выбранная локальная модель-модель; проверка целостности, CPU fallback, оценка памяти/нагрева; без модели показывать честный режим «локальная модель не установлена».
 - Облачные модели: OpenAI, Anthropic, Google Gemini, xAI Grok — независимые адаптеры; ключи хранятся защищённо и задаются владельцем; облако опционально.
 - Память и Diary: локальные записи, поиск, экспорт, удаление и настройка срока хранения.
 - Интернет-исследование и обучение: получение источников, проверка ссылок/дат, локальная база знаний; не изменять исполняемый код без тестов и согласия владельца.
