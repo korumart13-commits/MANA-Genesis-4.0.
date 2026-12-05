@@ -179,8 +179,10 @@ class ManaImeService : InputMethodService() {
         private var stickerPage = 0
         private var stickerTouchStartX = 0f
         private var stickerTouchStartY = 0f
-        private var english = false
-        private var japanese = false
+        private val savedLanguage = getSharedPreferences("mana_voice", MODE_PRIVATE)
+            .getString("input_language", "ru") ?: "ru"
+        private var english = savedLanguage == "en"
+        private var japanese = savedLanguage == "ja"
         private var autoReplaceEnabled = getSharedPreferences("mana_voice", MODE_PRIVATE)
             .getBoolean("auto_replace", true)
         private var shifted = false
@@ -294,6 +296,12 @@ class ManaImeService : InputMethodService() {
                 else -> { english = true; japanese = false }
             }
             shifted = false
+            getSharedPreferences("mana_voice", MODE_PRIVATE).edit()
+                .putString("input_language", when {
+                    japanese -> "ja"
+                    english -> "en"
+                    else -> "ru"
+                }).apply()
             invalidate()
         }
 
