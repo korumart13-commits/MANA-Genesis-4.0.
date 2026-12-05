@@ -42,8 +42,12 @@ class MainActivity : Activity() {
     startActivityForResult(intent,42)
    }
   })
+  box.addView(Button(this).apply {
+   text="Установить набор в Telegram"
+   setOnClickListener { importStickersToTelegram() }
+  })
   box.addView(TextView(this).apply {
-   text="Добавь ZIP с PNG/JPG/WebP-стикерами. Наборы сохраняются внутри приложения и не заменяют друг друга."
+   text="ZIP хранится в MANA Voice. Для Telegram набор устанавливается отдельно в сам Telegram; в других чатах клавиатура отправляет изображение, если приложение поддерживает вставку изображений."
    textSize=13f; setTextColor(0xFFB7BBC3.toInt()); setPadding(0,16,0,0)
   })
   setContentView(box)
@@ -140,6 +144,32 @@ class MainActivity : Activity() {
   } catch(e: Exception) {
    created.forEach { it.delete() }
    Toast.makeText(this,"Ошибка импорта: ${e.message ?: "неверный ZIP"}",Toast.LENGTH_LONG).show()
+  }
+ }
+
+ private fun importStickersToTelegram() {
+  val dir=File(filesDir,"stickers")
+  val files=dir.listFiles()?.filter { it.isFile && it.extension.lowercase() in setOf("png","webp") }?.sortedBy { it.name.lowercase() }.orEmpty()
+  if(files.isEmpty()) {
+   Toast.makeText(this,"Сначала импортируй PNG или WebP стикеры",Toast.LENGTH_LONG).show()
+   return
+  }
+  val uris=ArrayList<Uri>()
+  files.take(120).forEach { file ->
+   uris.add(Uri.parse("content://com.mana.voice.stickers/"+Uri.encode(file.name)))
+  }
+  val emojis=ArrayList<String>().apply { repeat(uris.size) { add("🙂") } }
+  val intent=Intent("org.telegram.messenger.CREATE_STICKER_PACK").apply {
+   putParcelableArrayListExtra(Intent.EXTRA_STREAM,uris)
+   putStringArrayListExtra("STICKER_EMOJIS",emojis)
+   putExtra("IMPORTER",packageName)
+   type="image/*"
+   addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+  }
+  try {
+   startActivity(intent)
+  } catch (_: Exception) {
+   Toast.makeText(this,"Telegram не найден или не поддерживает импорт наборов на этом устройстве",Toast.LENGTH_LONG).show()
   }
  }
 
