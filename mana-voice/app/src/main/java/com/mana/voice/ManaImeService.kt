@@ -565,7 +565,7 @@ class ManaImeService : InputMethodService() {
                 simpleKey(c, r(.229f, .303f), "☺", 20f)
                 simpleKey(c, r(.313f, .590f), "∞  MANA Voice", 11f, true)
                 val lang = r(.600f, .780f)
-                simpleKey(c, lang, "RU     EN     日本", 9f, true)
+                simpleKey(c, lang, languageLabel(), 12f, true)
                 simpleKey(c, r(.790f, .868f), "🎙", 16f, true)
                 simpleKey(c, r(.880f, .992f), editorActionGlyph(), 21f, true)
             }
