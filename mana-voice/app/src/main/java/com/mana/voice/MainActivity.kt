@@ -13,6 +13,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import android.net.Uri
+import android.graphics.BitmapFactory
 import java.io.File
 import java.io.IOException
 import java.util.zip.ZipInputStream
@@ -147,17 +148,40 @@ class MainActivity : Activity() {
   }
  }
 
+ private fun isTelegramSticker(file:File):Boolean {
+  if(file.extension.lowercase() !in setOf("png","webp") || file.length()>512L*1024L) return false
+  val bounds=BitmapFactory.Options().apply { inJustDecodeBounds=true }
+  BitmapFactory.decodeFile(file.absolutePath,bounds)
+  if(bounds.outWidth<=0 || bounds.outHeight<=0 ||
+     bounds.outWidth>512 || bounds.outHeight>512 ||
+     maxOf(bounds.outWidth,bounds.outHeight)!=512) return false
+  val bitmap=BitmapFactory.decodeFile(file.absolutePath) ?: return false
+  try {
+   if(!bitmap.hasAlpha()) return false
+   // Telegram's static sticker importer expects an actual transparent layer, not an opaque photo.
+   var transparent=false
+   loop@ for(y in 0 until bitmap.height step 2) {
+    for(x in 0 until bitmap.width step 2) {
+     if((bitmap.getPixel(x,y) ushr 24) < 250) { transparent=true; break@loop }
+    }
+   }
+   return transparent
+  } finally { bitmap.recycle() }
+ }
+
  private fun importStickersToTelegram() {
   val dir=File(filesDir,"stickers")
-  val files=dir.listFiles()?.filter { it.isFile && it.extension.lowercase() in setOf("png","webp") }?.sortedBy { it.name.lowercase() }.orEmpty()
+  val allFiles=dir.listFiles()?.filter { it.isFile }?.sortedBy { it.name.lowercase() }.orEmpty()
+  val files=allFiles.filter { isTelegramSticker(it) }.take(120)
   if(files.isEmpty()) {
-   Toast.makeText(this,"Сначала импортируй PNG или WebP стикеры",Toast.LENGTH_LONG).show()
+   Toast.makeText(this,"Для Telegram нужны прозрачные PNG/WebP до 512 КБ, размером до 512×512 и с одной стороной 512 px. В текущем наборе таких файлов не найдено.",Toast.LENGTH_LONG).show()
    return
   }
   val uris=ArrayList<Uri>()
-  files.take(120).forEach { file ->
+  files.forEach { file ->
    uris.add(Uri.parse("content://com.mana.voice.stickers/"+Uri.encode(file.name)))
   }
+  // Telegram requires one emoji association per imported static sticker.
   val emojis=ArrayList<String>().apply { repeat(uris.size) { add("🙂") } }
   val intent=Intent("org.telegram.messenger.CREATE_STICKER_PACK").apply {
    putParcelableArrayListExtra(Intent.EXTRA_STREAM,uris)
@@ -168,6 +192,8 @@ class MainActivity : Activity() {
   }
   try {
    startActivity(intent)
+   val skipped=allFiles.size-files.size
+   Toast.makeText(this,"Передано в Telegram: ${files.size} стикеров. Несовместимых файлов: ${skipped}.",Toast.LENGTH_LONG).show()
   } catch (_: Exception) {
    Toast.makeText(this,"Telegram не найден или не поддерживает импорт наборов на этом устройстве",Toast.LENGTH_LONG).show()
   }
