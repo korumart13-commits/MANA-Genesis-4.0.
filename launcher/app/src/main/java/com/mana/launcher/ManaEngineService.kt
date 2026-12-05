@@ -51,9 +51,12 @@ class ManaEngineService : Service() {
             sensitive: Boolean = false,
             preferredCloudProvider: String? = null,
             includePersonalMemory: Boolean = true,
-            memoryQuery: String = text
+            memoryQuery: String = text,
+            executeActions: Boolean = true,
+            principal: String = "owner"
         ) = checkNotNull(ManaEngineProcessOwner.engineRuntime()) { "MANA Engine is not initialized" }.think(
-            text, allowCloud, sensitive, preferredCloudProvider, includePersonalMemory, memoryQuery
+            text, allowCloud, sensitive, preferredCloudProvider, includePersonalMemory, memoryQuery,
+            executeActions = executeActions, principal = principal
         )
     }
 
