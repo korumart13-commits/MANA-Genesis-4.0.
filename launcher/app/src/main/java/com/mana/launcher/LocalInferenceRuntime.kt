@@ -28,7 +28,7 @@ class LocalInferenceCancellation {
 
     fun cancel() {
         if (cancelled.compareAndSet(false, true)) {
-            nativeCancel.getAndSet(null)?.invoke()
+            runCatching { nativeCancel.getAndSet(null)?.invoke() }
             job.get()?.cancel(CancellationException("MANA inference request cancelled"))
         }
     }
