@@ -41,11 +41,12 @@ dependencies {
 // the exact same original artwork.
 def manaArtPartsDir = rootProject.file("../tools/mana_voice_assets")
 def manaArtResDir = rootProject.file("../mana-voice/app/src/main/res/drawable-nodpi")
-def manaArtFiles = [
-    "mana_voice_wallpaper.webp",
-    "mana_infinity_wallpaper.webp",
-    "mana_character_atlas.webp"
+def manaArtChecksums = [
+    "mana_voice_wallpaper.webp": "a8f09705c759911283e17555cea03c913a2203e006762430c34602305115e9de",
+    "mana_infinity_wallpaper.webp": "dec966e2106bed6f15f21d5be0f7f6f2e6d07c7378610b7f01fba3a4927b3310",
+    "mana_character_atlas.webp": "e409fe081e5f915ca5052dd5cb3006f7802a00a6578bb9e8abb270986cf56f14"
 ]
+def manaArtFiles = manaArtChecksums.keySet().toList()
 
 tasks.register("decodeManaKeyboardArt") {
     inputs.dir(manaArtPartsDir)
@@ -71,6 +72,11 @@ tasks.register("decodeManaKeyboardArt") {
                 new String(bytes, 0, 4, "US-ASCII") != "RIFF" ||
                 new String(bytes, 8, 4, "US-ASCII") != "WEBP") {
                 throw new GradleException("Decoded MANA art is not a valid WebP: " + assetName)
+            }
+            def digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+                .collect { String.format("%02x", it) }.join()
+            if (digest != manaArtChecksums[assetName]) {
+                throw new GradleException("MANA art checksum mismatch for " + assetName + ": " + digest)
             }
             new File(manaArtResDir, assetName).bytes = bytes
         }
