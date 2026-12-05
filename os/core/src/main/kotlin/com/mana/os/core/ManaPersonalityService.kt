@@ -105,7 +105,9 @@ class ManaPersonalityService(private val store: ManaPersonalityStore) {
         now: Instant = Instant.now()
     ): ManaPersonalityPreference? {
         val clean = value.trim()
-        val evidence = MessageDigest.getInstance("SHA-256")\n            .digest(evidenceId.trim().toByteArray(Charsets.UTF_8))\n            .take(8).joinToString("") { "%02x".format(it) }
+        val evidence = MessageDigest.getInstance("SHA-256")
+            .digest(evidenceId.trim().toByteArray(Charsets.UTF_8))
+            .take(8).joinToString("") { "%02x".format(it) }
         require(clean.isNotBlank() && clean.length <= MAX_PREFERENCE_CHARS)
         require(evidenceId.isNotBlank() && evidenceId.length <= 128)
         val key = clean.lowercase()
@@ -193,7 +195,10 @@ class ManaPersonalityService(private val store: ManaPersonalityStore) {
 
     private companion object {
         const val MIN_INFERRED_EVIDENCE = 2
-        const val MAX_EVIDENCE = 2\n        const val MAX_PREFERENCE_CHARS = 180\n        const val MAX_GOAL_CHARS = 250\n        const val MAX_REFLECTION_CHARS = 300
+        const val MAX_EVIDENCE = 2
+        const val MAX_PREFERENCE_CHARS = 180
+        const val MAX_GOAL_CHARS = 250
+        const val MAX_REFLECTION_CHARS = 300
         const val MAX_PREFERENCES = 12
         const val MAX_GOALS = 8
         const val MAX_REFLECTIONS = 4
