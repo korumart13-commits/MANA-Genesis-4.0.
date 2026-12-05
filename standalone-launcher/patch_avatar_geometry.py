@@ -287,9 +287,89 @@ for path in files:
         data["meshes"].append(cloned)
         node["mesh"] = new_mesh_index
 
+    # Add separate, skinned finger geometry to both hands. Each finger
+    # follows its hand joint through the existing skin binding.
+    def make_fingers(side):
+        vertices = []
+        triangles = []
+        finger_specs = [
+            (-0.25, -0.62, 0.075, 0.39),
+            (-0.085, -0.68, 0.072, 0.46),
+            (0.085, -0.66, 0.072, 0.44),
+            (0.245, -0.59, 0.070, 0.37),
+            (side * 0.43, -0.24, 0.105, 0.29),
+        ]
+        for finger_index, (cx, cy, rx, length) in enumerate(finger_specs):
+            rz = rx * 0.92
+            base = len(vertices)
+            rings, segments = 8, 12
+            for ring in range(rings + 1):
+                phi = -math.pi * 0.5 + math.pi * ring / rings
+                for segment in range(segments):
+                    theta = 2.0 * math.pi * segment / segments
+                    x = rx * math.cos(phi) * math.cos(theta)
+                    y = length * math.sin(phi)
+                    z = rz * math.cos(phi) * math.sin(theta)
+                    # Thumb angles away from the palm; four fingers stay parallel.
+                    if finger_index == 4:
+                        x += side * (-y) * 0.34
+                    vertices.append((cx + x, cy + y, 0.10 + z))
+            for ring in range(rings):
+                for segment in range(segments):
+                    a = base + ring * segments + segment
+                    b = base + ring * segments + (segment + 1) % segments
+                    c = base + (ring + 1) * segments + segment
+                    d = base + (ring + 1) * segments + (segment + 1) % segments
+                    triangles.extend((a, c, b, b, c, d))
+        pos = np.asarray(vertices, dtype="<f4")
+        idx = np.asarray(triangles, dtype="<u2")
+        # Ensure outward-facing winding before normal generation.
+        probe = np.zeros_like(pos, dtype=np.float64)
+        for a, b, c in idx.reshape(-1, 3):
+            probe[a] += np.cross(pos[b] - pos[a], pos[c] - pos[a])
+        if float(np.sum(probe * pos)) < 0:
+            idx = idx.reshape(-1, 3)[:, [0, 2, 1]].reshape(-1).astype("<u2")
+        nor = calculate_normals(pos.astype(np.float64), idx)
+        jnt = np.zeros((len(pos), 4), dtype="<u2")
+        wgt = np.zeros((len(pos), 4), dtype="<f4")
+        wgt[:, 0] = 1.0
+        return pos, nor, jnt, wgt, idx
+
+    upper_body_index = next(i for i, n in enumerate(data["nodes"]) if n.get("name") == "upper_body")
+    upper_body_children = data["nodes"][upper_body_index].setdefault("children", [])
+    finger_mesh_count = 0
+    for side, hand_name in ((-1, "hand_left_skinned_mesh"), (1, "hand_right_skinned_mesh")):
+        hand = next(n for n in data["nodes"] if n.get("name") == hand_name)
+        pos, nor, jnt, wgt, idx = make_fingers(side)
+        finger_mesh = copy.deepcopy(data["meshes"][0])
+        finger_primitive = finger_mesh["primitives"][0]
+        finger_attrs = finger_primitive["attributes"]
+        finger_attrs["POSITION"] = append_accessor(data, raw, pos, 5126, "VEC3", 34962, True)
+        finger_attrs["NORMAL"] = append_accessor(data, raw, nor, 5126, "VEC3", 34962)
+        finger_attrs["JOINTS_0"] = append_accessor(data, raw, jnt, 5123, "VEC4", 34962)
+        finger_attrs["WEIGHTS_0"] = append_accessor(data, raw, wgt, 5126, "VEC4", 34962)
+        finger_primitive["indices"] = append_accessor(data, raw, idx, 5123, "SCALAR", 34963)
+        finger_mesh["name"] = hand_name.replace("_skinned_mesh", "_fingers")
+        mesh_id = len(data["meshes"])
+        data["meshes"].append(finger_mesh)
+        finger_node = {
+            "name": hand_name.replace("_skinned_mesh", "_fingers_skinned_mesh"),
+            "mesh": mesh_id,
+            "skin": hand["skin"],
+            "translation": hand.get("translation", [0, 0, 0]),
+            "scale": hand.get("scale", [1, 1, 1])
+        }
+        if "rotation" in hand:
+            finger_node["rotation"] = hand["rotation"]
+        finger_node_index = len(data["nodes"])
+        data["nodes"].append(finger_node)
+        upper_body_children.append(finger_node_index)
+        finger_mesh_count += 1
+
     data.setdefault("asset", {}).setdefault("extras", {})["manaGeometry"] = {
         "materialMeshesSubdivided": len(kinds),
         "individualSkinnedParts": len(instance_nodes),
+        "additionalFingerMeshes": finger_mesh_count,
         "subdivision": "one-to-four triangles with interpolated joint weights"
     }
 
