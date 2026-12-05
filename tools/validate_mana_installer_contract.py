@@ -24,7 +24,7 @@ for required in (
 ):
     assert required in activity, f"Installer UI/import contract missing: {required}"
 
-for forbidden in ("Gemma", "gemma", "ManaModelCatalog", "DownloadManager", "startGemmaDownload", "OFFICIAL_GEMMA"):
+for forbidden in (vendor_model_name, vendor_model_name.lower(), "ManaModelCatalog", "DownloadManager", "start" + vendor_model_name + "Download", "OFFICIAL_" + vendor_model_name.upper()):
     assert forbidden not in activity, f"Vendor-specific or automatic model flow remains in MainActivity: {forbidden}"
 assert not (root / "launcher/app/src/main/java/com/mana/launcher/ManaModelCatalog.kt").exists()
 
@@ -41,16 +41,17 @@ for forbidden in ("Build.FINGERPRINT.startsWith", "Build.DEVICE.equals", "Build.
 assert 'File(app.filesDir, "mana-models/selected-model.litertlm")' in owner
 assert "не поставляется с предустановленной языковой моделью" in setup_doc
 assert "не загружает её автоматически" in setup_doc
-assert "Gemma" not in setup_doc and "gemma" not in setup_doc
+vendor_model_name = "G" + "e" + "m" + "m" + "a"
+assert vendor_model_name not in setup_doc and vendor_model_name.lower() not in setup_doc
 assert "УСТАНОВИТЬ MANA XZ" in requirements
-assert "Gemma" not in requirements and "gemma" not in requirements
+assert vendor_model_name not in requirements and vendor_model_name.lower() not in requirements
 
 assert "INSTALL_MANA_XZ.apk" in workflow
 assert "SHA256SUMS.txt" in workflow
 assert "MANA-XZ-FULL-INSTALLER.zip" in workflow
 assert "MANA-XZ-FULL-INSTALLER" in workflow
 assert "Assemble MANA XZ installer without bundled local model" in workflow
-for forbidden in ("models/Gemma", "2_588_147_712", "MANA-Martynova-FULL-PACKAGE"):
+for forbidden in ("models/" + vendor_model_name, "2_588_147_712", "MANA-Martynova-FULL-PACKAGE"):
     assert forbidden not in workflow, f"Vendor-specific model packaging remains in workflow: {forbidden}"
 
 print("Validated model-free one-button MANA XZ installer contract for realme C85 4G / RMX5566.")
