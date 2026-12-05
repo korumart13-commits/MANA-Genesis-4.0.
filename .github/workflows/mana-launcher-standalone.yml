@@ -41,6 +41,7 @@ jobs:
           cat standalone-launcher/source-parts/*.b64 | tr -d '\n' | base64 --decode > "$RUNNER_TEMP/MANA-Launcher-ci-source.zip"
           mkdir -p "$RUNNER_TEMP/mana-launcher"
           unzip -q "$RUNNER_TEMP/MANA-Launcher-ci-source.zip" -d "$RUNNER_TEMP/mana-launcher"
+          python3 standalone-launcher/patch_launcher.py "$RUNNER_TEMP/mana-launcher/MANA-Launcher"
           mkdir -p "$RUNNER_TEMP/mana-launcher/MANA-Launcher/app/src/main/assets"
           cp standalone-launcher/assets/*.gltf "$RUNNER_TEMP/mana-launcher/MANA-Launcher/app/src/main/assets/"
           echo "PROJECT_DIR=$RUNNER_TEMP/mana-launcher/MANA-Launcher" >> "$GITHUB_ENV"
