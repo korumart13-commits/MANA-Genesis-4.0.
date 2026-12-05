@@ -9,6 +9,24 @@ import java.io.File
 interface ManaLlamaCppRuntime {
     fun loadModel(modelPath: String, contextSize: Int, threads: Int): Long
     fun generate(modelHandle: Long, prompt: String, maxTokens: Int, temperature: Float): String
+
+    /** Emits complete UTF-8 text chunks while decoding. Legacy runtimes retain whole-response behavior. */
+    fun generateStreaming(
+        modelHandle: Long,
+        prompt: String,
+        maxTokens: Int,
+        temperature: Float,
+        requestId: Long,
+        onChunk: (String) -> Unit
+    ): String {
+        val output = generate(modelHandle, prompt, maxTokens, temperature)
+        if (output.isNotEmpty()) onChunk(output)
+        return output
+    }
+
+    /** Cancels only the generation identified by requestId. */
+    fun cancelGeneration(modelHandle: Long, requestId: Long) = Unit
+
     fun releaseModel(modelHandle: Long)
 }
 
@@ -21,13 +39,41 @@ class JniManaLlamaCppRuntime : ManaLlamaCppRuntime {
     private external fun nativeGenerate(
         modelHandle: Long, prompt: String, maxTokens: Int, temperature: Float
     ): String
+    private external fun nativeGenerateStreaming(
+        modelHandle: Long,
+        prompt: String,
+        maxTokens: Int,
+        temperature: Float,
+        requestId: Long,
+        callback: NativeTokenCallback
+    ): String
+    private external fun nativeCancelGeneration(modelHandle: Long, requestId: Long)
     private external fun nativeReleaseModel(modelHandle: Long)
+
+    private class NativeTokenCallback(private val consumer: (String) -> Unit) {
+        @Suppress("unused")
+        fun onChunk(text: String) = consumer(text)
+    }
 
     override fun loadModel(modelPath: String, contextSize: Int, threads: Int): Long =
         nativeLoadModel(modelPath, contextSize, threads)
 
     override fun generate(modelHandle: Long, prompt: String, maxTokens: Int, temperature: Float): String =
         nativeGenerate(modelHandle, prompt, maxTokens, temperature)
+
+    override fun generateStreaming(
+        modelHandle: Long,
+        prompt: String,
+        maxTokens: Int,
+        temperature: Float,
+        requestId: Long,
+        onChunk: (String) -> Unit
+    ): String = nativeGenerateStreaming(
+        modelHandle, prompt, maxTokens, temperature, requestId, NativeTokenCallback(onChunk)
+    )
+
+    override fun cancelGeneration(modelHandle: Long, requestId: Long) =
+        nativeCancelGeneration(modelHandle, requestId)
 
     override fun releaseModel(modelHandle: Long) = nativeReleaseModel(modelHandle)
 
