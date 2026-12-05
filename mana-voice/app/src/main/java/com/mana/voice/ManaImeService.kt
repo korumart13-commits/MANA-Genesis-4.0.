@@ -150,6 +150,8 @@ class ManaImeService : InputMethodService() {
         private var downY = 0f
         private var longPressTriggered = false
         private var backspaceRepeating = false
+        private var punctuationPicker = false
+        private val punctuationOptions = listOf(",", ";", ":", "!", "?", "…", "—", "(", ")")
         private val backspaceRepeat = object : Runnable {
             override fun run() {
                 if (!backspaceRepeating) return
@@ -186,8 +188,9 @@ class ManaImeService : InputMethodService() {
             }
             if (panelMode == 0 && logicalY in dp(219f)..dp(258f) &&
                 logicalX in (w * .140f)..(w * .216f)) {
-                currentInputConnection?.commitText(",", 1)
+                punctuationPicker = true
                 longPressTriggered = true
+                invalidate()
             }
         }
         private var panelMode = 0 // 0 keyboard, 1 emoji, 2 sticker pack, 3 translator
@@ -242,6 +245,7 @@ class ManaImeService : InputMethodService() {
                 3 -> drawTranslatorPanel(canvas, w)
                 else -> drawKeys(canvas, w, h)
             }
+            if (punctuationPicker && panelMode == 0) drawPunctuationPicker(canvas, w)
             canvas.restore()
         }
 
@@ -585,6 +589,21 @@ class ManaImeService : InputMethodService() {
             p.style = Paint.Style.FILL
         }
 
+        private fun drawPunctuationPicker(c: Canvas, w: Float) {
+            val side = dp(7f)
+            val gap = dp(3f)
+            val hh = dp(38f)
+            val y = dp(174f)
+            val kw = (w - side * 2 - gap * (punctuationOptions.size - 1)) / punctuationOptions.size
+            val panelRect = RectF(side - dp(3f), y - dp(4f), w - side + dp(3f), y + hh + dp(4f))
+            p.color = Color.argb(238, 1, 12, 34)
+            c.drawRoundRect(panelRect, dp(10f), dp(10f), p)
+            outline(c, panelRect)
+            punctuationOptions.forEachIndexed { index, symbol ->
+                key(c, side + index * (kw + gap), y, kw, hh, symbol, false, 18f)
+            }
+        }
+
         private fun drawEmojiPanel(c: Canvas, w: Float) {
             drawText(c, "ЭМОДЗИ", w * .5f, dp(52f), 10f, silver)
             val cols = 6
@@ -732,6 +751,25 @@ class ManaImeService : InputMethodService() {
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
+            if (punctuationPicker && event.action == MotionEvent.ACTION_DOWN) {
+                downX = event.x
+                downY = event.y
+                return true
+            }
+            if (punctuationPicker && event.action == MotionEvent.ACTION_UP) {
+                val scale = currentScale()
+                val logicalY = event.y / scale
+                val side = dp(7f)
+                val gap = dp(3f)
+                val kw = (width - side * 2 - gap * (punctuationOptions.size - 1)) / punctuationOptions.size
+                if (logicalY in dp(170f)..dp(218f) && event.x >= side && event.x <= width - side) {
+                    val index = floor((event.x - side) / (kw + gap)).toInt().coerceIn(0, punctuationOptions.lastIndex)
+                    currentInputConnection?.commitText(punctuationOptions[index], 1)
+                }
+                punctuationPicker = false
+                invalidate()
+                return true
+            }
             if (panelMode == 2 && event.action == MotionEvent.ACTION_DOWN) {
                 stickerTouchStartX = event.x
                 stickerTouchStartY = event.y / currentScale()
