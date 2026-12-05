@@ -137,7 +137,7 @@ Java_com_mana_os_core_JniManaLlamaCppRuntime_nativeGenerate(
 
     std::vector<llama_token> prompt_tokens(static_cast<size_t>(token_count));
     const int32_t tokenized = llama_tokenize(
-        vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()),
+        vocab, formatted_prompt.c_str(), static_cast<int32_t>(formatted_prompt.size()),
         prompt_tokens.data(), token_count, true, true
     );
     if (tokenized < 0) {
