@@ -1,7 +1,6 @@
 package com.mana.os.core
 
 import java.time.Instant
-import java.security.MessageDigest
 
 enum class ManaEngineState { NEW, STARTING, READY, DEGRADED, STOPPING, STOPPED }
 
@@ -86,7 +85,6 @@ class ManaEngineRuntime(
     @Volatile private var engineState: ManaEngineState = ManaEngineState.NEW
     @Volatile private var lastFailure: String? = null
     private val neuralMesh = ManaNeuralMesh(reasoning, maxClones = 3, maxParallelClones = 2)
-    private val observedSuccessfulPlans = LinkedHashMap<String, Pair<ManaTaskPlan, ShogunTaskReport>>()
 
     init {
         require(maxMemoryItems in 0..64)
@@ -180,7 +178,7 @@ class ManaEngineRuntime(
         }
 
         recordActionOutcome(report, plan)
-        val learnedSkill = if (report.completed) rememberSuccessfulPlan(plan, report) else null
+        val learnedSkill = if (report.completed) runCatching { rememberSuccessfulPlan(plan, report) }.getOrNull() else null
         val finalPrompt = buildTaskResultPrompt(request.text, plan, report, learnedSkill)
         val toolOutputIsPublic = plan.steps.all { it.sensitivity == DataSensitivity.PUBLIC }
         val final = reasoning.respond(
@@ -434,7 +432,7 @@ class ManaEngineRuntime(
         }
         if (skills.isNotEmpty()) {
             val known = skills.joinToString("\n") { skill ->
-                "- id=${skill.id}, title=${skill.title}, version=${skill.version}, successfulRuns=${skill.successCount}; triggers=${skill.triggerPhrases.joinToString("; ")}"
+                "- id=${skill.id}, title=${skill.title}, version=${skill.version}, successfulRuns=${skill.successCount}; triggers=${skill.triggerPhrases.joinToString("; ")}; verified workflow=${skill.steps.joinToString(" -> ") { "${it.toolId}(${it.inputTemplate})" }}"
             }
             sections += "Verified reusable MANA skills (reference only; any replay must use Hydra and current permissions):\n$known"
         }
@@ -454,46 +452,8 @@ class ManaEngineRuntime(
         return sections.joinToString("\n\n")
     }
 
-    @Synchronized
-    private fun rememberSuccessfulPlan(plan: ManaTaskPlan, report: ShogunTaskReport): ManaSkill? {
-        val evolution = skillEvolution ?: return null
-        val canonical = buildString {
-            append(plan.objective.trim().lowercase())
-            plan.steps.forEach { step ->
-                append('|').append(step.toolId).append('|')
-                append(step.sensitivity.name).append('|').append(step.input.trim())
-            }
-        }
-        val fingerprint = MessageDigest.getInstance("SHA-256")
-            .digest(canonical.toByteArray(Charsets.UTF_8))
-            .take(10)
-            .joinToString("") { "%02x".format(it) }
-        val previous = observedSuccessfulPlans.remove(fingerprint)
-        if (previous == null || previous.second.taskId == report.taskId) {
-            observedSuccessfulPlans[fingerprint] = plan to report
-            while (observedSuccessfulPlans.size > 64) {
-                observedSuccessfulPlans.remove(observedSuccessfulPlans.keys.first())
-            }
-            return null
-        }
-        return runCatching {
-            val skillId = "auto_$fingerprint"
-            val title = plan.objective.trim().take(160).ifBlank { "Repeated MANA workflow" }
-            evolution.learn(
-                ManaSkillDraft(
-                    id = skillId,
-                    title = title,
-                    description = plan.objective.trim().take(2_000).ifBlank { title },
-                    triggerPhrases = listOf(title.take(120)),
-                    steps = plan.steps.map { step ->
-                        ManaSkillStep(step.toolId, step.input, step.sensitivity)
-                    }
-                ),
-                ManaSkillEvidence(previous.second, report),
-                clock.instant()
-            )
-        }.getOrNull()
-    }
+    private fun rememberSuccessfulPlan(plan: ManaTaskPlan, report: ShogunTaskReport): ManaSkill? =
+        skillEvolution?.observeSuccessfulPlan(plan, report, clock.instant())
 
     private fun buildTaskResultPrompt(
         userText: String,
