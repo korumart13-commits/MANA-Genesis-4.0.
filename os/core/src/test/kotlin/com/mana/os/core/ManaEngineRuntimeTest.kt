@@ -50,7 +50,7 @@ class ManaEngineRuntimeTest {
         return result?.getOrThrow() ?: error("Suspending test operation did not complete synchronously")
     }
 
-    private fun fixture(reasoner: FakeReasoner): Fixture {
+    private fun fixture(reasoner: ManaReasoningPort): Fixture {
         val system = ManaSystemCore(DeviceFacts("RMX5566RU", "bengal", 36, "5.15.197", "arm64-v8a"))
         system.register(object : ManaSystemModule {
             override val id = "engine.memory"
@@ -170,6 +170,35 @@ class ManaEngineRuntimeTest {
         assertNotNull(response.neuralMeshReport)
         assertEquals(3, response.neuralMeshReport!!.successfulClones)
         assertEquals(0, response.neuralMeshReport!!.failedClones)
+    }
+
+
+    @Test fun streamedReasoningKeepsInternalActionPlanOutOfVisibleChunks() {
+        val internalPlan = "До плана.\\n<MANA_PLAN_V1>повреждённый блок"
+        val reasoner = object : ManaReasoningPort {
+            override suspend fun respond(request: ManaReasoningRequest) =
+                ManaReasoningResult(internalPlan, "local-test", true)
+
+            override suspend fun respondStreaming(
+                request: ManaReasoningRequest,
+                onChunk: (String) -> Unit
+            ): ManaReasoningResult {
+                internalPlan.chunked(5).forEach(onChunk)
+                return ManaReasoningResult(internalPlan, "local-test", true)
+            }
+        }
+        val fixture = fixture(reasoner)
+        fixture.engine.start()
+        val chunks = mutableListOf<String>()
+        val response = runSuspend {
+            fixture.engine.think(ManaEngineRequest("Выполни задачу"), chunks::add)
+        }
+        val streamedText = chunks.joinToString("")
+        assertEquals(response.text, streamedText)
+        assertTrue(streamedText.startsWith("До плана."))
+        assertTrue(streamedText.contains("План действий MANA не прошёл проверку формата"))
+        assertFalse(streamedText.contains(ManaTaskPlanParser.START))
+        assertFalse(streamedText.contains("повреждённый блок"))
     }
 
     @Test fun simpleRequestsKeepSinglePassReasoning() = runBlocking {

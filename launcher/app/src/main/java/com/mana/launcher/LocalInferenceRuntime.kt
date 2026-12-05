@@ -10,6 +10,16 @@ import kotlinx.coroutines.Job
 class LocalInferenceCancellation {
     private val cancelled = AtomicBoolean(false)
     private val job = AtomicReference<Job?>(null)
+    private val nativeCancel = AtomicReference<(() -> Unit)?>(null)
+
+    internal fun attachNativeCancel(action: () -> Unit) {
+        nativeCancel.set(action)
+        if (cancelled.get()) nativeCancel.getAndSet(null)?.invoke()
+    }
+
+    internal fun detachNativeCancel() {
+        nativeCancel.set(null)
+    }
 
     internal fun attach(activeJob: Job) {
         job.set(activeJob)
@@ -18,6 +28,7 @@ class LocalInferenceCancellation {
 
     fun cancel() {
         if (cancelled.compareAndSet(false, true)) {
+            runCatching { nativeCancel.getAndSet(null)?.invoke() }
             job.get()?.cancel(CancellationException("MANA inference request cancelled"))
         }
     }

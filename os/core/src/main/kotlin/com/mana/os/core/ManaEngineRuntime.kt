@@ -19,6 +19,16 @@ data class ManaReasoningResult(
 
 fun interface ManaReasoningPort {
     suspend fun respond(request: ManaReasoningRequest): ManaReasoningResult
+
+    /** Optional streaming contract; existing providers remain source-compatible. */
+    suspend fun respondStreaming(
+        request: ManaReasoningRequest,
+        onChunk: (String) -> Unit
+    ): ManaReasoningResult {
+        val result = respond(request)
+        if (result.text.isNotEmpty()) onChunk(result.text)
+        return result
+    }
 }
 
 data class ManaEngineRequest(
@@ -111,7 +121,10 @@ class ManaEngineRuntime(
         }
     }
 
-    suspend fun think(request: ManaEngineRequest): ManaEngineResponse {
+    suspend fun think(
+        request: ManaEngineRequest,
+        onChunk: (String) -> Unit = {}
+    ): ManaEngineResponse {
         check(engineState == ManaEngineState.READY) { "MANA Engine is not ready" }
         captureExplicitPersonalityFeedback(request.text, request.requestedAt)
         runCatching { personality?.updateAffect("focused", 2, "Working through a new request", request.requestedAt) }
@@ -129,22 +142,35 @@ class ManaEngineRuntime(
             )
         } else null
         val initialPrompt = meshReport?.let { buildNeuralMeshSynthesisPrompt(prompt, it) } ?: prompt
-        val initial = reasoning.respond(
+        val initialStream = StringBuilder()
+        var emittedInitialChars = 0
+        val initial = reasoning.respondStreaming(
             ManaReasoningRequest(
                 prompt = initialPrompt,
                 allowCloud = request.allowCloud && !request.sensitive,
                 sensitive = request.sensitive,
                 preferredCloudProvider = request.preferredCloudProvider
             )
-        )
+        ) { chunk ->
+            if (chunk.isEmpty()) return@respondStreaming
+            initialStream.append(chunk)
+            val markerIndex = initialStream.indexOf(ManaTaskPlanParser.START)
+            val safeEnd = if (markerIndex >= 0) markerIndex
+                else (initialStream.length - ManaTaskPlanParser.START.length + 1).coerceAtLeast(0)
+            if (safeEnd > emittedInitialChars) {
+                onChunk(initialStream.substring(emittedInitialChars, safeEnd))
+                emittedInitialChars = safeEnd
+            }
+        }
 
         val plan = if (request.executeActions) ManaTaskPlanParser.parse(initial.text) else null
         if (plan == null) {
             val malformedPlan = initial.text.contains(ManaTaskPlanParser.START)
             val safeText = if (malformedPlan) {
-                "План действий MANA не прошёл проверку формата. Никаких действий не выполнялось.\n\n" +
-                    initial.text.substringBefore(ManaTaskPlanParser.START).trim()
+                initial.text.substringBefore(ManaTaskPlanParser.START) +
+                    "\n\nПлан действий MANA не прошёл проверку формата. Никаких действий не выполнялось."
             } else initial.text
+            if (safeText.length > emittedInitialChars) onChunk(safeText.substring(emittedInitialChars))
             recordReasoningOutcome(initial, meshReport)
             return ManaEngineResponse(
                 text = safeText,
@@ -181,13 +207,14 @@ class ManaEngineRuntime(
         val learnedSkill = if (report.completed) runCatching { rememberSuccessfulPlan(plan, report) }.getOrNull() else null
         val finalPrompt = buildTaskResultPrompt(request.text, plan, report, learnedSkill)
         val toolOutputIsPublic = plan.steps.all { it.sensitivity == DataSensitivity.PUBLIC }
-        val final = reasoning.respond(
+        val final = reasoning.respondStreaming(
             ManaReasoningRequest(
                 prompt = finalPrompt,
                 allowCloud = request.allowCloud && !request.sensitive && toolOutputIsPublic,
                 sensitive = request.sensitive || !toolOutputIsPublic,
                 preferredCloudProvider = request.preferredCloudProvider
-            )
+            ),
+            onChunk
         )
         return ManaEngineResponse(
             text = final.text,

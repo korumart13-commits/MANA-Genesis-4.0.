@@ -11,6 +11,7 @@ class ManaLlamaCppConnectorTest {
         var loads = 0
         var releases = 0
         var lastPrompt: String? = null
+        val cancelledRequests = mutableListOf<Long>()
         override fun loadModel(modelPath: String, contextSize: Int, threads: Int): Long {
             loads++
             return 42L
@@ -19,6 +20,7 @@ class ManaLlamaCppConnectorTest {
             lastPrompt = prompt
             return "local response"
         }
+        override fun cancelGeneration(modelHandle: Long, requestId: Long) { cancelledRequests += requestId }
         override fun releaseModel(modelHandle: Long) { releases++ }
     }
 
@@ -40,6 +42,22 @@ class ManaLlamaCppConnectorTest {
         } finally {
             model.delete()
         }
+    }
+
+    @Test
+    fun streamingRuntimeDeliversChunksAndReturnsFinalText() {
+        val runtime = FakeRuntime()
+        val chunks = mutableListOf<String>()
+        val result = runtime.generateStreaming(42L, "prompt", 32, 0.7f, 7L, chunks::add)
+        assertEquals("local response", result)
+        assertEquals(listOf("local response"), chunks)
+    }
+
+    @Test
+    fun cancellationIsScopedToItsRequestId() {
+        val runtime = FakeRuntime()
+        runtime.cancelGeneration(42L, 19L)
+        assertEquals(listOf(19L), runtime.cancelledRequests)
     }
 
     @Test

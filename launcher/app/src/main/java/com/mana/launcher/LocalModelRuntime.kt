@@ -31,6 +31,8 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
     @Volatile private var llamaModelHandle: Long? = null
     private val llamaHistory = mutableListOf<Pair<String, String>>()
     private val activeJobs = java.util.concurrent.ConcurrentHashMap.newKeySet<Job>()
+    private val nextNativeRequestId = java.util.concurrent.atomic.AtomicLong(0L)
+    private val activeNativeCancellation = java.util.concurrent.atomic.AtomicReference<LocalInferenceCancellation?>(null)
 
 
     override fun isReady(): Boolean = (conversation != null || llamaModelHandle != null) && loadedModel?.isFile == true
@@ -97,19 +99,33 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
         }
         try {
             executor.execute {
-                if (cancellation.isCancelled()) return@execute
+                if (cancellation.isCancelled()) {
+                    complete(Result.failure(CancellationException("MANA inference request cancelled")))
+                    return@execute
+                }
                 try {
                     require(prompt.isNotBlank()) { "Пустой запрос." }
                     val native = llamaRuntime
                     val nativeHandle = llamaModelHandle
                     if (native != null && nativeHandle != null) {
                         val requestPrompt = buildLlamaPrompt(prompt)
-                        val answer = native.generate(nativeHandle, requestPrompt, 512, 0.72f)
-                        if (cancellation.isCancelled()) throw CancellationException("MANA inference request cancelled")
-                        require(answer.isNotBlank()) { "llama.cpp returned an empty response." }
-                        llamaHistory += prompt to answer
-                        while (llamaHistory.size > MAX_LLAMA_HISTORY_TURNS) llamaHistory.removeAt(0)
-                        onChunk(answer)
+                        val requestId = nextNativeRequestId.incrementAndGet().coerceAtLeast(1L)
+                        activeNativeCancellation.set(cancellation)
+                        cancellation.attachNativeCancel { native.cancelGeneration(nativeHandle, requestId) }
+                        try {
+                            val answer = native.generateStreaming(
+                                nativeHandle, requestPrompt, 512, 0.72f, requestId
+                            ) { chunk ->
+                                if (!cancellation.isCancelled() && chunk.isNotEmpty()) onChunk(chunk)
+                            }
+                            if (cancellation.isCancelled()) throw CancellationException("MANA inference request cancelled")
+                            require(answer.isNotBlank()) { "llama.cpp returned an empty response." }
+                            llamaHistory += prompt to answer
+                            while (llamaHistory.size > MAX_LLAMA_HISTORY_TURNS) llamaHistory.removeAt(0)
+                        } finally {
+                            cancellation.detachNativeCancel()
+                            activeNativeCancellation.compareAndSet(cancellation, null)
+                        }
                     } else {
                         val active = conversation ?: error("Сначала импортируй совместимую .gguf или .litertlm модель.")
                         runBlocking {
@@ -221,6 +237,7 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
     }
 
     override fun shutdown() {
+        activeNativeCancellation.getAndSet(null)?.cancel()
         activeJobs.forEach { it.cancel(CancellationException("MANA local runtime is shutting down")) }
         if (closed.compareAndSet(false, true)) {
             executor.execute { closeLoaded() }
