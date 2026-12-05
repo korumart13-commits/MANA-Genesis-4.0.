@@ -71,7 +71,7 @@ interface ManaSkillStore {
 class EncryptedFileManaSkillStore(private val diaryStore: ManaDiaryStore) : ManaSkillStore {
     override fun readAll(): List<ManaSkill> = diaryStore.readAll()
         .filter { SKILL_TAG in it.tags }
-        .map { ManaSkillCodec.decode(it.body) }
+        .map { entry -> ManaSkillCodec.decode(entry.body, entry.id, entry.title, entry.createdAt) }
 
     override fun writeAll(skills: List<ManaSkill>) {
         val retained = diaryStore.readAll().filterNot { SKILL_TAG in it.tags }
@@ -253,9 +253,9 @@ class ManaSkillEvolutionEngine(
 }
 
 private object ManaSkillValidation {
-    val PLACEHOLDER = Regex("""\\{\\{([a-z][a-z0-9_]{0,31})\\}\\}""")
+    val PLACEHOLDER = Regex("""\{\{([a-z][a-z0-9_]{0,31})\}\}""")
     private val SECRET = Regex(
-        """(?i)(?:api[_-]?key|password|access[_-]?token|refresh[_-]?token|private[_-]?key)\\s*[:=]\\s*[^\\s]+|sk-[A-Za-z0-9]{16,}"""
+        """(?i)(?:api[_-]?key|password|access[_-]?token|refresh[_-]?token|private[_-]?key)\s*[:=]\s*[^\s]+|sk-[A-Za-z0-9]{16,}"""
     )
 
     fun validatePlaceholders(value: String) {
@@ -300,7 +300,7 @@ private object ManaSkillCodec {
         return Base64.getEncoder().encodeToString(bytes)
     }
 
-    fun decode(encoded: String): ManaSkill {
+    fun decode(encoded: String, id: String, title: String, createdAt: Instant): ManaSkill {
         val bytes = Base64.getDecoder().decode(encoded)
         require(bytes.size <= MAX_ENCODED_BYTES) { "Stored MANA skill exceeds the safe size limit." }
         return DataInputStream(ByteArrayInputStream(bytes)).use { input ->
@@ -325,8 +325,8 @@ private object ManaSkillCodec {
             val executedAt = if (input.readBoolean()) Instant.ofEpochMilli(input.readLong()) else null
             require(input.available() == 0) { "Unexpected data after MANA skill record." }
             ManaSkill(
-                id = error("Skill identifier is stored in the encrypted diary envelope, not in the body."),
-                title = error("Skill title is stored in the encrypted diary envelope, not in the body."),
+                id = id,
+                title = title,
                 description = description,
                 triggerPhrases = triggers,
                 steps = steps,
@@ -335,7 +335,7 @@ private object ManaSkillCodec {
                 failureCount = failures,
                 consecutiveFailures = consecutive,
                 enabled = enabled,
-                createdAt = Instant.EPOCH,
+                createdAt = createdAt,
                 lastValidatedAt = validatedAt,
                 lastExecutedAt = executedAt
             )
