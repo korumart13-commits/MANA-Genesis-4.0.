@@ -18,9 +18,11 @@ on:
       - 'tools/validate_mana_installer_contract.py'
       - 'tools/validate_mana_game_pack.py'
       - 'game/mana-xz-world/**'
+      - 'tools/ci/mana-emulator-smoke.sh'
       - 'tools/stage_mana_aosp_prebuilt.sh'
       - 'tools/test_stage_mana_aosp_prebuilt.sh'
       - 'tools/verify_mana_platform_signature.sh'
+      - 'tools/ci/mana-emulator-smoke.sh'
   pull_request:
     paths:
       - 'launcher/**'
