@@ -1,0 +1,112 @@
+package com.mana.os.core
+
+import java.time.Instant
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class ManaSkillEvolutionEngineTest {
+    private class SkillStore(initial: List<ManaSkill> = emptyList()) : ManaSkillStore {
+        private var values = initial
+        override fun readAll() = values.toList()
+        override fun writeAll(skills: List<ManaSkill>) { values = skills.toList() }
+    }
+
+    private fun setup(maxFailures: Int = 3): Triple<ManaSkillEvolutionEngine, ManaSecurityService, MutableList<String>> {
+        val security = ManaSecurityService()
+        val calls = mutableListOf<String>()
+        val hydra = ManaHydraRegistry(security)
+        hydra.register(object : ManaHydraTool {
+            override val id = "device.open_settings"
+            override val capability = SecurityCapability("owner", "device.settings", SecurityAction.EXECUTE)
+            override fun execute(input: String): String {
+                calls += input
+                return "opened:$input"
+            }
+        })
+        return Triple(ManaSkillEvolutionEngine(SkillStore(), ManaShogun(hydra), hydra, maxFailures), security, calls)
+    }
+
+    private fun report(id: String, vararg tools: String) = ShogunTaskReport(
+        taskId = id,
+        results = tools.map { ManaHydraResult(it, "ok", Instant.parse("2026-12-05T00:00:00Z")) },
+        completed = true
+    )
+
+    private fun draft() = ManaSkillDraft(
+        id = "open_wifi_settings",
+        title = "Open Wi-Fi settings",
+        description = "Open the Android Wi-Fi settings panel",
+        triggerPhrases = listOf("open wifi settings", "show wi-fi settings"),
+        steps = listOf(ManaSkillStep("device.open_settings", "wifi"))
+    )
+
+    @Test fun skillRequiresTwoSuccessfulMatchingExecutionTraces() {
+        val (engine, _, _) = setup()
+        val failed = ShogunTaskReport("discovery", emptyList(), false, "tool failed")
+        assertFailsWith<IllegalArgumentException> {
+            engine.learn(draft(), ManaSkillEvidence(failed, report("validation", "device.open_settings")))
+        }
+        assertFailsWith<IllegalArgumentException> {
+            engine.learn(draft(), ManaSkillEvidence(report("same", "device.open_settings"), report("same", "device.open_settings")))
+        }
+        assertFailsWith<IllegalArgumentException> {
+            engine.learn(draft(), ManaSkillEvidence(report("discovery", "device.open_settings"), report("validation", "another.tool")))
+        }
+    }
+
+    @Test fun verifiedSkillCanBeReusedAndPermissionIsCheckedAgain() {
+        val (engine, security, calls) = setup()
+        val capability = SecurityCapability("owner", "device.settings", SecurityAction.EXECUTE)
+        val skill = engine.learn(
+            draft(),
+            ManaSkillEvidence(report("discovery", "device.open_settings"), report("validation", "device.open_settings")),
+            Instant.parse("2026-12-05T00:00:00Z")
+        )
+        assertEquals(1, skill.version)
+        assertTrue(engine.find("open wi-fi settings").any { it.id == skill.id })
+
+        security.grant(SecurityGrant(capability))
+        val success = engine.execute(skill.id, "owner")
+        assertTrue(success.completed)
+        assertEquals(listOf("wifi"), calls)
+        assertEquals(1, engine.all().single().successCount)
+
+        security.revoke(capability)
+        val denied = engine.execute(skill.id, "owner")
+        assertFalse(denied.completed)
+        assertEquals(1, calls.size, "Hydra must re-check permissions when a stored skill is replayed")
+        assertEquals(1, engine.all().single().failureCount)
+    }
+
+    @Test fun skillRequiresVariablesAndNeverStoresCredentialMaterial() {
+        val (engine, _, _) = setup()
+        val variableDraft = draft().copy(
+            steps = listOf(ManaSkillStep("device.open_settings", "{{screen}}"))
+        )
+        val learned = engine.learn(
+            variableDraft,
+            ManaSkillEvidence(report("discovery", "device.open_settings"), report("validation", "device.open_settings"))
+        )
+        assertFailsWith<IllegalStateException> { engine.execute(learned.id, "owner") }
+
+        assertFailsWith<IllegalArgumentException> {
+            ManaSkillStep("device.open_settings", "api_key=sk-12345678901234567890")
+        }
+    }
+
+    @Test fun threeConsecutiveFailuresDisableAStoredSkill() {
+        val (engine, _, _) = setup()
+        val skill = engine.learn(
+            draft(),
+            ManaSkillEvidence(report("discovery", "device.open_settings"), report("validation", "device.open_settings"))
+        )
+        repeat(3) { engine.execute(skill.id, "owner") }
+        val disabled = engine.all().single()
+        assertFalse(disabled.enabled)
+        assertEquals(3, disabled.consecutiveFailures)
+        assertFailsWith<IllegalStateException> { engine.execute(skill.id, "owner") }
+    }
+}
