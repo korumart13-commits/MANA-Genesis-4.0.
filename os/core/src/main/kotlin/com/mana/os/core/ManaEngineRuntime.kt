@@ -167,8 +167,8 @@ class ManaEngineRuntime(
         if (plan == null) {
             val malformedPlan = initial.text.contains(ManaTaskPlanParser.START)
             val safeText = if (malformedPlan) {
-                "План действий MANA не прошёл проверку формата. Никаких действий не выполнялось.\n\n" +
-                    initial.text.substringBefore(ManaTaskPlanParser.START).trim()
+                initial.text.substringBefore(ManaTaskPlanParser.START) +
+                    "\n\nПлан действий MANA не прошёл проверку формата. Никаких действий не выполнялось."
             } else initial.text
             if (safeText.length > emittedInitialChars) onChunk(safeText.substring(emittedInitialChars))
             recordReasoningOutcome(initial, meshReport)
