@@ -1,6 +1,5 @@
 package com.mana.voice
 
-import android.content.ClipData
 import android.content.ClipDescription
 import android.net.Uri
 import android.graphics.BitmapFactory
@@ -204,8 +203,6 @@ class ManaImeService : InputMethodService() {
         private var translatedText = ""
         private var translationStatus = "Выдели текст в сообщении и нажми Перевести"
         private var translating = false
-        private var stickerPack = 0
-        private var lastTouchX = 0f
 
         private fun dp(v: Float) = v * d
         private fun drawText(c: Canvas, value: String, x: Float, y: Float, size: Float,
@@ -912,10 +909,7 @@ class ManaImeService : InputMethodService() {
                 return true
             }
             if (panelMode == 2 && y >= dp(60f)) {
-                if (y < dp(89f)) {
-                    stickerPack = floor(x / (w / 3f)).toInt().coerceIn(0, 2)
-                    invalidate()
-                } else if (y >= dp(78f) && y < dp(244f)) {
+                if (y >= dp(78f) && y < dp(244f)) {
                     val col = floor(x / (w / 4f)).toInt().coerceIn(0, 3)
                     val row = floor((y - dp(79f)) / dp(55f)).toInt().coerceIn(0, 2)
                     val index = stickerPage * 12 + row * 4 + col
