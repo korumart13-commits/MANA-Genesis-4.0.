@@ -7,6 +7,8 @@ import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.SamplerConfig
+import com.mana.os.core.JniManaLlamaCppRuntime
+import com.mana.os.core.ManaLlamaCppRuntime
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
@@ -17,18 +19,21 @@ import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Owns LiteRT-LM Engine and Conversation on one dedicated background thread. */
+/** Owns LiteRT-LM and llama.cpp model backends on one dedicated background thread. */
 class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntime {
-    private val executor = Executors.newSingleThreadExecutor { task -> Thread(task, "MANA-LiteRT-LM") }
+    private val executor = Executors.newSingleThreadExecutor { task -> Thread(task, "MANA-Local-Inference") }
     private val closed = AtomicBoolean(false)
     @Volatile private var engine: Engine? = null
     @Volatile private var conversation: Conversation? = null
     @Volatile private var loadedModel: File? = null
     @Volatile private var loadedBackend: String? = null
+    @Volatile private var llamaRuntime: ManaLlamaCppRuntime? = null
+    @Volatile private var llamaModelHandle: Long? = null
+    private val llamaHistory = mutableListOf<Pair<String, String>>()
     private val activeJobs = java.util.concurrent.ConcurrentHashMap.newKeySet<Job>()
 
 
-    override fun isReady(): Boolean = conversation != null && loadedModel?.isFile == true
+    override fun isReady(): Boolean = (conversation != null || llamaModelHandle != null) && loadedModel?.isFile == true
     override fun modelName(): String? = loadedModel?.let { "${it.name} · ${loadedBackend ?: "unknown"}" }
 
     override fun load(modelFile: File, callback: (Result<String>) -> Unit) {
@@ -43,16 +48,32 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
         try {
             executor.execute {
                 try {
-                    require(modelFile.isFile && modelFile.canRead()) { "Файл модели недоступен для чтения." }
-                    require(modelFile.extension.equals("litertlm", ignoreCase = true)) { "Выбери файл с расширением .litertlm." }
+                    require(modelFile.isFile && modelFile.canRead() && modelFile.length() > 0L) { "Файл модели недоступен или пуст." }
+                    val format = modelFile.extension.lowercase()
+                    require(format == "litertlm" || format == "gguf") {
+                        "Поддерживаются только .gguf (llama.cpp) и .litertlm (LiteRT-LM)."
+                    }
                     closeLoaded()
                     cacheDirectory.mkdirs()
-                    val (candidate, newConversation, backendName) = createEngineWithFallback(modelFile)
-                    engine = candidate
-                    conversation = newConversation
-                    loadedModel = modelFile
-                    loadedBackend = backendName
-                    complete(Result.success("${modelFile.name} · ${backendName}"))
+                    if (format == "gguf") {
+                        // Portable CPU-first ARM64 path. GPU offload remains disabled until
+                        // it is benchmarked and validated on the exact RMX5566RU device.
+                        val native = JniManaLlamaCppRuntime()
+                        val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 6)
+                        val handle = native.loadModel(modelFile.absolutePath, 2_048, threads)
+                        check(handle != 0L) { "llama.cpp did not return a valid model handle." }
+                        llamaRuntime = native
+                        llamaModelHandle = handle
+                        loadedModel = modelFile
+                        loadedBackend = "llama.cpp CPU · context 2048 · $threads threads"
+                    } else {
+                        val (candidate, newConversation, backendName) = createEngineWithFallback(modelFile)
+                        engine = candidate
+                        conversation = newConversation
+                        loadedModel = modelFile
+                        loadedBackend = "LiteRT-LM · $backendName"
+                    }
+                    complete(Result.success("${modelFile.name} · ${loadedBackend}"))
                 } catch (error: Exception) {
                     closeLoaded()
                     complete(Result.failure(error))
@@ -78,16 +99,29 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
             executor.execute {
                 if (cancellation.isCancelled()) return@execute
                 try {
-                    val active = conversation ?: error("Сначала загрузи файл модели .litertlm.")
                     require(prompt.isNotBlank()) { "Пустой запрос." }
-                    runBlocking {
-                        val generationJob = checkNotNull(coroutineContext[Job])
-                        activeJobs.add(generationJob)
-                        cancellation.attach(generationJob)
-                        try {
-                            active.sendMessageAsync(prompt).collect { message -> onChunk(message.toString()) }
-                        } finally {
-                            activeJobs.remove(generationJob)
+                    val native = llamaRuntime
+                    val nativeHandle = llamaModelHandle
+                    if (native != null && nativeHandle != null) {
+                        cancellation.attach(kotlinx.coroutines.Job())
+                        val requestPrompt = buildLlamaPrompt(prompt)
+                        val answer = native.generate(nativeHandle, requestPrompt, 512, 0.72f)
+                        if (cancellation.isCancelled()) throw CancellationException("MANA inference request cancelled")
+                        require(answer.isNotBlank()) { "llama.cpp returned an empty response." }
+                        llamaHistory += prompt to answer
+                        while (llamaHistory.size > MAX_LLAMA_HISTORY_TURNS) llamaHistory.removeAt(0)
+                        onChunk(answer)
+                    } else {
+                        val active = conversation ?: error("Сначала импортируй совместимую .gguf или .litertlm модель.")
+                        runBlocking {
+                            val generationJob = checkNotNull(coroutineContext[Job])
+                            activeJobs.add(generationJob)
+                            cancellation.attach(generationJob)
+                            try {
+                                active.sendMessageAsync(prompt).collect { message -> onChunk(message.toString()) }
+                            } finally {
+                                activeJobs.remove(generationJob)
+                            }
                         }
                     }
                     complete(Result.success(Unit))
@@ -107,9 +141,24 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
         conversation = null
         try { engine?.close() } catch (_: Exception) { }
         engine = null
+        val nativeHandle = llamaModelHandle
+        if (nativeHandle != null) runCatching { llamaRuntime?.releaseModel(nativeHandle) }
+        llamaModelHandle = null
+        llamaRuntime = null
+        llamaHistory.clear()
         loadedModel = null
         loadedBackend = null
     }
+
+    private fun buildLlamaPrompt(currentUserPrompt: String): String = buildString {
+        append(ManaPersona.SYSTEM_PROMPT)
+        llamaHistory.forEach { (user, assistant) ->
+            append("\\n\\nUser: ").append(user)
+            append("\\nAssistant: ").append(assistant)
+        }
+        append("\\n\\nUser: ").append(currentUserPrompt)
+        append("\\nAssistant:")
+    }.takeLast(MAX_LLAMA_PROMPT_CHARS)
 
     private fun createConversation(engine: Engine): Conversation =
         engine.createConversation(
@@ -166,5 +215,10 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
             executor.execute { closeLoaded() }
             executor.shutdown()
         }
+    }
+
+    private companion object {
+        const val MAX_LLAMA_HISTORY_TURNS = 4
+        const val MAX_LLAMA_PROMPT_CHARS = 5_500
     }
 }
