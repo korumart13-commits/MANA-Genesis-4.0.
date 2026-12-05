@@ -297,8 +297,8 @@ class ManaImeService : InputMethodService() {
 
         private fun speechLanguageTag(): String = languageState.speechLanguageTag
 
-        private fun cycleLanguage() {
-            val selectedLanguage = languageState.cycle()
+        private fun cycleLanguage(direction: Int = 1) {
+            val selectedLanguage = languageState.cycle(direction)
             shiftState.reset()
             getSharedPreferences("mana_voice", MODE_PRIVATE).edit()
                 .putString("input_language", selectedLanguage).apply()
@@ -556,16 +556,12 @@ class ManaImeService : InputMethodService() {
                 simpleKey(c, r(.140f, .225f), "☺", 20f)
                 drawImageFrame(c, themeBitmaps[R.drawable.mana_infinity_wallpaper],
                     r(.235f, .315f), dp(7f))
-                simpleKey(c, r(.325f, .680f), "∞  M A N A", 15f, true)
-                simpleKey(c, r(.690f, .775f), languageLabel(), 13f, true)
-                simpleKey(c, r(.785f, .875f), "文", 18f, true)
+                simpleKey(c, r(.325f, .875f), "", 15f, true)
                 simpleKey(c, r(.885f, .992f), editorActionGlyph(), 21f, true)
             } else {
-                simpleKey(c, r(.140f, .216f), "◎", 17f, true)
+                simpleKey(c, r(.140f, .216f), ",", 18f, true)
                 simpleKey(c, r(.229f, .303f), "☺", 20f)
-                simpleKey(c, r(.313f, .590f), "∞  MANA Voice", 11f, true)
-                val lang = r(.600f, .780f)
-                simpleKey(c, lang, languageLabel(), 12f, true)
+                simpleKey(c, r(.313f, .780f), "", 11f, true)
                 simpleKey(c, r(.790f, .868f), "🎙", 16f, true)
                 simpleKey(c, r(.880f, .992f), editorActionGlyph(), 21f, true)
             }
@@ -775,7 +771,8 @@ class ManaImeService : InputMethodService() {
             if (startY in dp(219f)..dp(258f) &&
                 downX in (w * spaceLeft)..(w * spaceRight) &&
                 kotlin.math.abs(x - downX) > dp(34f)) {
-                cycleLanguage()
+                // A left swipe advances RU → EN → JA; a right swipe goes back.
+                cycleLanguage(if (x < downX) 1 else -1)
                 return true
             }
 
@@ -946,17 +943,7 @@ class ManaImeService : InputMethodService() {
                     }
                     x in (w * .140f)..(w * .225f) -> { panelMode = if (panelMode == 1) 0 else 1; invalidate() }
                     x in (w * .235f)..(w * .315f) -> { panelMode = if (panelMode == 2) 0 else 2; invalidate() }
-                    x in (w * .325f)..(w * .680f) -> commitSpace(input)
-                    x in (w * .690f)..(w * .775f) -> cycleLanguage()
-                    x in (w * .785f)..(w * .875f) -> {
-                        val selected = input.getSelectedText(0)?.toString().orEmpty()
-                        sourceWasSelected = selected.isNotBlank()
-                        selectedSourceText = if (sourceWasSelected) selected else input.getTextBeforeCursor(300, 0)?.toString().orEmpty().takeLast(300)
-                        translatedText = ""
-                        translationStatus = if (selectedSourceText.isBlank()) "Введи текст, затем нажми Переводчик" else "Выбери язык и нажми Перевести"
-                        panelMode = if (panelMode == 3) 0 else 3
-                        invalidate()
-                    }
+                    x in (w * .325f)..(w * .875f) -> commitSpace(input)
                     x in (w * .885f)..(w * .992f) -> {
                         val opts = currentInputEditorInfo?.imeOptions ?: 0
                         val action = opts and EditorInfo.IME_MASK_ACTION
@@ -972,10 +959,9 @@ class ManaImeService : InputMethodService() {
                     else if (symbolPage < 2) symbolPage++ else { symbols = false; symbolPage = 0 }
                     invalidate()
                 }
-                x in (w * .140f)..(w * .216f) -> cycleLanguage()
+                x in (w * .140f)..(w * .216f) -> input.commitText(",", 1)
                 x in (w * .229f)..(w * .303f) -> { panelMode = if (panelMode == 1) 0 else 1; invalidate() }
-                x in (w * .313f)..(w * .590f) -> commitSpace(input)
-                x in (w * .600f)..(w * .780f) -> cycleLanguage()
+                x in (w * .313f)..(w * .780f) -> commitSpace(input)
                 x in (w * .790f)..(w * .868f) -> startVoiceRecognition(speechLanguageTag())
                 x in (w * .880f)..(w * .992f) -> {
                     val opts = currentInputEditorInfo?.imeOptions ?: 0
