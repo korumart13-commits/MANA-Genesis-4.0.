@@ -64,7 +64,7 @@ jobs:
           profile: pixel_2
           disable-animations: true
           emulator-boot-timeout: 1800
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 -cores 2
           script: bash ./tools/ci/mana-emulator-smoke.sh
 
       - name: Upload RMX5566RU-targeted Android 16 debug APK
