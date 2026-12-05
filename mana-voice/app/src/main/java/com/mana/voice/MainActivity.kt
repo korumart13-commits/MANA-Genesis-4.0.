@@ -3,9 +3,12 @@ package com.mana.voice
 import android.Manifest
 import android.app.Activity
 import android.os.Bundle
+import android.os.Build
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.Settings
+import android.provider.MediaStore
 import android.view.inputmethod.InputMethodManager
 import android.content.Context
 import android.widget.Button
@@ -44,11 +47,15 @@ class MainActivity : Activity() {
    }
   })
   box.addView(Button(this).apply {
+   text="Подготовить стикерпак для MAX"
+   setOnClickListener { exportStickersForMax() }
+  })
+  box.addView(Button(this).apply {
    text="Установить набор в Telegram"
    setOnClickListener { importStickersToTelegram() }
   })
   box.addView(TextView(this).apply {
-   text="ZIP хранится в MANA Voice. Для Telegram набор устанавливается отдельно в сам Telegram; в других чатах клавиатура отправляет изображение, если приложение поддерживает вставку изображений."
+   text="Для MAX MANA сохранит совместимые изображения в Pictures/MANA Voice и откроет официальный бот. В нём нажми «Начать» → «Создать набор» → добавь файлы и сохрани набор. Нужен Цифровой ID. Прямая вставка изображения из клавиатуры не равна отправке настоящего стикера."
    textSize=13f; setTextColor(0xFFB7BBC3.toInt()); setPadding(0,16,0,0)
   })
   setContentView(box)
@@ -145,6 +152,78 @@ class MainActivity : Activity() {
   } catch(e: Exception) {
    created.forEach { it.delete() }
    Toast.makeText(this,"Ошибка импорта: ${e.message ?: "неверный ZIP"}",Toast.LENGTH_LONG).show()
+  }
+ }
+
+
+ private fun exportStickersForMax() {
+  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+   Toast.makeText(this,"Автоматический экспорт в галерею поддерживается на Android 10 и новее",Toast.LENGTH_LONG).show()
+   return
+  }
+  val dir=File(filesDir,"stickers")
+  val files=dir.listFiles()?.filter { it.isFile && it.extension.lowercase() in setOf("png","jpg","jpeg","webp") }
+   ?.sortedBy { it.name.lowercase() }?.take(100).orEmpty()
+  if(files.isEmpty()) {
+   Toast.makeText(this,"Сначала импортируй ZIP со стикерами",Toast.LENGTH_LONG).show()
+   return
+  }
+
+  var exported=0
+  var skipped=0
+  files.forEachIndexed { index, file ->
+   val bounds=BitmapFactory.Options().apply { inJustDecodeBounds=true }
+   BitmapFactory.decodeFile(file.absolutePath,bounds)
+   if(bounds.outWidth<288 || bounds.outHeight<288 || bounds.outWidth<=0 || bounds.outHeight<=0) {
+    skipped++
+    return@forEachIndexed
+   }
+
+   val sourceIsWebp=file.extension.equals("webp",ignoreCase=true)
+   val outExt=if(sourceIsWebp) "png" else file.extension.lowercase()
+   val mime=if(outExt=="jpg" || outExt=="jpeg") "image/jpeg" else "image/png"
+   val values=ContentValues().apply {
+    put(MediaStore.Images.Media.DISPLAY_NAME,"MANA_Sticker_${index+1}.$outExt")
+    put(MediaStore.Images.Media.MIME_TYPE,mime)
+    put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/MANA Voice")
+    put(MediaStore.Images.Media.IS_PENDING,1)
+   }
+   val uri=contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values)
+   if(uri==null) {
+    skipped++
+    return@forEachIndexed
+   }
+   try {
+    contentResolver.openOutputStream(uri,"w")?.use { output ->
+     if(sourceIsWebp) {
+      val bitmap=BitmapFactory.decodeFile(file.absolutePath)
+       ?: throw IOException("Не удалось прочитать ${file.name}")
+      try {
+       if(!bitmap.compress(Bitmap.CompressFormat.PNG,100,output))
+        throw IOException("Не удалось преобразовать ${file.name}")
+      } finally { bitmap.recycle() }
+     } else {
+      file.inputStream().use { input -> input.copyTo(output) }
+     }
+    } ?: throw IOException("Не удалось сохранить ${file.name}")
+    val ready=ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING,0) }
+    contentResolver.update(uri,ready,null,null)
+    exported++
+   } catch (_: Exception) {
+    contentResolver.delete(uri,null,null)
+    skipped++
+   }
+  }
+
+  if(exported==0) {
+   Toast.makeText(this,"Не найдено изображений подходящего размера (минимум 288×288)",Toast.LENGTH_LONG).show()
+   return
+  }
+  Toast.makeText(this,"Подготовлено для MAX: $exported. Пропущено: $skipped. Откроется бот для создания набора.",Toast.LENGTH_LONG).show()
+  try {
+   startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://max.ru/stickers")))
+  } catch (_: Exception) {
+   Toast.makeText(this,"Файлы сохранены в Pictures/MANA Voice. Найди в MAX официальный бот @stickers.",Toast.LENGTH_LONG).show()
   }
  }
 
