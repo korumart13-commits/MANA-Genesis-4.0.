@@ -5,6 +5,7 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.time.Instant
+import java.security.MessageDigest
 import java.util.Base64
 import java.util.UUID
 
@@ -167,6 +168,9 @@ class ManaSkillEvolutionEngine(
     private val maxConsecutiveFailures: Int = 3
 ) {
     private val skills = store.readAll().associateByTo(linkedMapOf()) { it.id }
+    private val observations = store.readObservations()
+        .takeLast(MAX_OBSERVATIONS)
+        .associateByTo(linkedMapOf()) { it.fingerprint }
 
     init {
         require(maxConsecutiveFailures in 1..10)
@@ -205,6 +209,77 @@ class ManaSkillEvolutionEngine(
         skills[draft.id] = skill
         persist()
         return skill
+    }
+
+    /**
+     * Learns from two distinct successful plans with the same objective and tool sequence.
+     * Pending evidence is encrypted alongside skills, so learning can continue after restart.
+     */
+    @Synchronized
+    fun observeSuccessfulPlan(
+        plan: ManaTaskPlan,
+        report: ShogunTaskReport,
+        now: Instant = Instant.now()
+    ): ManaSkill? {
+        if (!report.completed || report.failure != null) return null
+        if (report.results.map { it.toolId } != plan.steps.map { it.toolId }) return null
+
+        val canonical = buildString {
+            append(plan.objective.trim().lowercase())
+            plan.steps.forEach { step ->
+                append('|').append(step.toolId).append('|').append(step.sensitivity.name)
+            }
+        }
+        val fingerprint = MessageDigest.getInstance("SHA-256")
+            .digest(canonical.toByteArray(Charsets.UTF_8))
+            .take(10)
+            .joinToString("") { "%02x".format(it) }
+        val current = ManaSkillObservation(
+            fingerprint = fingerprint,
+            taskId = report.taskId,
+            objective = plan.objective.trim(),
+            steps = plan.steps.map { ManaSkillStep(it.toolId, it.input, it.sensitivity) },
+            observedAt = now
+        )
+        val previous = observations.remove(fingerprint)
+        if (previous == null || previous.taskId == report.taskId) {
+            observations[fingerprint] = current
+            persistObservations()
+            return null
+        }
+
+        val reusableTemplate = ManaSkillTemplateGeneralizer.generalize(previous.steps, current.steps)
+        if (reusableTemplate == null) {
+            observations[fingerprint] = current
+            persistObservations()
+            return null
+        }
+
+        val skillId = "auto_$fingerprint"
+        val existing = skills[skillId]
+        if (existing != null && existing.steps == reusableTemplate) {
+            observations[fingerprint] = current
+            persistObservations()
+            return null
+        }
+
+        val title = current.objective.take(160).ifBlank { "Repeated MANA workflow" }
+        val learned = runCatching {
+            learn(
+                ManaSkillDraft(
+                    id = skillId,
+                    title = title,
+                    description = current.objective.take(2_000).ifBlank { title },
+                    triggerPhrases = listOf(title.take(120)),
+                    steps = reusableTemplate
+                ),
+                ManaSkillEvidence(previous.asVerifiedReport(), report),
+                now
+            )
+        }.getOrNull()
+        observations[fingerprint] = current
+        persistObservations()
+        return learned
     }
 
     @Synchronized
@@ -307,6 +382,17 @@ class ManaSkillEvolutionEngine(
     }
 
     private fun persist() = store.writeAll(skills.values.toList())
+
+    private fun persistObservations() {
+        while (observations.size > MAX_OBSERVATIONS) {
+            observations.remove(observations.keys.first())
+        }
+        store.writeObservations(observations.values.toList())
+    }
+
+    private companion object {
+        const val MAX_OBSERVATIONS = 64
+    }
 }
 
 /**
