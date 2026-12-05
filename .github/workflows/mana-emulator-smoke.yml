@@ -76,16 +76,16 @@ jobs:
             test -s "$TEST_APK"
             adb wait-for-device
             for attempt in $(seq 1 120); do
-              if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r')" = "1" ]; then
+              if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
                 break
               fi
               sleep 5
             done
-            test "$(adb shell getprop sys.boot_completed | tr -d '\\r')" = "1"
-            SDK="$(adb shell getprop ro.build.version.sdk | tr -d '\\r')"
+            test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+            SDK="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
             echo "Detected emulator SDK: $SDK"
             test "$SDK" = "${{ matrix.api-level }}"
-            adb shell getprop ro.build.version.release | tr -d '\\r' | tee "$DIAG_DIR/android-release.txt"
+            adb shell getprop ro.build.version.release | tr -d '\r' | tee "$DIAG_DIR/android-release.txt"
             # Bypass ddmlib/UTP API-level detection bug on this API-36 image.
             adb install -r "$APK" 2>&1 | tee "$DIAG_DIR/install-app.log"
             adb install -r "$TEST_APK" 2>&1 | tee "$DIAG_DIR/install-test.log"
