@@ -9,6 +9,10 @@ on:
       - '.github/workflows/mana-voice-standalone.yml'
   workflow_dispatch:
 
+concurrency:
+  group: mana-voice-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
   actions: write
