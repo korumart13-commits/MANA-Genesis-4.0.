@@ -234,11 +234,14 @@ class ManaSkillEvolutionEngine(
             .digest(canonical.toByteArray(Charsets.UTF_8))
             .take(10)
             .joinToString("") { "%02x".format(it) }
+        val safeSteps = runCatching {
+            plan.steps.map { ManaSkillStep(it.toolId, it.input, it.sensitivity) }
+        }.getOrNull() ?: return null
         val current = ManaSkillObservation(
             fingerprint = fingerprint,
             taskId = report.taskId,
             objective = plan.objective.trim(),
-            steps = plan.steps.map { ManaSkillStep(it.toolId, it.input, it.sensitivity) },
+            steps = safeSteps,
             observedAt = now
         )
         val previous = observations.remove(fingerprint)
