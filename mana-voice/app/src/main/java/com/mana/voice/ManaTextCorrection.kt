@@ -11,7 +11,12 @@ internal object ManaTextCorrection {
         "спосибо" to "спасибо",
         "пажалуйста" to "пожалуйста",
         "севодня" to "сегодня",
-        "здраствуй" to "здравствуй"
+        "здраствуй" to "здравствуй",
+        "пожалуста" to "пожалуйста",
+        "извените" to "извините",
+        "кароче" to "короче",
+        "щас" to "сейчас",
+        "вообщем" to "вообще"
     )
 
     private val english = mapOf(
@@ -20,7 +25,13 @@ internal object ManaTextCorrection {
         "recieve" to "receive",
         "wierd" to "weird",
         "becuase" to "because",
-        "thier" to "their"
+        "thier" to "their",
+        "definately" to "definitely",
+        "seperate" to "separate",
+        "occured" to "occurred",
+        "untill" to "until",
+        "doesnt" to "doesn't",
+        "dont" to "don't"
     )
 
     fun correct(word: String, isEnglish: Boolean): String? {
