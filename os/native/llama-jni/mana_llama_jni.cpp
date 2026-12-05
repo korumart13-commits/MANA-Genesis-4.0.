@@ -7,6 +7,8 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace {
@@ -14,8 +16,18 @@ struct ModelHandle {
     llama_model * model = nullptr;
     int32_t context_size = 0;
     int32_t threads = 0;
+    std::mutex generation_mutex;
+    std::unordered_map<jlong, std::shared_ptr<std::atomic_bool>> active_generations;
+    std::unordered_set<jlong> pending_cancellations;
 };
 
+struct GenerationHooks {
+    jobject callback = nullptr;
+    jmethodID on_chunk = nullptr;
+    std::shared_ptr<std::atomic_bool> cancelled;
+};
+
+thread_local GenerationHooks * active_hooks = nullptr;
 std::once_flag backend_once;
 
 void throw_java(JNIEnv * env, const char * message) {
@@ -37,6 +49,35 @@ bool add_token(llama_batch_ext * batch, llama_token token, llama_pos position, b
     if (index < 0) return false;
     if (!llama_batch_ext_set_pos(batch, index, &position)) return false;
     return llama_batch_ext_set_output_logits(batch, index, output);
+}
+
+size_t complete_utf8_prefix(const std::string & value) {
+    size_t index = 0;
+    while (index < value.size()) {
+        const unsigned char lead = static_cast<unsigned char>(value[index]);
+        size_t width = 1;
+        if ((lead & 0x80U) == 0) width = 1;
+        else if ((lead & 0xE0U) == 0xC0U) width = 2;
+        else if ((lead & 0xF0U) == 0xE0U) width = 3;
+        else if ((lead & 0xF8U) == 0xF0U) width = 4;
+        else { ++index; continue; }
+        if (index + width > value.size()) break;
+        bool valid = true;
+        for (size_t offset = 1; offset < width; ++offset) {
+            const unsigned char continuation = static_cast<unsigned char>(value[index + offset]);
+            if ((continuation & 0xC0U) != 0x80U) { valid = false; break; }
+        }
+        index += valid ? width : 1;
+    }
+    return index;
+}
+
+void emit_stream_chunk(JNIEnv * env, const std::string & chunk) {
+    if (active_hooks == nullptr || active_hooks->callback == nullptr || chunk.empty()) return;
+    jstring text = env->NewStringUTF(chunk.c_str());
+    if (text == nullptr) return;
+    env->CallVoidMethod(active_hooks->callback, active_hooks->on_chunk, text);
+    env->DeleteLocalRef(text);
 }
 
 void release_generation(
@@ -181,7 +222,9 @@ Java_com_mana_os_core_JniManaLlamaCppRuntime_nativeGenerate(
     }
 
     std::string output;
+    std::string pending_stream;
     for (int32_t generated = 0; generated < max_tokens; ++generated) {
+        if (active_hooks != nullptr && active_hooks->cancelled->load()) break;
         if (llama_process(context, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) {
             release_generation(context, batch, sampler);
             throw_java(env, "llama.cpp decode failed");
@@ -205,6 +248,18 @@ Java_com_mana_os_core_JniManaLlamaCppRuntime_nativeGenerate(
             return nullptr;
         }
         output.append(piece.data(), static_cast<size_t>(piece_size));
+        if (active_hooks != nullptr) {
+            pending_stream.append(piece.data(), static_cast<size_t>(piece_size));
+            const size_t safe_size = complete_utf8_prefix(pending_stream);
+            if (safe_size > 0) {
+                emit_stream_chunk(env, pending_stream.substr(0, safe_size));
+                pending_stream.erase(0, safe_size);
+                if (env->ExceptionCheck()) {
+                    release_generation(context, batch, sampler);
+                    return nullptr;
+                }
+            }
+        }
 
         llama_batch_ext_clear(batch);
         const llama_pos position = token_count + generated;
@@ -215,8 +270,74 @@ Java_com_mana_os_core_JniManaLlamaCppRuntime_nativeGenerate(
         }
     }
 
+    if (!pending_stream.empty() && active_hooks != nullptr && !active_hooks->cancelled->load()) {
+        emit_stream_chunk(env, pending_stream);
+        if (env->ExceptionCheck()) {
+            release_generation(context, batch, sampler);
+            return nullptr;
+        }
+    }
     release_generation(context, batch, sampler);
     return env->NewStringUTF(output.c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_mana_os_core_JniManaLlamaCppRuntime_nativeGenerateStreaming(
+    JNIEnv * env, jobject thiz, jlong raw_handle, jstring prompt, jint max_tokens,
+    jfloat temperature, jlong request_id, jobject callback
+) {
+    auto * handle = reinterpret_cast<ModelHandle *>(static_cast<intptr_t>(raw_handle));
+    if (handle == nullptr || request_id <= 0 || callback == nullptr) {
+        throw_java(env, "Invalid llama.cpp streaming request");
+        return nullptr;
+    }
+    auto cancelled = std::make_shared<std::atomic_bool>(false);
+    {
+        std::lock_guard<std::mutex> guard(handle->generation_mutex);
+        if (handle->pending_cancellations.erase(request_id) > 0) cancelled->store(true);
+        handle->active_generations[request_id] = cancelled;
+    }
+    jclass callback_class = env->GetObjectClass(callback);
+    if (callback_class == nullptr) {
+        std::lock_guard<std::mutex> guard(handle->generation_mutex);
+        handle->active_generations.erase(request_id);
+        return nullptr;
+    }
+    jmethodID on_chunk = env->GetMethodID(callback_class, "onChunk", "(Ljava/lang/String;)V");
+    if (on_chunk == nullptr) {
+        std::lock_guard<std::mutex> guard(handle->generation_mutex);
+        handle->active_generations.erase(request_id);
+        env->DeleteLocalRef(callback_class);
+        return nullptr;
+    }
+    GenerationHooks hooks{callback, on_chunk, cancelled};
+    active_hooks = &hooks;
+    jstring result = Java_com_mana_os_core_JniManaLlamaCppRuntime_nativeGenerate(
+        env, thiz, raw_handle, prompt, max_tokens, temperature
+    );
+    active_hooks = nullptr;
+    {
+        std::lock_guard<std::mutex> guard(handle->generation_mutex);
+        handle->active_generations.erase(request_id);
+    }
+    env->DeleteLocalRef(callback_class);
+    return result;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_mana_os_core_JniManaLlamaCppRuntime_nativeCancelGeneration(
+    JNIEnv * env, jobject /* thiz */, jlong raw_handle, jlong request_id
+) {
+    auto * handle = reinterpret_cast<ModelHandle *>(static_cast<intptr_t>(raw_handle));
+    if (handle == nullptr || request_id <= 0) return;
+    std::lock_guard<std::mutex> guard(handle->generation_mutex);
+    const auto active = handle->active_generations.find(request_id);
+    if (active != handle->active_generations.end()) {
+        active->second->store(true);
+    } else {
+        if (handle->pending_cancellations.size() >= 64) handle->pending_cancellations.erase(handle->pending_cancellations.begin());
+        handle->pending_cancellations.insert(request_id);
+    }
 }
 
 extern "C" JNIEXPORT void JNICALL
