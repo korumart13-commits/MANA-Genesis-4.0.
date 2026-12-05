@@ -27,6 +27,19 @@ class ManaLanguageStateTest {
         assertFalse(state.japanese)
     }
 
+    @Test fun swipingRightMovesBackAndWrapsToJapanese() {
+        val state = ManaLanguageState("en")
+        assertEquals("ru", state.cycle(-1))
+        assertEquals("ja", state.cycle(-1))
+        assertEquals("日本", state.label)
+    }
+
+    @Test fun swipingLeftAdvancesFromJapaneseToRussian() {
+        val state = ManaLanguageState("ja")
+        assertEquals("ru", state.cycle(1))
+        assertEquals("en", state.cycle(1))
+    }
+
     @Test fun restoresEachSupportedLanguage() {
         assertEquals("EN", ManaLanguageState("en").label)
         assertEquals("日本", ManaLanguageState("ja").label)
