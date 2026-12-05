@@ -303,7 +303,7 @@ Java_com_mana_os_core_JniManaLlamaCppRuntime_nativeGenerateStreaming(
         handle->active_generations.erase(request_id);
         return nullptr;
     }
-    jmethodID on_chunk = env->GetMethodID(callback_class, "onChunk", "(Ljava/lang/String;)V");
+    jmethodID on_chunk = env->GetMethodID(callback_class, "accept", "(Ljava/lang/Object;)V");
     if (on_chunk == nullptr) {
         std::lock_guard<std::mutex> guard(handle->generation_mutex);
         handle->active_generations.erase(request_id);
