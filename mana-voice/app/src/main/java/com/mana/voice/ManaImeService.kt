@@ -287,16 +287,21 @@ class ManaImeService : InputMethodService() {
             val avatarClip = Path().apply {
                 addRoundRect(avatar, dp(8f), dp(8f), Path.Direction.CW)
             }
+            val avatarCrop = Rect(
+                (wallpaper.width * .31f).toInt(), 0,
+                (wallpaper.width * .79f).toInt(), (wallpaper.height * .92f).toInt()
+            )
             c.save()
             c.clipPath(avatarClip)
             p.alpha = 255
-            c.drawBitmap(wallpaper, null, avatar, p)
+            c.drawBitmap(wallpaper, avatarCrop, avatar, p)
             c.restore()
             p.style = Paint.Style.STROKE
             p.strokeWidth = dp(1.4f)
             p.color = neon
             c.drawRoundRect(avatar, dp(8f), dp(8f), p)
             p.style = Paint.Style.FILL
+            drawText(c, "♡", avatar.right - dp(3f), avatar.bottom - dp(4f), 11f, neon)
             p.alpha = 255
         }
 
@@ -391,7 +396,8 @@ class ManaImeService : InputMethodService() {
             val rEnter = RectF(w * .880f, y, w * .992f, y + hh)
 
             key(c, r123.left, r123.top, r123.width(), hh, if (symbols) "ABC" else "?123", true, 16f)
-            key(c, rLanguage.left, rLanguage.top, rLanguage.width(), hh, "◎", false, 23f)
+            key(c, rLanguage.left, rLanguage.top, rLanguage.width(), hh, "", false, 23f)
+            drawGlobeIcon(c, rLanguage.centerX(), rLanguage.centerY())
             key(c, rEmoji.left, rEmoji.top, rEmoji.width(), hh, "☺", false, 22f)
 
             p.shader = LinearGradient(rMana.left, rMana.top, rMana.right, rMana.bottom,
@@ -428,7 +434,8 @@ class ManaImeService : InputMethodService() {
                 }
             }
 
-            key(c, rMic.left, rMic.top, rMic.width(), hh, "🎙", false, 19f)
+            key(c, rMic.left, rMic.top, rMic.width(), hh, "", false, 19f)
+            drawMicrophoneIcon(c, rMic.centerX(), rMic.centerY())
             key(c, rEnter.left, rEnter.top, rEnter.width(), hh, "↵", true, 27f)
 
             // Thin lower status rail from the reference, beneath the action keys.
@@ -439,6 +446,36 @@ class ManaImeService : InputMethodService() {
             drawText(c, "MANA Genesis 4.0", w * .235f, dp(272f), 8.2f, Color.rgb(55, 169, 255))
             drawText(c, "Вместе с тобой  ♡", w * .775f, dp(272f), 8.2f, Color.rgb(55, 169, 255))
             drawText(c, "▮▮▮", w * .96f, dp(272f), 8f, Color.rgb(55, 169, 255))
+        }
+
+        private fun drawGlobeIcon(c: Canvas, cx: Float, cy: Float) {
+            val r = dp(8f)
+            p.shader = null
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = dp(1.35f)
+            p.color = ink
+            c.drawCircle(cx, cy, r, p)
+            c.drawOval(RectF(cx - r * .42f, cy - r, cx + r * .42f, cy + r), p)
+            c.drawLine(cx - r, cy, cx + r, cy, p)
+            c.drawArc(RectF(cx - r, cy - r * .48f, cx + r, cy + r * .48f), 0f, 180f, false, p)
+            c.drawArc(RectF(cx - r, cy - r * .48f, cx + r, cy + r * .48f), 180f, 180f, false, p)
+            p.style = Paint.Style.FILL
+        }
+
+        private fun drawMicrophoneIcon(c: Canvas, cx: Float, cy: Float) {
+            p.shader = null
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = dp(1.7f)
+            p.strokeCap = Paint.Cap.ROUND
+            p.strokeJoin = Paint.Join.ROUND
+            p.color = ink
+            val capsule = RectF(cx - dp(3.2f), cy - dp(9f), cx + dp(3.2f), cy + dp(3f))
+            c.drawRoundRect(capsule, dp(4f), dp(4f), p)
+            val arc = RectF(cx - dp(7f), cy - dp(5f), cx + dp(7f), cy + dp(8f))
+            c.drawArc(arc, 0f, 180f, false, p)
+            c.drawLine(cx, cy + dp(8f), cx, cy + dp(11f), p)
+            c.drawLine(cx - dp(4f), cy + dp(11f), cx + dp(4f), cy + dp(11f), p)
+            p.style = Paint.Style.FILL
         }
 
         private fun drawEmojiPanel(c: Canvas, w: Float) {
