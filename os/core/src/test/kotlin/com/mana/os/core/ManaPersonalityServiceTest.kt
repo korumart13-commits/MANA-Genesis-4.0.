@@ -25,7 +25,7 @@ class ManaPersonalityServiceTest {
     fun explicitOwnerFeedbackAppliesImmediately() {
         val service = ManaPersonalityService(InMemoryManaPersonalityStore())
         val saved = service.observePreference(
-            value = "No Gemma models",
+            value = "Local inference only",
             evidenceId = "owner-feedback-1",
             explicitlyConfirmedByOwner = true
         )
