@@ -769,7 +769,7 @@ class ManaImeService : InputMethodService() {
                         val opts = currentInputEditorInfo?.imeOptions ?: 0
                         val action = opts and EditorInfo.IME_MASK_ACTION
                         if (action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED)
-                            input.performEditorAction(action) else input.commitText("\\n", 1)
+                            input.performEditorAction(action) else input.commitText("\n", 1)
                     }
                 }
                 return
