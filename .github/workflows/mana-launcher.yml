@@ -55,7 +55,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Reject vendor-specific model references in MANA app and release docs
         run: |
-          if grep -RniE 'gemma|litert-community/gemma' launcher .github/workflows docs os game MANA_GENESIS_4.0_MASTER_FILE_RU.md; then
+          if grep -RniE 'gemma|litert-community/gemma' --exclude='mana-launcher.yml' launcher .github/workflows docs os game MANA_GENESIS_4.0_MASTER_FILE_RU.md; then
             echo "Vendor-specific model references must not be present in MANA XZ." >&2
             exit 1
           fi
