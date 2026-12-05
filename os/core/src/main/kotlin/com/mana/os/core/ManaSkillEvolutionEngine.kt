@@ -17,6 +17,7 @@ data class ManaSkillStep(
     init {
         require(toolId.matches(Regex("[a-z][a-z0-9_.-]{1,63}"))) { "Invalid Hydra tool id." }
         require(inputTemplate.isNotBlank() && inputTemplate.length <= 4_000) { "Skill input template is empty or too long." }
+        require(sensitivity != DataSensitivity.SECRET) { "Secret data cannot be stored in a reusable skill." }
         require(!ManaSkillValidation.containsSecret(inputTemplate)) { "Secrets and API credentials cannot be stored in a reusable skill." }
         ManaSkillValidation.validatePlaceholders(inputTemplate)
     }
