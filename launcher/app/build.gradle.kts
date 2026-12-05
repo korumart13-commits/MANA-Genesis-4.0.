@@ -7,11 +7,11 @@ android {
     namespace = "com.mana.launcher"
     compileSdk = 36
     defaultConfig {
-        applicationId = "com.mana.launcher"
+        applicationId = "com.mana.genesis.voice"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "4.0.3"
+        versionCode = 5
+        versionName = "4.0.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     compileOptions {
