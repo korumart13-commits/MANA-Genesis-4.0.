@@ -24,13 +24,30 @@ import java.util.zip.ZipInputStream
 import java.util.UUID
 
 class MainActivity : Activity() {
+ private lateinit var statusView: TextView
+ private lateinit var enableButton: Button
+ private lateinit var selectButton: Button
+
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
   val box=LinearLayout(this).apply { orientation=1; setPadding(32,48,32,32); setBackgroundColor(0xFF101114.toInt()) }
   box.addView(TextView(this).apply { text="MANA VOICE"; textSize=28f; setTextColor(0xFFE0E3E8.toInt()) })
-  box.addView(TextView(this).apply { text="Клавиатура MANA • голос и стикеры"; textSize=16f; setTextColor(0xFFEAF4FF.toInt()); setPadding(0,12,0,28) })
-  box.addView(Button(this).apply { text="1. Добавить Mana Voice"; setOnClickListener { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) } })
-  box.addView(Button(this).apply { text="2. Выбрать Mana Voice"; setOnClickListener { (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker() } })
+  box.addView(TextView(this).apply { text="Клавиатура MANA • голос и стикеры"; textSize=16f; setTextColor(0xFFEAF4FF.toInt()); setPadding(0,12,0,16) })
+  statusView = TextView(this).apply {
+   textSize=14f; setTextColor(0xFFB7DFFF.toInt()); setPadding(0,0,0,20)
+   contentDescription="Состояние включения клавиатуры MANA Voice"
+  }
+  box.addView(statusView)
+  enableButton = Button(this).apply {
+   text="1. Включить MANA Voice"
+   setOnClickListener { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
+  }
+  box.addView(enableButton)
+  selectButton = Button(this).apply {
+   text="2. Выбрать MANA Voice"
+   setOnClickListener { (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker() }
+  }
+  box.addView(selectButton)
   box.addView(Button(this).apply {
    text=if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED) "Микрофон разрешён" else "Разрешить микрофон"
    setOnClickListener {
@@ -63,6 +80,29 @@ class MainActivity : Activity() {
    textSize=13f; setTextColor(0xFFB7BBC3.toInt()); setPadding(0,16,0,0)
   })
   setContentView(box)
+ }
+
+ override fun onResume() {
+  super.onResume()
+  refreshKeyboardStatus()
+ }
+
+ private fun refreshKeyboardStatus() {
+  val imeManager = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+  val serviceName = ManaImeService::class.java.name
+  val enabled = imeManager.enabledInputMethodList.any {
+   it.packageName == packageName && it.serviceName == serviceName
+  }
+  val selectedId = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+  val selected = selectedId == "$packageName/$serviceName"
+  statusView.text = when {
+   selected -> "Статус: MANA Voice включена и выбрана. Открой любое поле ввода, чтобы пользоваться клавиатурой."
+   enabled -> "Статус: MANA Voice включена. Нажми «Выбрать», чтобы сделать её активной."
+   else -> "Статус: MANA Voice пока не включена. Открой настройки клавиатур Android и разреши MANA Voice."
+  }
+  enableButton.text = if (enabled) "1. MANA Voice включена — настройки" else "1. Включить MANA Voice"
+  selectButton.text = if (selected) "2. MANA Voice выбрана" else "2. Выбрать MANA Voice"
+  selectButton.isEnabled = enabled
  }
 
  override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
