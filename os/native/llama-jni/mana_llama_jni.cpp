@@ -72,9 +72,44 @@ size_t complete_utf8_prefix(const std::string & value) {
     return index;
 }
 
+jstring to_java_string(JNIEnv * env, const std::string & value) {
+    std::vector<jchar> utf16;
+    utf16.reserve(value.size());
+    size_t index = 0;
+    while (index < value.size()) {
+        const unsigned char lead = static_cast<unsigned char>(value[index]);
+        uint32_t codepoint = 0xFFFDU;
+        size_t width = 1;
+        if (lead < 0x80U) codepoint = lead;
+        else if ((lead & 0xE0U) == 0xC0U) { codepoint = lead & 0x1FU; width = 2; }
+        else if ((lead & 0xF0U) == 0xE0U) { codepoint = lead & 0x0FU; width = 3; }
+        else if ((lead & 0xF8U) == 0xF0U) { codepoint = lead & 0x07U; width = 4; }
+        bool valid = index + width <= value.size();
+        if (valid && width > 1) {
+            for (size_t offset = 1; offset < width; ++offset) {
+                const unsigned char next = static_cast<unsigned char>(value[index + offset]);
+                if ((next & 0xC0U) != 0x80U) { valid = false; break; }
+                codepoint = (codepoint << 6U) | (next & 0x3FU);
+            }
+        }
+        if (!valid || codepoint > 0x10FFFFU || (codepoint >= 0xD800U && codepoint <= 0xDFFFU)) {
+            codepoint = 0xFFFDU;
+            width = 1;
+        }
+        index += width;
+        if (codepoint <= 0xFFFFU) utf16.push_back(static_cast<jchar>(codepoint));
+        else {
+            codepoint -= 0x10000U;
+            utf16.push_back(static_cast<jchar>(0xD800U + (codepoint >> 10U)));
+            utf16.push_back(static_cast<jchar>(0xDC00U + (codepoint & 0x3FFU)));
+        }
+    }
+    return env->NewString(utf16.data(), static_cast<jsize>(utf16.size()));
+}
+
 void emit_stream_chunk(JNIEnv * env, const std::string & chunk) {
     if (active_hooks == nullptr || active_hooks->callback == nullptr || chunk.empty()) return;
-    jstring text = env->NewStringUTF(chunk.c_str());
+    jstring text = to_java_string(env, chunk);
     if (text == nullptr) return;
     env->CallVoidMethod(active_hooks->callback, active_hooks->on_chunk, text);
     env->DeleteLocalRef(text);
@@ -278,7 +313,7 @@ Java_com_mana_os_core_JniManaLlamaCppRuntime_nativeGenerate(
         }
     }
     release_generation(context, batch, sampler);
-    return env->NewStringUTF(output.c_str());
+    return to_java_string(env, output);
 }
 
 extern "C" JNIEXPORT jstring JNICALL
