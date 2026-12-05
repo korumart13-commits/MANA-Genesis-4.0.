@@ -93,7 +93,7 @@ jobs:
           assert "fun release()" in owner
           assert "if (serviceOwners == 0) shutdownResourcesLocked()" in owner
           assert "fun ensureSavedModelLoaded(" in owner
-          assert "ManaEngineProcessOwner.ensureSavedModelLoaded(this)" in bridge
+          assert "ManaEngineProcessOwner.ensureSavedModelLoaded(this@ManaEngineBridgeService)" in bridge
           assert "MANA-Model-Bootstrap" in owner
           assert "modelLoadCallbacks" in owner
           assert "Локальная модель ещё не установлена" in owner
