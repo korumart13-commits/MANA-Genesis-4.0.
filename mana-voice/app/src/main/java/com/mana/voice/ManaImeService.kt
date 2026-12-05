@@ -168,10 +168,12 @@ class ManaImeService : InputMethodService() {
         private var stickerPage = 0
         private var stickerTouchStartX = 0f
         private var stickerTouchStartY = 0f
-        private val savedLanguage = getSharedPreferences("mana_voice", MODE_PRIVATE)
-            .getString("input_language", "ru") ?: "ru"
-        private var english = savedLanguage == "en"
-        private var japanese = savedLanguage == "ja"
+        private val languageState = ManaLanguageState(
+            getSharedPreferences("mana_voice", MODE_PRIVATE)
+                .getString("input_language", "ru") ?: "ru"
+        )
+        private val english: Boolean get() = languageState.english
+        private val japanese: Boolean get() = languageState.japanese
         private var autoReplaceEnabled = getSharedPreferences("mana_voice", MODE_PRIVATE)
             .getBoolean("auto_replace", true)
         private val shiftState = ManaShiftState()
@@ -279,11 +281,7 @@ class ManaImeService : InputMethodService() {
             else -> rowsRu
         }
 
-        private fun languageLabel(): String = when {
-            japanese -> "日本"
-            english -> "EN"
-            else -> "RU"
-        }
+        private fun languageLabel(): String = languageState.label
 
         private fun editorActionGlyph(): String {
             val action = (currentInputEditorInfo?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
@@ -297,25 +295,13 @@ class ManaImeService : InputMethodService() {
             }
         }
 
-        private fun speechLanguageTag(): String = when {
-            japanese -> "ja-JP"
-            english -> "en-US"
-            else -> "ru-RU"
-        }
+        private fun speechLanguageTag(): String = languageState.speechLanguageTag
 
         private fun cycleLanguage() {
-            when {
-                japanese -> { japanese = false; english = false }
-                english -> { english = false; japanese = true }
-                else -> { english = true; japanese = false }
-            }
+            val selectedLanguage = languageState.cycle()
             shiftState.reset()
             getSharedPreferences("mana_voice", MODE_PRIVATE).edit()
-                .putString("input_language", when {
-                    japanese -> "ja"
-                    english -> "en"
-                    else -> "ru"
-                }).apply()
+                .putString("input_language", selectedLanguage).apply()
             invalidate()
         }
 
