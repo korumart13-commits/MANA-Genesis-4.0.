@@ -174,6 +174,8 @@ class ManaImeService : InputMethodService() {
         private var autoReplaceEnabled = getSharedPreferences("mana_voice", MODE_PRIVATE)
             .getBoolean("auto_replace", true)
         private var shifted = false
+        private var capsLocked = false
+        private var lastShiftTapAt = 0L
         private var symbols = false
         private var symbolPage = 0
         private val longPressHandler = Handler(Looper.getMainLooper())
@@ -303,6 +305,8 @@ class ManaImeService : InputMethodService() {
                 else -> { english = true; japanese = false }
             }
             shifted = false
+            capsLocked = false
+            lastShiftTapAt = 0L
             getSharedPreferences("mana_voice", MODE_PRIVATE).edit()
                 .putString("input_language", when {
                     japanese -> "ja"
@@ -543,7 +547,8 @@ class ManaImeService : InputMethodService() {
             val unit = (w - side * 2 - gap * (chars.length + 1)) /
                 (chars.length + controlWeight * 2f)
             var x = side
-            simpleKey(c, RectF(x, y, x + unit * controlWeight, y + hh), "⇧", 16f, true)
+            simpleKey(c, RectF(x, y, x + unit * controlWeight, y + hh),
+                if (capsLocked) "⇪" else "⇧", 16f, true)
             x += unit * controlWeight + gap
             chars.forEach { ch ->
                 simpleKey(c, RectF(x, y, x + unit, y + hh),
@@ -891,7 +896,7 @@ class ManaImeService : InputMethodService() {
                     val leftControlEnd = side + unit * controlWeight
                     val rightControlStart = w - side - unit * controlWeight
                     when {
-                        x < leftControlEnd -> { shifted = !shifted; invalidate() }
+                        x < leftControlEnd -> { handleShiftTap(); invalidate() }
                         x >= rightControlStart -> input.deleteSurroundingText(1, 0)
                         else -> {
                             val index = floor((x - leftControlEnd - gap) / (unit + gap))
@@ -913,9 +918,37 @@ class ManaImeService : InputMethodService() {
             commitChar(input, chars[index])
         }
 
+        /**
+         * Gboard-style shift: one tap capitalizes the next character; two quick
+         * taps lock uppercase until shift is tapped again.
+         */
+        private fun handleShiftTap() {
+            val now = android.os.SystemClock.uptimeMillis()
+            when {
+                capsLocked -> {
+                    capsLocked = false
+                    shifted = false
+                    lastShiftTapAt = 0L
+                }
+                shifted && lastShiftTapAt != 0L && now - lastShiftTapAt <= 450L -> {
+                    capsLocked = true
+                    shifted = true
+                    lastShiftTapAt = 0L
+                }
+                else -> {
+                    shifted = !shifted
+                    lastShiftTapAt = if (shifted) now else 0L
+                }
+            }
+        }
+
         private fun commitChar(input: InputConnection, ch: Char) {
             input.commitText(if (shifted) ch.uppercaseChar().toString() else ch.toString(), 1)
-            if (shifted) { shifted = false; invalidate() }
+            if (shifted && !capsLocked) {
+                shifted = false
+                lastShiftTapAt = 0L
+                invalidate()
+            }
         }
 
         private fun deletePreviousWord() {
