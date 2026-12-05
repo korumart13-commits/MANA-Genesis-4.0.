@@ -50,7 +50,7 @@ class ManaEngineRuntimeTest {
         return result?.getOrThrow() ?: error("Suspending test operation did not complete synchronously")
     }
 
-    private fun fixture(reasoner: FakeReasoner): Fixture {
+    private fun fixture(reasoner: ManaReasoningPort): Fixture {
         val system = ManaSystemCore(DeviceFacts("RMX5566RU", "bengal", 36, "5.15.197", "arm64-v8a"))
         system.register(object : ManaSystemModule {
             override val id = "engine.memory"
