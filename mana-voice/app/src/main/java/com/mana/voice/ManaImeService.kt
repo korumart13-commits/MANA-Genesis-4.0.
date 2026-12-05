@@ -318,7 +318,7 @@ class ManaImeService : InputMethodService() {
                 Triple(.925f, .988f, "⚙")
             ) else listOf(
                 Triple(.012f, .075f, "Буфер"),
-                Triple(.084f, .147f, "Aa"),
+                Triple(.084f, .147f, "🌐"),
                 Triple(.156f, .219f, "Стик."),
                 Triple(.228f, .291f, "文"),
                 Triple(.300f, .363f, "☺"),
