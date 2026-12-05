@@ -1,0 +1,47 @@
+name: MANA Voice standalone keyboard APK
+
+on:
+  push:
+    branches: [chatgpt/mana-voice-standalone-app]
+    paths:
+      - 'mana-voice/**'
+      - 'mana-voice-standalone/**'
+      - '.github/workflows/mana-voice-standalone.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: Build standalone MANA Voice APK
+        run: gradle --no-daemon --stacktrace --console=plain -p mana-voice-standalone :app:assembleDebug
+      - name: Verify standalone package and keyboard service
+        run: |
+          APK="mana-voice-standalone/app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$APK"
+          AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          "$AAPT" dump badging "$APK" | head -n 1 | grep -F "package: name='com.mana.voice'"
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -F 'com.mana.voice.ManaImeService'
+          "$AAPT" dump badging "$APK" | grep -F "launchable-activity: name='com.mana.voice.MainActivity'"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANA-Voice-Standalone-Keyboard
+          path: mana-voice-standalone/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
