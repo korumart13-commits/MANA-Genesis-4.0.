@@ -120,7 +120,7 @@ class ManaImeService : InputMethodService() {
     inner class ManaKeyboardView : View(this@ManaImeService) {
         private val d = resources.displayMetrics.density
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val wallpaper: Bitmap by lazy { ManaWallpaper.bitmap }
+        private val wallpaper: Bitmap by lazy { ManaWallpaper.load(context) }
         private val bg = Color.rgb(3, 8, 24)
         private val panel = Color.rgb(5, 23, 53)
         private val silver = Color.rgb(117, 190, 255)
