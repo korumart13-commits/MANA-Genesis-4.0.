@@ -12,6 +12,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.graphics.Path
 import android.graphics.LinearGradient
 import android.graphics.Shader
 import android.graphics.Color
@@ -124,6 +127,7 @@ class ManaImeService : InputMethodService() {
     inner class ManaKeyboardView : View(this@ManaImeService) {
         private val d = resources.displayMetrics.density
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val themeBitmaps by lazy { mapOf(R.drawable.mana_voice_wallpaper to BitmapFactory.decodeResource(resources, R.drawable.mana_voice_wallpaper), R.drawable.mana_infinity_wallpaper to BitmapFactory.decodeResource(resources, R.drawable.mana_infinity_wallpaper), R.drawable.mana_voice_avatar to BitmapFactory.decodeResource(resources, R.drawable.mana_voice_avatar), R.drawable.mana_infinity_mascot_top to BitmapFactory.decodeResource(resources, R.drawable.mana_infinity_mascot_top), R.drawable.mana_infinity_mascot_bottom to BitmapFactory.decodeResource(resources, R.drawable.mana_infinity_mascot_bottom)) }
         private val rowsRu = listOf("йцукенгшщзх", "фывапролджэ", "ячсмитьбю")
         private val rowsEn = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
         private val emoji = listOf(
@@ -209,36 +213,27 @@ class ManaImeService : InputMethodService() {
         private val themeId: Int
             get() = getSharedPreferences("mana_voice", MODE_PRIVATE).getInt("keyboard_theme", 1)
 
-        private fun drawThemeBackdrop(c: Canvas, w: Float, h: Float) {
-            val second = themeId == 2
-            c.drawColor(if (second) Color.rgb(2, 7, 22) else Color.rgb(5, 13, 30))
-            p.shader = null
-            p.style = Paint.Style.FILL
-            // Subtle translucent blue atmosphere; the keyboard remains readable
-            // and the two themes retain different visual identities.
-            p.color = if (second) Color.argb(34, 0, 86, 220) else Color.argb(24, 0, 116, 190)
-            c.drawRoundRect(RectF(dp(2f), dp(2f), w-dp(2f), h-dp(2f)),
-                dp(if (second) 15f else 11f), dp(if (second) 15f else 11f), p)
-            p.style = Paint.Style.STROKE
-            p.strokeWidth = dp(if (second) 1.65f else 1.0f)
-            p.color = if (second) Color.argb(205, 0, 145, 255) else Color.argb(150, 38, 164, 255)
-            val inset = dp(if (second) 2.5f else 4f)
-            c.drawRoundRect(RectF(inset, inset, w-inset, h-inset),
-                dp(if (second) 15f else 10f), dp(if (second) 15f else 10f), p)
-            p.style = Paint.Style.FILL
-            p.shader = null
-            if (second) {
-                drawText(c, "MANA", w * .67f, dp(22f), 17f, Color.rgb(125, 213, 255))
-                drawText(c, "I N F I N I T Y", w * .67f, dp(34f), 6f, Color.rgb(105, 173, 235))
-            } else {
-                drawText(c, "MANA VOICE", w * .68f, dp(22f), 13f, Color.rgb(155, 220, 255))
-                drawText(c, "VOICE  •  SMART KEYBOARD", w * .68f, dp(33f), 5.5f, Color.rgb(103, 166, 218))
-            }
+        private fun drawBitmapCover(c: Canvas, bitmap: Bitmap?, target: RectF, alpha: Int = 255) {
+            if (bitmap == null || bitmap.isRecycled) return
+            val sourceRatio = bitmap.width.toFloat() / bitmap.height
+            val targetRatio = target.width() / target.height()
+            val src = if (sourceRatio > targetRatio) { val cw = (bitmap.height * targetRatio).toInt().coerceAtLeast(1); val left = (bitmap.width - cw) / 2; Rect(left, 0, left + cw, bitmap.height) } else { val ch = (bitmap.width / targetRatio).toInt().coerceAtLeast(1); val top = (bitmap.height - ch) / 2; Rect(0, top, bitmap.width, top + ch) }
+            p.shader = null; p.style = Paint.Style.FILL; p.alpha = alpha; c.drawBitmap(bitmap, src, target, p); p.alpha = 255
         }
-
-        // Shared renderer with two separately styled MANA themes. The original user
-        // portrait assets are not present in this repository yet; do not substitute
-        // an unrelated or generated face and claim it matches the supplied reference.
+        private fun drawImageFrame(c: Canvas, bitmap: Bitmap?, target: RectF, radius: Float) {
+            val save = c.save(); val clip = Path().apply { addRoundRect(target, radius, radius, Path.Direction.CW) }; c.clipPath(clip)
+            drawBitmapCover(c, bitmap, target); c.restoreToCount(save)
+            p.shader = null; p.style = Paint.Style.STROKE; p.strokeWidth = dp(1.1f); p.color = Color.argb(210, 45, 165, 255)
+            c.drawRoundRect(target, radius, radius, p); p.style = Paint.Style.FILL
+        }
+        private fun drawThemeBackdrop(c: Canvas, w: Float, h: Float) {
+            val infinity = themeId == 2; c.drawColor(Color.rgb(2, 5, 17))
+            val id = if (infinity) R.drawable.mana_infinity_wallpaper else R.drawable.mana_voice_wallpaper
+            drawBitmapCover(c, themeBitmaps[id], RectF(0f, 0f, w, h), if (infinity) 188 else 172)
+            p.shader = null; p.style = Paint.Style.FILL; p.color = Color.argb(if (infinity) 88 else 104, 0, 5, 22); c.drawRect(0f, 0f, w, h, p)
+            p.style = Paint.Style.STROKE; p.strokeWidth = dp(if (infinity) 1.7f else 1.1f); p.color = Color.argb(220, 0, 145, 255)
+            c.drawRoundRect(RectF(dp(2f), dp(2f), w-dp(2f), h-dp(2f)), dp(12f), dp(12f), p); p.style = Paint.Style.FILL
+        }
         private fun drawText(c: Canvas, value: String, x: Float, y: Float, size: Float,
                              color: Int = Color.WHITE) {
             p.shader = null
