@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static contract guard for the one-button realme C85 4G MANA installer.
+"""Static contract guard for the model-free one-button realme C85 4G MANA installer.
 
 This validates source/documentation wiring only; it is not a device or model-runtime test.
 """
@@ -8,7 +8,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 activity = (root / "launcher/app/src/main/java/com/mana/launcher/MainActivity.kt").read_text()
 coordinator = (root / "launcher/app/src/main/java/com/mana/launcher/ManaOneTapSetupCoordinator.kt").read_text()
-catalog = (root / "launcher/app/src/main/java/com/mana/launcher/ManaModelCatalog.kt").read_text()
+owner = (root / "launcher/app/src/main/java/com/mana/launcher/ManaEngineProcessOwner.kt").read_text()
 setup_doc = (root / "launcher/LOCAL_MODEL_SETUP.md").read_text()
 requirements = (root / "docs/MANA_GENESIS_4_0_NON_NEGOTIABLE_REQUIREMENTS_AND_GAPS.md").read_text()
 workflow = (root / ".github/workflows/mana-launcher.yml").read_text()
@@ -16,14 +16,17 @@ workflow = (root / ".github/workflows/mana-launcher.yml").read_text()
 for required in (
     '"УСТАНОВИТЬ MANA XZ"',
     '"ПРОДОЛЖИТЬ УСТАНОВКУ MANA XZ"',
-    "DownloadManager.ACTION_DOWNLOAD_COMPLETE",
-    "registerModelDownloadReceiver()",
-    "activateCompletedModelDownload()",
-    "startModelProgressUpdates()",
-    "startGemmaDownload(catalog)",
-    "hasAcknowledgedGemmaLicense()",
+    "private fun chooseModelFile()",
+    "private fun importModel(uri: Uri)",
+    'File(directory, "selected-model.litertlm")',
+    "copied > 0L",
+    "MessageDigest.getInstance(\"SHA-256\")",
 ):
-    assert required in activity, f"Installer UI/flow missing: {required}"
+    assert required in activity, f"Installer UI/import contract missing: {required}"
+
+for forbidden in ("Gemma", "gemma", "ManaModelCatalog", "DownloadManager", "startGemmaDownload", "OFFICIAL_GEMMA"):
+    assert forbidden not in activity, f"Vendor-specific or automatic model flow remains in MainActivity: {forbidden}"
+assert not (root / "launcher/app/src/main/java/com/mana/launcher/ManaModelCatalog.kt").exists()
 
 for required in (
     'Build.MANUFACTURER.equals("realme", ignoreCase = true)',
@@ -32,30 +35,23 @@ for required in (
     'it.equals("arm64-v8a", ignoreCase = true)',
 ):
     assert required in coordinator, f"Target profile guard missing: {required}"
-assert "Build.FINGERPRINT.startsWith" not in coordinator
-assert "Build.DEVICE.equals" not in coordinator
-assert "Build.PRODUCT.equals" not in coordinator
+for forbidden in ("Build.FINGERPRINT.startsWith", "Build.DEVICE.equals", "Build.PRODUCT.equals"):
+    assert forbidden not in coordinator, f"Overly narrow OEM profile check found: {forbidden}"
 
-for required in (
-    "fun hasAcknowledgedGemmaLicense()",
-    "DownloadManager.Request",
-    "fun downloadProgressText(): String?",
-    ".setAllowedOverMetered(false)",
-    "MODEL_SIZE = 2_588_147_712L",
-    "SHA256 =",
-    "ModelArtifactIntegrity.matches",
-):
-    assert required in catalog, f"Gemma download/integrity guard missing: {required}"
-
-assert "УСТАНОВИТЬ MANA XZ" in setup_doc
-assert "Termux" in requirements
+assert 'File(app.filesDir, "mana-models/selected-model.litertlm")' in owner
+assert "не поставляется с предустановленной языковой моделью" in setup_doc
+assert "не загружается автоматически" in setup_doc
+assert "Gemma" not in setup_doc and "gemma" not in setup_doc
 assert "УСТАНОВИТЬ MANA XZ" in requirements
+assert "Gemma" not in requirements and "gemma" not in requirements
+
 assert "INSTALL_MANA_XZ.apk" in workflow
-assert "models/Gemma/MODEL_MANIFEST_RU.txt" in workflow
 assert "SHA256SUMS.txt" in workflow
 assert "MANA-XZ-FULL-INSTALLER.zip" in workflow
 assert "MANA-XZ-FULL-INSTALLER" in workflow
-assert "MANA-Martynova-FULL-PACKAGE.zip" not in workflow
+assert "Assemble MANA XZ installer without bundled local model" in workflow
+for forbidden in ("Gemma", "gemma", "litert-community/gemma", "models/Gemma", "2_588_147_712"):
+    assert forbidden not in workflow, f"Vendor-specific model packaging remains in workflow: {forbidden}"
 
-print("Validated static one-button MANA XZ installer contract for realme C85 4G / RMX5566.")
-print("This does not prove physical-device compatibility or successful Gemma inference.")
+print("Validated model-free one-button MANA XZ installer contract for realme C85 4G / RMX5566.")
+print("This does not prove physical-device compatibility or successful local/cloud inference.")
