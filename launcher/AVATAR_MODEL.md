@@ -87,8 +87,7 @@ permissions; consequential actions still require the appropriate user confirmati
 The model now has a weighted skeletal skinning layer with rigid per-part weights. It is not yet a production deformation rig: joint weights are not blended across mesh seams, inverse kinematics, detailed hair strands and clothing physics remain unimplemented. The upper_body root carries torso movement through the connected body tree and
 the head carries its facial/hair hierarchy. Limb clips animate rigid mesh-part transforms;
 when the torso rotates, child rotation keys are converted to local quaternions so the
-world-space limb poses are preserved. The model still lacks weighted mesh deformation and
-physical joint constraints. Speaking is a general mouth loop selected during TTS, not phoneme-level
+world-space limb poses are preserved. The model still lacks blended vertex deformation across joints and physical joint constraints. Speaking is a general mouth loop selected during TTS, not phoneme-level
 viseme/lip synchronisation. Walk and Run are in-place cycles; the Godot parent node moves
 between waypoints separately. Sit is a stylized pose transition rather than a physically
 accurate chair interaction. The Godot apartment remains a separate source project and is
@@ -100,7 +99,6 @@ Acceptance gates still open:
    reaction and service teardown.
 3. Physical install on the realme RMX5566RU / RE645F with checks for rendering, touch,
    speech, lifecycle, performance, thermals and battery.
-4. Production-quality weighted skeleton, IK, facial blendshapes/visemes and phoneme-driven
-   lip movement.
+4. Blended skin deformation, IK, facial blendshapes/visemes and phoneme-driven lip movement.
 5. Integration of the renderer/service into a future qualified Soong MANA OS product;
    this APK is not a system ROM or privileged System UI.
