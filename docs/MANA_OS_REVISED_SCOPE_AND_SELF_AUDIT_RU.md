@@ -16,7 +16,7 @@ The immediate release is **MANA OS Design/Update + Device Self-Audit**, not the 
 - Dark-blue MANA identity combining iOS 13 clarity, Samsung One UI ergonomics and familiar Android interaction patterns.
 
 **Defer from this immediate release**
-- Separate MANA AI app/UI, Gemma/LLM downloads and model runtime.
+- Separate MANA AI app/UI, локальная модель/LLM downloads and model runtime.
 - Kernel/device drivers, vendor blobs and firmware changes.
 - Any built-in dialer, number entry, call UI or call handlers (prohibited).
 - Replacing protected System UI, notification shade or secure lock screen from an ordinary APK.
@@ -84,7 +84,7 @@ For the eventual system build, define a signature-protected Binder/AIDL contract
 
 ## 7. Long-term features preserved, not cancelled
 
-MANA Brain, local inference, Gemma, cloud providers, voice/avatar, persistent memory, Microworld, Cloud Home, Google/Yandex/VK integrations, Life Manager, Diary and other previously agreed modules remain on the long-term roadmap. They are intentionally not bundled into this immediate update APK. They should connect through the bridge and be added in later verified stages.
+MANA Brain, local inference, локальная модель, cloud providers, voice/avatar, persistent memory, Microworld, Cloud Home, Google/Yandex/VK integrations, Life Manager, Diary and other previously agreed modules remain on the long-term roadmap. They are intentionally not bundled into this immediate update APK. They should connect through the bridge and be added in later verified stages.
 
 ## 8. Safety gates for the eventual ROM
 
