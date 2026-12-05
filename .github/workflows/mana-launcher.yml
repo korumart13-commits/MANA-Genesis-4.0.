@@ -81,8 +81,10 @@ jobs:
           assert "ManaEngineProcessOwner.acquire(this, ManaAndroidKeyProvider())" in service
           assert "ManaEngineProcessOwner.release()" in service
           assert "IManaEngineBackend.Stub()" in bridge
-          assert "ManaEngineProcessOwner.acquire(this, ManaAndroidKeyProvider())" in bridge
+          assert "ManaEngineProcessOwner.acquire(this@ManaEngineBridgeService, ManaAndroidKeyProvider())" in bridge
           assert "ManaEngineProcessOwner.release()" in bridge
+          assert "work.launch" in bridge
+          assert "Dispatchers.IO" in bridge
           assert "checkCallingPermission(BIND_PERMISSION)" in bridge
           assert "allowPersonalMemoryToCloud = request.allowPersonalMemoryToCloud" in bridge
           assert 'android:permission="com.mana.permission.BIND_BRAIN"' in manifest
