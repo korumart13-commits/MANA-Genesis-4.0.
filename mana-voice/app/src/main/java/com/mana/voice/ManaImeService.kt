@@ -251,7 +251,7 @@ class ManaImeService : InputMethodService() {
             canvas.scale(1f, scale)
             val w = width.toFloat()
             val h = dp(280f)
-            if (panelMode == 0) {
+            if (panelMode == 0 && !symbols) {
                 val reference = if (voiceDesign) voiceReference else keyboardReference
                 p.isFilterBitmap = true
                 p.alpha = 255
@@ -267,6 +267,7 @@ class ManaImeService : InputMethodService() {
                     1 -> drawEmojiPanel(canvas, w)
                     2 -> drawStickerPanel(canvas, w)
                     3 -> drawTranslatorPanel(canvas, w)
+                    else -> drawKeys(canvas, w, h)
                 }
             }
             if (punctuationPicker && panelMode == 0) drawPunctuationPicker(canvas, w)
@@ -851,7 +852,7 @@ class ManaImeService : InputMethodService() {
                 }
                 return true
             }
-            if (y < 0.18f) {
+            if (y in 0.20f.. 0.35f) {
                 when {
                     x<0.08f -> pasteClipboard(input)
                     x in 0.20f.. 0.29f -> { voiceDesign=true; invalidate() }
@@ -890,7 +891,7 @@ class ManaImeService : InputMethodService() {
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
-            if (panelMode == 0) return handleReferenceTouch(event)
+            if (panelMode == 0 && !symbols) return handleReferenceTouch(event)
             if (punctuationPicker && punctuationPickerAwaitTap && event.action == MotionEvent.ACTION_UP) {
                 punctuationPickerAwaitTap = false
                 longPressTriggered = false
