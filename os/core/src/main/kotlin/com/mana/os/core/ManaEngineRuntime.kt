@@ -434,7 +434,7 @@ class ManaEngineRuntime(
         }
         if (skills.isNotEmpty()) {
             val known = skills.joinToString("\n") { skill ->
-                "- id=${skill.id}, title=${skill.title}, version=${skill.version}, successfulRuns=${skill.successCount}; triggers=${skill.triggerPhrases.joinToString("; ")}"
+                "- id=${skill.id}, title=${skill.title}, version=${skill.version}, successfulRuns=${skill.successCount}; triggers=${skill.triggerPhrases.joinToString("; ")}; verified workflow=${skill.steps.joinToString(" -> ") { "${it.toolId}(${it.inputTemplate})" }}"
             }
             sections += "Verified reusable MANA skills (reference only; any replay must use Hydra and current permissions):\n$known"
         }
@@ -457,11 +457,12 @@ class ManaEngineRuntime(
     @Synchronized
     private fun rememberSuccessfulPlan(plan: ManaTaskPlan, report: ShogunTaskReport): ManaSkill? {
         val evolution = skillEvolution ?: return null
+        // Match repeated intent and tool sequence, not literal argument values.
+        // This lets MANA learn a bounded reusable template from two successful runs.
         val canonical = buildString {
             append(plan.objective.trim().lowercase())
             plan.steps.forEach { step ->
-                append('|').append(step.toolId).append('|')
-                append(step.sensitivity.name).append('|').append(step.input.trim())
+                append('|').append(step.toolId).append('|').append(step.sensitivity.name)
             }
         }
         val fingerprint = MessageDigest.getInstance("SHA-256")
@@ -476,6 +477,18 @@ class ManaEngineRuntime(
             }
             return null
         }
+        val firstSteps = previous.first.steps.map { step ->
+            ManaSkillStep(step.toolId, step.input, step.sensitivity)
+        }
+        val currentSteps = plan.steps.map { step ->
+            ManaSkillStep(step.toolId, step.input, step.sensitivity)
+        }
+        val reusableTemplate = ManaSkillTemplateGeneralizer.generalize(firstSteps, currentSteps)
+            ?: run {
+                // Keep the newest successful trace as the next comparison candidate.
+                observedSuccessfulPlans[fingerprint] = plan to report
+                return null
+            }
         return runCatching {
             val skillId = "auto_$fingerprint"
             val title = plan.objective.trim().take(160).ifBlank { "Repeated MANA workflow" }
@@ -485,9 +498,7 @@ class ManaEngineRuntime(
                     title = title,
                     description = plan.objective.trim().take(2_000).ifBlank { title },
                     triggerPhrases = listOf(title.take(120)),
-                    steps = plan.steps.map { step ->
-                        ManaSkillStep(step.toolId, step.input, step.sensitivity)
-                    }
+                    steps = reusableTemplate
                 ),
                 ManaSkillEvidence(previous.second, report),
                 clock.instant()
