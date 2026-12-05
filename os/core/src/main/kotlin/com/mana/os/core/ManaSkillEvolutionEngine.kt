@@ -59,15 +59,45 @@ data class ManaSkill(
     }
 }
 
+data class ManaSkillObservation(
+    val fingerprint: String,
+    val taskId: String,
+    val objective: String,
+    val steps: List<ManaSkillStep>,
+    val observedAt: Instant
+) {
+    init {
+        require(fingerprint.matches(Regex("[a-f0-9]{20}")))
+        require(taskId.isNotBlank() && taskId.length <= 160)
+        require(objective.isNotBlank() && objective.length <= 500)
+        require(steps.isNotEmpty() && steps.size <= 8)
+    }
+
+    fun asVerifiedReport(): ShogunTaskReport = ShogunTaskReport(
+        taskId = taskId,
+        results = steps.map { ManaHydraResult(it.toolId, "Previously verified successful execution", observedAt) },
+        completed = true
+    )
+}
+
 interface ManaSkillStore {
     fun readAll(): List<ManaSkill>
     fun writeAll(skills: List<ManaSkill>)
+    fun readObservations(): List<ManaSkillObservation> = emptyList()
+    fun writeObservations(observations: List<ManaSkillObservation>) = Unit
 }
 
 class InMemoryManaSkillStore(initial: List<ManaSkill> = emptyList()) : ManaSkillStore {
     private var values = initial.toList()
+    private var observations = emptyList<ManaSkillObservation>()
     @Synchronized override fun readAll(): List<ManaSkill> = values.toList()
     @Synchronized override fun writeAll(skills: List<ManaSkill>) { values = skills.toList() }
+    @Synchronized override fun readObservations(): List<ManaSkillObservation> = observations.toList()
+    @Synchronized override fun writeObservations(observations: List<ManaSkillObservation>) {
+        this.observations = observations.takeLast(MAX_OBSERVATIONS)
+    }
+
+    private companion object { const val MAX_OBSERVATIONS = 64 }
 }
 
 /**
@@ -94,8 +124,29 @@ class EncryptedFileManaSkillStore(private val diaryStore: ManaDiaryStore) : Mana
         diaryStore.writeAll(retained + skillEntries)
     }
 
+    override fun readObservations(): List<ManaSkillObservation> = diaryStore.readAll()
+        .filter { OBSERVATION_TAG in it.tags }
+        .map { entry -> ManaSkillObservationCodec.decode(entry.body) }
+
+    override fun writeObservations(observations: List<ManaSkillObservation>) {
+        val retained = diaryStore.readAll().filterNot { OBSERVATION_TAG in it.tags }
+        val entries = observations.takeLast(MAX_OBSERVATIONS).map { observation ->
+            ManaDiaryEntry(
+                id = "mana-observation-${observation.fingerprint}",
+                title = "MANA verified learning observation",
+                body = ManaSkillObservationCodec.encode(observation),
+                tags = setOf(OBSERVATION_TAG),
+                createdAt = observation.observedAt,
+                updatedAt = observation.observedAt
+            )
+        }
+        diaryStore.writeAll(retained + entries)
+    }
+
     private companion object {
         const val SKILL_TAG = "mana:verified-skill"
+        const val OBSERVATION_TAG = "mana:skill-observation"
+        const val MAX_OBSERVATIONS = 64
     }
 }
 
