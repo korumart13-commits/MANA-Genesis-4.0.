@@ -11,15 +11,10 @@ import androidx.core.view.inputmethod.EditorInfoCompat
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.Rect
 import android.graphics.RectF
-import android.graphics.Shader
 import android.inputmethodservice.InputMethodService
 import android.provider.Settings
 import android.speech.RecognitionListener
@@ -101,13 +96,12 @@ class ManaImeService : InputMethodService() {
         val isLandscape = dm.widthPixels > dm.heightPixels
 
         // Landscape displays are short: cap the IME to the available height.
-        // The 280dp artwork canvas is scaled proportionally below, and the
-        // same scale is used by touch handling so keys remain aligned.
+        // The 280dp layout canvas and touch coordinates use the same scale.
         if (isLandscape) {
             return (screenDp.coerceAtMost(314f) * dm.density).toInt()
         }
 
-        // Portrait: preserve the 34dp bottom clearance and approved geometry.
+        // Portrait: preserve the 34dp bottom clearance and established keyboard dimensions.
         val artworkDp = (screenDp * 0.5f - 54f).coerceIn(270f, 360f)
         return ((artworkDp + 34f) * dm.density).toInt()
     }
