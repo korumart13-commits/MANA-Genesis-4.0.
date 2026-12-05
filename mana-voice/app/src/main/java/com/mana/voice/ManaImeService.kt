@@ -255,7 +255,22 @@ class ManaImeService : InputMethodService() {
             // Keep the character artwork visible through the translucent glass keys.
             val area = Rect(0, dp(42f).toInt(), w.toInt(), h.toInt())
             p.alpha = 255
-            c.drawBitmap(wallpaper, null, area, p)
+            p.isFilterBitmap = true
+            // Crop to the keyboard's wide viewport without stretching the portrait.
+            val bitmapWidth = wallpaper.width.toFloat()
+            val bitmapHeight = wallpaper.height.toFloat()
+            val targetRatio = area.width().toFloat() / area.height().toFloat()
+            val bitmapRatio = bitmapWidth / bitmapHeight
+            val source = if (bitmapRatio > targetRatio) {
+                val cropWidth = bitmapHeight * targetRatio
+                val left = ((bitmapWidth - cropWidth) * 0.5f).toInt()
+                Rect(left, 0, (left + cropWidth).toInt(), wallpaper.height)
+            } else {
+                val cropHeight = bitmapWidth / targetRatio
+                val top = ((bitmapHeight - cropHeight) * 0.32f).toInt()
+                Rect(0, top, wallpaper.width, (top + cropHeight).toInt())
+            }
+            c.drawBitmap(wallpaper, source, area, p)
             p.alpha = 255
             // Keep the supplied character artwork clearly visible beneath the glass keys.
             p.shader = LinearGradient(
