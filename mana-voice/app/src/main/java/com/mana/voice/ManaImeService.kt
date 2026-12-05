@@ -195,7 +195,7 @@ class ManaImeService : InputMethodService() {
                     invalidate()
                 }
             }
-            if (panelMode == 0 && logicalY in dp(219f)..dp(258f) &&
+            if (themeId == 1 && panelMode == 0 && logicalY in dp(219f)..dp(258f) &&
                 logicalX in (w * .140f)..(w * .216f)) {
                 punctuationPicker = true
                 punctuationPickerAwaitTap = true
