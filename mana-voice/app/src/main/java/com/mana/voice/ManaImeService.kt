@@ -48,7 +48,7 @@ class ManaImeService : InputMethodService() {
     private var keyboard: ManaKeyboardView? = null
     private var speechRecognizer: SpeechRecognizer? = null
 
-    fun startVoiceRecognition(useEnglish: Boolean) {
+    fun startVoiceRecognition(languageTag: String) {
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             Toast.makeText(this, "Разреши доступ к микрофону в приложении Mana Voice", Toast.LENGTH_LONG).show()
             return
@@ -78,7 +78,7 @@ class ManaImeService : InputMethodService() {
                 })
                 val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (useEnglish) "en-US" else "ru-RU")
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
                     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
                 }
                 recognizer.startListening(intent)
@@ -128,10 +128,12 @@ class ManaImeService : InputMethodService() {
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         private val themeBitmaps by lazy { mapOf(
             R.drawable.mana_voice_wallpaper to BitmapFactory.decodeResource(resources, R.drawable.mana_voice_wallpaper),
-            R.drawable.mana_infinity_wallpaper to BitmapFactory.decodeResource(resources, R.drawable.mana_infinity_wallpaper)
+            R.drawable.mana_infinity_wallpaper to BitmapFactory.decodeResource(resources, R.drawable.mana_infinity_wallpaper),
+            R.drawable.mana_character_atlas to BitmapFactory.decodeResource(resources, R.drawable.mana_character_atlas)
         ) }
         private val rowsRu = listOf("йцукенгшщзх", "фывапролджэ", "ячсмитьбю")
         private val rowsEn = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
+        private val rowsJa = listOf("あかさたなはまやらわ", "いきしちにひみりをん", "うくすつぬふむゆるー")
         private val emoji = listOf(
             "😀","😂","🥹","😍","😘","😎",
             "😭","😡","🥰","🤔","🙄","😴",
@@ -146,6 +148,9 @@ class ManaImeService : InputMethodService() {
         private var stickerTouchStartX = 0f
         private var stickerTouchStartY = 0f
         private var english = false
+        private var japanese = false
+        private var autoReplaceEnabled = getSharedPreferences("mana_voice", MODE_PRIVATE)
+            .getBoolean("auto_replace", true)
         private var shifted = false
         private var symbols = false
         private var symbolPage = 0
@@ -172,7 +177,7 @@ class ManaImeService : InputMethodService() {
                 // Match drawThirdRow(): keep long-press detection on the exact
                 // visible Backspace key, including symbol-page layouts.
                 val side = dp(3f); val gap = dp(2.8f)
-                val row = if (symbols) symbolRows()[2] else (if (english) rowsEn else rowsRu)[2]
+                val row = currentRows()[2]
                 val controlWeight = 1.35f
                 val unit = (w - side * 2 - gap * (row.length + 1)) / (row.length + controlWeight * 2f)
                 if (logicalX >= w - side - unit * controlWeight) {
@@ -183,7 +188,23 @@ class ManaImeService : InputMethodService() {
                     return@Runnable
                 }
             }
-            if (panelMode == 0 && !symbols && !english && logicalY in dp(90f)..dp(125f)) {
+            if (logicalY <= dp(42f) && themeId == 2 && logicalX in (w * .55f)..(w * .74f)) {
+                startVoiceRecognition(speechLanguageTag())
+                longPressTriggered = true
+                return@Runnable
+            }
+            if (logicalY <= dp(42f) && themeId == 1 && logicalX in (w * .515f)..(w * .675f)) {
+                panelMode = 3
+                val selected = currentInputConnection?.getSelectedText(0)?.toString().orEmpty()
+                sourceWasSelected = selected.isNotBlank()
+                selectedSourceText = if (sourceWasSelected) selected else currentInputConnection?.getTextBeforeCursor(300, 0)?.toString().orEmpty().takeLast(300)
+                translationStatus = if (selectedSourceText.isBlank()) "Введи текст, затем нажми Переводчик" else "Выбери язык и нажми Перевести"
+                translatedText = ""
+                longPressTriggered = true
+                invalidate()
+                return@Runnable
+            }
+            if (panelMode == 0 && !symbols && !english && !japanese && logicalY in dp(90f)..dp(125f)) {
                 // Match drawLetterRow(row = 0), preventing Ё long-press
                 // from triggering on a neighboring letter at some screen widths.
                 val chars = rowsRu[0]; val side = dp(3f); val gap = dp(2.8f)
@@ -215,6 +236,67 @@ class ManaImeService : InputMethodService() {
         private val themeId: Int
             get() = getSharedPreferences("mana_voice", MODE_PRIVATE).getInt("keyboard_theme", 1)
 
+        private fun currentRows(): List<String> = when {
+            symbols -> symbolRows()
+            japanese -> rowsJa
+            english -> rowsEn
+            else -> rowsRu
+        }
+
+        private fun languageLabel(): String = when {
+            japanese -> "日本"
+            english -> "EN"
+            else -> "RU"
+        }
+
+        private fun speechLanguageTag(): String = when {
+            japanese -> "ja-JP"
+            english -> "en-US"
+            else -> "ru-RU"
+        }
+
+        private fun cycleLanguage() {
+            when {
+                japanese -> { japanese = false; english = false }
+                english -> { english = false; japanese = true }
+                else -> { english = true; japanese = false }
+            }
+            shifted = false
+            invalidate()
+        }
+
+        private fun toggleAutoReplace() {
+            autoReplaceEnabled = !autoReplaceEnabled
+            getSharedPreferences("mana_voice", MODE_PRIVATE).edit()
+                .putBoolean("auto_replace", autoReplaceEnabled).apply()
+            invalidate()
+        }
+
+        private fun commitSpace(input: InputConnection) {
+            if (autoReplaceEnabled && !japanese) {
+                val before = input.getTextBeforeCursor(80, 0)?.toString().orEmpty()
+                val word = Regex("[\\p{L}']+$").find(before)?.value
+                if (!word.isNullOrBlank()) {
+                    val corrections = if (english) mapOf(
+                        "teh" to "the", "adn" to "and", "recieve" to "receive",
+                        "wierd" to "weird", "becuase" to "because", "thier" to "their"
+                    ) else mapOf(
+                        "превет" to "привет", "спосибо" to "спасибо",
+                        "пажалуйста" to "пожалуйста", "севодня" to "сегодня",
+                        "здраствуй" to "здравствуй"
+                    )
+                    val replacement = corrections[word.lowercase()]
+                    if (replacement != null) {
+                        val corrected = if (word.first().isUpperCase())
+                            replacement.replaceFirstChar { it.uppercase() } else replacement
+                        input.deleteSurroundingText(word.length, 0)
+                        input.commitText(corrected, 1)
+                    }
+                }
+            }
+            input.commitText(" ", 1)
+        }
+
         private fun drawBitmapCover(c: Canvas, bitmap: Bitmap?, target: RectF, alpha: Int = 255) {
             if (bitmap == null || bitmap.isRecycled) return
             val sourceRatio = bitmap.width.toFloat() / bitmap.height
@@ -228,6 +310,22 @@ class ManaImeService : InputMethodService() {
             p.shader = null; p.style = Paint.Style.STROKE; p.strokeWidth = dp(1.1f); p.color = Color.argb(210, 45, 165, 255)
             c.drawRoundRect(target, radius, radius, p); p.style = Paint.Style.FILL
         }
+        private fun drawBitmapRegion(c: Canvas, bitmap: Bitmap?, source: Rect, target: RectF, radius: Float) {
+            if (bitmap == null || bitmap.isRecycled) return
+            val save = c.save()
+            val clip = Path().apply { addRoundRect(target, radius, radius, Path.Direction.CW) }
+            c.clipPath(clip)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            c.drawBitmap(bitmap, source, target, paint)
+            c.restoreToCount(save)
+            p.shader = null
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = dp(1.0f)
+            p.color = Color.argb(195, 40, 165, 255)
+            c.drawRoundRect(target, radius, radius, p)
+            p.style = Paint.Style.FILL
+        }
+
         private fun drawThemeBackdrop(c: Canvas, w: Float, h: Float) {
             val infinity = themeId == 2; c.drawColor(Color.rgb(2, 5, 17))
             val id = if (infinity) R.drawable.mana_infinity_wallpaper else R.drawable.mana_voice_wallpaper
@@ -306,28 +404,41 @@ class ManaImeService : InputMethodService() {
         }
 
         private fun drawToolbar(c: Canvas, w: Float) {
-            // Keep each control aligned with its existing touch target.
-            val buttons = if (themeId == 2) listOf(
-                Triple(.012f, .075f, "▤"),
-                Triple(.084f, .147f, if (english) "EN" else "RU"),
-                Triple(.156f, .219f, "🐱"),
-                Triple(.228f, .291f, "文"),
-                Triple(.300f, .363f, "☺"),
-                Triple(.372f, .435f, "🎙"),
-                Triple(.925f, .988f, "⚙")
-            ) else listOf(
-                Triple(.012f, .075f, "Буфер"),
-                Triple(.084f, .147f, "🌐"),
-                Triple(.156f, .219f, "Стик."),
-                Triple(.228f, .291f, "文"),
-                Triple(.300f, .363f, "☺"),
-                Triple(.372f, .435f, "⇧"),
-                Triple(.925f, .988f, "⚙")
-            )
-            buttons.forEachIndexed { i, item ->
-                val rect = RectF(w * item.first, dp(4f), w * item.second, dp(39f))
-                simpleKey(c, rect, item.third, if (item.third.length > 4) 8f else 11f,
-                    (i == 2 && panelMode == 2) || (i == 3 && panelMode == 3) || (i == 4 && panelMode == 1))
+            val atlas = themeBitmaps[R.drawable.mana_character_atlas]
+            if (themeId == 2) {
+                // MANA Infinity: compact icon strip, mascot, center infinity mark,
+                // sticker chip, language globe and settings.
+                simpleKey(c, RectF(w*.012f, dp(4f), w*.075f, dp(39f)), "▦", 14f, true)
+                drawBitmapRegion(c, atlas, Rect(0,144,160,288),
+                    RectF(w*.086f, dp(2f), w*.177f, dp(40f)), dp(8f))
+                p.color = Color.argb(170, 104, 190, 245); p.strokeWidth = dp(1f)
+                c.drawLine(w*.19f, dp(7f), w*.19f, dp(36f), p)
+                simpleKey(c, RectF(w*.205f, dp(4f), w*.275f, dp(39f)), "⌨", 15f)
+                simpleKey(c, RectF(w*.286f, dp(4f), w*.356f, dp(39f)), "🐱", 15f)
+                simpleKey(c, RectF(w*.367f, dp(4f), w*.437f, dp(39f)), "文", 16f)
+                simpleKey(c, RectF(w*.448f, dp(4f), w*.518f, dp(39f)), "☺", 16f)
+                p.color = Color.argb(170, 104, 190, 245)
+                c.drawLine(w*.535f, dp(7f), w*.535f, dp(36f), p)
+                drawText(c, "∞", w*.595f, dp(20f), 31f, Color.rgb(40,190,255))
+                drawText(c, "⚡", w*.655f, dp(19f), 21f, Color.rgb(72,200,255))
+                drawText(c, "M A N A", w*.71f, dp(20f), 8f, Color.rgb(205,231,255))
+                simpleKey(c, RectF(w*.755f, dp(4f), w*.866f, dp(39f)), "🐱 Стикеры", 8f, true)
+                simpleKey(c, RectF(w*.875f, dp(4f), w*.937f, dp(39f)), "◎", 15f, true)
+                simpleKey(c, RectF(w*.945f, dp(4f), w*.99f, dp(39f)), "⚙", 15f, true)
+            } else {
+                // MANA Voice: brand at left, clipboard and Auto Replace controls,
+                // emoji/sticker controls, settings, and the character portrait.
+                drawText(c, "∞", w*.075f, dp(21f), 29f, Color.rgb(36,190,255))
+                drawText(c, "MANA Voice", w*.205f, dp(15f), 16f, Color.WHITE)
+                drawText(c, "AI • Infinity • Your Assistant", w*.205f, dp(30f), 6f, Color.rgb(117,190,255))
+                simpleKey(c, RectF(w*.375f, dp(4f), w*.505f, dp(39f)), "▤ Буфер", 8f, true)
+                simpleKey(c, RectF(w*.515f, dp(4f), w*.675f, dp(39f)),
+                    if (autoReplaceEnabled) "Aa Автозамена Вкл." else "Aa Автозамена Выкл.", 6.4f, autoReplaceEnabled)
+                simpleKey(c, RectF(w*.685f, dp(4f), w*.745f, dp(39f)), "☺", 16f)
+                simpleKey(c, RectF(w*.755f, dp(4f), w*.815f, dp(39f)), "🐱", 15f)
+                simpleKey(c, RectF(w*.825f, dp(4f), w*.9f, dp(39f)), "⚙", 15f)
+                drawBitmapRegion(c, atlas, Rect(0,0,160,144),
+                    RectF(w*.915f, dp(1f), w*.995f, dp(41f)), dp(9f))
             }
         }
 
@@ -340,7 +451,7 @@ class ManaImeService : InputMethodService() {
         }
 
         private fun drawKeys(c: Canvas, w: Float, h: Float) {
-            val rows = if (symbols) symbolRows() else if (english) rowsEn else rowsRu
+            val rows = currentRows()
             val digits = "1234567890"
             val gap = dp(2.8f)
             val side = dp(3f)
@@ -390,15 +501,18 @@ class ManaImeService : InputMethodService() {
                 if (!symbols) "?123" else when (symbolPage) { 0 -> "=\\<"; 1 -> "#+="; else -> "ABC" }, 12f, true)
             if (themeId == 2) {
                 simpleKey(c, r(.140f, .225f), "☺", 20f)
-                simpleKey(c, r(.235f, .315f), "🐱", 17f)
-                simpleKey(c, r(.325f, .680f), "∞  MANA", 15f, true)
-                simpleKey(c, r(.690f, .775f), if (english) "EN" else "RU", 14f, true)
+                drawBitmapRegion(c, themeBitmaps[R.drawable.mana_character_atlas], Rect(0,288,160,432),
+                    r(.235f, .315f), dp(7f))
+                simpleKey(c, r(.325f, .680f), "∞  M A N A", 15f, true)
+                simpleKey(c, r(.690f, .775f), languageLabel(), 13f, true)
                 simpleKey(c, r(.785f, .875f), "文", 18f, true)
                 simpleKey(c, r(.885f, .992f), "↵", 21f, true)
             } else {
-                simpleKey(c, r(.140f, .216f), ".", 20f)
+                simpleKey(c, r(.140f, .216f), "◎", 17f, true)
                 simpleKey(c, r(.229f, .303f), "☺", 20f)
-                simpleKey(c, r(.313f, .780f), "∞  MANA Voice", 13f, true)
+                simpleKey(c, r(.313f, .590f), "∞  MANA Voice", 11f, true)
+                val lang = r(.600f, .780f)
+                simpleKey(c, lang, "RU     EN     日本", 9f, true)
                 simpleKey(c, r(.790f, .868f), "🎙", 16f, true)
                 simpleKey(c, r(.880f, .992f), "↵", 21f, true)
             }
@@ -608,37 +722,44 @@ class ManaImeService : InputMethodService() {
             if (startY in dp(219f)..dp(258f) &&
                 downX in (w * spaceLeft)..(w * spaceRight) &&
                 kotlin.math.abs(x - downX) > dp(34f)) {
-                english = !english
-                shifted = false
-                invalidate()
+                cycleLanguage()
                 return true
             }
 
             if (y <= dp(42f)) {
-                when {
-                    x in (w * .012f)..(w * .075f) -> pasteClipboard(input)
-                    x in (w * .084f)..(w * .147f) -> { english = !english; shifted = false; invalidate() }
-                    x in (w * .156f)..(w * .219f) -> { panelMode = if (panelMode == 2) 0 else 2; invalidate() }
-                    x in (w * .228f)..(w * .291f) -> {
-                        if (panelMode != 3) {
-                            val selected = input.getSelectedText(0)?.toString().orEmpty()
-                            sourceWasSelected = selected.isNotBlank()
-                            selectedSourceText = if (sourceWasSelected) selected
-                                else input.getTextBeforeCursor(300, 0)?.toString().orEmpty().takeLast(300)
-                            translatedText = ""
-                            translationStatus = if (selectedSourceText.isBlank()) "Введи текст, затем нажми Переводчик" else "Выбери язык и нажми Перевести"
+                if (themeId == 2) {
+                    when {
+                        x in (w * .012f)..(w * .075f) -> pasteClipboard(input)
+                        x in (w * .205f)..(w * .275f) -> cycleLanguage()
+                        x in (w * .286f)..(w * .356f) -> { panelMode = if (panelMode == 2) 0 else 2; invalidate() }
+                        x in (w * .367f)..(w * .437f) -> {
+                            if (panelMode != 3) {
+                                val selected = input.getSelectedText(0)?.toString().orEmpty()
+                                sourceWasSelected = selected.isNotBlank()
+                                selectedSourceText = if (sourceWasSelected) selected else input.getTextBeforeCursor(300, 0)?.toString().orEmpty().takeLast(300)
+                                translatedText = ""
+                                translationStatus = if (selectedSourceText.isBlank()) "Введи текст, затем нажми Переводчик" else "Выбери язык и нажми Перевести"
+                            }
+                            panelMode = if (panelMode == 3) 0 else 3
+                            invalidate()
                         }
-                        panelMode = if (panelMode == 3) 0 else 3
-                        invalidate()
+                        x in (w * .448f)..(w * .518f) -> { panelMode = if (panelMode == 1) 0 else 1; invalidate() }
+                        x in (w * .755f)..(w * .866f) -> { panelMode = if (panelMode == 2) 0 else 2; invalidate() }
+                        x in (w * .875f)..(w * .937f) -> cycleLanguage()
+                        x in (w * .945f)..(w * .99f) -> try {
+                            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        } catch (_: Exception) { }
                     }
-                    x in (w * .300f)..(w * .363f) -> { panelMode = if (panelMode == 1) 0 else 1; invalidate() }
-                    x in (w * .372f)..(w * .435f) -> {
-                        if (themeId == 2) startVoiceRecognition(english)
-                        else { shifted = !shifted; invalidate() }
+                } else {
+                    when {
+                        x in (w * .375f)..(w * .505f) -> pasteClipboard(input)
+                        x in (w * .515f)..(w * .675f) -> toggleAutoReplace()
+                        x in (w * .685f)..(w * .745f) -> { panelMode = if (panelMode == 1) 0 else 1; invalidate() }
+                        x in (w * .755f)..(w * .815f) -> { panelMode = if (panelMode == 2) 0 else 2; invalidate() }
+                        x in (w * .825f)..(w * .9f) -> try {
+                            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        } catch (_: Exception) { }
                     }
-                    x in (w * .925f)..(w * .988f) -> try {
-                        startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    } catch (_: Exception) { }
                 }
                 return true
             }
@@ -698,7 +819,7 @@ class ManaImeService : InputMethodService() {
                 input.commitText(chars[index], 1)
                 return true
             }
-            val rows = if (symbols) symbolRows() else if (english) rowsEn else rowsRu
+            val rows = currentRows()
             when {
                 y in dp(90f)..dp(125f) -> commitFromRow(input, x, rows[0], 0)
                 y in dp(133f)..dp(168f) -> commitFromRow(input, x, rows[1], 1)
@@ -762,17 +883,14 @@ class ManaImeService : InputMethodService() {
                     }
                     x in (w * .140f)..(w * .225f) -> { panelMode = if (panelMode == 1) 0 else 1; invalidate() }
                     x in (w * .235f)..(w * .315f) -> { panelMode = if (panelMode == 2) 0 else 2; invalidate() }
-                    x in (w * .325f)..(w * .680f) -> input.commitText(" ", 1)
-                    x in (w * .690f)..(w * .775f) -> { english = !english; shifted = false; invalidate() }
+                    x in (w * .325f)..(w * .680f) -> commitSpace(input)
+                    x in (w * .690f)..(w * .775f) -> cycleLanguage()
                     x in (w * .785f)..(w * .875f) -> {
-                        if (panelMode != 3) {
-                            selectedSourceText = input.getSelectedText(0)?.toString()
-                                ?.takeIf { it.isNotBlank() }
-                                ?: input.getTextBeforeCursor(300, 0)?.toString().orEmpty().takeLast(300)
-                            sourceWasSelected = input.getSelectedText(0)?.toString()?.isNotBlank() == true
-                            translatedText = ""
-                            translationStatus = if (selectedSourceText.isBlank()) "Введи текст, затем нажми Переводчик" else "Выбери язык и нажми Перевести"
-                        }
+                        val selected = input.getSelectedText(0)?.toString().orEmpty()
+                        sourceWasSelected = selected.isNotBlank()
+                        selectedSourceText = if (sourceWasSelected) selected else input.getTextBeforeCursor(300, 0)?.toString().orEmpty().takeLast(300)
+                        translatedText = ""
+                        translationStatus = if (selectedSourceText.isBlank()) "Введи текст, затем нажми Переводчик" else "Выбери язык и нажми Перевести"
                         panelMode = if (panelMode == 3) 0 else 3
                         invalidate()
                     }
@@ -788,20 +906,19 @@ class ManaImeService : InputMethodService() {
             when {
                 x in (w * .010f)..(w * .130f) -> {
                     if (!symbols) { symbols = true; symbolPage = 0 }
-                    else if (symbolPage < 2) symbolPage++
-                    else { symbols = false; symbolPage = 0 }
+                    else if (symbolPage < 2) symbolPage++ else { symbols = false; symbolPage = 0 }
                     invalidate()
                 }
-                x in (w * .140f)..(w * .216f) -> input.commitText(".", 1)
+                x in (w * .140f)..(w * .216f) -> cycleLanguage()
                 x in (w * .229f)..(w * .303f) -> { panelMode = if (panelMode == 1) 0 else 1; invalidate() }
-                x in (w * .313f)..(w * .780f) -> input.commitText(" ", 1)
-                x in (w * .790f)..(w * .868f) -> startVoiceRecognition(english)
+                x in (w * .313f)..(w * .590f) -> commitSpace(input)
+                x in (w * .600f)..(w * .780f) -> cycleLanguage()
+                x in (w * .790f)..(w * .868f) -> startVoiceRecognition(speechLanguageTag())
                 x in (w * .880f)..(w * .992f) -> {
                     val opts = currentInputEditorInfo?.imeOptions ?: 0
                     val action = opts and EditorInfo.IME_MASK_ACTION
                     if (action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED)
-                        input.performEditorAction(action)
-                    else input.commitText("\n", 1)
+                        input.performEditorAction(action) else input.commitText("\n", 1)
                 }
             }
         }
