@@ -22,6 +22,30 @@ for attempt in $(seq 1 120); do
 done
 test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
 
+# sys.boot_completed alone is not sufficient: Android 16 AOSP ATD previously
+# killed system_server shortly after boot. Require both core Binder services
+# to remain available before attempting APK installation.
+healthy_checks=0
+for attempt in $(seq 1 60); do
+  package_state="$(adb shell service check package 2>&1 | tr -d '\r' || true)"
+  activity_state="$(adb shell service check activity 2>&1 | tr -d '\r' || true)"
+  if [[ "$package_state" == *"found"* && "$activity_state" == *"found"* ]]; then
+    healthy_checks=$((healthy_checks + 1))
+    echo "Android system services healthy: $healthy_checks/25"
+    if [ "$healthy_checks" -ge 25 ]; then break; fi
+  else
+    healthy_checks=0
+    echo "Android system services not ready: package='$package_state'; activity='$activity_state'"
+  fi
+  sleep 3
+done
+if [ "$healthy_checks" -lt 25 ]; then
+  echo "FAIL: Android emulator did not keep Package Manager and Activity Manager healthy for 75 seconds." >&2
+  echo "MANA APK installation was not attempted; this is an emulator boot/system-services failure." >&2
+  adb logcat -d -v threadtime | grep -E 'WATCHDOG|system_server|DeadSystemException|ANR in|FATAL EXCEPTION' | tail -n 250 || true
+  exit 1
+fi
+
 SDK="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
 echo "Detected emulator SDK: $SDK"
 test "$SDK" = "$API_LEVEL"
