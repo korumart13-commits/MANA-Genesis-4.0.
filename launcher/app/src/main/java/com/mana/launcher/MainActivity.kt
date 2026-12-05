@@ -1285,12 +1285,10 @@ class MainActivity : Activity() {
                     localRuntime.load(target) { result ->
                         runOnUiThread {
                             result.onSuccess { name ->
-                                stopModelProgressUpdates()
                                 modelStatus?.text = "Локальная модель готова: $name"
                                 chatOutput?.text = "MANA подключена к локальному движку LiteRT-LM. Можешь написать сообщение."
                                 showMessage("Локальная модель загружена.")
                             }.onFailure { error ->
-                                stopModelProgressUpdates()
                                 modelStatus?.text = "Ошибка загрузки модели"
                                 chatOutput?.text = error.message ?: "Не удалось загрузить модель."
                                 showMessage("Не удалось запустить модель: ${error.message}")
