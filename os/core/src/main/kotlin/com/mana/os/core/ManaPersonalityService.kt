@@ -5,6 +5,7 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.time.Instant
+import java.security.MessageDigest
 import java.util.Base64
 
 data class ManaPersonalityPreference(
@@ -104,9 +105,9 @@ class ManaPersonalityService(private val store: ManaPersonalityStore) {
         now: Instant = Instant.now()
     ): ManaPersonalityPreference? {
         val clean = value.trim()
-        val evidence = evidenceId.trim()
-        require(clean.isNotBlank() && clean.length <= 240)
-        require(evidence.isNotBlank() && evidence.length <= 128)
+        val evidence = MessageDigest.getInstance("SHA-256")\n            .digest(evidenceId.trim().toByteArray(Charsets.UTF_8))\n            .take(8).joinToString("") { "%02x".format(it) }
+        require(clean.isNotBlank() && clean.length <= MAX_PREFERENCE_CHARS)
+        require(evidenceId.isNotBlank() && evidenceId.length <= 128)
         val key = clean.lowercase()
         val previous = state.preferences.firstOrNull { it.value.lowercase() == key }
         val evidenceIds = (previous?.evidenceIds.orEmpty() + evidence).toList().takeLast(MAX_EVIDENCE).toSet()
@@ -132,7 +133,7 @@ class ManaPersonalityService(private val store: ManaPersonalityStore) {
         now: Instant = Instant.now()
     ): ManaPersonalGoal {
         val clean = description.trim()
-        require(clean.isNotBlank() && clean.length <= 500)
+        require(clean.isNotBlank() && clean.length <= MAX_GOAL_CHARS)
         val goal = ManaPersonalGoal(java.util.UUID.randomUUID().toString(), clean, selfProposed, now)
         persist(state.copy(goals = (state.goals + goal).takeLast(MAX_GOALS), updatedAt = now))
         return goal
@@ -158,7 +159,7 @@ class ManaPersonalityService(private val store: ManaPersonalityStore) {
 
     @Synchronized fun addReflection(text: String, now: Instant = Instant.now()) {
         val clean = text.trim()
-        require(clean.isNotBlank() && clean.length <= 1000)
+        require(clean.isNotBlank() && clean.length <= MAX_REFLECTION_CHARS)
         persist(state.copy(reflections = (state.reflections + clean).takeLast(MAX_REFLECTIONS), updatedAt = now))
     }
 
@@ -192,10 +193,10 @@ class ManaPersonalityService(private val store: ManaPersonalityStore) {
 
     private companion object {
         const val MIN_INFERRED_EVIDENCE = 2
-        const val MAX_EVIDENCE = 8
-        const val MAX_PREFERENCES = 40
-        const val MAX_GOALS = 40
-        const val MAX_REFLECTIONS = 20
+        const val MAX_EVIDENCE = 2\n        const val MAX_PREFERENCE_CHARS = 180\n        const val MAX_GOAL_CHARS = 250\n        const val MAX_REFLECTION_CHARS = 300
+        const val MAX_PREFERENCES = 12
+        const val MAX_GOALS = 8
+        const val MAX_REFLECTIONS = 4
     }
 }
 
@@ -243,16 +244,16 @@ private object ManaPersonalityCodec {
             require(input.readUTF() == MAGIC) { "Unknown MANA personality record version" }
             val updated = Instant.ofEpochMilli(input.readLong())
             val preferenceCount = input.readInt()
-            require(preferenceCount in 0..40)
+            require(preferenceCount in 0..12)
             val preferences = List(preferenceCount) {
                 val value = input.readUTF()
                 val evidenceCount = input.readInt()
-                require(evidenceCount in 0..8)
+                require(evidenceCount in 0..2)
                 val evidence = buildSet { repeat(evidenceCount) { add(input.readUTF()) } }
                 ManaPersonalityPreference(value, evidence, input.readBoolean(), Instant.ofEpochMilli(input.readLong()))
             }
             val goalCount = input.readInt()
-            require(goalCount in 0..40)
+            require(goalCount in 0..8)
             val goals = List(goalCount) {
                 val id = input.readUTF()
                 val description = input.readUTF()
@@ -263,12 +264,12 @@ private object ManaPersonalityCodec {
             }
             val affect = ManaAffectState(input.readUTF(), input.readInt(), input.readUTF(), Instant.ofEpochMilli(input.readLong()))
             val reflectionCount = input.readInt()
-            require(reflectionCount in 0..20)
+            require(reflectionCount in 0..4)
             val reflections = List(reflectionCount) { input.readUTF() }
             require(input.available() == 0) { "Unexpected trailing MANA personality data" }
             return ManaPersonalitySnapshot(preferences, goals, affect, reflections, updated)
         }
     }
 
-    private const val MAX_BYTES = 256 * 1024
+    private const val MAX_BYTES = 7_500
 }
