@@ -124,7 +124,9 @@ class ManaImeService : InputMethodService() {
         private val bg = Color.rgb(3, 8, 24)
         private val panel = Color.rgb(5, 23, 53)
         private val silver = Color.rgb(117, 190, 255)
-        private val ink = Color.rgb(241, 248, 255)
+        private val ink = Color.rgb(180, 230, 255)
+        private val keyText = Color.rgb(116, 214, 255)
+        private val activeKeyText = Color.rgb(158, 238, 255)
         private val neon = Color.rgb(0, 153, 255)
         private val deepBlue = Color.rgb(4, 17, 43)
         private val rowsRu = listOf("йцукенгшщзх", "фывапролджэ", "ячсмитьбю")
@@ -230,6 +232,8 @@ class ManaImeService : InputMethodService() {
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
+            // Every frame starts opaque: Paint alpha is shared between all draw calls.
+            p.alpha = 255
             val scale = currentScale()
             canvas.save()
             canvas.scale(1f, scale)
@@ -252,6 +256,7 @@ class ManaImeService : InputMethodService() {
         }
 
         private fun drawBackdrop(c: Canvas, w: Float, h: Float) {
+            p.alpha = 255
             // Keep the character artwork visible through the translucent glass keys.
             val area = Rect(0, dp(42f).toInt(), w.toInt(), h.toInt())
             p.alpha = 255
@@ -287,6 +292,7 @@ class ManaImeService : InputMethodService() {
         }
 
         private fun drawToolbar(c: Canvas, w: Float) {
+            p.alpha = 255
             val header = RectF(dp(2f), dp(2f), w - dp(2f), dp(41f))
             p.shader = LinearGradient(
                 0f, header.top, 0f, header.bottom,
@@ -302,6 +308,7 @@ class ManaImeService : InputMethodService() {
             p.style = Paint.Style.FILL
 
             fun button(left: Float, right: Float, selected: Boolean = false): RectF {
+                p.alpha = 255
                 val r = RectF(w * left, dp(5f), w * right, dp(37f))
                 p.shader = LinearGradient(
                     r.left, r.top, r.right, r.bottom,
@@ -367,11 +374,13 @@ class ManaImeService : InputMethodService() {
 
         private fun key(c: Canvas, x: Float, y: Float, ww: Float, hh: Float,
                         label: String, active: Boolean = false, size: Float = 17f) {
+            // Reset inherited Paint alpha before applying the glass gradient.
+            p.alpha = 255
             val r = RectF(x, y, x + ww, y + hh)
             p.shader = LinearGradient(
                 x, y, x, y + hh,
-                if (active) Color.argb(142, 20, 91, 150) else Color.argb(94, 15, 47, 82),
-                if (active) Color.argb(112, 2, 20, 49) else Color.argb(72, 0, 8, 25),
+                if (active) Color.argb(232, 12, 76, 126) else Color.argb(222, 7, 29, 56),
+                if (active) Color.argb(218, 3, 25, 55) else Color.argb(208, 2, 12, 31),
                 Shader.TileMode.CLAMP
             )
             c.drawRoundRect(r, dp(10f), dp(10f), p)
@@ -393,7 +402,7 @@ class ManaImeService : InputMethodService() {
             c.drawLine(r.left + dp(7f), r.bottom - dp(3f), r.right - dp(7f), r.bottom - dp(3f), p)
             p.style = Paint.Style.FILL
             drawText(c, label, r.centerX(), r.centerY(), size,
-                if (active) Color.rgb(105, 220, 255) else ink)
+                if (active) activeKeyText else keyText)
         }
 
         // The numeric row is drawn separately; these are the three rows below it.
@@ -462,6 +471,7 @@ class ManaImeService : InputMethodService() {
             key(c, rEmoji.left, rEmoji.top, rEmoji.width(), hh, "☺", false, 22f)
 
             // One uninterrupted blank spacebar: no logo, no EN/RU button, no extra label.
+            p.alpha = 255
             p.shader = LinearGradient(rMana.left, rMana.top, rMana.left, rMana.bottom,
                 Color.argb(105, 5, 43, 76), Color.argb(68, 0, 8, 25), Shader.TileMode.CLAMP)
             c.drawRoundRect(rMana, dp(10f), dp(10f), p)
