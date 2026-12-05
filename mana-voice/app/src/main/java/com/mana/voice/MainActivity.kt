@@ -48,14 +48,18 @@ class MainActivity : Activity() {
   })
   box.addView(Button(this).apply {
    text="Подготовить стикерпак для MAX"
-   setOnClickListener { exportStickersForMax() }
+   setOnClickListener { exportStickerFilesFor("MAX","https://max.ru/stickers") }
+  })
+  box.addView(Button(this).apply {
+   text="Подготовить стикеры для VK"
+   setOnClickListener { exportStickerFilesFor("VK","https://vk.com") }
   })
   box.addView(Button(this).apply {
    text="Установить набор в Telegram"
    setOnClickListener { importStickersToTelegram() }
   })
   box.addView(TextView(this).apply {
-   text="Для MAX MANA сохранит совместимые изображения в Pictures/MANA Voice и откроет официальный бот. В нём нажми «Начать» → «Создать набор» → добавь файлы и сохрани набор. Нужен Цифровой ID. Прямая вставка изображения из клавиатуры не равна отправке настоящего стикера."
+   text="MAX: MANA сохранит изображения в Pictures/MANA Voice и откроет официальный бот @stickers. Нажми «Начать» → «Создать набор» → добавь файлы и сохрани набор (нужен Цифровой ID). VK: открой групповую беседу → панель стикеров → значок облака → создай UGC-набор из сохранённых файлов; он будет доступен в этой беседе. Прямая вставка изображения с клавиатуры не равна отправке нативного стикера."
    textSize=13f; setTextColor(0xFFB7BBC3.toInt()); setPadding(0,16,0,0)
   })
   setContentView(box)
@@ -156,14 +160,15 @@ class MainActivity : Activity() {
  }
 
 
- private fun exportStickersForMax() {
+ private fun exportStickerFilesFor(platform:String, openUrl:String) {
   if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
    Toast.makeText(this,"Автоматический экспорт в галерею поддерживается на Android 10 и новее",Toast.LENGTH_LONG).show()
    return
   }
   val dir=File(filesDir,"stickers")
+  val limit=if(platform=="VK") 96 else 100
   val files=dir.listFiles()?.filter { it.isFile && it.extension.lowercase() in setOf("png","jpg","jpeg","webp") }
-   ?.sortedBy { it.name.lowercase() }?.take(100).orEmpty()
+   ?.sortedBy { it.name.lowercase() }?.take(limit).orEmpty()
   if(files.isEmpty()) {
    Toast.makeText(this,"Сначала импортируй ZIP со стикерами",Toast.LENGTH_LONG).show()
    return
@@ -219,11 +224,13 @@ class MainActivity : Activity() {
    Toast.makeText(this,"Не найдено изображений подходящего размера (минимум 288×288)",Toast.LENGTH_LONG).show()
    return
   }
-  Toast.makeText(this,"Подготовлено для MAX: $exported. Пропущено: $skipped. Откроется бот для создания набора.",Toast.LENGTH_LONG).show()
+  val nextStep=if(platform=="MAX") "Откроется официальный бот @stickers. Для создания набора нужен Цифровой ID."
+   else "Открой групповую беседу VK → стикеры → значок облака → создать набор."
+  Toast.makeText(this,"Подготовлено для $platform: $exported. Пропущено: $skipped. $nextStep",Toast.LENGTH_LONG).show()
   try {
-   startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://max.ru/stickers")))
+   startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(openUrl)))
   } catch (_: Exception) {
-   Toast.makeText(this,"Файлы сохранены в Pictures/MANA Voice. Найди в MAX официальный бот @stickers.",Toast.LENGTH_LONG).show()
+   Toast.makeText(this,"Файлы сохранены в Pictures/MANA Voice. Открой $platform и добавь их в собственный стикерпак.",Toast.LENGTH_LONG).show()
   }
  }
 
