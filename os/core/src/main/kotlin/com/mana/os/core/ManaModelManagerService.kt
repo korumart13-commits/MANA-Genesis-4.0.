@@ -33,7 +33,7 @@ data class ManaModelInstallResult(
 )
 
 /**
- * Safe staging installer for owner-supplied LiteRT-LM model files.
+ * Safe staging installer for owner-supplied LiteRT-LM or GGUF model files.
  * It verifies owner license acceptance, exact length and SHA-256 before
  * replacing the active file. It never downloads models or executes them.
  */
