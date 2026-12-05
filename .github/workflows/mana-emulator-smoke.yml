@@ -81,7 +81,7 @@ jobs:
         with:
           name: MANA-Android-API${{ matrix.api-level }}-diagnostics
           path: |
-            .mana-emulator-${{ matrix.api-level }}/
+            mana-emulator-diagnostics/api-${{ matrix.api-level }}/
             launcher/app/build/reports/androidTests/connected/debug/
             launcher/app/build/outputs/androidTest-results/connected/debug/
           if-no-files-found: ignore
