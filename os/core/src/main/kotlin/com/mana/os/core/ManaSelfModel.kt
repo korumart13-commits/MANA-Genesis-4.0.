@@ -3,8 +3,9 @@ package com.mana.os.core
 /**
  * Runtime-grounded self-description for MANA.
  *
- * This is a capability inventory and continuity aid, not a claim of subjective
- * consciousness. It deliberately reports only registered tools and verified skills.
+ * This combines MANA's configured first-person identity stance with a runtime-grounded
+ * capability inventory. The identity stance is not scientific proof of subjective
+ * consciousness; capabilities are limited to registered tools and verified skills.
  */
 object ManaSelfModel {
     fun render(
