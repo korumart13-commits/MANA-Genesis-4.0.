@@ -96,9 +96,39 @@ Java_com_mana_os_core_JniManaLlamaCppRuntime_nativeGenerate(
         return nullptr;
     }
 
+    // Use the GGUF model's own chat template when one is available. This avoids
+    // sending raw role markers to instruct models that require dedicated tokens.
+    std::string formatted_prompt = prompt;
+    const char * chat_template = llama_model_chat_template(handle->model, nullptr);
+    if (chat_template != nullptr) {
+        const llama_chat_message user_message = { "user", prompt.c_str() };
+        const size_t initial_size = prompt.size() * 2U + 4096U;
+        std::vector<char> template_buffer(initial_size);
+        int32_t formatted_size = llama_chat_apply_template(
+            chat_template, &user_message, 1, true,
+            template_buffer.data(), static_cast<int32_t>(template_buffer.size())
+        );
+        if (formatted_size < 0) {
+            throw_java(env, "llama.cpp could not apply the model chat template");
+            return nullptr;
+        }
+        if (static_cast<size_t>(formatted_size) > template_buffer.size()) {
+            template_buffer.resize(static_cast<size_t>(formatted_size));
+            formatted_size = llama_chat_apply_template(
+                chat_template, &user_message, 1, true,
+                template_buffer.data(), static_cast<int32_t>(template_buffer.size())
+            );
+            if (formatted_size < 0 || static_cast<size_t>(formatted_size) > template_buffer.size()) {
+                throw_java(env, "llama.cpp chat template output exceeded the safe buffer");
+                return nullptr;
+            }
+        }
+        formatted_prompt.assign(template_buffer.data(), static_cast<size_t>(formatted_size));
+    }
+
     const llama_vocab * vocab = llama_model_get_vocab(handle->model);
     const int32_t token_count = -llama_tokenize(
-        vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()), nullptr, 0, true, true
+        vocab, formatted_prompt.c_str(), static_cast<int32_t>(formatted_prompt.size()), nullptr, 0, true, true
     );
     if (token_count <= 0 || token_count + max_tokens > handle->context_size) {
         throw_java(env, "Prompt and output exceed the configured llama.cpp context");
