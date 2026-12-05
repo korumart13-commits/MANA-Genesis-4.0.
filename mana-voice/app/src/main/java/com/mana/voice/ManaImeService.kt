@@ -280,7 +280,7 @@ class ManaImeService : InputMethodService() {
             // Keep the supplied character artwork clearly visible beneath the glass keys.
             p.shader = LinearGradient(
                 0f, area.top.toFloat(), 0f, area.bottom.toFloat(),
-                Color.argb(42, 1, 8, 28), Color.argb(72, 0, 5, 22),
+                Color.argb(22, 1, 8, 28), Color.argb(42, 0, 5, 22),
                 Shader.TileMode.CLAMP
             )
             c.drawRect(area, p)
@@ -379,15 +379,15 @@ class ManaImeService : InputMethodService() {
             val r = RectF(x, y, x + ww, y + hh)
             p.shader = LinearGradient(
                 x, y, x, y + hh,
-                if (active) Color.argb(232, 12, 76, 126) else Color.argb(222, 7, 29, 56),
-                if (active) Color.argb(218, 3, 25, 55) else Color.argb(208, 2, 12, 31),
+                if (active) Color.argb(190, 12, 76, 126) else Color.argb(166, 7, 29, 56),
+                if (active) Color.argb(178, 3, 25, 55) else Color.argb(150, 2, 12, 31),
                 Shader.TileMode.CLAMP
             )
             c.drawRoundRect(r, dp(10f), dp(10f), p)
             p.shader = null
             // Narrow glass reflection at the top of every keycap.
             // Raised lower shadow and a brighter bevel make the glass caps feel tactile.
-            p.color = Color.argb(185, 0, 2, 12)
+            p.color = Color.argb(112, 0, 2, 12)
             c.drawRoundRect(RectF(r.left + dp(1f), r.top + dp(2.6f),
                 r.right + dp(1f), r.bottom + dp(3f)), dp(10f), dp(10f), p)
             p.color = Color.argb(48, 174, 222, 255)
@@ -473,7 +473,7 @@ class ManaImeService : InputMethodService() {
             // One uninterrupted blank spacebar: no logo, no EN/RU button, no extra label.
             p.alpha = 255
             p.shader = LinearGradient(rMana.left, rMana.top, rMana.left, rMana.bottom,
-                Color.argb(105, 5, 43, 76), Color.argb(68, 0, 8, 25), Shader.TileMode.CLAMP)
+                Color.argb(88, 5, 43, 76), Color.argb(48, 0, 8, 25), Shader.TileMode.CLAMP)
             c.drawRoundRect(rMana, dp(10f), dp(10f), p)
             p.shader = null
             outline(c, rMana)
