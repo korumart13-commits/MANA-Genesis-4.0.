@@ -257,9 +257,10 @@ class ManaImeService : InputMethodService() {
             p.alpha = 255
             c.drawBitmap(wallpaper, null, area, p)
             p.alpha = 255
+            // Keep the supplied character artwork clearly visible beneath the glass keys.
             p.shader = LinearGradient(
                 0f, area.top.toFloat(), 0f, area.bottom.toFloat(),
-                Color.argb(56, 1, 8, 28), Color.argb(92, 0, 5, 22),
+                Color.argb(24, 1, 8, 28), Color.argb(48, 0, 5, 22),
                 Shader.TileMode.CLAMP
             )
             c.drawRect(area, p)
@@ -293,8 +294,8 @@ class ManaImeService : InputMethodService() {
             fun toolbarButton(r: RectF, selected: Boolean = false) {
                 p.shader = LinearGradient(
                     r.left, r.top, r.right, r.bottom,
-                    Color.argb(if (selected) 220 else 186, 5, 34, 79),
-                    Color.argb(205, 0, 7, 24),
+                    Color.argb(if (selected) 150 else 112, 5, 34, 79),
+                    Color.argb(118, 0, 7, 24),
                     Shader.TileMode.CLAMP
                 )
                 c.drawRoundRect(r, dp(9f), dp(9f), p)
@@ -362,17 +363,19 @@ class ManaImeService : InputMethodService() {
         }
 
         private fun outline(c: Canvas, r: RectF) {
+            // Thin luminous rim + a soft outer halo: glass, not a solid neon button.
+            p.shader = null
             p.style = Paint.Style.STROKE
-            p.strokeWidth = dp(5f)
-            p.color = Color.argb(78, 0, 148, 255)
-            c.drawRoundRect(r, dp(8f), dp(8f), p)
-            p.strokeWidth = dp(1.6f)
-            p.color = Color.argb(248, 42, 166, 255)
-            c.drawRoundRect(r, dp(8f), dp(8f), p)
+            p.strokeWidth = dp(6f)
+            p.color = Color.argb(25, 0, 164, 255)
+            c.drawRoundRect(r, dp(10f), dp(10f), p)
+            p.strokeWidth = dp(1.15f)
+            p.color = Color.argb(205, 54, 166, 255)
+            c.drawRoundRect(r, dp(10f), dp(10f), p)
             p.strokeWidth = dp(.65f)
-            p.color = Color.argb(190, 188, 228, 255)
-            val inner = RectF(r.left + dp(2f), r.top + dp(2f), r.right - dp(2f), r.bottom - dp(2f))
-            c.drawRoundRect(inner, dp(6f), dp(6f), p)
+            p.color = Color.argb(105, 208, 237, 255)
+            val inner = RectF(r.left + dp(1.7f), r.top + dp(1.7f), r.right - dp(1.7f), r.bottom - dp(1.7f))
+            c.drawRoundRect(inner, dp(8.2f), dp(8.2f), p)
             p.style = Paint.Style.FILL
         }
 
@@ -380,17 +383,18 @@ class ManaImeService : InputMethodService() {
                         label: String, active: Boolean = false, size: Float = 17f) {
             val r = RectF(x, y, x + ww, y + hh)
             p.shader = LinearGradient(
-                x, y, x + ww, y + hh,
-                if (active) Color.argb(205, 7, 63, 125) else Color.argb(166, 8, 33, 72),
-                if (active) Color.argb(190, 1, 18, 50) else Color.argb(152, 0, 8, 28),
+                x, y, x, y + hh,
+                if (active) Color.argb(142, 20, 91, 150) else Color.argb(94, 15, 47, 82),
+                if (active) Color.argb(112, 2, 20, 49) else Color.argb(72, 0, 8, 25),
                 Shader.TileMode.CLAMP
             )
-            c.drawRoundRect(r, dp(8f), dp(8f), p)
+            c.drawRoundRect(r, dp(10f), dp(10f), p)
             p.shader = null
-            p.color = Color.argb(60, 110, 202, 255)
+            // Narrow glass reflection at the top of every keycap.
+            p.color = Color.argb(48, 174, 222, 255)
             c.drawRoundRect(
-                RectF(r.left + dp(3f), r.top + dp(2f), r.right - dp(3f), r.top + dp(5f)),
-                dp(3f), dp(3f), p
+                RectF(r.left + dp(5f), r.top + dp(2f), r.right - dp(5f), r.top + dp(3.2f)),
+                dp(2f), dp(2f), p
             )
             outline(c, r)
             drawText(c, label, r.centerX(), r.centerY(), size,
@@ -449,8 +453,8 @@ class ManaImeService : InputMethodService() {
             val r123 = RectF(w * .010f, y, w * .130f, y + hh)
             val rDot = RectF(w * .140f, y, w * .216f, y + hh)
             val rEmoji = RectF(w * .229f, y, w * .303f, y + hh)
-            val rMana = RectF(w * .313f, y, w * .592f, y + hh)
-            val rTarget = RectF(w * .600f, y, w * .780f, y + hh)
+            // The center is one broad spacebar. Translation is kept in the top toolbar only.
+            val rMana = RectF(w * .313f, y, w * .780f, y + hh)
             val rMic = RectF(w * .790f, y, w * .868f, y + hh)
             val rEnter = RectF(w * .880f, y, w * .992f, y + hh)
 
@@ -458,39 +462,13 @@ class ManaImeService : InputMethodService() {
             key(c, rDot.left, rDot.top, rDot.width(), hh, ".", false, 23f)
             key(c, rEmoji.left, rEmoji.top, rEmoji.width(), hh, "☺", false, 22f)
 
-            p.shader = LinearGradient(rMana.left, rMana.top, rMana.right, rMana.bottom,
-                Color.argb(210, 4, 45, 99), Color.argb(190, 0, 7, 26), Shader.TileMode.CLAMP)
-            c.drawRoundRect(rMana, dp(8f), dp(8f), p)
+            p.shader = LinearGradient(rMana.left, rMana.top, rMana.left, rMana.bottom,
+                Color.argb(112, 5, 43, 76), Color.argb(78, 0, 8, 25), Shader.TileMode.CLAMP)
+            c.drawRoundRect(rMana, dp(10f), dp(10f), p)
             p.shader = null
             outline(c, rMana)
-            drawText(c, "∞⚡", rMana.left + rMana.width() * .22f, rMana.centerY(), 23f, neon)
-            drawText(c, "MANA Voice", rMana.left + rMana.width() * .66f, rMana.centerY() - dp(4f), 13.5f, ink)
-            drawText(c, "Dream. Create. Live.", rMana.left + rMana.width() * .66f, rMana.centerY() + dp(9f), 7.2f, silver)
-
-            p.shader = LinearGradient(rTarget.left, rTarget.top, rTarget.right, rTarget.bottom,
-                Color.argb(190, 5, 34, 76), Color.argb(172, 0, 8, 27), Shader.TileMode.CLAMP)
-            c.drawRoundRect(rTarget, dp(8f), dp(8f), p)
-            p.shader = null
-            outline(c, rTarget)
-            val tabW = rTarget.width() / 3f
-            val tabs = listOf(
-                Triple(TranslateLanguage.RUSSIAN, "RU", 0),
-                Triple(TranslateLanguage.ENGLISH, "EN", 1),
-                Triple(TranslateLanguage.JAPANESE, "日本", 2)
-            )
-            tabs.forEachIndexed { i, item ->
-                val cx = rTarget.left + tabW * (i + .5f)
-                drawText(c, item.second, cx, rTarget.centerY(), if (i == 2) 12f else 14f,
-                    if (translatorTarget == item.first) Color.WHITE else Color.rgb(165, 205, 245))
-                if (translatorTarget == item.first) {
-                    p.color = Color.rgb(0, 190, 255)
-                    c.drawRoundRect(
-                        RectF(rTarget.left + i * tabW + dp(8f), rTarget.bottom - dp(3f),
-                            rTarget.left + (i + 1) * tabW - dp(8f), rTarget.bottom - dp(1f)),
-                        dp(2f), dp(2f), p
-                    )
-                }
-            }
+            drawText(c, if (english) "ENGLISH" else "РУССКИЙ", rMana.centerX(), rMana.centerY(), 9f,
+                Color.argb(118, 221, 240, 255))
 
             key(c, rMic.left, rMic.top, rMic.width(), hh, "", false, 19f)
             drawMicrophoneIcon(c, rMic.centerX(), rMic.centerY())
@@ -819,6 +797,17 @@ class ManaImeService : InputMethodService() {
             val w = width.toFloat()
             val input = currentInputConnection ?: return true
 
+            // Swipe across the spacebar to change language; no duplicate globe key.
+            val startY = downY / currentScale()
+            if (startY in dp(219f)..dp(258f) &&
+                downX in (w * .313f)..(w * .780f) &&
+                kotlin.math.abs(x - downX) > dp(34f)) {
+                english = !english
+                shifted = false
+                invalidate()
+                return true
+            }
+
             if (y <= dp(42f)) {
                 when {
                     x in (w * .382f)..(w * .502f) -> pasteClipboard(input)
@@ -965,17 +954,7 @@ class ManaImeService : InputMethodService() {
                 }
                 x in (w * .140f)..(w * .216f) -> input.commitText(".", 1)
                 x in (w * .229f)..(w * .303f) -> { panelMode = if (panelMode == 1) 0 else 1; invalidate() }
-                x in (w * .313f)..(w * .592f) -> input.commitText(" ", 1)
-                x in (w * .600f)..(w * .780f) -> {
-                    val third = w * .660f
-                    val twoThirds = w * .720f
-                    translatorTarget = when {
-                        x < third -> TranslateLanguage.RUSSIAN
-                        x < twoThirds -> TranslateLanguage.ENGLISH
-                        else -> TranslateLanguage.JAPANESE
-                    }
-                    invalidate()
-                }
+                x in (w * .313f)..(w * .780f) -> input.commitText(" ", 1)
                 x in (w * .790f)..(w * .868f) -> startVoiceRecognition(english)
                 x in (w * .880f)..(w * .992f) -> {
                     val opts = currentInputEditorInfo?.imeOptions ?: 0
