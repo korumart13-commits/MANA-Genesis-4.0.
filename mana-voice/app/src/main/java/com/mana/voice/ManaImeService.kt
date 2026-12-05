@@ -98,9 +98,9 @@ class ManaImeService : InputMethodService() {
     private fun desiredKeyboardHeightPx(): Int {
         val dm = resources.displayMetrics
         val screenDp = dm.heightPixels / dm.density
-        // Reserve 50dp (about 8mm) below the artwork so the bottom edge is not clipped.
+        // Keep only a 2dp safety edge below the keyboard; avoid a large blank strip.
         val artworkDp = (screenDp * 0.5f - 54f).coerceIn(270f, 360f)
-        return ((artworkDp + 50f) * dm.density).toInt()
+        return ((artworkDp + 2f) * dm.density).toInt()
     }
 
     override fun onCreateInputView(): View =
@@ -219,7 +219,7 @@ class ManaImeService : InputMethodService() {
             c.drawText(value, x, y - (p.ascent() + p.descent()) / 2f, p)
         }
 
-        private fun currentScale(): Float = (height - dp(50f)).coerceAtLeast(dp(220f)) / dp(280f)
+        private fun currentScale(): Float = (height - dp(2f)).coerceAtLeast(dp(220f)) / dp(280f)
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             setMeasuredDimension(
@@ -275,7 +275,7 @@ class ManaImeService : InputMethodService() {
             // Keep the supplied character artwork clearly visible beneath the glass keys.
             p.shader = LinearGradient(
                 0f, area.top.toFloat(), 0f, area.bottom.toFloat(),
-                Color.argb(24, 1, 8, 28), Color.argb(48, 0, 5, 22),
+                Color.argb(42, 1, 8, 28), Color.argb(72, 0, 5, 22),
                 Shader.TileMode.CLAMP
             )
             c.drawRect(area, p)
@@ -406,28 +406,39 @@ class ManaImeService : InputMethodService() {
             c.drawRoundRect(r, dp(10f), dp(10f), p)
             p.shader = null
             // Narrow glass reflection at the top of every keycap.
+            // Raised lower shadow and a brighter bevel make the glass caps feel tactile.
+            p.color = Color.argb(185, 0, 2, 12)
+            c.drawRoundRect(RectF(r.left + dp(1f), r.top + dp(2.6f),
+                r.right + dp(1f), r.bottom + dp(3f)), dp(10f), dp(10f), p)
             p.color = Color.argb(48, 174, 222, 255)
             c.drawRoundRect(
-                RectF(r.left + dp(5f), r.top + dp(2f), r.right - dp(5f), r.top + dp(3.2f)),
+                RectF(r.left + dp(4f), r.top + dp(2f), r.right - dp(4f), r.top + dp(4f)),
                 dp(2f), dp(2f), p
             )
             outline(c, r)
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = dp(.8f)
+            p.color = Color.argb(92, 0, 205, 255)
+            c.drawLine(r.left + dp(7f), r.bottom - dp(3f), r.right - dp(7f), r.bottom - dp(3f), p)
+            p.style = Paint.Style.FILL
             drawText(c, label, r.centerX(), r.centerY(), size,
                 if (active) Color.rgb(105, 220, 255) else ink)
         }
 
         // The numeric row is drawn separately; these are the three rows below it.
-        private fun symbolRows(): List<String> = if (symbolPage == 0)
-            listOf("@#$%&-+()=", "*/:;!?'\"", "[]{}<>^~`")
-        else listOf("€£¥¢§©®™", "_\\|•·…—", "±×÷≈≠≤≥°")
+        private fun symbolRows(): List<String> = when (symbolPage) {
+            0 -> listOf("@#$%&-+()=", "*/:;!?'\"", "[]{}<>^~`")
+            1 -> listOf("€£¥¢§©®™₽", "_\\|•·…—", "±×÷≈≠≤≥°")
+            else -> listOf("°′″¿¡§¶※¤", "→←↑↓↔✓✕★☆", "©®™℃℉‰√∑∞")
+        }
 
         private fun drawKeys(c: Canvas, w: Float, h: Float) {
             val rows = if (symbols) symbolRows() else if (english) rowsEn else rowsRu
             val labels = "1234567890".map { it.toString() }
-            val gap = dp(4f)
-            val side = dp(5f)
+            val gap = dp(2.8f)
+            val side = dp(3f)
             val kw = (w - side * 2 - gap * (labels.size - 1)) / labels.size
-            labels.forEachIndexed { i, label -> key(c, side + i * (kw + gap), dp(52f), kw, dp(29f), label) }
+            labels.forEachIndexed { i, label -> key(c, side + i * (kw + gap), dp(52f), kw, dp(30f), label, false, 18f) }
             drawLetterRow(c, w, dp(90f), dp(35f), rows[0], 0)
             drawLetterRow(c, w, dp(133f), dp(35f), rows[1], 1)
             drawThirdRow(c, w, dp(175f), dp(36f), rows[2])
@@ -436,8 +447,8 @@ class ManaImeService : InputMethodService() {
 
         private fun drawLetterRow(c: Canvas, w: Float, y: Float, hh: Float,
                                   chars: String, row: Int) {
-            val gap = dp(4f)
-            val side = dp(if (row == 1) 7f else 5f)
+            val gap = dp(2.8f)
+            val side = dp(if (row == 1) 5f else 3f)
             val kw = (w - side * 2 - gap * (chars.length - 1)) / chars.length
             chars.forEachIndexed { i, ch ->
                 key(c, side + i * (kw + gap), y, kw, hh,
@@ -446,8 +457,8 @@ class ManaImeService : InputMethodService() {
         }
 
         private fun drawThirdRow(c: Canvas, w: Float, y: Float, hh: Float, chars: String) {
-            val gap = dp(4f)
-            val side = dp(5f)
+            val gap = dp(2.8f)
+            val side = dp(3f)
             val controlWeight = 1.35f
             val unit = (w - side * 2 - gap * (chars.length + 1)) /
                 (chars.length + controlWeight * 2f)
@@ -473,7 +484,9 @@ class ManaImeService : InputMethodService() {
             val rMic = RectF(w * .790f, y, w * .868f, y + hh)
             val rEnter = RectF(w * .880f, y, w * .992f, y + hh)
 
-            key(c, r123.left, r123.top, r123.width(), hh, if (!symbols) "?123" else if (symbolPage == 0) "=\\<" else "ABC", true, 16f)
+            key(c, r123.left, r123.top, r123.width(), hh,
+                if (!symbols) "?123" else when (symbolPage) { 0 -> "=\\<"; 1 -> "#+="; else -> "ABC" },
+                true, 16f)
             key(c, rDot.left, rDot.top, rDot.width(), hh, ".", false, 23f)
             key(c, rEmoji.left, rEmoji.top, rEmoji.width(), hh, "☺", false, 22f)
 
@@ -939,8 +952,8 @@ class ManaImeService : InputMethodService() {
             if (y in dp(52f)..dp(81f)) {
                 val chars = "1234567890".map { it.toString() }
                 // Match the exact inset and gap geometry used by drawKeys().
-                val side = dp(5f)
-                val gap = dp(4f)
+                val side = dp(3f)
+                val gap = dp(2.8f)
                 val keyWidth = (w - side * 2 - gap * (chars.size - 1)) / chars.size
                 val index = floor((x - side) / (keyWidth + gap))
                     .toInt().coerceIn(0, chars.lastIndex)
@@ -952,8 +965,8 @@ class ManaImeService : InputMethodService() {
                 y in dp(90f)..dp(125f) -> commitFromRow(input, x, rows[0], 0)
                 y in dp(133f)..dp(168f) -> commitFromRow(input, x, rows[1], 1)
                 y in dp(175f)..dp(211f) -> {
-                    val side = dp(5f)
-                    val gap = dp(4f)
+                    val side = dp(3f)
+                    val gap = dp(2.8f)
                     val controlWeight = 1.35f
                     val unit = (w - side * 2 - gap * (rows[2].length + 1)) /
                         (rows[2].length + controlWeight * 2f)
@@ -975,8 +988,8 @@ class ManaImeService : InputMethodService() {
         }
 
         private fun commitFromRow(input: InputConnection, x: Float, chars: String, row: Int) {
-            val side = dp(if (row == 1) 7f else 5f)
-            val gap = dp(4f)
+            val side = dp(if (row == 1) 5f else 3f)
+            val gap = dp(2.8f)
             val kw = (width - side * 2 - gap * (chars.length - 1)) / chars.length
             val index = floor((x - side) / (kw + gap)).toInt().coerceIn(0, chars.lastIndex)
             commitChar(input, chars[index])
@@ -1005,7 +1018,7 @@ class ManaImeService : InputMethodService() {
             when {
                 x in (w * .010f)..(w * .130f) -> {
                     if (!symbols) { symbols = true; symbolPage = 0 }
-                    else if (symbolPage == 0) symbolPage = 1
+                    else if (symbolPage < 2) symbolPage++
                     else { symbols = false; symbolPage = 0 }
                     invalidate()
                 }
