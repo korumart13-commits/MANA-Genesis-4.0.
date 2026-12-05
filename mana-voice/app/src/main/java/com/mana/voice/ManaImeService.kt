@@ -252,7 +252,7 @@ class ManaImeService : InputMethodService() {
 
             val clipboard = RectF(w * .382f, dp(5f), w * .502f, dp(36f))
             toolbarButton(clipboard)
-            drawText(c, "▤", clipboard.left + clipboard.width() * .23f, clipboard.centerY(), 20f, ink)
+            drawClipboardIcon(c, clipboard.left + clipboard.width() * .23f, clipboard.centerY())
             drawText(c, "Буфер", clipboard.left + clipboard.width() * .69f, dp(16f), 9.5f, ink)
             drawText(c, "обмена", clipboard.left + clipboard.width() * .69f, dp(27f), 9.5f, ink)
 
@@ -268,7 +268,7 @@ class ManaImeService : InputMethodService() {
 
             val stickerButton = RectF(w * .733f, dp(6f), w * .780f, dp(35f))
             toolbarButton(stickerButton, panelMode == 2)
-            drawText(c, "♧", stickerButton.centerX(), stickerButton.centerY(), 21f, ink)
+            drawCatIcon(c, stickerButton.centerX(), stickerButton.centerY())
 
             val settingsButton = RectF(w * .785f, dp(6f), w * .838f, dp(35f))
             toolbarButton(settingsButton)
@@ -446,6 +446,61 @@ class ManaImeService : InputMethodService() {
             drawText(c, "MANA Genesis 4.0", w * .235f, dp(272f), 8.2f, Color.rgb(55, 169, 255))
             drawText(c, "Вместе с тобой  ♡", w * .775f, dp(272f), 8.2f, Color.rgb(55, 169, 255))
             drawText(c, "▮▮▮", w * .96f, dp(272f), 8f, Color.rgb(55, 169, 255))
+        }
+
+        private fun drawClipboardIcon(c: Canvas, cx: Float, cy: Float) {
+            val r = dp(7f)
+            p.shader = null
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = dp(1.5f)
+            p.strokeJoin = Paint.Join.ROUND
+            p.color = ink
+            val body = RectF(cx - r * .78f, cy - r * .82f, cx + r * .78f, cy + r)
+            c.drawRoundRect(body, dp(2f), dp(2f), p)
+            val clasp = RectF(cx - r * .38f, cy - r * 1.15f, cx + r * .38f, cy - r * .58f)
+            c.drawRoundRect(clasp, dp(2f), dp(2f), p)
+            c.drawLine(cx - r * .42f, cy - r * .24f, cx + r * .42f, cy - r * .24f, p)
+            c.drawLine(cx - r * .42f, cy + r * .20f, cx + r * .42f, cy + r * .20f, p)
+            c.drawLine(cx - r * .42f, cy + r * .62f, cx + r * .25f, cy + r * .62f, p)
+            p.style = Paint.Style.FILL
+        }
+
+        private fun drawCatIcon(c: Canvas, cx: Float, cy: Float) {
+            val r = dp(8f)
+            val face = Path().apply {
+                moveTo(cx - r, cy - r * .18f)
+                lineTo(cx - r, cy - r)
+                lineTo(cx - r * .24f, cy - r * .58f)
+                quadTo(cx, cy - r * .72f, cx + r * .24f, cy - r * .58f)
+                lineTo(cx + r, cy - r)
+                lineTo(cx + r, cy - r * .18f)
+                cubicTo(cx + r, cy + r * .58f, cx + r * .42f, cy + r, cx, cy + r)
+                cubicTo(cx - r * .42f, cy + r, cx - r, cy + r * .58f, cx - r, cy - r * .18f)
+                close()
+            }
+            p.shader = null
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = dp(1.5f)
+            p.strokeJoin = Paint.Join.ROUND
+            p.strokeCap = Paint.Cap.ROUND
+            p.color = ink
+            c.drawPath(face, p)
+            p.style = Paint.Style.FILL
+            c.drawCircle(cx - r * .34f, cy + r * .12f, dp(1f), p)
+            c.drawCircle(cx + r * .34f, cy + r * .12f, dp(1f), p)
+            val nose = Path().apply {
+                moveTo(cx - dp(1.1f), cy + r * .42f)
+                lineTo(cx + dp(1.1f), cy + r * .42f)
+                lineTo(cx, cy + r * .62f)
+                close()
+            }
+            c.drawPath(nose, p)
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = dp(.9f)
+            c.drawLine(cx, cy + r * .62f, cx, cy + r * .78f, p)
+            c.drawLine(cx - r * .18f, cy + r * .70f, cx - r * .46f, cy + r * .58f, p)
+            c.drawLine(cx + r * .18f, cy + r * .70f, cx + r * .46f, cy + r * .58f, p)
+            p.style = Paint.Style.FILL
         }
 
         private fun drawGlobeIcon(c: Canvas, cx: Float, cy: Float) {
