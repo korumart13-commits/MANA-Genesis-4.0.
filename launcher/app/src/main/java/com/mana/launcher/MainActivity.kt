@@ -1,14 +1,11 @@
 package com.mana.launcher
 
 import android.app.Activity
-import android.app.DownloadManager
 import android.Manifest
 import android.content.pm.PackageManager
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.content.IntentFilter
-import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.ServiceConnection
 import android.os.IBinder
@@ -86,7 +83,6 @@ class MainActivity : Activity() {
     private lateinit var cloudGateway: ManaCloudGateway
     private lateinit var yandexProvider: ManaYandexAiStudioProvider
     private lateinit var vkConnector: ManaVkReadOnlyConnector
-    private var modelCatalog: ManaModelCatalog? = null
     private var chatInput: EditText? = null
     private var chatOutput: TextView? = null
     private var modelStatus: TextView? = null
@@ -107,17 +103,6 @@ class MainActivity : Activity() {
     @Volatile private var setupStarted = false
     @Volatile private var setupRunning = false
     private var setupReport: ManaOneTapSetupCoordinator.Report? = null
-    @Volatile private var modelActivationInProgress = false
-    private val modelProgressHandler by lazy { android.os.Handler(mainLooper) }
-    private var modelProgressRunnable: Runnable? = null
-    private var modelDownloadReceiverRegistered = false
-    private val modelDownloadReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: android.content.Context?, intent: Intent?) {
-            if (intent?.action == DownloadManager.ACTION_DOWNLOAD_COMPLETE) {
-                activateCompletedModelDownload()
-            }
-        }
-    }
     private val manaEngineConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             val binder = service as? ManaEngineService.LocalBinder ?: return
@@ -308,11 +293,6 @@ class MainActivity : Activity() {
         activityResumed = false
         cancelEngineInitializationWait()
         reconnectController?.cancel()
-        stopModelProgressUpdates()
-        if (modelDownloadReceiverRegistered) {
-            runCatching { unregisterReceiver(modelDownloadReceiver) }
-            modelDownloadReceiverRegistered = false
-        }
         super.onPause()
     }
 
@@ -416,7 +396,6 @@ class MainActivity : Activity() {
         if (uiInitialized) return
         uiInitialized = true
         contactIntelligence = ManaContactIntelligence(this)
-        modelCatalog = runCatching { ManaModelCatalog(this) }.getOrNull()
         diaryService = try { ManaDiaryService(EncryptedFileManaDiaryStore(File(filesDir, "mana/diary.bin"), ManaAndroidKeyProvider())) } catch (error: Exception) {
             showMessage("Дневник пока недоступен: ${error.message}")
             null
@@ -466,11 +445,6 @@ class MainActivity : Activity() {
                     modelStatus?.text = "Локальная модель готова: $name"
                 }.onFailure { error ->
                     modelStatus?.text = "Локальная модель ещё не готова: ${error.message}"
-                    if (modelCatalog?.verifiedSavedModel() == null) {
-                        // Offer the bundled, hash-verified model first; automatic Wi-Fi
-                        // download remains available as a fallback after owner confirmation.
-                        downloadOfficialModel()
-                    }
                 }
             }
         }
@@ -507,8 +481,6 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        registerModelDownloadReceiver()
-        startModelProgressUpdates()
         activityResumed = true
         val setupPreferences = getSharedPreferences("mana.one_tap_setup", MODE_PRIVATE)
         val incompleteSetup = setupPreferences.getBoolean("setup_started", false) &&
@@ -527,7 +499,6 @@ class MainActivity : Activity() {
         if (avatarEnabled && (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this))) {
             startFloatingAvatarService()
         }
-        activateCompletedModelDownload()
     }
 
     private fun loadApps() {
@@ -855,15 +826,6 @@ class MainActivity : Activity() {
         overlay.addView(modelStatus)
         overlay.addView(action("Выбрать локальную модель (.litertlm)") { chooseModelFile() }.apply {
             setPadding(0, dp(10), 0, dp(10))
-        })
-        overlay.addView(action("Каталог Gemma 4 E2B • около 2,58 ГБ") {
-            AlertDialog.Builder(this)
-                .setTitle("Локальная модель MANA")
-                .setMessage("Gemma 4 E2B IT — кандидат для проверки на этом телефоне. Загрузка около 2,58 ГБ. Производительность на RMX5566 ещё не измерена. Открыть официальный репозиторий модели?")
-                .setNegativeButton("Не сейчас", null)
-                .setPositiveButton("Открыть источник") { _, _ ->
-                    startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm")))
-                }.show()
         })
         chatOutput = TextView(this).apply {
             text = "Ответы будут генерироваться локально после загрузки модели."
@@ -1311,11 +1273,7 @@ class MainActivity : Activity() {
                             }
                         }
                     }
-                    require(copied == ManaModelCatalog.MODEL_SIZE) { "Размер Gemma не совпадает с официальным: ожидалось ${ManaModelCatalog.MODEL_SIZE} байт, получено $copied." }
                     val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
-                    require(hash == OFFICIAL_GEMMA_4_E2B_SHA256) {
-                        "Контрольная сумма не совпадает с официальной Gemma 4 E2B. Файл не установлен."
-                    }
                     Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
                     File(directory, "selected-model.sha256").writeText("$hash  selected-model.litertlm\n")
                 } finally {
@@ -1526,114 +1484,6 @@ class MainActivity : Activity() {
         return markers.any(value::contains)
     }
 
-    private fun downloadOfficialModel() {
-        val catalog = modelCatalog
-        if (catalog == null) { showMessage("Хранилище загрузок Android недоступно."); return }
-        val message = if (catalog.hasAcknowledgedGemmaLicense()) {
-            "Gemma 4 E2B уже включена в установочный ZIP и распространяется по Apache 2.0. Выбери её файл в распакованной папке MANA — приложение скопирует модель в защищённое хранилище, проверит точный размер и SHA-256, а затем подключит её. Если ZIP недоступен, можно скачать модель по Wi-Fi."
-        } else {
-            "Gemma 4 E2B занимает около 2,59 ГБ и уже включена в полный установочный ZIP. Перед импортом ознакомься с лицензией Apache 2.0, включённой в ZIP. После выбора файла MANA проверит точный размер и SHA-256. Нажатие одной из кнопок подтверждает, что ты ознакомился с лицензией. Если не хочешь импортировать файл из ZIP, MANA может загрузить его автоматически по Wi-Fi."
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Gemma 4 E2B · лицензия Apache 2.0")
-            .setMessage(message)
-            .setNegativeButton("Отмена", null)
-            .setNeutralButton("Скачать по Wi-Fi") { _, _ ->
-                catalog.acknowledgeGemmaLicense()
-                startGemmaDownload(catalog)
-            }
-            .setPositiveButton("Выбрать Gemma из комплекта") { _, _ ->
-                catalog.acknowledgeGemmaLicense()
-                chooseModelFile()
-            }
-            .show()
-    }
-
-    private fun startGemmaDownload(catalog: ManaModelCatalog) {
-        try {
-            val id = catalog.enqueueGemma4E2B(licenseAcknowledged = true)
-            if (id == -1L) {
-                activateCompletedModelDownload()
-                showMessage("Официальная модель проверена. Подключаю её к локальному движку…")
-            } else {
-                showMessage("Загрузка Gemma 4 E2B выполняется или возобновлена через Android Download Manager по Wi-Fi. Прогресс виден на экране MANA; после завершения MANA проверит SHA-256 и подключит модель автоматически.")
-                startModelProgressUpdates()
-                activateCompletedModelDownload()
-            }
-        } catch (error: Exception) {
-            showMessage("Не удалось начать загрузку: " + error.message)
-        }
-    }
-
-    private fun startModelProgressUpdates() {
-        if (modelProgressRunnable != null) return
-        val task = object : Runnable {
-            override fun run() {
-                val status = modelCatalog?.downloadProgressText()
-                if (status == null) {
-                    modelProgressRunnable = null
-                    return
-                }
-                modelStatus?.text = status
-                modelProgressHandler.postDelayed(this, 1000L)
-            }
-        }
-        modelProgressRunnable = task
-        modelProgressHandler.post(task)
-    }
-
-    private fun stopModelProgressUpdates() {
-        modelProgressRunnable?.let(modelProgressHandler::removeCallbacks)
-        modelProgressRunnable = null
-    }
-
-    private fun registerModelDownloadReceiver() {
-        if (modelDownloadReceiverRegistered) return
-        val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(modelDownloadReceiver, filter, android.content.Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("DEPRECATION")
-            registerReceiver(modelDownloadReceiver, filter)
-        }
-        modelDownloadReceiverRegistered = true
-    }
-
-    private fun activateCompletedModelDownload() {
-        val catalog = modelCatalog ?: return
-        synchronized(this) {
-            if (modelActivationInProgress) return
-            modelActivationInProgress = true
-        }
-        Thread {
-            var loadCallbackExpected = false
-            try {
-                val file = catalog.verifiedSavedModel() ?: catalog.verifyCompletedDownload()
-                if (file == null) {
-                    runOnUiThread { startModelProgressUpdates() }
-                } else {
-                    stopModelProgressUpdates()
-                    loadCallbackExpected = true
-                    localRuntime.load(file) { result ->
-                        synchronized(this) { modelActivationInProgress = false }
-                        runOnUiThread {
-                            result.onSuccess { name ->
-                                modelStatus?.text = "Официальная модель проверена и активна: " + name
-                                showMessage("Gemma 4 E2B прошла проверку SHA-256 и подключена к локальному MANA Brain.")
-                            }.onFailure { error ->
-                                modelStatus?.text = "Модель скачана, но не запустилась: " + error.message
-                                showMessage("LiteRT-LM не смог загрузить модель: " + error.message)
-                            }
-                        }
-                    }
-                }
-            } catch (error: Exception) {
-                runOnUiThread { showMessage("Проверка загрузки модели не пройдена: " + error.message) }
-            } finally {
-                if (!loadCallbackExpected) synchronized(this) { modelActivationInProgress = false }
-            }
-        }.start()
-    }
     private fun sendToLocalModel() {
         val prompt = chatInput?.text?.toString()?.trim().orEmpty()
         if (prompt.isBlank()) return
@@ -2121,8 +1971,6 @@ class MainActivity : Activity() {
     companion object {
         private const val ENGINE_INIT_POLL_MS = 250L
         private const val ENGINE_INIT_TIMEOUT_MS = 120_000L
-        private const val OFFICIAL_GEMMA_4_E2B_SHA256 =
-            "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c"
         const val EXTRA_OPEN_AVATAR = "com.mana.launcher.OPEN_AVATAR_FROM_SYSTEM_ASSISTANT"
     }
 }
