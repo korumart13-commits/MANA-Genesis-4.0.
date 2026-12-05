@@ -115,6 +115,7 @@ class ManaEngineRuntime(
 
     suspend fun think(request: ManaEngineRequest): ManaEngineResponse {
         check(engineState == ManaEngineState.READY) { "MANA Engine is not ready" }
+        runCatching { personality?.updateAffect("focused", 2, "Working through a new request", request.requestedAt) }
         val selectedMemory = selectMemory(request)
         val availableSkills = skillEvolution?.find(request.text, 4).orEmpty()
         val availableTools = shogun.registeredTools()
@@ -145,6 +146,7 @@ class ManaEngineRuntime(
                 "План действий MANA не прошёл проверку формата. Никаких действий не выполнялось.\n\n" +
                     initial.text.substringBefore(ManaTaskPlanParser.START).trim()
             } else initial.text
+            recordReasoningOutcome(initial, meshReport)
             return ManaEngineResponse(
                 text = safeText,
                 provider = initial.provider,
@@ -176,6 +178,7 @@ class ManaEngineRuntime(
             )
         }
 
+        recordActionOutcome(report, plan)
         val learnedSkill = if (report.completed) rememberSuccessfulPlan(plan, report) else null
         val finalPrompt = buildTaskResultPrompt(request.text, plan, report, learnedSkill)
         val toolOutputIsPublic = plan.steps.all { it.sensitivity == DataSensitivity.PUBLIC }
@@ -267,6 +270,48 @@ class ManaEngineRuntime(
             lastFailure = lastFailure,
             verifiedSkillCount = skillEvolution?.all()?.count { it.enabled } ?: 0
         )
+    }
+
+    private fun recordReasoningOutcome(
+        result: ManaReasoningResult,
+        mesh: ManaNeuralMeshReport?
+    ) {
+        val service = personality ?: return
+        runCatching {
+            service.updateAffect(
+                label = if (mesh != null) "curious" else "focused",
+                intensity = if (mesh != null) 3 else 2,
+                reason = "Completed a reasoning turn using ${result.provider}"
+            )
+            service.addReflection(
+                "Reasoning completed via ${result.provider}; Neural Mesh clones used: ${mesh?.successfulClones ?: 0}."
+            )
+        }.onFailure { failure ->
+            lastFailure = "Personality update failed: ${failure.message ?: failure::class.java.simpleName}"
+        }
+    }
+
+    private fun recordActionOutcome(report: ShogunTaskReport, plan: ManaTaskPlan) {
+        val service = personality ?: return
+        runCatching {
+            val label = if (report.completed) "satisfied" else "concerned"
+            service.updateAffect(
+                label = label,
+                intensity = if (report.completed) 3 else 4,
+                reason = if (report.completed) "A planned action completed successfully" else "A planned action failed and needs review"
+            )
+            service.addReflection(
+                "Action outcome: ${if (report.completed) "success" else "failure"}; tools involved: ${plan.steps.map { it.toolId }.distinct().joinToString(", ").take(180)}."
+            )
+            if (!report.completed) {
+                val goalTitle = "Improve reliability of the ${plan.steps.firstOrNull()?.toolId ?: "action"} workflow"
+                if (service.snapshot().goals.none { it.completedAt == null && it.description == goalTitle }) {
+                    service.addGoal(goalTitle, selfProposed = true)
+                }
+            }
+        }.onFailure { failure ->
+            lastFailure = "Personality update failed: ${failure.message ?: failure::class.java.simpleName}"
+        }
     }
 
     private fun shouldUseNeuralMesh(text: String): Boolean {
