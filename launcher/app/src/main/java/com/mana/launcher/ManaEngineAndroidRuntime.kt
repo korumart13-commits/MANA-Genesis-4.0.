@@ -63,6 +63,7 @@ class ManaEngineAndroidRuntime(
     private val security = ManaSecurityService()
     private val hydra = ManaHydraRegistry(security)
     private val shogun = ManaShogun(hydra)
+    private val androidCapabilities = ManaAndroidCapabilityBridge(appContext, security, hydra).also { it.register() }
     private val skillEvolution = run {
         val skillFile = File(appContext.filesDir, "mana/skills.bin")
         try {
@@ -129,8 +130,15 @@ class ManaEngineAndroidRuntime(
             }
         })
         system.register(object : ManaSystemModule {
-            override val id = "engine.skills"
+            override val id = "engine.android-capabilities"
             override val dependencies = setOf("engine.shogun")
+            override fun start(context: ManaSystemContext) {
+                context.services["android-capabilities"] = androidCapabilities
+            }
+        })
+        system.register(object : ManaSystemModule {
+            override val id = "engine.skills"
+            override val dependencies = setOf("engine.android-capabilities")
             override fun start(context: ManaSystemContext) {
                 context.services["verified-skills"] = skillEvolution
             }
