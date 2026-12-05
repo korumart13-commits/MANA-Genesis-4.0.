@@ -38,6 +38,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
+import android.text.InputType
 import kotlin.math.floor
 
 /**
@@ -48,7 +49,39 @@ class ManaImeService : InputMethodService() {
     private var keyboard: ManaKeyboardView? = null
     private var speechRecognizer: SpeechRecognizer? = null
 
+    private fun isSensitiveEditor(): Boolean {
+        val info = currentInputEditorInfo ?: return false
+        val inputType = info.inputType
+        val variation = inputType and InputType.TYPE_MASK_VARIATION
+        val inputClass = inputType and InputType.TYPE_MASK_CLASS
+        val password = inputClass == InputType.TYPE_CLASS_TEXT && variation in setOf(
+            InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+        )
+        val noLearning = info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
+        return password || noLearning
+    }
+
+    private fun allowsAutoReplace(): Boolean {
+        val info = currentInputEditorInfo ?: return false
+        if (isSensitiveEditor()) return false
+        val inputType = info.inputType
+        if ((inputType and InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT) return false
+        val variation = inputType and InputType.TYPE_MASK_VARIATION
+        return variation !in setOf(
+            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+            InputType.TYPE_TEXT_VARIATION_URI,
+            InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT
+        )
+    }
+
     fun startVoiceRecognition(languageTag: String) {
+        if (isSensitiveEditor()) {
+            Toast.makeText(this, "Голосовой ввод отключён для защищённого поля", Toast.LENGTH_SHORT).show()
+            return
+        }
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             Toast.makeText(this, "Разреши доступ к микрофону в приложении Mana Voice", Toast.LENGTH_LONG).show()
             return
@@ -272,7 +305,7 @@ class ManaImeService : InputMethodService() {
         }
 
         private fun commitSpace(input: InputConnection) {
-            if (autoReplaceEnabled && !japanese) {
+            if (autoReplaceEnabled && !japanese && allowsAutoReplace()) {
                 val before = input.getTextBeforeCursor(80, 0)?.toString().orEmpty()
                 val word = Regex("[\\p{L}']+$").find(before)?.value
                 if (!word.isNullOrBlank()) {
