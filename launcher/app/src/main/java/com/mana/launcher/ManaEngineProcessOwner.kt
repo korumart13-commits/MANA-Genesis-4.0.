@@ -115,16 +115,14 @@ object ManaEngineProcessOwner {
             }
 
             try {
-                val catalog = ManaModelCatalog(app)
-                val model = catalog.verifiedSavedModel()
-                    ?: java.io.File(app.filesDir, "mana-models/selected-model.litertlm")
-                        .takeIf { it.isFile && it.canRead() }
+                val model = java.io.File(app.filesDir, "mana-models/selected-model.litertlm")
+                    .takeIf { it.isFile && it.canRead() && it.length() > 0L }
 
                 if (model == null) {
                     complete(
                         Result.failure(
                             IllegalStateException(
-                                "Локальная модель ещё не установлена. Для первого запуска необходимо подтвердить условия Gemma и загрузить модель."
+                                "Локальная модель ещё не установлена. Для локальной работы выбери совместимый файл модели в настройках MANA."
                             )
                         )
                     )
