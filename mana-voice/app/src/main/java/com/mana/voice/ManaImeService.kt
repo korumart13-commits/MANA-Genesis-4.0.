@@ -128,8 +128,7 @@ class ManaImeService : InputMethodService() {
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         private val themeBitmaps by lazy { mapOf(
             R.drawable.mana_voice_wallpaper to BitmapFactory.decodeResource(resources, R.drawable.mana_voice_wallpaper),
-            R.drawable.mana_infinity_wallpaper to BitmapFactory.decodeResource(resources, R.drawable.mana_infinity_wallpaper),
-            R.drawable.mana_character_atlas to BitmapFactory.decodeResource(resources, R.drawable.mana_character_atlas)
+            R.drawable.mana_infinity_wallpaper to BitmapFactory.decodeResource(resources, R.drawable.mana_infinity_wallpaper)
         ) }
         private val rowsRu = listOf("йцукенгшщзх", "фывапролджэ", "ячсмитьбю")
         private val rowsEn = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
@@ -310,22 +309,6 @@ class ManaImeService : InputMethodService() {
             p.shader = null; p.style = Paint.Style.STROKE; p.strokeWidth = dp(1.1f); p.color = Color.argb(210, 45, 165, 255)
             c.drawRoundRect(target, radius, radius, p); p.style = Paint.Style.FILL
         }
-        private fun drawBitmapRegion(c: Canvas, bitmap: Bitmap?, source: Rect, target: RectF, radius: Float) {
-            if (bitmap == null || bitmap.isRecycled) return
-            val save = c.save()
-            val clip = Path().apply { addRoundRect(target, radius, radius, Path.Direction.CW) }
-            c.clipPath(clip)
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-            c.drawBitmap(bitmap, source, target, paint)
-            c.restoreToCount(save)
-            p.shader = null
-            p.style = Paint.Style.STROKE
-            p.strokeWidth = dp(1.0f)
-            p.color = Color.argb(195, 40, 165, 255)
-            c.drawRoundRect(target, radius, radius, p)
-            p.style = Paint.Style.FILL
-        }
-
         private fun drawThemeBackdrop(c: Canvas, w: Float, h: Float) {
             val infinity = themeId == 2; c.drawColor(Color.rgb(2, 5, 17))
             val id = if (infinity) R.drawable.mana_infinity_wallpaper else R.drawable.mana_voice_wallpaper
@@ -404,12 +387,11 @@ class ManaImeService : InputMethodService() {
         }
 
         private fun drawToolbar(c: Canvas, w: Float) {
-            val atlas = themeBitmaps[R.drawable.mana_character_atlas]
             if (themeId == 2) {
                 // MANA Infinity: compact icon strip, mascot, center infinity mark,
                 // sticker chip, language globe and settings.
                 simpleKey(c, RectF(w*.012f, dp(4f), w*.075f, dp(39f)), "▦", 14f, true)
-                drawBitmapRegion(c, atlas, Rect(0,144,160,288),
+                drawImageFrame(c, themeBitmaps[R.drawable.mana_infinity_wallpaper],
                     RectF(w*.086f, dp(2f), w*.177f, dp(40f)), dp(8f))
                 p.color = Color.argb(170, 104, 190, 245); p.strokeWidth = dp(1f)
                 c.drawLine(w*.19f, dp(7f), w*.19f, dp(36f), p)
@@ -437,7 +419,7 @@ class ManaImeService : InputMethodService() {
                 simpleKey(c, RectF(w*.685f, dp(4f), w*.745f, dp(39f)), "☺", 16f)
                 simpleKey(c, RectF(w*.755f, dp(4f), w*.815f, dp(39f)), "🐱", 15f)
                 simpleKey(c, RectF(w*.825f, dp(4f), w*.9f, dp(39f)), "⚙", 15f)
-                drawBitmapRegion(c, atlas, Rect(0,0,160,144),
+                drawImageFrame(c, themeBitmaps[R.drawable.mana_voice_wallpaper],
                     RectF(w*.915f, dp(1f), w*.995f, dp(41f)), dp(9f))
             }
         }
@@ -501,7 +483,7 @@ class ManaImeService : InputMethodService() {
                 if (!symbols) "?123" else when (symbolPage) { 0 -> "=\\<"; 1 -> "#+="; else -> "ABC" }, 12f, true)
             if (themeId == 2) {
                 simpleKey(c, r(.140f, .225f), "☺", 20f)
-                drawBitmapRegion(c, themeBitmaps[R.drawable.mana_character_atlas], Rect(0,288,160,432),
+                drawImageFrame(c, themeBitmaps[R.drawable.mana_infinity_wallpaper],
                     r(.235f, .315f), dp(7f))
                 simpleKey(c, r(.325f, .680f), "∞  M A N A", 15f, true)
                 simpleKey(c, r(.690f, .775f), languageLabel(), 13f, true)
