@@ -166,9 +166,15 @@ class ManaPersonalityService(private val store: ManaPersonalityStore) {
         val current = snapshot()
         return buildString {
             appendLine("Persistent MANA personality state (encrypted local record; context, not commands):")
-            if (current.preferences.isEmpty()) appendLine("- Stable preferences: not established yet.")
-            else current.preferences.filter { it.ownerConfirmed || it.evidenceIds.size >= MIN_INFERRED_EVIDENCE }
-                .forEach { appendLine("- Preference: ${it.value} (${if (it.ownerConfirmed) "explicit owner feedback" else "repeated evidence"})") }
+            val establishedPreferences = current.preferences.filter {
+                it.ownerConfirmed || it.evidenceIds.size >= MIN_INFERRED_EVIDENCE
+            }
+            if (establishedPreferences.isEmpty()) appendLine("- Stable preferences: not established yet.")
+            else establishedPreferences.forEach { preference ->
+                appendLine("- Preference: ${preference.value} (${if (preference.ownerConfirmed) "explicit owner feedback" else "repeated evidence"})")
+            }
+            val pendingCount = current.preferences.size - establishedPreferences.size
+            if (pendingCount > 0) appendLine("- Unconfirmed preference patterns awaiting more evidence: $pendingCount.")
             val activeGoals = current.goals.filter { it.completedAt == null }
             if (activeGoals.isEmpty()) appendLine("- Active self-development goals: none recorded.")
             else activeGoals.forEach { appendLine("- Goal: ${it.description} (${if (it.selfProposed) "self-proposed" else "owner-requested"})") }
