@@ -397,13 +397,14 @@ class ManaImeService : InputMethodService() {
 
         private fun drawKeys(c: Canvas, w: Float, h: Float) {
             val rows = if (symbols) symbolRows() else if (english) rowsEn else rowsRu
-            val labels = rows[0].map { it.toString() }
+            val labels = "1234567890".map { it.toString() }
             val gap = dp(4f)
             val side = dp(5f)
             val kw = (w - side * 2 - gap * (labels.size - 1)) / labels.size
             labels.forEachIndexed { i, label -> key(c, side + i * (kw + gap), dp(52f), kw, dp(29f), label) }
-            drawLetterRow(c, w, dp(90f), dp(35f), rows[1], 0)
-            drawThirdRow(c, w, dp(133f), dp(35f), rows[2])
+            drawLetterRow(c, w, dp(90f), dp(35f), rows[0], 0)
+            drawLetterRow(c, w, dp(133f), dp(35f), rows[1], 1)
+            drawThirdRow(c, w, dp(175f), dp(36f), rows[2])
             drawBottomBar(c, w, h)
         }
 
