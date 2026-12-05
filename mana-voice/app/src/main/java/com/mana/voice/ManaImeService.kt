@@ -302,7 +302,7 @@ class ManaImeService : InputMethodService() {
             p.style = Paint.Style.FILL
 
             // Brand block on the left, matching the supplied MANA Voice reference.
-            drawText(c, "∞⚡", w * .075f, dp(20f), 25f, neon)
+            drawManaMark(c, w * .075f, dp(20f), dp(10f))
             drawText(c, "MANA Voice", w * .245f, dp(15f), 16f, ink)
             drawText(c, "AI  •  Infinity  •  Your Assistant", w * .245f, dp(29f), 6.8f, silver)
 
@@ -477,13 +477,12 @@ class ManaImeService : InputMethodService() {
             key(c, rDot.left, rDot.top, rDot.width(), hh, ".", false, 23f)
             key(c, rEmoji.left, rEmoji.top, rEmoji.width(), hh, "☺", false, 22f)
 
+            // One uninterrupted blank spacebar: no logo, no EN/RU button, no extra label.
             p.shader = LinearGradient(rMana.left, rMana.top, rMana.left, rMana.bottom,
-                Color.argb(112, 5, 43, 76), Color.argb(78, 0, 8, 25), Shader.TileMode.CLAMP)
+                Color.argb(105, 5, 43, 76), Color.argb(68, 0, 8, 25), Shader.TileMode.CLAMP)
             c.drawRoundRect(rMana, dp(10f), dp(10f), p)
             p.shader = null
             outline(c, rMana)
-            drawText(c, if (english) "ENGLISH" else "РУССКИЙ", rMana.centerX(), rMana.centerY(), 9f,
-                Color.argb(118, 221, 240, 255))
 
             key(c, rMic.left, rMic.top, rMic.width(), hh, "", false, 19f)
             drawMicrophoneIcon(c, rMic.centerX(), rMic.centerY())
@@ -497,6 +496,49 @@ class ManaImeService : InputMethodService() {
             drawText(c, "MANA Genesis 4.0", w * .235f, dp(272f), 8.2f, Color.rgb(55, 169, 255))
             drawText(c, "Вместе с тобой  ♡", w * .775f, dp(272f), 8.2f, Color.rgb(55, 169, 255))
             drawText(c, "▮▮▮", w * .96f, dp(272f), 8f, Color.rgb(55, 169, 255))
+        }
+
+        private fun drawManaMark(c: Canvas, cx: Float, cy: Float, radius: Float) {
+            val loop = Path().apply {
+                moveTo(cx, cy)
+                cubicTo(cx - radius * .48f, cy - radius * .82f,
+                    cx - radius * 1.28f, cy - radius * .82f,
+                    cx - radius * 1.28f, cy)
+                cubicTo(cx - radius * 1.28f, cy + radius * .82f,
+                    cx - radius * .48f, cy + radius * .82f, cx, cy)
+                cubicTo(cx + radius * .48f, cy - radius * .82f,
+                    cx + radius * 1.28f, cy - radius * .82f,
+                    cx + radius * 1.28f, cy)
+                cubicTo(cx + radius * 1.28f, cy + radius * .82f,
+                    cx + radius * .48f, cy + radius * .82f, cx, cy)
+            }
+            p.shader = null
+            p.style = Paint.Style.STROKE
+            p.strokeCap = Paint.Cap.ROUND
+            p.strokeJoin = Paint.Join.ROUND
+            p.color = Color.argb(52, 0, 174, 255)
+            p.strokeWidth = dp(5.2f)
+            c.drawPath(loop, p)
+            p.color = Color.rgb(0, 177, 255)
+            p.strokeWidth = dp(2.1f)
+            c.drawPath(loop, p)
+
+            // The bolt cuts directly through the infinity crossing point.
+            val bolt = Path().apply {
+                moveTo(cx - radius * .22f, cy - radius * .98f)
+                lineTo(cx + radius * .10f, cy - radius * .18f)
+                lineTo(cx - radius * .04f, cy - radius * .12f)
+                lineTo(cx + radius * .24f, cy + radius * .98f)
+                lineTo(cx - radius * .12f, cy + radius * .16f)
+                lineTo(cx + radius * .025f, cy + radius * .10f)
+                close()
+            }
+            p.style = Paint.Style.FILL
+            p.color = Color.argb(95, 0, 181, 255)
+            c.drawPath(bolt, p)
+            p.color = Color.rgb(186, 239, 255)
+            c.drawPath(bolt, p)
+            p.style = Paint.Style.FILL
         }
 
         private fun drawClipboardIcon(c: Canvas, cx: Float, cy: Float) {
