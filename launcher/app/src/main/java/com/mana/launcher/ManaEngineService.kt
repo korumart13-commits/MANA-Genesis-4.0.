@@ -131,6 +131,18 @@ class ManaEngineService : Service() {
         }
     }
 
+    private fun hasPublishedLocalModel(): Boolean {
+        val directory = java.io.File(filesDir, "mana-models")
+        val activeName = java.io.File(directory, "selected-model.active")
+            .takeIf { it.isFile && it.canRead() }
+            ?.readText()
+            ?.trim()
+            ?.takeIf { it == "selected-model.gguf" || it == "selected-model.litertlm" }
+            ?: return false
+        return java.io.File(directory, activeName).isFile &&
+            java.io.File(directory, "selected-model.sha256").isFile
+    }
+
     private fun dispatchSavedModelLoad(callback: (Result<String>) -> Unit) {
         val failure = initializationFailure
         if (failure != null) {
@@ -139,11 +151,28 @@ class ManaEngineService : Service() {
             }
             return
         }
-        runCatching {
-            ManaEngineProcessOwner.ensureSavedModelLoaded(this, callback)
-        }.onFailure { error ->
-            runCatching { callback(Result.failure(error)) }
+
+        val retried = AtomicBoolean(false)
+        fun requestRestore() {
+            runCatching {
+                ManaEngineProcessOwner.ensureSavedModelLoaded(this) { result ->
+                    if (
+                        result.isFailure &&
+                        retried.compareAndSet(false, true) &&
+                        hasPublishedLocalModel()
+                    ) {
+                        // A first-boot "no saved model yet" scan may overlap the final
+                        // atomic publish. Retry once after the model marker is visible.
+                        requestRestore()
+                    } else {
+                        callback(result)
+                    }
+                }
+            }.onFailure { error ->
+                runCatching { callback(Result.failure(error)) }
+            }
         }
+        requestRestore()
     }
 
     private fun flushPendingModelLoadCallbacks() {
