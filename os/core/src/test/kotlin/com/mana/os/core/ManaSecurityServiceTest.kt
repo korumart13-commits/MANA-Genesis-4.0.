@@ -120,7 +120,9 @@ class ManaSecurityServiceTest {
             val afterExpiry = ManaSecurityService(EncryptedFileManaSecurityStore(file, keyProvider))
             val deniedAgain = afterExpiry.authorize(capability, now = now)
             assertEquals(SecurityEffect.DENY, deniedAgain.effect)
-            assertTrue(deniedAgain.reason.contains("default deny"))
+            assertTrue(deniedAgain.reason.contains("Explicitly denied"))
+            assertFalse(afterExpiry.ensureGrant(SecurityGrant(capability)))
+            assertEquals(SecurityEffect.DENY, afterExpiry.authorize(capability, now = now).effect)
         } finally {
             directory.deleteRecursively()
         }
