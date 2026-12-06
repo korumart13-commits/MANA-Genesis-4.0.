@@ -38,7 +38,7 @@ import java.io.File
 class ManaEngineAndroidRuntime(
     context: Context,
     private val brain: ManaBrainBridge,
-    memory: ManaMemoryService,
+    private val memoryService: ManaMemoryService,
     keyProvider: ManaAndroidKeyProvider
 ) : AutoCloseable {
     private val appContext = context.applicationContext
@@ -158,7 +158,7 @@ class ManaEngineAndroidRuntime(
     init {
         system.register(object : ManaSystemModule {
             override val id = "engine.memory"
-            override fun start(context: ManaSystemContext) { context.services["memory"] = memory }
+            override fun start(context: ManaSystemContext) { context.services["memory"] = memoryService }
         })
         system.register(object : ManaSystemModule {
             override val id = "engine.microworld"
@@ -192,10 +192,61 @@ class ManaEngineAndroidRuntime(
             }
         })
         runtime = ManaEngineRuntime(
-            system, reasoning, memory, microworld, shogun,
+            system, reasoning, memoryService, microworld, shogun,
             skillEvolution = skillEvolution,
             personality = personality
         )
+        ManaCoreCapabilityBridge(
+            memory = memoryService,
+            host = object : ManaCoreCapabilityHost {
+                override fun engineStatus() = org.json.JSONObject()
+                    .put("state", health().state.name)
+                    .put("systemPhase", health().systemPhase.name)
+                    .put("microworldRevision", health().microworldRevision)
+                    .put("activeMemoryItems", health().activeMemoryItems)
+                    .put("verifiedSkillCount", health().verifiedSkillCount)
+                    .put("lastFailure", health().lastFailure ?: org.json.JSONObject.NULL)
+
+                override fun findSkills(query: String, limit: Int): org.json.JSONArray {
+                    val result = org.json.JSONArray()
+                    availableSkills(query, limit).forEach { skill ->
+                        result.put(
+                            org.json.JSONObject()
+                                .put("id", skill.id)
+                                .put("title", skill.title)
+                                .put("description", skill.description)
+                                .put("version", skill.version)
+                                .put("successCount", skill.successCount)
+                                .put("failureCount", skill.failureCount)
+                        )
+                    }
+                    return result
+                }
+
+                override fun executeSkill(
+                    skillId: String,
+                    variables: Map<String, String>
+                ): org.json.JSONObject {
+                    val report = executeSkill(skillId, "owner", variables)
+                    val results = org.json.JSONArray()
+                    report.results.forEach { result ->
+                        results.put(
+                            org.json.JSONObject()
+                                .put("toolId", result.toolId)
+                                .put("output", result.output)
+                                .put("completedAt", result.completedAt.toString())
+                        )
+                    }
+                    return org.json.JSONObject()
+                        .put("taskId", report.taskId)
+                        .put("completed", report.completed)
+                        .put("results", results)
+                        .put("failure", report.failure ?: org.json.JSONObject.NULL)
+                }
+            },
+            security = security,
+            hydra = hydra
+        ).register()
     }
 
     fun start(): ManaEngineHealth {
