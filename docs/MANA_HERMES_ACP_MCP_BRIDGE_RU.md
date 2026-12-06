@@ -6,33 +6,42 @@
 
 Hermes Agent умеет запускаться как ACP-сервер командой `hermes acp` (или `hermes-acp`). Это JSON-RPC по stdio. Реализация находится в `acp_adapter/entry.py` и `acp_adapter/server.py`; сервер оборачивает Hermes AIAgent, ведёт сессии, принимает prompt/cancel, отправляет `session/update` события и поддерживает permission requests.
 
-Важное уточнение: ACP tool activity — это в основном события отображения уже исполняемых Hermes инструментов. Это **не** универсальный канал, через который MANA перехватывает каждое внутреннее действие Hermes. Поэтому нельзя считать предыдущий абстрактный `HermesToolProposal` непосредственным wire-format ACP.
+Важное уточнение: ACP tool activity — это в основном события отображения уже исполняемых Hermes инструментов. Это **не** универсальный канал, через который MANA перехватывает каждое внутреннее действие Hermes. Поэтому нельзя считать абстрактный `HermesToolProposal` непосредственным wire-format ACP.
 
 ## Правильная граница интеграции
 
 1. **MANA ↔ Hermes:** нативный ACP JSON-RPC клиент. Он управляет `initialize`, `session/new`, `session/prompt`, `session/cancel`, принимает `session/update` и переводит их в события MANA UI/Brain.
-2. **Hermes ↔ MANA capabilities:** отдельный MANA-owned MCP server. Hermes подключает его как MCP tool server; каждый вызов приходит на MANA dispatcher и проходит MANA capability gate до доступа к Android API, памяти, контактам, Diary или другим данным.
+2. **Hermes ↔ MANA capabilities:** MANA-owned MCP server. Hermes подключает его как MCP tool server через ACP `session/new`. Каждый вызов приходит на MANA dispatcher и проходит Hydra capability gate до доступа к Android API или функциям ядра.
 3. **Hermes built-in tools:** сохраняются все штатные возможности Hermes, включая `terminal`, `code_execution`, browser, web research, files, skills, subagents, automations и подключаемые MCP servers. Не вводить искусственный запрет или урезанный toolset. MANA подключает полный набор возможностей, который поддерживает зафиксированная версия Hermes и среда исполнения. Внешние действия, доступ к приватным данным и изменения устройства используют прозрачные штатные разрешения/подтверждения и аудит; эти механизмы не скрывают инструменты и не выключают их.
 4. **MANA Brain:** единственный владелец личности, канонической памяти и финального ответа. Hermes session history остаётся журналом выполнения/техническим transcript, а не второй конкурирующей личной памятью.
 
-## Протокол и ограничения
+## Что уже добавлено в MANA
 
-- ACP transport использует stdio JSON-RPC; stdout должен быть зарезервирован под протокол, логи — stderr.
-- ACP server принимает prompt и возвращает потоковые session updates; tool progress отображается как структурированная активность.
-- ACP permission requests обрабатываются MANA Host явно и последовательно: запрос показывает инструмент, действие и контекст; MANA возвращает корректное решение. Для повторяющихся доверенных действий пользователь может задать постоянное разрешение. Политика не удаляет инструмент из Hermes и не подменяет его фиктивным отказом. Все MANA-owned MCP инструменты регистрируются в общей capability registry, с одинаковыми правилами для UI, голосового управления и агента.
-- Адаптер MANA не задаёт скрытый лимит количества вызовов инструментов или фиксированный предел объявленных capabilities. Бюджет на запрос применяется только если владелец явно задаст его; потоковый текст передаётся частями без потери остатка.
-- Hermes ACP использует обычный Hermes provider/configuration; credentials должны находиться в защищённом runtime storage и не попадать в логи/события.
-- Для Android пока нет доказанного способа безопасно и надёжно встроить Hermes runtime внутрь MANA APK. Termux package на проверенном snapshot помечен upstream как currently broken, только canary; ограничения фоновой работы Android сохраняются.
+- ACP stdio JSON-RPC transport: correlation IDs, bounded frame size, timeout, cancellation, out-of-order responses и server request handling.
+- ACP client: `initialize`, `session/new`, `session/prompt`, `session/cancel`, разбор основных `session/update` событий и обработка permission requests.
+- `HermesAcpClient.newSession(..., mcpServers)` передаёт серверы в ACP `session/new`; `newManaSession(cwd)` получает действующую конфигурацию MCP от process-owned MANA Engine и прикрепляет её к новой Hermes-сессии.
+- MCP dispatcher: `initialize`, `ping`, `tools/list`, `tools/call`; динамически использует полный зарегистрированный Hydra tool catalog и исполняет вызовы через MANA Engine/Hydra.
+- MCP Streamable HTTP transport: слушает только `127.0.0.1`, использует случайный временный порт и bearer token, проверяет Host/Origin, ограничивает заголовки и размер тела, обрабатывает JSON-RPC requests и уведомления. Endpoint автоматически закрывается вместе с MANA Engine.
+- Первые engine capabilities в Hydra: `memory.search_public`, `memory.public_stats`, `skills.find`, `skills.execute`, `engine.status`, плюс существующие Android device tools.
+- `memory.search_public` выдаёт только элементы с явно заданной классификацией `PUBLIC`. Личная, чувствительная и секретная память, Diary и сырые шаблоны навыков в Hermes MCP по умолчанию не экспортируются. `skills.execute` запускает сохранённый проверенный навык через Shogun; каждая нижележащая команда отдельно проверяется Hydra.
 
-- Реализован in-process MCP dispatcher: `initialize`, `ping`, `tools/list`, `tools/call`; список строится из полного зарегистрированного Hydra tool catalog без фильтрации, а вызовы проходят через канонический MANA Engine/Hydra и его аудит. Это пока не отдельный stdio-процесс и не подключено к живому Hermes runtime.
+## Что ещё не подключено и не проверено
+
+- Нет готового Hermes runtime/process launcher в Android APK. ACP transport и session client — реализованный слой протокола, но он не запускает сам Hermes Python runtime.
+- Поэтому MCP endpoint и конфигурация ACP готовы как компоненты интеграции, но end-to-end сеанс с живым Hermes на RMX5566 ещё не подтверждён.
+- HTTP transport реализует JSON request/response path Streamable HTTP; server-sent events и long-lived MCP sessions пока не реализованы. Клиент должен использовать stateless HTTP request/response совместимость.
+- Текущий MANA Hydra catalog расширен, но это ещё не все запланированные модули. Diary, приватная память, контакты, Life Manager и другие персональные модули требуют отдельного permission-aware экспонирования.
+- Текущие Android capabilities не создают root, не обходят Android runtime/special permissions и не заменяют системные проверки.
+- На проверенном upstream snapshot Hermes Python требует `>=3.11,<3.15`; upstream на том snapshot документировал Android/Termux runtime как нестабильный/canary. Ограничения фонового исполнения Android сохраняются.
+- Ни одна сборка APK, физическая установка или проверка на realme RMX5566 не считается пройденной только по наличию исходников или unit tests.
 
 ## Следующая реализация
 
-- Реализовать line-delimited JSON-RPC ACP transport с correlation IDs, bounded frame size, stderr-only diagnostics, timeout и process-death recovery.
-- Реализовать ACP lifecycle/session/prompt/cancel и отображение `agent_message_chunk`, `tool_call`, `tool_call_update`, usage/warning/terminal outcome.
-- Подключить MCP dispatcher к устойчивому stdio/IPC transport и ACP `session/new`, затем расширить catalog на все MANA модули (память, Diary, skills, personality, Life Manager и другие), не ограничиваясь текущими Hydra Android tools.
-- Добавить tests на protocol framing, out-of-order responses, duplicate IDs, malformed frames, cancellation, process death, ACP permission request/response, MCP discovery/call/result и сохранение полного набора инструментов.
-- Только затем выбирать способ запуска процесса: embedded Android ARM64 runtime или явно включаемый Termux companion. Не выдавать ни один путь за готовый до реального теста на RMX5566.
+- Подключить проверенный Hermes ACP process/runtime к Android lifecycle (embedded ARM64 runtime или явно включаемый companion); обеспечить надёжный start/stop, process death recovery, foreground/service constraints и отсутствие зависаний UI.
+- Проверить MCP HTTP протокол с официальным MCP SDK Hermes, включая negotiated protocol version, request headers, tool discovery/calls, error responses, notification acknowledgements и reconnect.
+- Добавлять Diary, Life Manager, personality и приватную память только с точной политикой consent: allow once/session/always, persistent encrypted grants и аудит. Личные данные не должны попадать в облачную модель без отдельного согласия.
+- Дополнить тесты duplicate IDs, malformed JSON-RPC, invalid headers, body limits, connection saturation, cancellation и endpoint shutdown.
+- Только затем запускать полный Android build, emulator install/launch и отдельное тестирование на RMX5566. Не объявлять интеграцию полностью готовой до этого этапа.
 
 ## Источники upstream
 
