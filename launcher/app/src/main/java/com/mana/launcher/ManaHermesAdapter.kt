@@ -113,7 +113,7 @@ class ManaHermesAdapter(
                 eventMutex.withLock {
                 when (event) {
                     is HermesRuntimeEvent.TextDelta -> {
-                        if (event.text.isNotEmpty()) emit(ManaAgentEvent.TextDelta(event.text.take(MAX_TEXT_DELTA_CHARS)))
+                        if (event.text.isNotEmpty()) event.text.chunked(MAX_TEXT_DELTA_CHARS).forEach { chunk -> emit(ManaAgentEvent.TextDelta(chunk)) }
                     }
                     is HermesRuntimeEvent.Warning -> emit(ManaAgentEvent.Warning(event.message.take(500)))
                     HermesRuntimeEvent.Completed -> emit(ManaAgentEvent.Completed)
@@ -190,7 +190,6 @@ class ManaHermesAdapter(
         if (!proposal.callId.matches(Regex("[A-Za-z0-9._:-]{1,128}"))) return "Invalid tool call ID"
         if (!proposal.toolId.matches(Regex("[A-Za-z0-9_.-]{1,128}"))) return "Invalid tool ID"
         if (proposal.argumentsJson.length > MAX_ARGUMENT_BYTES) return "Tool arguments exceed size limit"
-        if (proposal.requiredCapabilities.size > MAX_CAPABILITIES) return "Too many required capabilities"
         if (proposal.requiredCapabilities.any { !it.matches(Regex("[a-z0-9_.:-]{1,96}")) }) {
             return "Invalid capability identifier"
         }
@@ -205,6 +204,5 @@ class ManaHermesAdapter(
     private companion object {
         const val MAX_ARGUMENT_BYTES = 64 * 1024
         const val MAX_TEXT_DELTA_CHARS = 16 * 1024
-        const val MAX_CAPABILITIES = 16
     }
 }
