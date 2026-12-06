@@ -147,5 +147,22 @@ class ManaHermesAdapterTest {
         }
         assertEquals(false, runtimeStarted)
     }
+    @Test fun defaultRequestDoesNotImposeAnArtificialToolCallCeiling() = runBlocking {
+        val events = List(40) { index ->
+            HermesRuntimeEvent.ToolCall(proposal(callId = "call-$index"))
+        }
+        val runtime = FakeRuntime(events)
+        var executions = 0
+        val adapter = ManaHermesAdapter(
+            runtime,
+            ManaCapabilityGate { Result.success(Unit) },
+            ManaToolExecutor { executions++; ManaToolResult(true, "ok") }
+        )
+        adapter.execute(request) {}
+        assertEquals(40, executions)
+        assertEquals(40, runtime.results.size)
+        assertTrue(runtime.results.all { it.success })
+    }
+
 
 }
