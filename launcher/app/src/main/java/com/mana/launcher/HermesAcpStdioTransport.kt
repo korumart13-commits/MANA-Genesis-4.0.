@@ -234,11 +234,23 @@ internal class HermesAcpClient(
             .put("clientCapabilities", JSONObject())
     )
 
-    suspend fun newSession(cwd: String): String {
+    suspend fun newSession(
+        cwd: String,
+        mcpServers: List<HermesAcpMcpServerConfig> = emptyList()
+    ): String {
         require(cwd.isNotBlank() && cwd.length <= 4_096) { "Invalid ACP working directory" }
+        require(mcpServers.map { it.name }.distinct().size == mcpServers.size) {
+            "ACP MCP server names must be unique"
+        }
+        val serverConfigs = org.json.JSONArray()
+        mcpServers.forEach { config ->
+            require(config.name.isNotBlank() && config.name.length <= 128) { "Invalid ACP MCP server name" }
+            require(config.url.length in 1..2_048) { "Invalid ACP MCP server URL" }
+            serverConfigs.put(config.toJsonObject())
+        }
         val result = transport.request(
             "session/new",
-            JSONObject().put("cwd", cwd).put("mcpServers", org.json.JSONArray())
+            JSONObject().put("cwd", cwd).put("mcpServers", serverConfigs)
         )
         return result.optString("sessionId").takeIf { it.isNotBlank() }
             ?: throw HermesAcpProtocolException("Hermes ACP returned no sessionId")
