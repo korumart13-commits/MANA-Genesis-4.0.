@@ -48,7 +48,7 @@ class HermesAcpStdioTransportTest {
         }
     }
 
-    @Test fun serverPermissionRequestsDefaultToReject() = runBlocking {
+    @Test fun serverPermissionRequestsWithoutHostHandlerAreCancelled() = runBlocking {
         val agentStdout = PipedOutputStream()
         val clientStdin = PipedInputStream(agentStdout)
         val clientStdout = PipedOutputStream()
@@ -65,7 +65,7 @@ class HermesAcpStdioTransportTest {
                 BufferedReader(InputStreamReader(agentStdin, StandardCharsets.UTF_8)).readLine()
             })
             assertEquals(44, response.getInt("id"))
-            assertEquals("reject", response.getJSONObject("result").getString("decision"))
+            assertEquals("cancelled", response.getJSONObject("result").getJSONObject("outcome").getString("outcome"))
         } finally {
             transport.close()
             scope.cancel()
@@ -89,7 +89,7 @@ class HermesAcpStdioTransportTest {
         )
         try {
             transport.start(scope)
-            agentStdout.write(ByteArray(1_025) { 'x'.code } + byteArrayOf(10))
+            agentStdout.write(ByteArray(1_025) { 'x'.code.toByte() } + byteArrayOf(10))
             agentStdout.flush()
             assertTrue(failure.await().message?.contains("size limit") == true)
         } finally {
