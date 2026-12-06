@@ -40,7 +40,7 @@ class ManaEngineAndroidRuntime(
     private val brain: ManaBrainBridge,
     memory: ManaMemoryService,
     keyProvider: ManaAndroidKeyProvider
-) : AutoCloseable, ManaMcpToolHost {
+) : AutoCloseable {
     private val appContext = context.applicationContext
     private val microworld = run {
         val worldFile = File(appContext.filesDir, "mana/microworld.bin")
@@ -244,9 +244,9 @@ class ManaEngineAndroidRuntime(
         runtime.updatePersonalityAffect(label, intensity, reason)
     fun addPersonalityReflection(text: String) = runtime.addPersonalityReflection(text)
 
-    override fun registeredToolIds(): List<String> = runtime.registeredTools()
+    fun registeredToolIds(): List<String> = runtime.registeredTools()
 
-    override fun invokeTool(toolId: String, input: String): ManaMcpToolExecution {
+    fun invokeTool(toolId: String, input: String): ManaMcpToolExecution {
         val report: ShogunTaskReport = runtime.executeTask(
             ShogunTask(
                 id = "mana-mcp-${java.util.UUID.randomUUID()}",
