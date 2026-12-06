@@ -24,11 +24,13 @@ Hermes Agent умеет запускаться как ACP-сервер кома�
 - Hermes ACP использует обычный Hermes provider/configuration; credentials должны находиться в защищённом runtime storage и не попадать в логи/события.
 - Для Android пока нет доказанного способа безопасно и надёжно встроить Hermes runtime внутрь MANA APK. Termux package на проверенном snapshot помечен upstream как currently broken, только canary; ограничения фоновой работы Android сохраняются.
 
+- Реализован in-process MCP dispatcher: `initialize`, `ping`, `tools/list`, `tools/call`; список строится из полного зарегистрированного Hydra tool catalog без фильтрации, а вызовы проходят через канонический MANA Engine/Hydra и его аудит. Это пока не отдельный stdio-процесс и не подключено к живому Hermes runtime.
+
 ## Следующая реализация
 
 - Реализовать line-delimited JSON-RPC ACP transport с correlation IDs, bounded frame size, stderr-only diagnostics, timeout и process-death recovery.
 - Реализовать ACP lifecycle/session/prompt/cancel и отображение `agent_message_chunk`, `tool_call`, `tool_call_update`, usage/warning/terminal outcome.
-- Реализовать полноценный MCP server для всех доступных MANA tools: JSON schema, стабильные IDs, категории возможностей, таймауты, аудит и пользовательские политики доступа; по умолчанию инструменты не скрываются и не отключаются.
+- Подключить MCP dispatcher к устойчивому stdio/IPC transport и ACP `session/new`, затем расширить catalog на все MANA модули (память, Diary, skills, personality, Life Manager и другие), не ограничиваясь текущими Hydra Android tools.
 - Добавить tests на protocol framing, out-of-order responses, duplicate IDs, malformed frames, cancellation, process death, ACP permission request/response, MCP discovery/call/result и сохранение полного набора инструментов.
 - Только затем выбирать способ запуска процесса: embedded Android ARM64 runtime или явно включаемый Termux companion. Не выдавать ни один путь за готовый до реального теста на RMX5566.
 
