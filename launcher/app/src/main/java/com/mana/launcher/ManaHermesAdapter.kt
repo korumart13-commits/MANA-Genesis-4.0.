@@ -105,7 +105,7 @@ class ManaHermesAdapter(
         require(request.maxToolCalls == null || request.maxToolCalls >= 0) { "maxToolCalls cannot be negative" }
 
         val seenCallIds = mutableSetOf<String>()
-        var toolCallCount = 0
+        var toolCallCount = 0L
         val eventMutex = Mutex()
 
         try {
@@ -134,7 +134,7 @@ class ManaHermesAdapter(
                                 proposal.callId,
                                 ManaToolResult(false, "Duplicate tool call ID")
                             )
-                        } else if (++toolCallCount > (request.maxToolCalls ?: Int.MAX_VALUE)) {
+                        } else if ((++toolCallCount).let { count -> request.maxToolCalls?.let { count > it.toLong() } == true }) {
                             emit(ManaAgentEvent.ToolRejected(proposal.callId, proposal.toolId, "Tool call limit exceeded"))
                             runtime.submitToolResult(
                                 request.requestId,
