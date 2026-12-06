@@ -1,6 +1,8 @@
 package com.mana.launcher
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 
@@ -97,12 +99,14 @@ class ManaHermesAdapter(
 
         val seenCallIds = ConcurrentHashMap.newKeySet<String>()
         var toolCallCount = 0
+        val eventMutex = Mutex()
 
         try {
             runtime.run(request) { event ->
+                eventMutex.withLock {
                 when (event) {
                     is HermesRuntimeEvent.TextDelta -> {
-                        if (event.text.isNotEmpty()) emit(ManaAgentEvent.TextDelta(event.text))
+                        if (event.text.isNotEmpty()) emit(ManaAgentEvent.TextDelta(event.text.take(MAX_TEXT_DELTA_CHARS)))
                     }
                     is HermesRuntimeEvent.Warning -> emit(ManaAgentEvent.Warning(event.message.take(500)))
                     HermesRuntimeEvent.Completed -> emit(ManaAgentEvent.Completed)
@@ -135,7 +139,7 @@ class ManaHermesAdapter(
                                 capabilityGate.authorize(proposal)
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
-                            } catch (error: Throwable) {
+                            } catch (error: Exception) {
                                 Result.failure(error)
                             }
                             if (authorization.isFailure) {
@@ -166,6 +170,7 @@ class ManaHermesAdapter(
                         }
                     }
                 }
+                }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -192,6 +197,7 @@ class ManaHermesAdapter(
 
     private companion object {
         const val MAX_ARGUMENT_BYTES = 64 * 1024
+        const val MAX_TEXT_DELTA_CHARS = 16 * 1024
         const val MAX_CAPABILITIES = 16
     }
 }
