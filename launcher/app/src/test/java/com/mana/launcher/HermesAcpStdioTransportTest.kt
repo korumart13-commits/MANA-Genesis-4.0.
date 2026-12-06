@@ -126,6 +126,54 @@ class HermesAcpStdioTransportTest {
         }
     }
 
+    @Test fun acpClientWiresSessionUpdatesAndHostPermissionDecisions() = runBlocking {
+        val agentStdout = PipedOutputStream()
+        val clientStdin = PipedInputStream(agentStdout)
+        val clientStdout = PipedOutputStream()
+        val agentStdin = PipedInputStream(clientStdout)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val receivedUpdate = CompletableDeferred<HermesAcpSessionUpdate>()
+        val permissionHandler = HermesAcpPermissionHandler(
+            HermesAcpPermissionDecider { request ->
+                assertEquals("tool-9", request.toolCallId)
+                HermesAcpPermissionDecision("allow_always")
+            }
+        )
+        val transport = HermesAcpStdioTransport(clientStdin, clientStdout)
+        val client = HermesAcpClient(transport, { receivedUpdate.complete(it) }, permissionHandler)
+        val reader = BufferedReader(InputStreamReader(agentStdin, StandardCharsets.UTF_8))
+        try {
+            transport.start(scope)
+            val update = JSONObject().put("jsonrpc", "2.0").put("method", "session/update")
+                .put("params", JSONObject().put("sessionId", "session-1").put("update",
+                    JSONObject().put("sessionUpdate", "agent_message_chunk")
+                        .put("content", JSONObject().put("type", "text").put("text", "Hello from Hermes"))))
+            agentStdout.write((update.toString() + "\\n").toByteArray(StandardCharsets.UTF_8))
+            agentStdout.flush()
+            assertEquals(HermesAcpSessionUpdate.MessageChunk("Hello from Hermes"), receivedUpdate.await())
+
+            val permission = JSONObject().put("jsonrpc", "2.0").put("id", 91)
+                .put("method", "session/request_permission")
+                .put("params", JSONObject().put("sessionId", "session-1")
+                    .put("toolCall", JSONObject().put("toolCallId", "tool-9").put("title", "Use terminal"))
+                    .put("options", org.json.JSONArray()
+                        .put(JSONObject().put("optionId", "allow_once").put("kind", "allow_once").put("name", "Allow once"))
+                        .put(JSONObject().put("optionId", "allow_always").put("kind", "allow_always").put("name", "Always allow"))))
+            agentStdout.write((permission.toString() + "\\n").toByteArray(StandardCharsets.UTF_8))
+            agentStdout.flush()
+            val response = JSONObject(kotlinx.coroutines.withContext(Dispatchers.IO) { reader.readLine() })
+            assertEquals(91, response.getInt("id"))
+            assertEquals("selected", response.getJSONObject("result").getJSONObject("outcome").getString("outcome"))
+            assertEquals("allow_always", response.getJSONObject("result").getJSONObject("outcome").getString("optionId"))
+        } finally {
+            transport.close()
+            scope.cancel()
+            agentStdout.close()
+            clientStdout.close()
+            agentStdin.close()
+        }
+    }
+
     @Test fun oversizedFrameIsRejected() = runBlocking {
         val agentStdout = PipedOutputStream()
         val clientStdin = PipedInputStream(agentStdout)
