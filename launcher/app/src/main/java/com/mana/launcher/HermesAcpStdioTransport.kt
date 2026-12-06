@@ -57,7 +57,7 @@ internal class HermesAcpStdioTransport(
                     val line = readFrame() ?: throw EOFException("Hermes ACP process closed stdout")
                     val message = JSONObject(line)
                     when {
-                        message.has("method") && message.has("id") -> handleServerRequest(message)
+                        message.has("method") && message.has("id") -> launch { handleServerRequest(message) }
                         message.has("method") -> onNotification(
                             message.optString("method"),
                             message.optJSONObject("params") ?: JSONObject()
@@ -78,7 +78,11 @@ internal class HermesAcpStdioTransport(
             } catch (error: Exception) {
                 if (!closed) {
                     failPending(error)
-                    onFailure(error)
+                    try {
+                        onFailure(error)
+                    } catch (_: Exception) {
+                        // Failure reporting must never crash the transport reader.
+                    }
                 }
             }
         }
