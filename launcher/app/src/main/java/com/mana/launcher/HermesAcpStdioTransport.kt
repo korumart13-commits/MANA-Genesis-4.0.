@@ -31,8 +31,9 @@ internal class HermesAcpStdioTransport(
     output: OutputStream,
     private val onNotification: suspend (String, JSONObject) -> Unit = { _, _ -> },
     private val onServerRequest: suspend (String, JSONObject) -> JSONObject = { _, _ ->
-        JSONObject().put("decision", "reject").put("reason", "MANA has no handler for this request")
+        JSONObject().put("outcome", JSONObject().put("outcome", "cancelled"))
     },
+    private val onFailure: suspend (Exception) -> Unit = {},
     private val maxFrameBytes: Int = DEFAULT_MAX_FRAME_BYTES
 ) : Closeable {
     private val reader = BufferedInputStream(input)
@@ -75,7 +76,10 @@ internal class HermesAcpStdioTransport(
                     }
                 }
             } catch (error: Exception) {
-                if (!closed) failPending(error)
+                if (!closed) {
+                    failPending(error)
+                    onFailure(error)
+                }
             }
         }
     }
