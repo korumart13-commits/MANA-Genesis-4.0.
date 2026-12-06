@@ -28,6 +28,10 @@ data class SecurityCapability(
     }
 }
 
+/**
+ * An exact principal/resource/action grant. A null expiry means the owner-approved
+ * grant remains until explicitly revoked; temporary grants carry a concrete expiry.
+ */
 data class SecurityGrant(
     val capability: SecurityCapability,
     val expiresAt: Instant? = null
