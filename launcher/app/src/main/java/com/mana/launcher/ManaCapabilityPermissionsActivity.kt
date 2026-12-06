@@ -218,7 +218,7 @@ class ManaCapabilityPermissionsActivity : ComponentActivity() {
 
     private fun actionButton(value: String, action: () -> Unit) = Button(this).apply {
         text = value
-        setTextColor(foreground)
+        setTextColor(this@ManaCapabilityPermissionsActivity.foreground)
         setBackgroundColor(cardBackground)
         gravity = Gravity.CENTER
         setOnClickListener { action() }
