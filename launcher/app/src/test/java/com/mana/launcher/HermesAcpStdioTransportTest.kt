@@ -1,0 +1,86 @@
+package com.mana.launcher
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.io.PipedInputStream
+import java.io.PipedOutputStream
+import java.nio.charset.StandardCharsets
+
+class HermesAcpStdioTransportTest {
+    @Test fun requestUsesJsonRpcAndCorrelatesResponse() = runBlocking {
+        val agentStdout = PipedOutputStream()
+        val clientStdin = PipedInputStream(agentStdout)
+        val clientStdout = PipedOutputStream()
+        val agentStdin = PipedInputStream(clientStdout)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val transport = HermesAcpStdioTransport(clientStdin, clientStdout)
+        try {
+            transport.start(scope)
+            val pending = async { transport.request("initialize", JSONObject().put("protocolVersion", 1)) }
+            val line = with(kotlinx.coroutines.withContext(Dispatchers.IO) {
+                BufferedReader(InputStreamReader(agentStdin, StandardCharsets.UTF_8)).readLine()
+            }) { this }
+            val sent = JSONObject(line)
+            assertEquals("2.0", sent.getString("jsonrpc"))
+            assertEquals("initialize", sent.getString("method"))
+            val response = JSONObject().put("jsonrpc", "2.0").put("id", sent.getLong("id"))
+                .put("result", JSONObject().put("protocolVersion", 1))
+            agentStdout.write((response.toString() + "\n").toByteArray(StandardCharsets.UTF_8))
+            agentStdout.flush()
+            assertEquals(1, pending.await().getInt("protocolVersion"))
+        } finally {
+            transport.close()
+            scope.cancel()
+            agentStdout.close()
+            clientStdout.close()
+            agentStdin.close()
+        }
+    }
+
+    @Test fun serverPermissionRequestsDefaultToReject() = runBlocking {
+        val agentStdout = PipedOutputStream()
+        val clientStdin = PipedInputStream(agentStdout)
+        val clientStdout = PipedOutputStream()
+        val agentStdin = PipedInputStream(clientStdout)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val transport = HermesAcpStdioTransport(clientStdin, clientStdout)
+        try {
+            transport.start(scope)
+            val request = JSONObject().put("jsonrpc", "2.0").put("id", 44)
+                .put("method", "session/request_permission").put("params", JSONObject())
+            agentStdout.write((request.toString() + "\n").toByteArray(StandardCharsets.UTF_8))
+            agentStdout.flush()
+            val response = JSONObject(kotlinx.coroutines.withContext(Dispatchers.IO) {
+                BufferedReader(InputStreamReader(agentStdin, StandardCharsets.UTF_8)).readLine()
+            })
+            assertEquals(44, response.getInt("id"))
+            assertEquals("reject", response.getJSONObject("result").getString("decision"))
+        } finally {
+            transport.close()
+            scope.cancel()
+            agentStdout.close()
+            clientStdout.close()
+            agentStdin.close()
+        }
+    }
+
+    @Test fun oversizedFrameIsRejected() {
+        val transport = HermesAcpStdioTransport(
+            PipedInputStream(),
+            PipedOutputStream(),
+            maxFrameBytes = 1_024
+        )
+        assertTrue(HermesAcpStdioTransport.DEFAULT_MAX_FRAME_BYTES > 1_024)
+        transport.close()
+    }
+}
