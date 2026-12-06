@@ -20,7 +20,8 @@ data class ManaAgentRequest(
     val requestId: String,
     val sessionId: String,
     val messages: List<ManaAgentMessage>,
-    val maxToolCalls: Int = 8
+    /** Optional owner-configured per-request budget; null preserves the runtime's full tool capability. */
+    val maxToolCalls: Int? = null
 )
 
 enum class ManaToolSensitivity {
@@ -101,7 +102,7 @@ class ManaHermesAdapter(
         require(request.messages.all { it.content.length <= 128 * 1024 }) {
             "Conversation message exceeds size limit"
         }
-        require(request.maxToolCalls in 0..32) { "maxToolCalls must be between 0 and 32" }
+        require(request.maxToolCalls == null || request.maxToolCalls >= 0) { "maxToolCalls cannot be negative" }
 
         val seenCallIds = mutableSetOf<String>()
         var toolCallCount = 0
@@ -133,7 +134,7 @@ class ManaHermesAdapter(
                                 proposal.callId,
                                 ManaToolResult(false, "Duplicate tool call ID")
                             )
-                        } else if (++toolCallCount > request.maxToolCalls) {
+                        } else if (++toolCallCount > (request.maxToolCalls ?: Int.MAX_VALUE)) {
                             emit(ManaAgentEvent.ToolRejected(proposal.callId, proposal.toolId, "Tool call limit exceeded"))
                             runtime.submitToolResult(
                                 request.requestId,
