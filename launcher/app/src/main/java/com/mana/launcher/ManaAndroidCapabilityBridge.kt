@@ -49,7 +49,7 @@ internal class ManaAndroidCapabilityBridge(
         })
         // These capabilities only invoke Android-supported intents or bounded
         // device controls. Sensitive APIs (e.g. direct SMS/calling) are not used.
-        security.grant(SecurityGrant(SecurityCapability(OWNER, permission, SecurityAction.EXECUTE)))
+        security.ensureGrant(SecurityGrant(SecurityCapability(OWNER, permission, SecurityAction.EXECUTE)))
     }
 
     private fun openSettings(input: String): String {
