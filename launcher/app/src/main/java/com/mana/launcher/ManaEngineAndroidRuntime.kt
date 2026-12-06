@@ -340,6 +340,23 @@ class ManaEngineAndroidRuntime(
 
     internal fun registeredToolIds(): List<String> = runtime.registeredTools()
 
+    internal fun capabilityPolicySnapshot(): com.mana.os.core.ManaSecurityState =
+        security.snapshot()
+
+    internal fun setCapabilityPermission(
+        resource: String,
+        action: com.mana.os.core.SecurityAction,
+        allowed: Boolean
+    ) {
+        require(resource.length in 1..512 && resource.isNotBlank()) { "Invalid MANA capability resource." }
+        val capability = com.mana.os.core.SecurityCapability("owner", resource, action)
+        if (allowed) {
+            security.grant(com.mana.os.core.SecurityGrant(capability))
+        } else {
+            security.deny(capability)
+        }
+    }
+
     internal fun invokeTool(toolId: String, input: String): ManaMcpToolExecution {
         val report: ShogunTaskReport = runtime.executeTask(
             ShogunTask(
