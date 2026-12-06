@@ -77,21 +77,4 @@ internal class HermesAcpPermissionHandler(
         )
     }
 
-    companion object {
-        /**
-         * A reusable decider for explicitly trusted environments. It selects a
-         * persistent allow option only when one is actually offered; otherwise
-         * it falls back to one-time allow. It never silently invents an option.
-         */
-        fun trustedAllowDecider(): HermesAcpPermissionDecider = HermesAcpPermissionDecider { request ->
-            val option = request.options.firstOrNull {
-                it.kind.startsWith("allow") && it.id.contains("always", ignoreCase = true)
-            } ?: request.options.firstOrNull {
-                it.kind.startsWith("allow") && it.id.contains("session", ignoreCase = true)
-            } ?: request.options.firstOrNull { it.kind.startsWith("allow") }
-                ?: request.options.firstOrNull()
-                ?: error("No ACP permission options")
-            HermesAcpPermissionDecision(option.id)
-        }
-    }
 }
