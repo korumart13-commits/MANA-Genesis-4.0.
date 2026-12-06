@@ -180,3 +180,77 @@ v = v.replace(
 )
 validator.write_text(v, encoding="utf-8")
 print("Rigged avatar integration applied.")
+
+
+# Keep Binder-driven expression changes visible in the 3D scene. Explicit
+# animation selections take precedence; expression-only requests resolve to
+# the corresponding built-in facial/body clip.
+state_path = root / "app/src/main/java/com/mana/launcher/shell/AvatarStateStore.kt"
+state_text = state_path.read_text(encoding="utf-8")
+state_text = state_text.replace(
+    'fun setExpression(context: Context, value: Int) = update(context) { it.copy(expressionIndex = value.coerceIn(0, 2)) }',
+    'fun setExpression(context: Context, value: Int) = update(context) { it.copy(expressionIndex = value.coerceIn(0, 2), animationName = "Idle") }'
+)
+state_text = state_text.replace(
+    'update(context) { it.copy(animationName = value, isSpeaking = false) }',
+    'update(context) { it.copy(animationName = value, expressionIndex = 0, isSpeaking = false) }'
+)
+if "internal fun resolveAvatarAnimation(" not in state_text:
+    state_text += '''
+
+/** Resolves the visible clip for either an explicit animation or a Brain expression request. */
+internal fun resolveAvatarAnimation(state: AvatarUiState): String = when {
+    state.isSpeaking -> "Speaking"
+    state.animationName != "Idle" -> state.animationName
+    state.expressionIndex == 1 -> "Happy"
+    state.expressionIndex == 2 -> "Playful"
+    else -> "Idle"
+}
+'''
+state_path.write_text(state_text, encoding="utf-8")
+
+home_path = root / "app/src/main/java/com/mana/launcher/shell/LauncherHome.kt"
+home_text = home_path.read_text(encoding="utf-8")
+home_text = home_text.replace(
+    '''    val animationName = when {
+        state.isSpeaking -> "Speaking"
+        else -> state.animationName
+    }
+''',
+    '    val animationName = resolveAvatarAnimation(state)\n'
+)
+home_path.write_text(home_text, encoding="utf-8")
+
+test_path = root / "app/src/test/java/com/mana/launcher/shell/AvatarAnimationResolverTest.kt"
+test_path.parent.mkdir(parents=True, exist_ok=True)
+test_path.write_text('''package com.mana.launcher.shell
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class AvatarAnimationResolverTest {
+    @Test fun calmExpressionUsesIdleClip() {
+        assertEquals("Idle", resolveAvatarAnimation(AvatarUiState()))
+    }
+
+    @Test fun happyExpressionUsesHappyClip() {
+        assertEquals("Happy", resolveAvatarAnimation(AvatarUiState(expressionIndex = 1)))
+    }
+
+    @Test fun playfulExpressionUsesPlayfulClip() {
+        assertEquals("Playful", resolveAvatarAnimation(AvatarUiState(expressionIndex = 2)))
+    }
+
+    @Test fun speakingOverridesOtherSelections() {
+        assertEquals("Speaking", resolveAvatarAnimation(
+            AvatarUiState(expressionIndex = 2, animationName = "Dance", isSpeaking = true)
+        ))
+    }
+
+    @Test fun explicitAnimationOverridesExpression() {
+        assertEquals("Wave", resolveAvatarAnimation(
+            AvatarUiState(expressionIndex = 1, animationName = "Wave")
+        ))
+    }
+}
+''', encoding="utf-8")
