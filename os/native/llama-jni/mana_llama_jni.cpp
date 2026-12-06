@@ -356,7 +356,8 @@ Java_com_mana_os_core_JniManaLlamaCppRuntime_nativeGenerate(
     }
 
     llama_batch_ext * batch = llama_batch_ext_init(context);
-    llama_sampler_chain_params sampler_params = llama_sampler_chain_default_params();    llama_sampler * sampler = llama_sampler_chain_init(sampler_params);
+    llama_sampler_chain_params sampler_params = llama_sampler_chain_default_params();
+    llama_sampler * sampler = llama_sampler_chain_init(sampler_params);
     if (batch == nullptr || sampler == nullptr) {
         release_generation(context, batch, sampler);
         throw_java(env, "llama.cpp could not allocate inference resources");
