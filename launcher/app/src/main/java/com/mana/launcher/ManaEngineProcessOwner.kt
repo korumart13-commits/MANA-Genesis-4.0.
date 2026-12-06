@@ -216,6 +216,13 @@ object ManaEngineProcessOwner {
     fun isPrepared(): Boolean = brain != null && inference != null && memory != null
     fun isInstalled(): Boolean = engine != null
     fun engineRuntime(): ManaEngineAndroidRuntime? = engine
+    /** Resolve the already-running engine's local MCP endpoint for Hermes session/new. */
+    internal fun hermesMcpServerConfig(): HermesAcpMcpServerConfig {
+        val activeEngine = synchronized(lock) { engine }
+            ?: error("MANA Engine is not running; acquire the engine before creating a Hermes session")
+        return activeEngine.hermesMcpServerConfig()
+    }
+
     fun brainBridge(): ManaBrainBridge? = brain
     fun localModelRuntime(): LocalModelRuntime? = inference
     fun memoryService(): ManaMemoryService? = memory
