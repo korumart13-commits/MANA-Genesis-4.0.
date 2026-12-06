@@ -125,10 +125,10 @@ internal class ManaMcpHttpServer(
             } catch (_: java.net.SocketTimeoutException) {
                 // Periodically check the closed flag without keeping the service alive forever.
             } catch (_: SocketException) {
-                if (!closed.get()) android.util.Log.w(TAG, "MCP listener socket stopped unexpectedly")
+                if (!closed.get()) LOGGER.warning("MCP listener socket stopped unexpectedly")
                 break
             } catch (error: Exception) {
-                if (!closed.get()) android.util.Log.w(TAG, "MCP accept loop failed", error)
+                if (!closed.get()) LOGGER.log(java.util.logging.Level.WARNING, "MCP accept loop failed", error)
             }
         }
     }
@@ -266,7 +266,7 @@ internal class ManaMcpHttpServer(
         } catch (_: java.net.SocketTimeoutException) {
             // Drop idle or stalled clients; no long-running worker is retained.
         } catch (error: Exception) {
-            if (!closed.get()) android.util.Log.d(TAG, "MCP client connection ended: ${error.message}")
+            if (!closed.get()) LOGGER.fine("MCP client connection ended: ${error.message}")
         } finally {
             activeSockets.remove(socket)
             runCatching { socket.close() }
@@ -395,7 +395,7 @@ internal class ManaMcpHttpServer(
         const val LOOPBACK = "127.0.0.1"
         const val DEFAULT_MAX_BODY_BYTES = 1_048_576
         const val MAX_ALLOWED_BODY_BYTES = 4_194_304
-        private const val TAG = "MANA-MCP"
+        private val LOGGER = java.util.logging.Logger.getLogger("MANA-MCP")
         private const val ACCEPT_TIMEOUT_MS = 1_000
         private const val CLIENT_TIMEOUT_MS = 8_000
         private const val MAX_REQUEST_LINE_BYTES = 8_192
