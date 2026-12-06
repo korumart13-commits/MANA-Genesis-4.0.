@@ -164,5 +164,28 @@ class ManaHermesAdapterTest {
         assertTrue(runtime.results.all { it.success })
     }
 
+    @Test fun preservesLargeStreamChunksAndExpandedCapabilitySets() = runBlocking {
+        val longText = "x".repeat(20_000)
+        val expandedProposal = proposal().copy(
+            requiredCapabilities = (1..24).map { "cap.$it" }.toSet()
+        )
+        val runtime = FakeRuntime(listOf(
+            HermesRuntimeEvent.TextDelta(longText),
+            HermesRuntimeEvent.ToolCall(expandedProposal)
+        ))
+        var executed = false
+        val receivedText = StringBuilder()
+        val adapter = ManaHermesAdapter(
+            runtime,
+            ManaCapabilityGate { Result.success(Unit) },
+            ManaToolExecutor { executed = true; ManaToolResult(true, "ok") }
+        )
+        adapter.execute(request) { event ->
+            if (event is ManaAgentEvent.TextDelta) receivedText.append(event.text)
+        }
+        assertEquals(longText, receivedText.toString())
+        assertTrue(executed)
+    }
+
 
 }
