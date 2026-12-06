@@ -17,6 +17,7 @@ import com.mana.os.core.ManaReasoningResult
 import com.mana.os.core.DataSensitivity
 import com.mana.os.core.ShogunTask
 import com.mana.os.core.ManaSecurityService
+import com.mana.os.core.EncryptedFileManaSecurityStore
 import com.mana.os.core.ManaSkillEvolutionEngine
 import com.mana.os.core.ShogunTaskReport
 import com.mana.os.core.EncryptedFileManaSkillStore
@@ -67,7 +68,30 @@ class ManaEngineAndroidRuntime(
             )
         }
     }
-    private val security = ManaSecurityService()
+    private val security = run {
+        val securityFile = File(appContext.filesDir, "mana/security.bin")
+        try {
+            ManaSecurityService(
+                EncryptedFileManaSecurityStore(
+                    securityFile,
+                    keyProvider,
+                    "mana.security.v1"
+                )
+            )
+        } catch (error: Exception) {
+            val recovery = runCatching {
+                ManaEncryptedDataRecovery.preserve(
+                    securityFile,
+                    File(appContext.filesDir, "mana/recovery"),
+                    "security-policy"
+                )
+            }.getOrNull()
+            throw IllegalStateException(
+                "MANA encrypted permission policy could not be opened. Existing grants were not replaced; recovery: ${recovery?.name ?: "unavailable"}",
+                error
+            )
+        }
+    }
     private val hydra = ManaHydraRegistry(security)
     private val shogun = ManaShogun(hydra)
     private val androidCapabilities = ManaAndroidCapabilityBridge(appContext, security, hydra).also { it.register() }
