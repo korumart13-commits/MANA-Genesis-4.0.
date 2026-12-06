@@ -153,6 +153,7 @@ class ManaEngineAndroidRuntime(
         )
     )
     private val runtime: ManaEngineRuntime
+    @Volatile private var mcpHttpServer: ManaMcpHttpServer? = null
 
     init {
         system.register(object : ManaSystemModule {
@@ -232,6 +233,24 @@ class ManaEngineAndroidRuntime(
         ), onChunk
     )
 
+    /**
+     * Starts/returns MANA's authenticated loopback MCP endpoint for an ACP session.
+     * The endpoint is created lazily and shares this process-owned engine lifetime.
+     */
+    @Synchronized
+    internal fun hermesMcpServerConfig(): HermesAcpMcpServerConfig {
+        check(runtime.health().state == com.mana.os.core.ManaEngineState.READY) {
+            "MANA Engine must be READY before publishing MCP tools to Hermes"
+        }
+        val server = mcpHttpServer ?: ManaMcpHttpServer(
+            ManaMcpCapabilityServer.fromEngine(this)
+        ).also { candidate ->
+            candidate.start()
+            mcpHttpServer = candidate
+        }
+        return server.configuration()
+    }
+
     fun health(): ManaEngineHealth = runtime.health()
 
     fun personalitySnapshot() = runtime.personalitySnapshot()
@@ -270,6 +289,8 @@ class ManaEngineAndroidRuntime(
         runtime.learnSkill(draft, evidence)
 
     override fun close() {
+        mcpHttpServer?.close()
+        mcpHttpServer = null
         runtime.stop()
     }
 }
