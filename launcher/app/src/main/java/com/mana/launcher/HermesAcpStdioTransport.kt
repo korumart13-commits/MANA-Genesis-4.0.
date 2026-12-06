@@ -17,6 +17,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -41,6 +42,9 @@ internal class HermesAcpStdioTransport(
     private val writeLock = Any()
     private val nextId = AtomicLong(1L)
     private val pending = ConcurrentHashMap<Long, CompletableDeferred<JSONObject>>()
+    private val notificationHandlers = CopyOnWriteArrayList<suspend (String, JSONObject) -> Unit>().apply {
+        add(onNotification)
+    }
     @Volatile private var readerJob: Job? = null
     @Volatile private var closed = false
 
@@ -58,10 +62,11 @@ internal class HermesAcpStdioTransport(
                     val message = JSONObject(line)
                     when {
                         message.has("method") && message.has("id") -> launch { handleServerRequest(message) }
-                        message.has("method") -> onNotification(
-                            message.optString("method"),
-                            message.optJSONObject("params") ?: JSONObject()
-                        )
+                        message.has("method") -> {
+                            val method = message.optString("method")
+                            val params = message.optJSONObject("params") ?: JSONObject()
+                            notificationHandlers.forEach { handler -> handler(method, params) }
+                        }
                         message.has("id") -> {
                             val id = message.optLong("id", -1L)
                             val waiter = pending.remove(id) ?: continue
@@ -86,6 +91,11 @@ internal class HermesAcpStdioTransport(
                 }
             }
         }
+    }
+
+    fun addNotificationHandler(handler: suspend (String, JSONObject) -> Unit) {
+        check(!closed) { "ACP transport is closed" }
+        notificationHandlers.add(handler)
     }
 
     suspend fun request(
@@ -194,7 +204,17 @@ internal class HermesAcpProtocolException : Exception {
  * Small ACP lifecycle facade. Session prompts are submitted as ACP content blocks;
  * the canonical MANA memory remains outside the Hermes transcript.
  */
-internal class HermesAcpClient(private val transport: HermesAcpStdioTransport) {
+internal class HermesAcpClient(
+    private val transport: HermesAcpStdioTransport,
+    private val onSessionUpdate: suspend (HermesAcpSessionUpdate) -> Unit = {}
+) {
+    init {
+        transport.addNotificationHandler { method, params ->
+            if (method == "session/update") {
+                HermesAcpSessionUpdateMapper.parse(params)?.let { onSessionUpdate(it) }
+            }
+        }
+    }
     suspend fun initialize(): JSONObject = transport.request(
         "initialize",
         JSONObject()
