@@ -155,6 +155,7 @@ class ManaAIChatActivity : Activity() {
         }
         attachmentBar.addView(compactButton("Файл") { openFilePicker() })
         attachmentBar.addView(compactButton("Модель") { openModelPicker() })
+        attachmentBar.addView(compactButton("Скачать ИИ") { confirmStarterModelDownload() })
         attachmentBar.addView(compactButton("Голос") { startVoiceRecognition() })
         root.addView(attachmentBar, LinearLayout.LayoutParams(-1, -2))
 
@@ -358,13 +359,78 @@ class ManaAIChatActivity : Activity() {
         startActivityForResult(intent, REQUEST_ATTACHMENT)
     }
 
-    private fun openModelPicker() {
+        private fun openModelPicker() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
             putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/octet-stream", "application/x-gguf"))
         }
         startActivityForResult(intent, REQUEST_MODEL)
+    }
+
+    private fun confirmStarterModelDownload() {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Установить локальный интеллект?")
+            .setMessage(
+                "MANA загрузит Qwen2.5-1.5B Instruct Q4_K_M с официального Hugging Face. " +
+                    "Размер около 1,12 ГБ. Нужен Wi‑Fi или безлимитный интернет и не менее 1,4 ГБ свободного места; перед записью приложение уточнит точный объём. " +
+                    "Модель работает локально через llama.cpp, без облачных сервисов. " +
+                    "Лицензия модели — Apache 2.0. Загрузка начнётся только после твоего подтверждения."
+            )
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Скачать") { _, _ -> downloadStarterModel() }
+            .show()
+    }
+
+    private fun downloadStarterModel() {
+        statusText.text = "Подготавливаю загрузку локальной модели…"
+        val directory = File(filesDir, "mana-models")
+        val downloader = ManaStarterModelDownloader(directory)
+        val lastPercent = java.util.concurrent.atomic.AtomicInteger(-1)
+        downloader.download(
+            onProgress = { received, total ->
+                val percent = ((received * 100L) / total).toInt().coerceIn(0, 100)
+                if (lastPercent.getAndSet(percent) != percent) {
+                    runOnUiThread {
+                        statusText.text = "Загружаю локальную модель · $percent%"
+                    }
+                }
+            },
+            callback = { result ->
+                runOnUiThread {
+                    result.onSuccess { model ->
+                        statusText.text = "Проверяю модель и запускаю llama.cpp…"
+                        val runtime = localRuntime
+                        if (runtime == null) {
+                            statusText.text = "Модель сохранена. MANA Engine ещё подключается."
+                            return@runOnUiThread
+                        }
+                        runtime.load(model.file) { loaded ->
+                            runOnUiThread {
+                                loaded.onSuccess { name ->
+                                    statusText.text = "Локальная модель готова · $name"
+                                    addMessage(
+                                        false,
+                                        "Локальная модель Qwen установлена и загружена. " +
+                                            "Теперь базовая генерация работает непосредственно на устройстве."
+                                    )
+                                }.onFailure { error ->
+                                    statusText.text = "Модель скачана, но не запустилась"
+                                    addMessage(false, "Не удалось запустить локальную модель: ${error.message}")
+                                }
+                            }
+                        }
+                    }.onFailure { error ->
+                        statusText.text = "Не удалось загрузить локальную модель"
+                        Toast.makeText(
+                            this,
+                            "Ошибка загрузки модели: ${error.message}",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            }
+        )
     }
 
     private fun openDisplayName(uri: Uri): String =

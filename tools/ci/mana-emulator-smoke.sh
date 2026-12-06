@@ -5,8 +5,13 @@ ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 cd "$ROOT"
 API_LEVEL="${ANDROID_API_LEVEL:-36}"
 DIAG_DIR="$ROOT/mana-emulator-diagnostics/api-$API_LEVEL"
+adb_timeout() {
+  local seconds="$1"
+  shift
+  timeout --foreground --signal=TERM --kill-after=5s "${seconds}s" adb "$@"
+}
 mkdir -p "$DIAG_DIR"
-trap 'adb logcat -d -v threadtime > "$DIAG_DIR/logcat.txt" 2>&1 || true; adb shell dumpsys meminfo > "$DIAG_DIR/meminfo.txt" 2>&1 || true; adb shell dumpsys activity activities > "$DIAG_DIR/activities.txt" 2>&1 || true' EXIT
+trap 'adb_timeout 20 logcat -d -v threadtime > "$DIAG_DIR/logcat.txt" 2>&1 || true; adb_timeout 20 shell dumpsys meminfo > "$DIAG_DIR/meminfo.txt" 2>&1 || true; adb_timeout 20 shell dumpsys activity activities > "$DIAG_DIR/activities.txt" 2>&1 || true' EXIT
 
 APK="$ROOT/launcher/app/build/outputs/apk/debug/app-debug.apk"
 TEST_APK="$ROOT/launcher/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
@@ -69,11 +74,11 @@ adb logcat -c
 # status even after the runner has printed a complete successful test summary.
 # Capture that status explicitly; the test summary remains the source of truth.
 set +e
-adb shell am instrument -w -r com.mana.launcher.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$DIAG_DIR/instrumentation.log"
+timeout --foreground --signal=TERM --kill-after=10s 240s adb shell am instrument -w -r com.mana.launcher.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$DIAG_DIR/instrumentation.log"
 instrumentation_exit=${PIPESTATUS[0]}
 set -e
 
-if ! grep -Eq 'OK ([0-9]+ tests?)' "$DIAG_DIR/instrumentation.log"; then
+if ! grep -Eq '^OK \([0-9]+ tests?\)$' "$DIAG_DIR/instrumentation.log"; then
   echo "Instrumentation did not report a passing test suite; collecting ANR state." >&2
   adb shell dumpsys activity lastanr > "$DIAG_DIR/last-anr.txt" 2>&1 || true
   adb shell dumpsys activity processes > "$DIAG_DIR/activity-processes.txt" 2>&1 || true
@@ -86,17 +91,17 @@ if [ "$instrumentation_exit" -ne 0 ]; then
   echo "NOTICE: adb instrumentation returned $instrumentation_exit, but the runner reported a successful test summary."
 fi
 
-adb shell monkey -p com.mana.launcher -c android.intent.category.LAUNCHER 1
+adb_timeout 60 shell monkey -p com.mana.launcher -c android.intent.category.LAUNCHER 1
 for attempt in $(seq 1 30); do
-  if adb shell pidof com.mana.launcher >/dev/null 2>&1; then
+  if adb_timeout 10 shell pidof com.mana.launcher >/dev/null 2>&1; then
     break
   fi
   sleep 2
 done
-adb shell pidof com.mana.launcher
-if adb logcat -d -t 12000 | grep -E 'FATAL EXCEPTION|Fatal signal [0-9]+|Process: com.mana.launcher'; then
+adb_timeout 10 shell pidof com.mana.launcher
+if adb_timeout 30 logcat -d -t 12000 | grep -E 'FATAL EXCEPTION|Fatal signal [0-9]+|Process: com.mana.launcher'; then
   echo "A fatal application crash was detected in the emulator log." >&2
   exit 1
 fi
-adb shell dumpsys activity activities | grep -E 'com.mana.launcher|mResumedActivity'
+adb_timeout 30 shell dumpsys activity activities | grep -E 'com.mana.launcher|mResumedActivity'
 echo "PASS: Android API $SDK, app/test APK installed, instrumentation passed, MANA launch process observed."
