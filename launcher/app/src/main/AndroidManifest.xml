@@ -88,6 +88,7 @@
                 android:resource="@xml/mana_file_paths" />
         </provider>
         <activity android:name=".ManaIntegrationSettingsActivity" android:exported="false" />
+        <activity android:name=".ManaCapabilityPermissionsActivity" android:exported="false" />
         <activity android:name=".ManaEngineeringActivity" android:exported="false" />
         <activity android:name=".ManaDocumentStorageActivity" android:exported="false" />
         <activity android:name=".ManaDevicesActivity" android:exported="false" />
