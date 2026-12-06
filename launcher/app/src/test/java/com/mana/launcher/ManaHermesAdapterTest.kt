@@ -1,0 +1,113 @@
+package com.mana.launcher
+
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ManaHermesAdapterTest {
+    private class FakeRuntime(private val events: List<HermesRuntimeEvent>) : HermesAgentRuntime {
+        val results = mutableListOf<ManaToolResult>()
+        override suspend fun run(
+            request: ManaAgentRequest,
+            emit: suspend (HermesRuntimeEvent) -> Unit
+        ) {
+            events.forEach { emit(it) }
+        }
+        override suspend fun submitToolResult(requestId: String, callId: String, result: ManaToolResult) {
+            results += result
+        }
+    }
+
+    private fun proposal(
+        callId: String = "call-1",
+        toolId: String = "file.read",
+        arguments: String = """{"path":"notes.txt"}"""
+    ) = HermesToolProposal(
+        callId = callId,
+        toolId = toolId,
+        argumentsJson = arguments,
+        requiredCapabilities = setOf("files.read"),
+        sensitivity = ManaToolSensitivity.PERSONAL_DATA
+    )
+
+    private val request = ManaAgentRequest(
+        requestId = "request-1",
+        sessionId = "session-1",
+        messages = listOf(ManaAgentMessage("user", "Read my note"))
+    )
+
+    @Test fun toolExecutesOnlyAfterCapabilityGateAllowsIt() = runBlocking {
+        val runtime = FakeRuntime(listOf(HermesRuntimeEvent.ToolCall(proposal())))
+        var executions = 0
+        val adapter = ManaHermesAdapter(
+            runtime,
+            ManaCapabilityGate { Result.success(Unit) },
+            ManaToolExecutor { executions++; ManaToolResult(true, "note contents") }
+        )
+        val events = mutableListOf<ManaAgentEvent>()
+        adapter.execute(request) { events += it }
+        assertEquals(1, executions)
+        assertEquals("note contents", runtime.results.single().output)
+        assertTrue(events.any { it is ManaAgentEvent.ToolFinished })
+    }
+
+    @Test fun deniedCapabilityPreventsToolExecution() = runBlocking {
+        val runtime = FakeRuntime(listOf(HermesRuntimeEvent.ToolCall(proposal())))
+        var executions = 0
+        val adapter = ManaHermesAdapter(
+            runtime,
+            ManaCapabilityGate { Result.failure(SecurityException("Permission required")) },
+            ManaToolExecutor { executions++; ManaToolResult(true, "should not happen") }
+        )
+        val events = mutableListOf<ManaAgentEvent>()
+        adapter.execute(request) { events += it }
+        assertEquals(0, executions)
+        assertEquals(false, runtime.results.single().success)
+        assertTrue(events.any { it is ManaAgentEvent.ToolRejected })
+    }
+
+    @Test fun malformedJsonIsRejectedBeforeAuthorization() = runBlocking {
+        val runtime = FakeRuntime(listOf(HermesRuntimeEvent.ToolCall(proposal(arguments = "not-json"))))
+        var gateCalls = 0
+        val adapter = ManaHermesAdapter(
+            runtime,
+            ManaCapabilityGate { gateCalls++; Result.success(Unit) },
+            ManaToolExecutor { error("must not execute") }
+        )
+        adapter.execute(request) {}
+        assertEquals(0, gateCalls)
+        assertEquals(false, runtime.results.single().success)
+    }
+
+    @Test fun duplicateCallIdsAreExecutedOnlyOnce() = runBlocking {
+        val runtime = FakeRuntime(listOf(
+            HermesRuntimeEvent.ToolCall(proposal()),
+            HermesRuntimeEvent.ToolCall(proposal())
+        ))
+        var executions = 0
+        val adapter = ManaHermesAdapter(
+            runtime,
+            ManaCapabilityGate { Result.success(Unit) },
+            ManaToolExecutor { executions++; ManaToolResult(true, "ok") }
+        )
+        adapter.execute(request) {}
+        assertEquals(1, executions)
+        assertEquals(2, runtime.results.size)
+    }
+
+    @Test fun textDeltasAreForwardedAndRuntimeFailureIsContained() = runBlocking {
+        val runtime = object : HermesAgentRuntime {
+            override suspend fun run(request: ManaAgentRequest, emit: suspend (HermesRuntimeEvent) -> Unit) {
+                emit(HermesRuntimeEvent.TextDelta("Привет"))
+                error("runtime stopped")
+            }
+            override suspend fun submitToolResult(requestId: String, callId: String, result: ManaToolResult) = Unit
+        }
+        val events = mutableListOf<ManaAgentEvent>()
+        ManaHermesAdapter(runtime, ManaCapabilityGate { Result.success(Unit) }, ManaToolExecutor { ManaToolResult(true, "") })
+            .execute(request) { events += it }
+        assertTrue(events.any { it == ManaAgentEvent.TextDelta("Привет") })
+        assertTrue(events.any { it is ManaAgentEvent.Failed })
+    }
+}
