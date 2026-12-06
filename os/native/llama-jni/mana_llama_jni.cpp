@@ -178,7 +178,6 @@ bool parse_chat_envelope(
 ) {
     const std::string header = "MANA_CHAT_V1\n";
     if (value.size() > 128U * 1024U || value.compare(0, header.size(), header) != 0) return false;
-
     size_t cursor = header.size();
     std::string count_line;
     if (!read_envelope_line(value, &cursor, &count_line) || count_line.empty()) return false;
@@ -409,7 +408,10 @@ Java_com_mana_os_core_JniManaLlamaCppRuntime_nativeGenerate(
         if (active_hooks != nullptr) {
             pending_stream.append(piece.data(), static_cast<size_t>(piece_size));
             const size_t safe_size = complete_utf8_prefix(pending_stream);
-            if (safe_size > 0) {
+            // Batch tiny token fragments before crossing JNI. This reduces callback
+            // overhead while retaining UTF-8 boundaries and responsive streaming.
+            constexpr size_t kMinStreamChunkBytes = 48U;
+            if (safe_size >= kMinStreamChunkBytes) {
                 emit_stream_chunk(env, pending_stream.substr(0, safe_size));
                 pending_stream.erase(0, safe_size);
                 if (env->ExceptionCheck()) {

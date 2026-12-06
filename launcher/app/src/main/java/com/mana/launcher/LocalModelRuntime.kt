@@ -61,13 +61,13 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
                         // Portable CPU-first ARM64 path. GPU offload remains disabled until
                         // it is benchmarked and validated on the exact RMX5566RU device.
                         val native = JniManaLlamaCppRuntime()
-                        val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 6)
+                        val threads = ManaInferencePerformancePolicy.selectCpuThreads(this@LocalModelRuntime, Runtime.getRuntime().availableProcessors())
                         val handle = native.loadModel(modelFile.absolutePath, 4_096, threads)
                         check(handle != 0L) { "llama.cpp did not return a valid model handle." }
                         llamaRuntime = native
                         llamaModelHandle = handle
                         loadedModel = modelFile
-                        loadedBackend = "llama.cpp CPU · context 4096 · $threads threads"
+                        loadedBackend = "llama.cpp CPU · context 4096 · adaptive $threads threads"
                     } else {
                         val (candidate, newConversation, backendName) = createEngineWithFallback(modelFile)
                         engine = candidate
