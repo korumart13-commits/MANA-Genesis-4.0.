@@ -233,9 +233,27 @@ class ManaSecurityService(private val store: ManaSecurityStore? = null) {
         if (denialRemoved || previous != grant) persist()
     }
 
+    /**
+     * Revocation is a durable owner decision. Keep a tombstone so registration-time
+     * defaults cannot silently re-grant the capability after the next process start.
+     */
     @Synchronized
     fun revoke(capability: SecurityCapability) {
-        if (grants.remove(capability) != null) persist()
+        val grantRemoved = grants.remove(capability) != null
+        val denialAdded = explicitDenials.add(capability)
+        if (grantRemoved || denialAdded) persist()
+    }
+
+    /**
+     * Installs a first-run/default grant only when no prior owner decision exists.
+     * Repeated Engine starts must never override an explicit denial or revocation.
+     */
+    @Synchronized
+    fun ensureGrant(grant: SecurityGrant): Boolean {
+        if (grant.capability in explicitDenials || grant.capability in grants) return false
+        grants[grant.capability] = grant
+        persist()
+        return true
     }
 
     @Synchronized
