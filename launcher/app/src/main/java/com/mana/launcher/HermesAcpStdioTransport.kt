@@ -234,6 +234,15 @@ internal class HermesAcpClient(
             .put("clientCapabilities", JSONObject())
     )
 
+    /**
+     * Create a Hermes session with the running MANA Engine's authenticated MCP endpoint attached.
+     * This is the single supported path for exposing MANA Hydra tools to a Hermes session.
+     */
+    suspend fun newManaSession(cwd: String): String {
+        val manaServer = ManaEngineProcessOwner.hermesMcpServerConfig()
+        return newSession(cwd, listOf(manaServer))
+    }
+
     suspend fun newSession(
         cwd: String,
         mcpServers: List<HermesAcpMcpServerConfig> = emptyList()
