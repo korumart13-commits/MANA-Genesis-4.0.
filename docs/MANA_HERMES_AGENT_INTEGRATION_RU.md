@@ -34,7 +34,11 @@ Hermes Agent от Nous Research используется как **готовая
 - https://github.com/NousResearch/hermes-agent
 - https://hermes-agent.nousresearch.com/docs
 
-**Важная граница:** upstream Hermes на Android — это прежде всего агентный runtime/CLI в Termux, а не готовый нативный APK, который можно просто переименовать. Нельзя обещать, что Python runtime и все его зависимости уже работают внутри Android APK. Сначала требуется отдельная проверка способа упаковки и lifecycle на Android 10–16.
+**Важная граница:** upstream Hermes на Android — это прежде всего агентный runtime/CLI в Termux, а не готовый нативный APK, который можно просто переименовать. Нельзя обещать, что Python runtime и все его зависимости уже работают внутри Android APK.
+
+На проверенном upstream commit `a15aacf7a06a9fc6a8b9519ef55ba07f21433aea` официальный Termux guide прямо предупреждает: пакет Termux «currently broken», стабильный канал ещё не опубликован, `stable` URLs возвращают 404, предлагается только canary. Пакет рассчитан на стандартный Termux prefix, ARM64, включает отдельный Python 3.14 runtime, Node.js/npm и другие зависимости; он не использует системный Python пользователя. Android может приостанавливать/убивать фоновые процессы Termux. В этой сборке отсутствуют desktop Chromium/Electron и некоторые integrations; phone-native microphone/clipboard adapters не включены. Следовательно, нельзя считать Hermes CLI в Termux готовым постоянным embedded runtime для MANA APK. Это явные H1 блокеры и они должны быть повторно проверены на момент интеграции.
+
+Официальная инструкция: https://github.com/NousResearch/hermes-agent/blob/a15aacf7a06a9fc6a8b9519ef55ba07f21433aea/website/docs/getting-started/termux.md
 
 ## 3. Целевая схема связей
 
@@ -97,10 +101,11 @@ Hermes возвращает структурированные события, �
 - Результат: воспроизводимый source snapshot; пока без runtime claims.
 
 ### H1 — Android feasibility spike
-- Проверить Hermes runtime на ARM64 Android/Termux, отдельно от MANA APK.
+- Сначала устранить/обойти upstream Termux blocker: зафиксированный guide помечает пакет как currently broken, stable отсутствует и доступен только canary. Не переводить canary в production без отдельной проверки подписи, стабильности и восстановления.
+- Проверить Hermes runtime на ARM64 Android/Termux, отдельно от MANA APK; учесть, что upstream пакет поставляет собственный Python 3.14 и Node.js и не использует установленный в Termux пользовательский Python.
 - Зафиксировать версии Python, Node (если требуется), бинарных зависимостей, файловую систему, ограничения фоновой работы и размер.
 - Проверить, возможен ли управляемый runtime внутри MANA sandbox без root и без обхода Android restrictions.
-- Проверить restart, cancellation, process death, storage migration и API 29/33/36.
+- Проверить restart, cancellation, process death, storage migration и API 29/33/36; отдельно проверить Android background process limits и отсутствие Termux voice/mic adapters.
 - Результат: короткий экспериментальный отчёт и тесты. Не устанавливать runtime в production app до прохождения gate.
 
 ### H2 — Adapter contract
