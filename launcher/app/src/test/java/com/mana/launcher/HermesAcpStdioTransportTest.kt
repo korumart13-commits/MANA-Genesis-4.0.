@@ -228,7 +228,7 @@ class HermesAcpStdioTransportTest {
             agentStdout.write(
                 (JSONObject().put("jsonrpc", "2.0").put("id", request.getLong("id"))
                     .put("result", JSONObject().put("sessionId", "hermes-session-1"))
-                    .toString() + "\\n").toByteArray(StandardCharsets.UTF_8)
+                    .toString() + "\n").toByteArray(StandardCharsets.UTF_8)
             )
             agentStdout.flush()
             assertEquals("hermes-session-1", pending.await())
