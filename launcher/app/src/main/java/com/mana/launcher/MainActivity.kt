@@ -713,6 +713,9 @@ class MainActivity : Activity() {
         addDashboardCard("Интеграции", "Yandex, VK и подключаемые облачные модели. Облако выключено по умолчанию.", "Настроить подключения") {
             startActivity(Intent(this, ManaIntegrationSettingsActivity::class.java))
         }
+        addDashboardCard("Разрешения и инструменты MANA", "Просмотр и постоянное управление правами Hydra: устройство, публичная память, навыки и состояние движка.", "Управлять разрешениями") {
+            startActivity(Intent(this, ManaCapabilityPermissionsActivity::class.java))
+        }
         addDashboardCard("Облачные AI-провайдеры", "Ключи хранятся локально; передача запроса требует отдельного подтверждения.", "Настройки облака") { showCloudSettings() }
 
         content.addView(label("Игры", 17, accentSoft, true).apply { setPadding(0, dp(12), 0, dp(8)) })
