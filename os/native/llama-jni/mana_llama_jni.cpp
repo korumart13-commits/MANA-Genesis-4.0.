@@ -10,6 +10,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -176,7 +177,7 @@ bool parse_chat_envelope(
     std::vector<std::string> * contents
 ) {
     const std::string header = "MANA_CHAT_V1\n";
-    if (value.compare(0, header.size(), header) != 0) return false;
+    if (value.size() > 128U * 1024U || value.compare(0, header.size(), header) != 0) return false;
 
     size_t cursor = header.size();
     std::string count_line;
