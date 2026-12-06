@@ -66,6 +66,7 @@ class ManaAIChatActivity : Activity() {
     @Volatile private var localRuntime: LocalModelRuntime? = null
     private var bound = false
     private val requestInFlight = AtomicBoolean(false)
+    private val modelInstallInFlight = AtomicBoolean(false)
     private val cancelRequested = AtomicBoolean(false)
     private val activeChatJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
     private var pendingAttachmentText: String? = null
@@ -76,6 +77,7 @@ class ManaAIChatActivity : Activity() {
             engineBinder = service as? ManaEngineService.LocalBinder
             localRuntime = engineBinder?.localModelRuntime()
             updateEngineStatus()
+            restoreSavedModelIfPresent()
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
@@ -199,6 +201,28 @@ class ManaAIChatActivity : Activity() {
             bound = bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
         } catch (error: Exception) {
             statusText.text = "Не удалось запустить MANA Engine: ${error.message}"
+        }
+    }
+
+    private fun restoreSavedModelIfPresent() {
+        val modelDirectory = File(filesDir, "mana-models")
+        val activeName = File(modelDirectory, "selected-model.active").takeIf { it.isFile }
+            ?.readText()?.trim()
+        val hasSavedModel = activeName != null &&
+            activeName in setOf("selected-model.gguf", "selected-model.litertlm") &&
+            File(modelDirectory, activeName).isFile &&
+            File(modelDirectory, "selected-model.sha256").isFile
+        val binder = engineBinder ?: return
+        if (!hasSavedModel || localRuntime?.isReady() == true) return
+
+        binder.ensureSavedModelLoaded { result ->
+            runOnUiThread {
+                result.onSuccess { name ->
+                    statusText.text = "Локальная модель готова · $name"
+                }.onFailure { error ->
+                    statusText.text = "Локальная модель сохранена; не удалось запустить: ${error.message}"
+                }
+            }
         }
     }
 
@@ -383,54 +407,78 @@ class ManaAIChatActivity : Activity() {
     }
 
     private fun downloadStarterModel() {
+        if (!modelInstallInFlight.compareAndSet(false, true)) {
+            Toast.makeText(this, "Установка модели уже выполняется.", Toast.LENGTH_SHORT).show()
+            return
+        }
         statusText.text = "Подготавливаю загрузку локальной модели…"
         val directory = File(filesDir, "mana-models")
         val downloader = ManaStarterModelDownloader(directory)
         val lastPercent = java.util.concurrent.atomic.AtomicInteger(-1)
-        downloader.download(
-            onProgress = { received, total ->
-                val percent = ((received * 100L) / total).toInt().coerceIn(0, 100)
-                if (lastPercent.getAndSet(percent) != percent) {
+        try {
+            downloader.download(
+                onProgress = { received, total ->
+                    val percent = ((received * 100L) / total).toInt().coerceIn(0, 100)
+                    if (lastPercent.getAndSet(percent) != percent) {
+                        runOnUiThread {
+                            statusText.text = "Загружаю локальную модель · $percent%"
+                        }
+                    }
+                },
+                callback = { result ->
                     runOnUiThread {
-                        statusText.text = "Загружаю локальную модель · $percent%"
-                    }
-                }
-            },
-            callback = { result ->
-                runOnUiThread {
-                    result.onSuccess { model ->
-                        statusText.text = "Проверяю модель и запускаю llama.cpp…"
-                        val runtime = localRuntime
-                        if (runtime == null) {
-                            statusText.text = "Модель сохранена. MANA Engine ещё подключается."
-                            return@runOnUiThread
-                        }
-                        runtime.load(model.file) { loaded ->
-                            runOnUiThread {
-                                loaded.onSuccess { name ->
-                                    statusText.text = "Локальная модель готова · $name"
-                                    addMessage(
-                                        false,
-                                        "Локальная модель Qwen установлена и загружена. " +
-                                            "Теперь базовая генерация работает непосредственно на устройстве."
-                                    )
-                                }.onFailure { error ->
-                                    statusText.text = "Модель скачана, но не запустилась"
-                                    addMessage(false, "Не удалось запустить локальную модель: ${error.message}")
+                        result.fold(
+                            onSuccess = { model ->
+                                statusText.text = "Проверяю модель и запускаю llama.cpp…"
+                                val binder = engineBinder
+                                if (binder == null) {
+                                    statusText.text = "Модель сохранена; MANA Engine подключится и загрузит её при запуске."
+                                    modelInstallInFlight.set(false)
+                                } else {
+                                    try {
+                                        binder.ensureSavedModelLoaded { loaded ->
+                                            runOnUiThread {
+                                                try {
+                                                    loaded.onSuccess { name ->
+                                                        statusText.text = "Локальная модель готова · $name"
+                                                        addMessage(
+                                                            false,
+                                                            "Локальная модель Qwen установлена и загружена. " +
+                                                                "Теперь базовая генерация работает непосредственно на устройстве."
+                                                        )
+                                                    }.onFailure { error ->
+                                                        statusText.text = "Модель скачана, но не запустилась"
+                                                        addMessage(false, "Не удалось запустить локальную модель: ${error.message}")
+                                                    }
+                                                } finally {
+                                                    modelInstallInFlight.set(false)
+                                                }
+                                            }
+                                        }
+                                    } catch (error: Exception) {
+                                        statusText.text = "Модель скачана, но не запустилась"
+                                        addMessage(false, "Не удалось запустить локальную модель: ${error.message}")
+                                        modelInstallInFlight.set(false)
+                                    }
                                 }
+                            },
+                            onFailure = { error ->
+                                statusText.text = "Не удалось загрузить локальную модель"
+                                Toast.makeText(
+                                    this,
+                                    "Ошибка загрузки модели: ${error.message}",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                                modelInstallInFlight.set(false)
                             }
-                        }
-                    }.onFailure { error ->
-                        statusText.text = "Не удалось загрузить локальную модель"
-                        Toast.makeText(
-                            this,
-                            "Ошибка загрузки модели: ${error.message}",
-                            Toast.LENGTH_LONG
-                        ).show()
+                        )
                     }
                 }
-            }
-        )
+            )
+        } catch (error: Exception) {
+            modelInstallInFlight.set(false)
+            statusText.text = "Не удалось начать загрузку модели: ${error.message}"
+        }
     }
 
     private fun openDisplayName(uri: Uri): String =
@@ -469,6 +517,10 @@ class ManaAIChatActivity : Activity() {
     }
 
     private fun importLocalModel(uri: Uri) {
+        if (!modelInstallInFlight.compareAndSet(false, true)) {
+            Toast.makeText(this, "Установка модели уже выполняется.", Toast.LENGTH_SHORT).show()
+            return
+        }
         statusText.text = "Импортирую локальную модель…"
         Thread {
             try {
@@ -512,32 +564,43 @@ class ManaAIChatActivity : Activity() {
                     } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
                         java.nio.file.Files.move(temp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
                     }
-                    File(directory, "selected-model.active").writeText(target.name)
                     File(directory, "selected-model.sha256").writeText("$hash  ${target.name}\n")
+                    File(directory, "selected-model.active").writeText(target.name)
                 } finally {
                     if (temp.exists()) temp.delete()
                 }
                 runOnUiThread {
-                    val runtime = localRuntime
-                    if (runtime == null) {
-                        statusText.text = "Модель сохранена; MANA Engine ещё подключается."
+                    val binder = engineBinder
+                    if (binder == null) {
+                        statusText.text = "Модель сохранена; MANA Engine подключится и загрузит её при запуске."
+                        modelInstallInFlight.set(false)
                         return@runOnUiThread
                     }
-                    statusText.text = "Загружаю ${target.name}…"
-                    runtime.load(target) { result ->
-                        runOnUiThread {
-                            result.onSuccess { name ->
-                                statusText.text = "Локальная модель готова · $name"
-                                addMessage(false, "Локальная модель загружена. Я готова к работе без облака.")
-                            }.onFailure { error ->
-                                statusText.text = "Ошибка загрузки модели"
-                                addMessage(false, "Не удалось запустить локальную модель: ${error.message}")
+                    statusText.text = "Проверяю модель и запускаю локальный движок…"
+                    try {
+                        binder.ensureSavedModelLoaded { result ->
+                            runOnUiThread {
+                                try {
+                                    result.onSuccess { name ->
+                                        statusText.text = "Локальная модель готова · $name"
+                                        addMessage(false, "Локальная модель загружена. Я готова к работе без облака.")
+                                    }.onFailure { error ->
+                                        statusText.text = "Ошибка загрузки модели"
+                                        addMessage(false, "Не удалось запустить локальную модель: ${error.message}")
+                                    }
+                                } finally {
+                                    modelInstallInFlight.set(false)
+                                }
                             }
                         }
+                    } catch (error: Exception) {
+                        statusText.text = "Ошибка загрузки модели: ${error.message}"
+                        modelInstallInFlight.set(false)
                     }
                 }
             } catch (error: Exception) {
                 runOnUiThread { statusText.text = "Ошибка импорта модели: ${error.message}" }
+                modelInstallInFlight.set(false)
             }
         }.start()
     }

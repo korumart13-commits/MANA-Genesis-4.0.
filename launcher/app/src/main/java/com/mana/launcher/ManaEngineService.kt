@@ -25,6 +25,8 @@ class ManaEngineService : Service() {
     }
     private val ownerAcquired = AtomicBoolean(false)
     private val destroyed = AtomicBoolean(false)
+    private val pendingModelLoadLock = Any()
+    private val pendingModelLoadCallbacks = mutableListOf<(Result<String>) -> Unit>()
     @Volatile private var initializationComplete = false
     @Volatile private var initializationFailure: String? = null
 
@@ -37,7 +39,18 @@ class ManaEngineService : Service() {
                 ManaEngineProcessOwner.isPrepared() &&
                 ManaEngineProcessOwner.isInstalled()
         fun isReady(): Boolean = isInitialized() && ManaEngineProcessOwner.isRunning()
-        fun localModelRuntime(): LocalModelRuntime = checkNotNull(ManaEngineProcessOwner.localModelRuntime())
+        fun localModelRuntime(): LocalModelRuntime? = ManaEngineProcessOwner.localModelRuntime()
+        fun ensureSavedModelLoaded(callback: (Result<String>) -> Unit) {
+            val queued = synchronized(pendingModelLoadLock) {
+                if (!initializationComplete) {
+                    pendingModelLoadCallbacks.add(callback)
+                    true
+                } else {
+                    false
+                }
+            }
+            if (!queued) dispatchSavedModelLoad(callback)
+        }
         fun memoryService(): com.mana.os.core.ManaMemoryService? = ManaEngineProcessOwner.memoryService()
         fun availableSkills(query: String, limit: Int = 5) =
             checkNotNull(ManaEngineProcessOwner.engineRuntime()) { "MANA Engine is not initialized" }.availableSkills(query, limit)
@@ -113,8 +126,60 @@ class ManaEngineService : Service() {
                 stopSelf()
             } finally {
                 initializationComplete = true
+                flushPendingModelLoadCallbacks()
             }
         }
+    }
+
+    private fun hasPublishedLocalModel(): Boolean {
+        val directory = java.io.File(filesDir, "mana-models")
+        val activeName = java.io.File(directory, "selected-model.active")
+            .takeIf { it.isFile && it.canRead() }
+            ?.readText()
+            ?.trim()
+            ?.takeIf { it == "selected-model.gguf" || it == "selected-model.litertlm" }
+            ?: return false
+        return java.io.File(directory, activeName).isFile &&
+            java.io.File(directory, "selected-model.sha256").isFile
+    }
+
+    private fun dispatchSavedModelLoad(callback: (Result<String>) -> Unit) {
+        val failure = initializationFailure
+        if (failure != null) {
+            runCatching {
+                callback(Result.failure(IllegalStateException("MANA Engine initialization failed: $failure")))
+            }
+            return
+        }
+
+        val retried = AtomicBoolean(false)
+        fun requestRestore() {
+            runCatching {
+                ManaEngineProcessOwner.ensureSavedModelLoaded(this) { result ->
+                    if (
+                        result.isFailure &&
+                        retried.compareAndSet(false, true) &&
+                        hasPublishedLocalModel()
+                    ) {
+                        // A first-boot "no saved model yet" scan may overlap the final
+                        // atomic publish. Retry once after the model marker is visible.
+                        requestRestore()
+                    } else {
+                        callback(result)
+                    }
+                }
+            }.onFailure { error ->
+                runCatching { callback(Result.failure(error)) }
+            }
+        }
+        requestRestore()
+    }
+
+    private fun flushPendingModelLoadCallbacks() {
+        val callbacks = synchronized(pendingModelLoadLock) {
+            pendingModelLoadCallbacks.toList().also { pendingModelLoadCallbacks.clear() }
+        }
+        callbacks.forEach(::dispatchSavedModelLoad)
     }
 
     private fun releaseOwnerIfAcquired() {

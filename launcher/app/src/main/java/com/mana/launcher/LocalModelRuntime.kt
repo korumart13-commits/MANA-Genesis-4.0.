@@ -62,12 +62,12 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
                         // it is benchmarked and validated on the exact RMX5566RU device.
                         val native = JniManaLlamaCppRuntime()
                         val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 6)
-                        val handle = native.loadModel(modelFile.absolutePath, 2_048, threads)
+                        val handle = native.loadModel(modelFile.absolutePath, 4_096, threads)
                         check(handle != 0L) { "llama.cpp did not return a valid model handle." }
                         llamaRuntime = native
                         llamaModelHandle = handle
                         loadedModel = modelFile
-                        loadedBackend = "llama.cpp CPU · context 2048 · $threads threads"
+                        loadedBackend = "llama.cpp CPU · context 4096 · $threads threads"
                     } else {
                         val (candidate, newConversation, backendName) = createEngineWithFallback(modelFile)
                         engine = candidate
@@ -166,25 +166,28 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
     }
 
     private fun buildLlamaPrompt(currentUserPrompt: String): String {
-        val system = ManaPersona.SYSTEM_PROMPT + "\n\n"
-        val current = "User: $currentUserPrompt\nAssistant:"
-        require(system.length + current.length <= MAX_LLAMA_PROMPT_CHARS) {
+        var remaining = MAX_LLAMA_PROMPT_CHARS - ManaPersona.SYSTEM_PROMPT.length - currentUserPrompt.length
+        require(remaining >= 0) {
             "Запрос слишком длинный для текущего локального контекста. Раздели его на части."
         }
-        val selectedHistory = mutableListOf<String>()
-        var remaining = MAX_LLAMA_PROMPT_CHARS - system.length - current.length
+
+        val selectedHistory = mutableListOf<Pair<String, String>>()
         for ((user, assistant) in llamaHistory.asReversed()) {
-            val turn = "\n\nUser: $user\nAssistant: $assistant"
-            if (turn.length > remaining) break
-            selectedHistory.add(0, turn)
-            remaining -= turn.length
+            val turnSize = user.length + assistant.length
+            if (turnSize > remaining) break
+            selectedHistory.add(0, user to assistant)
+            remaining -= turnSize
         }
-        return buildString {
-            append(system)
-            selectedHistory.forEach(::append)
-            append("\n\n")
-            append(current)
+
+        val messages = buildList {
+            add(ManaLlamaChatMessage("system", ManaPersona.SYSTEM_PROMPT))
+            selectedHistory.forEach { (user, assistant) ->
+                add(ManaLlamaChatMessage("user", user))
+                add(ManaLlamaChatMessage("assistant", assistant))
+            }
+            add(ManaLlamaChatMessage("user", currentUserPrompt))
         }
+        return ManaLlamaChatEnvelope.encode(messages)
     }
 
     private fun createConversation(engine: Engine): Conversation =
@@ -247,6 +250,6 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
 
     private companion object {
         const val MAX_LLAMA_HISTORY_TURNS = 4
-        const val MAX_LLAMA_PROMPT_CHARS = 5_500
+        const val MAX_LLAMA_PROMPT_CHARS = 16_000
     }
 }

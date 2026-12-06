@@ -44,8 +44,11 @@ for forbidden in ("Build.FINGERPRINT.startsWith", "Build.DEVICE.equals", "Build.
 
 for required in ('selected-model.active', 'selected-model.gguf', 'selected-model.litertlm'):
     assert required in owner, f"Selected local model restore contract missing: {required}"
-assert "не поставляется с предустановленной языковой моделью" in setup_doc
-assert "не загружает её автоматически" in setup_doc
+assert "не содержит языковую модель внутри APK или установочного ZIP" in setup_doc
+assert "не скачивает её при установке или первом запуске" in setup_doc
+assert "после отдельного подтверждения владельца" in setup_doc
+assert "Qwen2.5-1.5B-Instruct Q4_K_M" in setup_doc
+assert "«Скачать ИИ»" in setup_doc
 assert ".gguf" in setup_doc and ".litertlm" in setup_doc
 assert vendor_model_name not in setup_doc and vendor_model_name.lower() not in setup_doc
 assert "УСТАНОВИТЬ MANA XZ" in requirements
@@ -56,6 +59,10 @@ assert "SHA256SUMS.txt" in workflow
 assert "MANA-XZ-FULL-INSTALLER.zip" in workflow
 assert "MANA-XZ-FULL-INSTALLER" in workflow
 assert "Assemble MANA XZ installer without bundled local model" in workflow
+assert "Локальная языковая модель не включена в APK или ZIP" in workflow
+assert "Qwen2.5-1.5B-Instruct Q4_K_M" in workflow
+assert "Загрузка не начинается без отдельного подтверждения владельца" in workflow
+assert "нажми «Скачать ИИ»" in workflow
 for forbidden in ("models/" + vendor_model_name, "2_588_147_712", "MANA-Martynova-FULL-PACKAGE"):
     assert forbidden not in workflow, f"Vendor-specific model packaging remains in workflow: {forbidden}"
 
