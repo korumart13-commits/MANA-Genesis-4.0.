@@ -1,5 +1,6 @@
 package com.mana.launcher
 
+import android.content.Context
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
@@ -20,7 +21,8 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Owns LiteRT-LM and llama.cpp model backends on one dedicated background thread. */
-class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntime {
+class LocalModelRuntime(context: Context, private val cacheDirectory: File) : LocalInferenceRuntime {
+    private val appContext = context.applicationContext
     private val executor = Executors.newSingleThreadExecutor { task -> Thread(task, "MANA-Local-Inference") }
     private val closed = AtomicBoolean(false)
     @Volatile private var engine: Engine? = null
@@ -61,7 +63,7 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
                         // Portable CPU-first ARM64 path. GPU offload remains disabled until
                         // it is benchmarked and validated on the exact RMX5566RU device.
                         val native = JniManaLlamaCppRuntime()
-                        val threads = ManaInferencePerformancePolicy.selectCpuThreads(this@LocalModelRuntime, Runtime.getRuntime().availableProcessors())
+                        val threads = ManaInferencePerformancePolicy.selectCpuThreads(appContext, Runtime.getRuntime().availableProcessors())
                         val handle = native.loadModel(modelFile.absolutePath, 4_096, threads)
                         check(handle != 0L) { "llama.cpp did not return a valid model handle." }
                         llamaRuntime = native
