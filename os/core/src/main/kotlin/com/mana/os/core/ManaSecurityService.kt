@@ -284,6 +284,7 @@ class ManaSecurityService(private val store: ManaSecurityStore? = null) {
             grant == null -> { effect = SecurityEffect.DENY; reason = "No explicit grant (default deny)" }
             grant.expiresAt != null && !now.isBefore(grant.expiresAt) -> {
                 grants.remove(capability)
+                explicitDenials.add(capability)
                 persist()
                 effect = SecurityEffect.DENY
                 reason = "Grant expired"
