@@ -135,7 +135,9 @@ class ManaCoreCapabilityBridgeTest {
         val search = hydra.invoke(
             ManaHydraCall("skills.find", "owner", JSONObject().put("query", "open app").toString())
         )
-        assertEquals("open_app_then_link", JSONObject(search.output).getJSONArray("unused").optString(0, ""))
+        val foundSkills = JSONArray(search.output)
+        assertEquals(1, foundSkills.length())
+        assertEquals("open_app_then_link", foundSkills.getJSONObject(0).getString("id"))
 
         val execute = hydra.invoke(
             ManaHydraCall(
