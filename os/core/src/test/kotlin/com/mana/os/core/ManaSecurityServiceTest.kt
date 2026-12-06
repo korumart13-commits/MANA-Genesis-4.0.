@@ -146,4 +146,48 @@ class ManaSecurityServiceTest {
         }
     }
 
+    @Test fun registrationDefaultDoesNotUndoExplicitDenialAcrossRestart() {
+        val directory = Files.createTempDirectory("mana-security-default-deny-test").toFile()
+        try {
+            val file = java.io.File(directory, "security.bin")
+            val keyProvider = ManaSecretKeyProvider { _ ->
+                SecretKeySpec(ByteArray(32) { index -> (index + 23).toByte() }, "AES")
+            }
+            val first = ManaSecurityService(EncryptedFileManaSecurityStore(file, keyProvider))
+            first.deny(capability)
+
+            val afterRestart = ManaSecurityService(EncryptedFileManaSecurityStore(file, keyProvider))
+            assertFalse(afterRestart.ensureGrant(SecurityGrant(capability)))
+            assertEquals(SecurityEffect.DENY, afterRestart.authorize(capability).effect)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun registrationDefaultCreatesOnlyMissingGrant() {
+        val service = ManaSecurityService()
+        assertTrue(service.ensureGrant(SecurityGrant(capability)))
+        assertFalse(service.ensureGrant(SecurityGrant(capability)))
+        assertEquals(SecurityEffect.ALLOW, service.authorize(capability).effect)
+    }
+
+    @Test fun revokeCreatesPersistentTombstoneAgainstRegistrationDefaults() {
+        val directory = Files.createTempDirectory("mana-security-revoke-test").toFile()
+        try {
+            val file = java.io.File(directory, "security.bin")
+            val keyProvider = ManaSecretKeyProvider { _ ->
+                SecretKeySpec(ByteArray(32) { index -> (index + 29).toByte() }, "AES")
+            }
+            val first = ManaSecurityService(EncryptedFileManaSecurityStore(file, keyProvider))
+            first.grant(SecurityGrant(capability))
+            first.revoke(capability)
+
+            val afterRestart = ManaSecurityService(EncryptedFileManaSecurityStore(file, keyProvider))
+            assertFalse(afterRestart.ensureGrant(SecurityGrant(capability)))
+            assertEquals(SecurityEffect.DENY, afterRestart.authorize(capability).effect)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
 }
