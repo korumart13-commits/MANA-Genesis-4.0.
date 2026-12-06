@@ -12,14 +12,14 @@ Hermes Agent умеет запускаться как ACP-сервер кома�
 
 1. **MANA ↔ Hermes:** нативный ACP JSON-RPC клиент. Он управляет `initialize`, `session/new`, `session/prompt`, `session/cancel`, принимает `session/update` и переводит их в события MANA UI/Brain.
 2. **Hermes ↔ MANA capabilities:** отдельный MANA-owned MCP server. Hermes подключает его как MCP tool server; каждый вызов приходит на MANA dispatcher и проходит MANA capability gate до доступа к Android API, памяти, контактам, Diary или другим данным.
-3. **Hermes built-in tools:** их нельзя считать автоматически контролируемыми MANA MCP gate. Начальный MANA ACP профиль должен отключать unrestricted `terminal` и `code_execution`, а также не подключать посторонние MCP servers. Разрешать только явно выбранные и ограниченные инструменты.
+3. **Hermes built-in tools:** сохраняются все штатные возможности Hermes, включая `terminal`, `code_execution`, browser, web research, files, skills, subagents, automations и подключаемые MCP servers. Не вводить искусственный запрет или урезанный toolset. MANA подключает полный набор возможностей, который поддерживает зафиксированная версия Hermes и среда исполнения. Внешние действия, доступ к приватным данным и изменения устройства используют прозрачные штатные разрешения/подтверждения и аудит; эти механизмы не скрывают инструменты и не выключают их.
 4. **MANA Brain:** единственный владелец личности, канонической памяти и финального ответа. Hermes session history остаётся журналом выполнения/техническим transcript, а не второй конкурирующей личной памятью.
 
 ## Протокол и ограничения
 
 - ACP transport использует stdio JSON-RPC; stdout должен быть зарезервирован под протокол, логи — stderr.
 - ACP server принимает prompt и возвращает потоковые session updates; tool progress отображается как структурированная активность.
-- Dangerous approvals могут быть отправлены ACP host как permission request, но headless hosts способны ответить программно. MANA не должна полагаться только на наличие approval protocol: политика задаётся на стороне MANA MCP tool server и конфигурации toolsets.
+- ACP permission requests обрабатываются MANA Host явно и последовательно: запрос показывает инструмент, действие и контекст; MANA возвращает корректное решение. Для повторяющихся доверенных действий пользователь может задать постоянное разрешение. Политика не удаляет инструмент из Hermes и не подменяет его фиктивным отказом. Все MANA-owned MCP инструменты регистрируются в общей capability registry, с одинаковыми правилами для UI, голосового управления и агента.
 - Hermes ACP использует обычный Hermes provider/configuration; credentials должны находиться в защищённом runtime storage и не попадать в логи/события.
 - Для Android пока нет доказанного способа безопасно и надёжно встроить Hermes runtime внутрь MANA APK. Termux package на проверенном snapshot помечен upstream как currently broken, только canary; ограничения фоновой работы Android сохраняются.
 
@@ -27,8 +27,8 @@ Hermes Agent умеет запускаться как ACP-сервер кома�
 
 - Реализовать line-delimited JSON-RPC ACP transport с correlation IDs, bounded frame size, stderr-only diagnostics, timeout и process-death recovery.
 - Реализовать ACP lifecycle/session/prompt/cancel и отображение `agent_message_chunk`, `tool_call`, `tool_call_update`, usage/warning/terminal outcome.
-- Реализовать MCP server contract для MANA tools с JSON schema, capability IDs, sensitivity classification, timeouts, audit record и default-deny.
-- Добавить tests на protocol framing, out-of-order responses, duplicate IDs, malformed frames, cancellation, process death, MCP denial and no-shell default.
+- Реализовать полноценный MCP server для всех доступных MANA tools: JSON schema, стабильные IDs, категории возможностей, таймауты, аудит и пользовательские политики доступа; по умолчанию инструменты не скрываются и не отключаются.
+- Добавить tests на protocol framing, out-of-order responses, duplicate IDs, malformed frames, cancellation, process death, ACP permission request/response, MCP discovery/call/result и сохранение полного набора инструментов.
 - Только затем выбирать способ запуска процесса: embedded Android ARM64 runtime или явно включаемый Termux companion. Не выдавать ни один путь за готовый до реального теста на RMX5566.
 
 ## Источники upstream
