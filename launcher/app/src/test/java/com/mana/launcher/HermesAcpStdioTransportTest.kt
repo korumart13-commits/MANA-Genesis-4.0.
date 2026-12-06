@@ -198,4 +198,47 @@ class HermesAcpStdioTransportTest {
             clientStdout.close()
         }
     }
+    @Test fun acpNewSessionRegistersTheProvidedMcpHttpServer() = runBlocking {
+        val agentStdout = PipedOutputStream()
+        val clientStdin = PipedInputStream(agentStdout)
+        val clientStdout = PipedOutputStream()
+        val agentStdin = PipedInputStream(clientStdout)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val transport = HermesAcpStdioTransport(clientStdin, clientStdout)
+        val client = HermesAcpClient(transport)
+        try {
+            transport.start(scope)
+            val config = HermesAcpMcpServerConfig(
+                name = "mana-capabilities",
+                url = "http://127.0.0.1:41234/mcp",
+                headers = mapOf("Authorization" to "Bearer ephemeral-token")
+            )
+            val pending = async { client.newSession("/data/user/0/com.mana.launcher/files", listOf(config)) }
+            val request = JSONObject(kotlinx.coroutines.withContext(Dispatchers.IO) {
+                BufferedReader(InputStreamReader(agentStdin, StandardCharsets.UTF_8)).readLine()
+            })
+            assertEquals("session/new", request.getString("method"))
+            val server = request.getJSONObject("params").getJSONArray("mcpServers").getJSONObject(0)
+            assertEquals("mana-capabilities", server.getString("name"))
+            assertEquals("http://127.0.0.1:41234/mcp", server.getString("url"))
+            assertEquals(
+                "Bearer ephemeral-token",
+                server.getJSONArray("headers").getJSONObject(0).getString("value")
+            )
+            agentStdout.write(
+                (JSONObject().put("jsonrpc", "2.0").put("id", request.getLong("id"))
+                    .put("result", JSONObject().put("sessionId", "hermes-session-1"))
+                    .toString() + "\\n").toByteArray(StandardCharsets.UTF_8)
+            )
+            agentStdout.flush()
+            assertEquals("hermes-session-1", pending.await())
+        } finally {
+            transport.close()
+            scope.cancel()
+            agentStdout.close()
+            clientStdout.close()
+            agentStdin.close()
+        }
+    }
+
 }
