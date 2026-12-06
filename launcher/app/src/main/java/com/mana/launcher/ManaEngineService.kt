@@ -52,6 +52,17 @@ class ManaEngineService : Service() {
             if (!queued) dispatchSavedModelLoad(callback)
         }
         fun memoryService(): com.mana.os.core.ManaMemoryService? = ManaEngineProcessOwner.memoryService()
+        fun capabilityPolicySnapshot(): com.mana.os.core.ManaSecurityState =
+            checkNotNull(ManaEngineProcessOwner.engineRuntime()) { "MANA Engine is not initialized" }
+                .capabilityPolicySnapshot()
+        fun setCapabilityPermission(
+            resource: String,
+            action: com.mana.os.core.SecurityAction,
+            allowed: Boolean
+        ) {
+            checkNotNull(ManaEngineProcessOwner.engineRuntime()) { "MANA Engine is not initialized" }
+                .setCapabilityPermission(resource, action, allowed)
+        }
         fun availableSkills(query: String, limit: Int = 5) =
             checkNotNull(ManaEngineProcessOwner.engineRuntime()) { "MANA Engine is not initialized" }.availableSkills(query, limit)
         fun executeSkill(skillId: String, principal: String, variables: Map<String, String> = emptyMap()) =
