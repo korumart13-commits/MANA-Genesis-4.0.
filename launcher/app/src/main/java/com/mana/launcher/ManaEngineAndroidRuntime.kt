@@ -256,7 +256,7 @@ class ManaEngineAndroidRuntime(
         )
         val output = buildList {
             report.results.forEach { add(it.output) }
-            report.failure?.let(::add)
+            report.failure?.let { add(it) }
         }.joinToString("\n")
         return ManaMcpToolExecution(report.completed, output)
     }
