@@ -206,8 +206,11 @@ class ManaAIChatActivity : Activity() {
 
     private fun restoreSavedModelIfPresent() {
         val modelDirectory = File(filesDir, "mana-models")
-        val hasSavedModel = File(modelDirectory, "selected-model.gguf").isFile ||
-            File(modelDirectory, "selected-model.litertlm").isFile
+        val activeName = File(modelDirectory, "selected-model.active").takeIf { it.isFile }
+            ?.readText()?.trim()
+        val hasSavedModel = activeName in setOf("selected-model.gguf", "selected-model.litertlm") &&
+            File(modelDirectory, activeName!!).isFile &&
+            File(modelDirectory, "selected-model.sha256").isFile
         val binder = engineBinder ?: return
         if (!hasSavedModel || localRuntime?.isReady() == true) return
 
@@ -560,8 +563,8 @@ class ManaAIChatActivity : Activity() {
                     } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
                         java.nio.file.Files.move(temp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
                     }
-                    File(directory, "selected-model.active").writeText(target.name)
                     File(directory, "selected-model.sha256").writeText("$hash  ${target.name}\n")
+                    File(directory, "selected-model.active").writeText(target.name)
                 } finally {
                     if (temp.exists()) temp.delete()
                 }
