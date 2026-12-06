@@ -4,6 +4,7 @@
 **Базовая ветка:** `chatgpt/mana-qwen-chat-template`.
 **Рабочая ветка:** `chatgpt/mana-hermes-foundation`.
 **Upstream:** https://github.com/NousResearch/hermes-agent
+**Проверенный кандидат snapshot (не production pin):** `a15aacf7a06a9fc6a8b9519ef55ba07f21433aea` (upstream commit от 2026-12-06; перед импортом всё ещё требуется аудит Android-совместимости и зависимостей).
 **Лицензия upstream:** MIT (перед включением исходников зафиксировать конкретный commit и сохранить LICENSE/NOTICE).
 
 ## 1. Принятое решение
@@ -89,7 +90,8 @@ Hermes возвращает структурированные события, �
 ## 6. План этапов и критерии приёмки
 
 ### H0 — Source & license pinning
-- Получить upstream repository snapshot и конкретный commit SHA.
+- Кандидат для проверки зафиксирован: `a15aacf7a06a9fc6a8b9519ef55ba07f21433aea` (NousResearch/hermes-agent, 2026-12-06). Это pin-кандидат для аудита, не утверждение о совместимости с Android.
+- Получить upstream repository snapshot и проверить точную LICENSE/зависимости на этом SHA.
 - Проверить LICENSE, зависимости, platform support, security policy и Android/Termux install guide.
 - Зафиксировать THIRD_PARTY_NOTICES, dependency lock и SBOM.
 - Результат: воспроизводимый source snapshot; пока без runtime claims.
