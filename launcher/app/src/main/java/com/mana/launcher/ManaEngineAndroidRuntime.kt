@@ -244,9 +244,9 @@ class ManaEngineAndroidRuntime(
         runtime.updatePersonalityAffect(label, intensity, reason)
     fun addPersonalityReflection(text: String) = runtime.addPersonalityReflection(text)
 
-    fun registeredToolIds(): List<String> = runtime.registeredTools()
+    internal fun registeredToolIds(): List<String> = runtime.registeredTools()
 
-    fun invokeTool(toolId: String, input: String): ManaMcpToolExecution {
+    internal fun invokeTool(toolId: String, input: String): ManaMcpToolExecution {
         val report: ShogunTaskReport = runtime.executeTask(
             ShogunTask(
                 id = "mana-mcp-${java.util.UUID.randomUUID()}",
