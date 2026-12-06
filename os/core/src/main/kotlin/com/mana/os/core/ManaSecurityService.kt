@@ -224,9 +224,9 @@ class ManaSecurityService(private val store: ManaSecurityStore? = null) {
 
     @Synchronized
     fun grant(grant: SecurityGrant) {
-        explicitDenials.remove(grant.capability)
-        grants[grant.capability] = grant
-        persist()
+        val denialRemoved = explicitDenials.remove(grant.capability)
+        val previous = grants.put(grant.capability, grant)
+        if (denialRemoved || previous != grant) persist()
     }
 
     @Synchronized
@@ -236,9 +236,9 @@ class ManaSecurityService(private val store: ManaSecurityStore? = null) {
 
     @Synchronized
     fun deny(capability: SecurityCapability) {
-        grants.remove(capability)
-        explicitDenials.add(capability)
-        persist()
+        val grantRemoved = grants.remove(capability) != null
+        val denialAdded = explicitDenials.add(capability)
+        if (grantRemoved || denialAdded) persist()
     }
 
     @Synchronized
