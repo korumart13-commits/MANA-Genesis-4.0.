@@ -166,25 +166,28 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
     }
 
     private fun buildLlamaPrompt(currentUserPrompt: String): String {
-        val system = ManaPersona.SYSTEM_PROMPT + "\n\n"
-        val current = "User: $currentUserPrompt\nAssistant:"
-        require(system.length + current.length <= MAX_LLAMA_PROMPT_CHARS) {
+        var remaining = MAX_LLAMA_PROMPT_CHARS - ManaPersona.SYSTEM_PROMPT.length - currentUserPrompt.length
+        require(remaining >= 0) {
             "Запрос слишком длинный для текущего локального контекста. Раздели его на части."
         }
-        val selectedHistory = mutableListOf<String>()
-        var remaining = MAX_LLAMA_PROMPT_CHARS - system.length - current.length
+
+        val selectedHistory = mutableListOf<Pair<String, String>>()
         for ((user, assistant) in llamaHistory.asReversed()) {
-            val turn = "\n\nUser: $user\nAssistant: $assistant"
-            if (turn.length > remaining) break
-            selectedHistory.add(0, turn)
-            remaining -= turn.length
+            val turnSize = user.length + assistant.length
+            if (turnSize > remaining) break
+            selectedHistory.add(0, user to assistant)
+            remaining -= turnSize
         }
-        return buildString {
-            append(system)
-            selectedHistory.forEach(::append)
-            append("\n\n")
-            append(current)
+
+        val messages = buildList {
+            add(ManaLlamaChatMessage("system", ManaPersona.SYSTEM_PROMPT))
+            selectedHistory.forEach { (user, assistant) ->
+                add(ManaLlamaChatMessage("user", user))
+                add(ManaLlamaChatMessage("assistant", assistant))
+            }
+            add(ManaLlamaChatMessage("user", currentUserPrompt))
         }
+        return ManaLlamaChatEnvelope.encode(messages)
     }
 
     private fun createConversation(engine: Engine): Conversation =
