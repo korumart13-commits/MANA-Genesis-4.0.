@@ -5,8 +5,8 @@ import java.util.Base64
 /**
  * Versioned, ASCII-only message envelope for the JNI boundary.
  *
- * Content is UTF-8 encoded and then Base64 encoded so byte lengths, newlines,
- * Cyrillic text and supplementary Unicode characters cannot corrupt framing.
+ * Content is UTF-8 encoded and then Base64 encoded so newlines, Cyrillic text
+ * and supplementary Unicode characters cannot corrupt framing.
  * The native runtime turns these entries into llama_chat_message records and
  * lets the GGUF's embedded chat template format the actual prompt.
  */
@@ -19,6 +19,7 @@ internal object ManaLlamaChatEnvelope {
     private const val HEADER = "MANA_CHAT_V1"
     private const val MAX_MESSAGES = 10
     private const val MAX_CONTENT_CHARS = 32_000
+    private const val MAX_ENVELOPE_CHARS = 128 * 1024
     private val allowedRoles = setOf("system", "user", "assistant")
 
     fun encode(messages: List<ManaLlamaChatMessage>): String {
@@ -32,7 +33,7 @@ internal object ManaLlamaChatEnvelope {
             "Only one leading system message is allowed."
         }
 
-        return buildString {
+        val envelope = buildString {
             append(HEADER).append('\n')
             append(messages.size).append('\n')
             messages.forEach { message ->
@@ -45,5 +46,9 @@ internal object ManaLlamaChatEnvelope {
                 append(encoded).append('\n')
             }
         }
+        require(envelope.length <= MAX_ENVELOPE_CHARS) {
+            "MANA chat envelope exceeds the native payload limit."
+        }
+        return envelope
     }
 }
