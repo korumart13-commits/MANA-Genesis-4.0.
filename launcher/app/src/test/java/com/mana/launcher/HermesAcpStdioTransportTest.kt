@@ -97,7 +97,7 @@ class HermesAcpStdioTransportTest {
             transport.start(scope)
             val permissionRequest = JSONObject().put("jsonrpc", "2.0").put("id", 44)
                 .put("method", "session/request_permission").put("params", JSONObject())
-            agentStdout.write((permissionRequest.toString() + "\\n").toByteArray(StandardCharsets.UTF_8))
+            agentStdout.write((permissionRequest.toString() + "\n").toByteArray(StandardCharsets.UTF_8))
             agentStdout.flush()
             permissionEntered.await()
 
@@ -105,7 +105,7 @@ class HermesAcpStdioTransportTest {
             val outgoing = JSONObject(kotlinx.coroutines.withContext(Dispatchers.IO) { reader.readLine() })
             agentStdout.write(
                 (JSONObject().put("jsonrpc", "2.0").put("id", outgoing.getLong("id"))
-                    .put("result", JSONObject().put("ready", true)).toString() + "\\n")
+                    .put("result", JSONObject().put("ready", true)).toString() + "\n")
                     .toByteArray(StandardCharsets.UTF_8)
             )
             agentStdout.flush()
