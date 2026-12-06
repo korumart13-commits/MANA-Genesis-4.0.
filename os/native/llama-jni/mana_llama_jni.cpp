@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <cstdlib>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -115,6 +116,101 @@ void emit_stream_chunk(JNIEnv * env, const std::string & chunk) {
     env->DeleteLocalRef(text);
 }
 
+bool read_envelope_line(const std::string & value, size_t * cursor, std::string * line) {
+    const size_t end = value.find('\n', *cursor);
+    if (end == std::string::npos) return false;
+    *line = value.substr(*cursor, end - *cursor);
+    *cursor = end + 1U;
+    return true;
+}
+
+int base64_digit(unsigned char value) {
+    if (value >= 'A' && value <= 'Z') return value - 'A';
+    if (value >= 'a' && value <= 'z') return value - 'a' + 26;
+    if (value >= '0' && value <= '9') return value - '0' + 52;
+    if (value == '+') return 62;
+    if (value == '/') return 63;
+    return -1;
+}
+
+bool decode_base64(const std::string & encoded, std::string * decoded) {
+    if (encoded.empty() || (encoded.size() % 4U) != 0U) return false;
+    decoded->clear();
+    decoded->reserve((encoded.size() / 4U) * 3U);
+
+    for (size_t offset = 0; offset < encoded.size(); offset += 4U) {
+        const bool last = offset + 4U == encoded.size();
+        const int first = base64_digit(static_cast<unsigned char>(encoded[offset]));
+        const int second = base64_digit(static_cast<unsigned char>(encoded[offset + 1U]));
+        if (first < 0 || second < 0) return false;
+
+        const char third_char = encoded[offset + 2U];
+        const char fourth_char = encoded[offset + 3U];
+        if (third_char == '=') {
+            if (!last || fourth_char != '=') return false;
+            decoded->push_back(static_cast<char>((first << 2) | (second >> 4)));
+            continue;
+        }
+
+        const int third = base64_digit(static_cast<unsigned char>(third_char));
+        if (third < 0) return false;
+        decoded->push_back(static_cast<char>((first << 2) | (second >> 4)));
+
+        if (fourth_char == '=') {
+            if (!last) return false;
+            decoded->push_back(static_cast<char>(((second & 0x0F) << 4) | (third >> 2)));
+            continue;
+        }
+
+        const int fourth = base64_digit(static_cast<unsigned char>(fourth_char));
+        if (fourth < 0) return false;
+        decoded->push_back(static_cast<char>(((second & 0x0F) << 4) | (third >> 2)));
+        decoded->push_back(static_cast<char>(((third & 0x03) << 6) | fourth));
+    }
+    return true;
+}
+
+bool parse_chat_envelope(
+    const std::string & value,
+    std::vector<std::string> * roles,
+    std::vector<std::string> * contents
+) {
+    const std::string header = "MANA_CHAT_V1\n";
+    if (value.compare(0, header.size(), header) != 0) return false;
+
+    size_t cursor = header.size();
+    std::string count_line;
+    if (!read_envelope_line(value, &cursor, &count_line) || count_line.empty()) return false;
+    if (!std::all_of(count_line.begin(), count_line.end(), [](unsigned char c) {
+        return c >= '0' && c <= '9';
+    })) return false;
+
+    char * end = nullptr;
+    const long count = std::strtol(count_line.c_str(), &end, 10);
+    if (end == nullptr || *end != '\0' || count < 1 || count > 10) return false;
+
+    roles->clear();
+    contents->clear();
+    roles->reserve(static_cast<size_t>(count));
+    contents->reserve(static_cast<size_t>(count));
+
+    for (long index = 0; index < count; ++index) {
+        std::string role;
+        std::string encoded_content;
+        if (!read_envelope_line(value, &cursor, &role) ||
+            !read_envelope_line(value, &cursor, &encoded_content)) return false;
+        if (role != "system" && role != "user" && role != "assistant") return false;
+        if ((index == 0 && role != "system") || (index > 0 && role == "system")) return false;
+
+        std::string content;
+        if (!decode_base64(encoded_content, &content) || content.empty()) return false;
+        roles->push_back(std::move(role));
+        contents->push_back(std::move(content));
+    }
+
+    return cursor == value.size();
+}
+
 void release_generation(
     llama_context * context,
     llama_batch_ext * batch,
@@ -172,16 +268,36 @@ Java_com_mana_os_core_JniManaLlamaCppRuntime_nativeGenerate(
         return nullptr;
     }
 
-    // Use the GGUF model's own chat template when one is available. This avoids
-    // sending raw role markers to instruct models that require dedicated tokens.
-    std::string formatted_prompt = prompt;
+    // LocalModelRuntime sends a versioned role/content envelope. Older connectors
+    // may still send a plain prompt, which is treated as one user message.
+    std::vector<std::string> message_roles;
+    std::vector<std::string> message_contents;
+    const std::string envelope_header = "MANA_CHAT_V1\n";
+    if (prompt.compare(0, envelope_header.size(), envelope_header) == 0) {
+        if (!parse_chat_envelope(prompt, &message_roles, &message_contents)) {
+            throw_java(env, "Invalid MANA structured chat envelope");
+            return nullptr;
+        }
+    } else {
+        message_roles.emplace_back("user");
+        message_contents.push_back(prompt);
+    }
+
+    std::vector<llama_chat_message> chat_messages;
+    chat_messages.reserve(message_roles.size());
+    size_t content_size = 1U;
+    for (size_t index = 0; index < message_roles.size(); ++index) {
+        chat_messages.push_back({ message_roles[index].c_str(), message_contents[index].c_str() });
+        content_size += message_contents[index].size();
+    }
+
+    std::string formatted_prompt;
     const char * chat_template = llama_model_chat_template(handle->model, nullptr);
     if (chat_template != nullptr) {
-        const llama_chat_message user_message = { "user", prompt.c_str() };
-        const size_t initial_size = prompt.size() * 2U + 4096U;
+        const size_t initial_size = content_size * 2U + 4096U;
         std::vector<char> template_buffer(initial_size);
         int32_t formatted_size = llama_chat_apply_template(
-            chat_template, &user_message, 1, true,
+            chat_template, chat_messages.data(), static_cast<int32_t>(chat_messages.size()), true,
             template_buffer.data(), static_cast<int32_t>(template_buffer.size())
         );
         if (formatted_size < 0) {
@@ -191,7 +307,7 @@ Java_com_mana_os_core_JniManaLlamaCppRuntime_nativeGenerate(
         if (static_cast<size_t>(formatted_size) > template_buffer.size()) {
             template_buffer.resize(static_cast<size_t>(formatted_size));
             formatted_size = llama_chat_apply_template(
-                chat_template, &user_message, 1, true,
+                chat_template, chat_messages.data(), static_cast<int32_t>(chat_messages.size()), true,
                 template_buffer.data(), static_cast<int32_t>(template_buffer.size())
             );
             if (formatted_size < 0 || static_cast<size_t>(formatted_size) > template_buffer.size()) {
@@ -200,6 +316,12 @@ Java_com_mana_os_core_JniManaLlamaCppRuntime_nativeGenerate(
             }
         }
         formatted_prompt.assign(template_buffer.data(), static_cast<size_t>(formatted_size));
+    } else {
+        for (size_t index = 0; index < message_roles.size(); ++index) {
+            formatted_prompt.append(message_roles[index]).append(": ");
+            formatted_prompt.append(message_contents[index]).push_back('\n');
+        }
+        formatted_prompt.append("assistant:");
     }
 
     const llama_vocab * vocab = llama_model_get_vocab(handle->model);
