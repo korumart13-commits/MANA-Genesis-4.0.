@@ -32,7 +32,7 @@ internal class HermesAcpStdioTransport(
     input: InputStream,
     output: OutputStream,
     private val onNotification: suspend (String, JSONObject) -> Unit = { _, _ -> },
-    private val onServerRequest: suspend (String, JSONObject) -> JSONObject = { _, _ ->
+    onServerRequest: suspend (String, JSONObject) -> JSONObject = { _, _ ->
         JSONObject().put("outcome", JSONObject().put("outcome", "cancelled"))
     },
     private val onFailure: suspend (Exception) -> Unit = {},
@@ -46,6 +46,7 @@ internal class HermesAcpStdioTransport(
     private val notificationHandlers = CopyOnWriteArrayList<suspend (String, JSONObject) -> Unit>().apply {
         add(onNotification)
     }
+    @Volatile private var serverRequestHandler: suspend (String, JSONObject) -> JSONObject = onServerRequest
     @Volatile private var readerJob: Job? = null
     @Volatile private var closed = false
 
@@ -99,6 +100,11 @@ internal class HermesAcpStdioTransport(
         notificationHandlers.add(handler)
     }
 
+    fun setServerRequestHandler(handler: suspend (String, JSONObject) -> JSONObject) {
+        check(!closed) { "ACP transport is closed" }
+        serverRequestHandler = handler
+    }
+
     suspend fun request(
         method: String,
         params: JSONObject = JSONObject(),
@@ -132,7 +138,7 @@ internal class HermesAcpStdioTransport(
         val method = message.optString("method")
         val params = message.optJSONObject("params") ?: JSONObject()
         val response = try {
-            JSONObject().put("jsonrpc", "2.0").put("id", id).put("result", onServerRequest(method, params))
+            JSONObject().put("jsonrpc", "2.0").put("id", id).put("result", serverRequestHandler(method, params))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -209,9 +215,11 @@ internal class HermesAcpProtocolException : Exception {
  */
 internal class HermesAcpClient(
     private val transport: HermesAcpStdioTransport,
-    private val onSessionUpdate: suspend (HermesAcpSessionUpdate) -> Unit = {}
+    private val onSessionUpdate: suspend (HermesAcpSessionUpdate) -> Unit = {},
+    permissionHandler: HermesAcpPermissionHandler? = null
 ) {
     init {
+        permissionHandler?.let { handler -> transport.setServerRequestHandler(handler::handle) }
         transport.addNotificationHandler { method, params ->
             if (method == "session/update") {
                 HermesAcpSessionUpdateMapper.parse(params)?.let { onSessionUpdate(it) }
