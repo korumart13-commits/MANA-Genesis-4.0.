@@ -4,7 +4,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Version-independent boundary between MANA Brain and an Hermes-compatible agent runtime.
@@ -95,9 +94,16 @@ class ManaHermesAdapter(
         require(request.requestId.isNotBlank()) { "requestId must not be blank" }
         require(request.sessionId.isNotBlank()) { "sessionId must not be blank" }
         require(request.messages.isNotEmpty()) { "At least one message is required" }
+        require(request.messages.size <= 128) { "Too many conversation messages" }
+        require(request.messages.all { it.role in setOf("system", "user", "assistant", "tool") }) {
+            "Unsupported conversation role"
+        }
+        require(request.messages.all { it.content.length <= 128 * 1024 }) {
+            "Conversation message exceeds size limit"
+        }
         require(request.maxToolCalls in 0..32) { "maxToolCalls must be between 0 and 32" }
 
-        val seenCallIds = ConcurrentHashMap.newKeySet<String>()
+        val seenCallIds = mutableSetOf<String>()
         var toolCallCount = 0
         val eventMutex = Mutex()
 
@@ -157,7 +163,7 @@ class ManaHermesAdapter(
                                     toolExecutor.execute(proposal)
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled
-                                } catch (error: Throwable) {
+                                } catch (error: Exception) {
                                     ManaToolResult(false, error.message?.take(500) ?: "Tool execution failed")
                                 }
                                 runtime.submitToolResult(request.requestId, proposal.callId, result)
@@ -174,7 +180,7 @@ class ManaHermesAdapter(
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (error: Throwable) {
+        } catch (error: Exception) {
             emit(ManaAgentEvent.Failed(error.message?.take(500) ?: "Hermes runtime failed"))
         }
     }
