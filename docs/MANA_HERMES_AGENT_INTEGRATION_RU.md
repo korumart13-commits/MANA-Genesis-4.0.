@@ -4,7 +4,7 @@
 **Базовая ветка:** `chatgpt/mana-qwen-chat-template`.
 **Рабочая ветка:** `chatgpt/mana-hermes-foundation`.
 **Upstream:** https://github.com/NousResearch/hermes-agent
-**Проверенный кандидат snapshot (не production pin):** `a15aacf7a06a9fc6a8b9519ef55ba07f21433aea` (upstream commit от 2026-12-06; перед импортом всё ещё требуется аудит Android-совместимости и зависимостей).
+**Проверенный кандидат snapshot (не production pin):** `61898f28d33599c47e98aa9bb4c9e54019256bad` (upstream commit от 2026-12-06; перед импортом всё ещё требуется аудит Android-совместимости и зависимостей).
 **Лицензия upstream:** MIT (перед включением исходников зафиксировать конкретный commit и сохранить LICENSE/NOTICE).
 
 ## 1. Принятое решение
@@ -36,9 +36,9 @@ Hermes Agent от Nous Research используется как **готовая
 
 **Важная граница:** upstream Hermes на Android — это прежде всего агентный runtime/CLI в Termux, а не готовый нативный APK, который можно просто переименовать. Нельзя обещать, что Python runtime и все его зависимости уже работают внутри Android APK.
 
-На проверенном upstream commit `a15aacf7a06a9fc6a8b9519ef55ba07f21433aea` официальный Termux guide прямо предупреждает: пакет Termux «currently broken», стабильный канал ещё не опубликован, `stable` URLs возвращают 404, предлагается только canary. Пакет рассчитан на стандартный Termux prefix, ARM64, включает отдельный Python 3.14 runtime, Node.js/npm и другие зависимости; он не использует системный Python пользователя. Android может приостанавливать/убивать фоновые процессы Termux. В этой сборке отсутствуют desktop Chromium/Electron и некоторые integrations; phone-native microphone/clipboard adapters не включены. Следовательно, нельзя считать Hermes CLI в Termux готовым постоянным embedded runtime для MANA APK. Это явные H1 блокеры и они должны быть повторно проверены на момент интеграции.
+На проверенном upstream commit `61898f28d33599c47e98aa9bb4c9e54019256bad` официальный Termux guide прямо предупреждает: пакет Termux «currently broken», стабильный канал ещё не опубликован, `stable` URLs возвращают 404, предлагается только canary. Пакет рассчитан на стандартный Termux prefix, ARM64, включает отдельный Python 3.14 runtime, Node.js/npm и другие зависимости; он не использует системный Python пользователя. Android может приостанавливать/убивать фоновые процессы Termux. В этой сборке отсутствуют desktop Chromium/Electron и некоторые integrations; phone-native microphone/clipboard adapters не включены. Следовательно, нельзя считать Hermes CLI в Termux готовым постоянным embedded runtime для MANA APK. Это явные H1 блокеры и они должны быть повторно проверены на момент интеграции.
 
-Официальная инструкция: https://github.com/NousResearch/hermes-agent/blob/a15aacf7a06a9fc6a8b9519ef55ba07f21433aea/website/docs/getting-started/termux.md
+Официальная инструкция: https://github.com/NousResearch/hermes-agent/blob/61898f28d33599c47e98aa9bb4c9e54019256bad/website/docs/getting-started/termux.md
 
 ## 3. Целевая схема связей
 
@@ -94,7 +94,7 @@ Hermes возвращает структурированные события, �
 ## 6. План этапов и критерии приёмки
 
 ### H0 — Source & license pinning
-- Кандидат для проверки зафиксирован: `a15aacf7a06a9fc6a8b9519ef55ba07f21433aea` (NousResearch/hermes-agent, 2026-12-06). Это pin-кандидат для аудита, не утверждение о совместимости с Android.
+- Кандидат для проверки зафиксирован: `61898f28d33599c47e98aa9bb4c9e54019256bad` (NousResearch/hermes-agent, 2026-12-06). Это pin-кандидат для аудита, не утверждение о совместимости с Android.
 - Получить upstream repository snapshot и проверить точную LICENSE/зависимости на этом SHA.
 - Проверить LICENSE, зависимости, platform support, security policy и Android/Termux install guide.
 - Зафиксировать THIRD_PARTY_NOTICES, dependency lock и SBOM.
@@ -171,3 +171,5 @@ Hermes возвращает структурированные события, �
 - физическая проверка на целевом Android устройстве помечена отдельно от эмулятора.
 
 **Правило:** документация, наличие класса или успешный unit test сами по себе не доказывают готовность APK или работу на телефоне.
+
+**Дополнение аудита 2026-12-07:** проверен актуальный upstream `main` на commit `61898f28d33599c47e98aa9bb4c9e54019256bad`. Он также не имеет криптографической подписи GitHub (`verification.verified=false`), а Termux guide по-прежнему содержит предупреждение `Termux is currently broken`, указывает только canary и отсутствие стабильного канала. Подробности и точные ограничения зафиксированы в `docs/MANA_HERMES_SOURCE_AUDIT_RU.md`. Поэтому этот SHA — обновлённый кандидат для аудита, не production pin и не основание для включения бинарников в APK.
