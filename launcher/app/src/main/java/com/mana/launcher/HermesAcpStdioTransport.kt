@@ -1,5 +1,6 @@
 package com.mana.launcher
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -132,6 +133,8 @@ internal class HermesAcpStdioTransport(
         val params = message.optJSONObject("params") ?: JSONObject()
         val response = try {
             JSONObject().put("jsonrpc", "2.0").put("id", id).put("result", onServerRequest(method, params))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             JSONObject().put("jsonrpc", "2.0").put("id", id).put(
                 "error", JSONObject().put("code", -32000)
