@@ -296,5 +296,31 @@ class ManaSecurityService(private val store: ManaSecurityStore? = null) {
         return SecurityDecision(effect, reason, event)
     }
 
+    /**
+     * Owner-facing policy snapshot. Expired grants become durable denials here too,
+     * so a stale row cannot be shown as allowed or re-created by registration defaults.
+     */
+    @Synchronized
+    fun snapshot(now: Instant = Instant.now()): ManaSecurityState {
+        val expired = grants.values.filter { grant ->
+            grant.expiresAt != null && !now.isBefore(grant.expiresAt)
+        }.map { it.capability }
+        if (expired.isNotEmpty()) {
+            expired.forEach { capability ->
+                grants.remove(capability)
+                explicitDenials.add(capability)
+            }
+            persist()
+        }
+        return ManaSecurityState(
+            grants = grants.values.toList().sortedWith(
+                compareBy<SecurityGrant> { it.capability.resource }
+                    .thenBy { it.capability.action.name }
+                    .thenBy { it.capability.principal }
+            ),
+            explicitDenials = explicitDenials.toSet()
+        )
+    }
+
     fun auditSnapshot(): List<SecurityAuditEvent> = audit.toList()
 }
