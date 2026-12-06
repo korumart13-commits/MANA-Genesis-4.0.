@@ -146,4 +146,19 @@ class ManaMcpHttpServerTest {
             server.close()
         }
     }
+    @Test fun explicitNullJsonRpcIdIsRejectedAndNotTreatedAsNotification() {
+        val server = ManaMcpHttpServer(ManaMcpCapabilityServer(FakeHost()))
+        try {
+            val result = post(
+                server.start(),
+                JSONObject().put("jsonrpc", "2.0").put("id", JSONObject.NULL).put("method", "ping")
+            )
+            assertEquals(400, result.status)
+            val error = JSONObject(result.body).getJSONObject("error")
+            assertEquals(-32600, error.getInt("code"))
+        } finally {
+            server.close()
+        }
+    }
+
 }
