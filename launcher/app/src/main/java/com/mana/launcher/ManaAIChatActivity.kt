@@ -77,6 +77,7 @@ class ManaAIChatActivity : Activity() {
             engineBinder = service as? ManaEngineService.LocalBinder
             localRuntime = engineBinder?.localModelRuntime()
             updateEngineStatus()
+            restoreSavedModelIfPresent()
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
@@ -200,6 +201,24 @@ class ManaAIChatActivity : Activity() {
             bound = bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
         } catch (error: Exception) {
             statusText.text = "Не удалось запустить MANA Engine: ${error.message}"
+        }
+    }
+
+    private fun restoreSavedModelIfPresent() {
+        val modelDirectory = File(filesDir, "mana-models")
+        val hasSavedModel = File(modelDirectory, "selected-model.gguf").isFile ||
+            File(modelDirectory, "selected-model.litertlm").isFile
+        val binder = engineBinder ?: return
+        if (!hasSavedModel || localRuntime?.isReady() == true) return
+
+        binder.ensureSavedModelLoaded { result ->
+            runOnUiThread {
+                result.onSuccess { name ->
+                    statusText.text = "Локальная модель готова · $name"
+                }.onFailure { error ->
+                    statusText.text = "Локальная модель сохранена; не удалось запустить: ${error.message}"
+                }
+            }
         }
     }
 
@@ -407,13 +426,13 @@ class ManaAIChatActivity : Activity() {
                         result.fold(
                             onSuccess = { model ->
                                 statusText.text = "Проверяю модель и запускаю llama.cpp…"
-                                val runtime = localRuntime
-                                if (runtime == null) {
-                                    statusText.text = "Модель сохранена. MANA Engine ещё подключается."
+                                val binder = engineBinder
+                                if (binder == null) {
+                                    statusText.text = "Модель сохранена; MANA Engine подключится и загрузит её при запуске."
                                     modelInstallInFlight.set(false)
                                 } else {
                                     try {
-                                        runtime.load(model.file) { loaded ->
+                                        binder.ensureSavedModelLoaded { loaded ->
                                             runOnUiThread {
                                                 try {
                                                     loaded.onSuccess { name ->
