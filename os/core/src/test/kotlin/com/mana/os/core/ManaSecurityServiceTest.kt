@@ -61,7 +61,7 @@ class ManaSecurityServiceTest {
         val directory = Files.createTempDirectory("mana-security-test").toFile()
         try {
             val file = java.io.File(directory, "security.bin")
-            val keyProvider = ManaSecretKeyProvider {
+            val keyProvider = ManaSecretKeyProvider { _ ->
                 SecretKeySpec(ByteArray(32) { index -> (index + 1).toByte() }, "AES")
             }
             val store = EncryptedFileManaSecurityStore(file, keyProvider)
@@ -82,7 +82,7 @@ class ManaSecurityServiceTest {
         val directory = Files.createTempDirectory("mana-security-deny-test").toFile()
         try {
             val file = java.io.File(directory, "security.bin")
-            val keyProvider = ManaSecretKeyProvider {
+            val keyProvider = ManaSecretKeyProvider { _ ->
                 SecretKeySpec(ByteArray(32) { index -> (index + 7).toByte() }, "AES")
             }
             ManaSecurityService(EncryptedFileManaSecurityStore(file, keyProvider)).deny(capability)
@@ -104,7 +104,7 @@ class ManaSecurityServiceTest {
         val directory = Files.createTempDirectory("mana-security-expiry-test").toFile()
         try {
             val file = java.io.File(directory, "security.bin")
-            val keyProvider = ManaSecretKeyProvider {
+            val keyProvider = ManaSecretKeyProvider { _ ->
                 SecretKeySpec(ByteArray(32) { index -> (index + 13).toByte() }, "AES")
             }
             val expiredAt = Instant.parse("2026-01-01T00:00:00Z")
@@ -130,7 +130,7 @@ class ManaSecurityServiceTest {
         val directory = Files.createTempDirectory("mana-security-corrupt-test").toFile()
         try {
             val file = java.io.File(directory, "security.bin")
-            val keyProvider = ManaSecretKeyProvider {
+            val keyProvider = ManaSecretKeyProvider { _ ->
                 SecretKeySpec(ByteArray(32) { index -> (index + 17).toByte() }, "AES")
             }
             val store = EncryptedFileManaSecurityStore(file, keyProvider)
