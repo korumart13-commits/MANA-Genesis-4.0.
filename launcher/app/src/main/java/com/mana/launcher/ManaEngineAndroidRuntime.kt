@@ -227,7 +227,7 @@ class ManaEngineAndroidRuntime(
                     skillId: String,
                     variables: Map<String, String>
                 ): org.json.JSONObject {
-                    val report = executeSkill(skillId, "owner", variables)
+                    val report = this@ManaEngineAndroidRuntime.executeSkill(skillId, "owner", variables)
                     val results = org.json.JSONArray()
                     report.results.forEach { result ->
                         results.put(
