@@ -38,8 +38,8 @@ internal object HermesAcpSessionUpdateMapper {
         if (type.isBlank()) return null
 
         return when (type) {
-            "agent_message_chunk" -> textChunk(update)?.let(HermesAcpSessionUpdate::MessageChunk)
-            "agent_thought_chunk" -> textChunk(update)?.let(HermesAcpSessionUpdate::ThoughtChunk)
+            "agent_message_chunk" -> textChunk(update)?.let { HermesAcpSessionUpdate.MessageChunk(it) }
+            "agent_thought_chunk" -> textChunk(update)?.let { HermesAcpSessionUpdate.ThoughtChunk(it) }
             "tool_call" -> {
                 val id = update.optString("toolCallId").take(256)
                 if (id.isBlank()) null else HermesAcpSessionUpdate.ToolCallStarted(
