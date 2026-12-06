@@ -208,8 +208,9 @@ class ManaAIChatActivity : Activity() {
         val modelDirectory = File(filesDir, "mana-models")
         val activeName = File(modelDirectory, "selected-model.active").takeIf { it.isFile }
             ?.readText()?.trim()
-        val hasSavedModel = activeName in setOf("selected-model.gguf", "selected-model.litertlm") &&
-            File(modelDirectory, activeName!!).isFile &&
+        val hasSavedModel = activeName != null &&
+            activeName in setOf("selected-model.gguf", "selected-model.litertlm") &&
+            File(modelDirectory, activeName).isFile &&
             File(modelDirectory, "selected-model.sha256").isFile
         val binder = engineBinder ?: return
         if (!hasSavedModel || localRuntime?.isReady() == true) return
