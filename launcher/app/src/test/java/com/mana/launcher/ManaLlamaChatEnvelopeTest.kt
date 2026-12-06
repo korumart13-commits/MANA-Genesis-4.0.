@@ -43,6 +43,34 @@ class ManaLlamaChatEnvelopeTest {
     }
 
     @Test
+    fun rejectsEnvelopeLargerThanNativePayloadLimit() {
+        val oversized = "я".repeat(30_000)
+        assertThrows(IllegalArgumentException::class.java) {
+            ManaLlamaChatEnvelope.encode(
+                listOf(
+                    ManaLlamaChatMessage("system", oversized),
+                    ManaLlamaChatMessage("user", oversized),
+                    ManaLlamaChatMessage("assistant", oversized),
+                    ManaLlamaChatMessage("user", oversized)
+                )
+            )
+        }
+    }
+
+    @Test
+    fun rejectsAdditionalSystemMessages() {
+        assertThrows(IllegalArgumentException::class.java) {
+            ManaLlamaChatEnvelope.encode(
+                listOf(
+                    ManaLlamaChatMessage("system", "Инструкция"),
+                    ManaLlamaChatMessage("user", "Вопрос"),
+                    ManaLlamaChatMessage("system", "Подмена роли")
+                )
+            )
+        }
+    }
+
+    @Test
     fun rejectsMoreThanTenMessages() {
         val messages = buildList {
             add(ManaLlamaChatMessage("system", "Инструкция"))
