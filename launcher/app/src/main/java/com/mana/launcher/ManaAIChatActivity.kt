@@ -566,15 +566,15 @@ class ManaAIChatActivity : Activity() {
                     if (temp.exists()) temp.delete()
                 }
                 runOnUiThread {
-                    val runtime = localRuntime
-                    if (runtime == null) {
-                        statusText.text = "Модель сохранена; MANA Engine ещё подключается."
+                    val binder = engineBinder
+                    if (binder == null) {
+                        statusText.text = "Модель сохранена; MANA Engine подключится и загрузит её при запуске."
                         modelInstallInFlight.set(false)
                         return@runOnUiThread
                     }
-                    statusText.text = "Загружаю ${target.name}…"
+                    statusText.text = "Проверяю модель и запускаю локальный движок…"
                     try {
-                        runtime.load(target) { result ->
+                        binder.ensureSavedModelLoaded { result ->
                             runOnUiThread {
                                 try {
                                     result.onSuccess { name ->
