@@ -13,7 +13,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.ComponentActivity
-import androidx.appcompat.app.AlertDialog
+import android.app.AlertDialog
 import com.mana.os.core.SecurityAction
 import com.mana.os.core.SecurityCapability
 import com.mana.os.core.SecurityGrant
@@ -121,11 +121,6 @@ class ManaCapabilityPermissionsActivity : ComponentActivity() {
             root.addView(text("Политика не сброшена. Сначала восстанови зашифрованный файл разрешений.", 12, muted))
             return
         }
-        if (!current.isInitialized()) {
-            root.addView(text("MANA Engine подготовлен не полностью. Проверь состояние движка и повтори обновление.", 13, accent))
-            return
-        }
-
         val policy = runCatching { current.capabilityPolicySnapshot() }.getOrElse { error ->
             root.addView(text("Не удалось прочитать политику: ${error.message}", 13, Color.rgb(255, 170, 140)))
             return
