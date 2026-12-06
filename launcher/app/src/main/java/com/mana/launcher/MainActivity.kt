@@ -332,7 +332,7 @@ class MainActivity : Activity() {
                 binder.isInitialized() -> {
                     engineInitPoll = null
                     reconnectController?.onConnected()
-                    localRuntime = binder.localModelRuntime()
+                    localRuntime = checkNotNull(binder.localModelRuntime()) { "MANA Engine is initialized but its local runtime is unavailable." }
                     cloudGateway = binder.cloudGateway()
                     yandexProvider = binder.yandexProvider()
                     memoryService = binder.memoryService()
