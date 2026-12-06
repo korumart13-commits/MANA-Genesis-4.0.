@@ -183,4 +183,29 @@ class ManaCoreCapabilityBridgeTest {
         }
         assertTrue(result.isFailure)
     }
+    @Test fun toolRegistrationDoesNotUndoPriorOwnerDenial() {
+        val security = ManaSecurityService()
+        val hydra = ManaHydraRegistry(security)
+        val capability = com.mana.os.core.SecurityCapability(
+            "owner",
+            "memory.public.read",
+            com.mana.os.core.SecurityAction.READ
+        )
+        security.deny(capability)
+
+        ManaCoreCapabilityBridge(memory(), FakeHost(), security, hydra).register()
+
+        val result = runCatching {
+            hydra.invoke(
+                ManaHydraCall(
+                    toolId = "memory.search_public",
+                    principal = "owner",
+                    input = JSONObject().put("query", "MANA").toString()
+                )
+            )
+        }
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message?.contains("Explicitly denied") == true)
+    }
+
 }
