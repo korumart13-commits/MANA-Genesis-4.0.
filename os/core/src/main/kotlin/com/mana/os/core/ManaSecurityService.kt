@@ -71,7 +71,7 @@ class EncryptedFileManaSecurityStore(
 
     override fun read(): ManaSecurityState = synchronized(lock) {
         if (!file.isFile) return@synchronized ManaSecurityState()
-        require(file.length() in (MAGIC.size + NONCE_BYTES + TAG_BYTES).toLong()..MAX_FILE_BYTES) {
+        require(file.length() >= (MAGIC.size + NONCE_BYTES + TAG_BYTES).toLong() && file.length() <= MAX_FILE_BYTES.toLong()) {
             "MANA security state file has an invalid size."
         }
         val payload = file.readBytes()
