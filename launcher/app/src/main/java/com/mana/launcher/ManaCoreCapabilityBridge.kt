@@ -80,7 +80,7 @@ internal class ManaCoreCapabilityBridge(
         })
         // These are MANA-owned read surfaces or a delegated executor whose underlying
         // tool calls are independently gated. No grant is added to any underlying tool.
-        security.grant(SecurityGrant(SecurityCapability(OWNER, resource, action)))
+        security.ensureGrant(SecurityGrant(SecurityCapability(OWNER, resource, action)))
     }
 
     private fun searchPublicMemory(input: String): String {
