@@ -4,6 +4,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -74,13 +75,28 @@ class HermesAcpStdioTransportTest {
         }
     }
 
-    @Test fun oversizedFrameIsRejected() {
+    @Test fun oversizedFrameIsRejected() = runBlocking {
+        val agentStdout = PipedOutputStream()
+        val clientStdin = PipedInputStream(agentStdout)
+        val clientStdout = PipedOutputStream()
+        val failure = CompletableDeferred<Exception>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val transport = HermesAcpStdioTransport(
-            PipedInputStream(),
-            PipedOutputStream(),
+            clientStdin,
+            clientStdout,
+            onFailure = { failure.complete(it) },
             maxFrameBytes = 1_024
         )
-        assertTrue(HermesAcpStdioTransport.DEFAULT_MAX_FRAME_BYTES > 1_024)
-        transport.close()
+        try {
+            transport.start(scope)
+            agentStdout.write(ByteArray(1_025) { 'x'.code } + byteArrayOf(10))
+            agentStdout.flush()
+            assertTrue(failure.await().message?.contains("size limit") == true)
+        } finally {
+            transport.close()
+            scope.cancel()
+            agentStdout.close()
+            clientStdout.close()
+        }
     }
 }
