@@ -62,12 +62,12 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
                         // it is benchmarked and validated on the exact RMX5566RU device.
                         val native = JniManaLlamaCppRuntime()
                         val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 6)
-                        val handle = native.loadModel(modelFile.absolutePath, 2_048, threads)
+                        val handle = native.loadModel(modelFile.absolutePath, 4_096, threads)
                         check(handle != 0L) { "llama.cpp did not return a valid model handle." }
                         llamaRuntime = native
                         llamaModelHandle = handle
                         loadedModel = modelFile
-                        loadedBackend = "llama.cpp CPU · context 2048 · $threads threads"
+                        loadedBackend = "llama.cpp CPU · context 4096 · $threads threads"
                     } else {
                         val (candidate, newConversation, backendName) = createEngineWithFallback(modelFile)
                         engine = candidate
@@ -250,6 +250,6 @@ class LocalModelRuntime(private val cacheDirectory: File) : LocalInferenceRuntim
 
     private companion object {
         const val MAX_LLAMA_HISTORY_TURNS = 4
-        const val MAX_LLAMA_PROMPT_CHARS = 5_500
+        const val MAX_LLAMA_PROMPT_CHARS = 16_000
     }
 }
