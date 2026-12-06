@@ -7,14 +7,18 @@ import com.mana.os.core.EncryptedFileManaDiaryStore
 import com.mana.os.core.ManaEngineHealth
 import com.mana.os.core.ManaEngineRequest
 import com.mana.os.core.ManaEngineRuntime
+import com.mana.os.core.ManaHydraCall
 import com.mana.os.core.ManaHydraRegistry
 import com.mana.os.core.ManaMemoryService
 import com.mana.os.core.ManaMicroworldService
 import com.mana.os.core.ManaReasoningPort
 import com.mana.os.core.ManaReasoningRequest
 import com.mana.os.core.ManaReasoningResult
+import com.mana.os.core.DataSensitivity
+import com.mana.os.core.ShogunTask
 import com.mana.os.core.ManaSecurityService
 import com.mana.os.core.ManaSkillEvolutionEngine
+import com.mana.os.core.ShogunTaskReport
 import com.mana.os.core.EncryptedFileManaSkillStore
 import com.mana.os.core.InMemoryManaSkillStore
 import com.mana.os.core.EncryptedFileManaPersonalityStore
@@ -36,7 +40,7 @@ class ManaEngineAndroidRuntime(
     private val brain: ManaBrainBridge,
     memory: ManaMemoryService,
     keyProvider: ManaAndroidKeyProvider
-) : AutoCloseable {
+) : AutoCloseable, ManaMcpToolHost {
     private val appContext = context.applicationContext
     private val microworld = run {
         val worldFile = File(appContext.filesDir, "mana/microworld.bin")
@@ -239,6 +243,23 @@ class ManaEngineAndroidRuntime(
     fun updatePersonalityAffect(label: String, intensity: Int, reason: String) =
         runtime.updatePersonalityAffect(label, intensity, reason)
     fun addPersonalityReflection(text: String) = runtime.addPersonalityReflection(text)
+
+    override fun registeredToolIds(): List<String> = runtime.registeredTools()
+
+    override fun invokeTool(toolId: String, input: String): ManaMcpToolExecution {
+        val report: ShogunTaskReport = runtime.executeTask(
+            ShogunTask(
+                id = "mana-mcp-${java.util.UUID.randomUUID()}",
+                objective = "MCP invocation of MANA capability $toolId",
+                calls = listOf(ManaHydraCall(toolId, "owner", input, DataSensitivity.PERSONAL))
+            )
+        )
+        val output = buildList {
+            report.results.forEach { add(it.output) }
+            report.failure?.let(::add)
+        }.joinToString("\n")
+        return ManaMcpToolExecution(report.completed, output)
+    }
 
     fun availableSkills(query: String, limit: Int = 5) = runtime.availableSkills(query, limit)
 
