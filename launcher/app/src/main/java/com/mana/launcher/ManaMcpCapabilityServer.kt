@@ -29,9 +29,23 @@ internal class ManaMcpProtocolException(
  * This is the protocol dispatcher, not yet a standalone stdio process. Hermes ACP
  * process wiring must attach this dispatcher through the MANA-owned MCP transport.
  */
+internal class ManaEngineMcpToolHost(
+    private val engine: ManaEngineAndroidRuntime
+) : ManaMcpToolHost {
+    override fun registeredToolIds(): List<String> = engine.registeredToolIds()
+    override fun invokeTool(toolId: String, input: String): ManaMcpToolExecution =
+        engine.invokeTool(toolId, input)
+}
+
 internal class ManaMcpCapabilityServer(
     private val host: ManaMcpToolHost
 ) {
+    companion object {
+        fun fromEngine(engine: ManaEngineAndroidRuntime): ManaMcpCapabilityServer =
+            ManaMcpCapabilityServer(ManaEngineMcpToolHost(engine))
+
+        const val PROTOCOL_VERSION = "2025-03-26"
+    }
     fun handle(method: String, params: JSONObject = JSONObject()): JSONObject = when (method) {
         "initialize" -> initialize()
         "notifications/initialized" -> JSONObject()
@@ -119,7 +133,4 @@ internal class ManaMcpCapabilityServer(
         else -> "Invoke the registered MANA Hydra capability '$toolId' through MANA's permission and audit layer."
     }
 
-    companion object {
-        const val PROTOCOL_VERSION = "2025-03-26"
-    }
 }
