@@ -224,14 +224,14 @@ internal class ManaMcpHttpServer(
                         return
                     }
 
-                    val hasId = request.has("id") && request.opt("id") != JSONObject.NULL
+                    val hasId = request.has("id")
                     if (!hasId) {
                         // MCP notifications do not receive JSON-RPC responses.
                         respond(output, 202, "Accepted")
                         return
                     }
                     val id = request.opt("id")
-                    if (id !is String && id !is Number) {
+                    if ((id !is String && id !is Number) || id == JSONObject.NULL) {
                         respondJsonError(output, 400, null, -32600, "Invalid JSON-RPC request id")
                         return
                     }
