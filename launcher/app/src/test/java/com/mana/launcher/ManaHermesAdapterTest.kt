@@ -110,4 +110,42 @@ class ManaHermesAdapterTest {
         assertTrue(events.any { it == ManaAgentEvent.TextDelta("Привет") })
         assertTrue(events.any { it is ManaAgentEvent.Failed })
     }
+    @Test fun toolCallBudgetRejectsCallsBeyondConfiguredLimit() = runBlocking {
+        val runtime = FakeRuntime(listOf(
+            HermesRuntimeEvent.ToolCall(proposal(callId = "call-1")),
+            HermesRuntimeEvent.ToolCall(proposal(callId = "call-2"))
+        ))
+        var executions = 0
+        val adapter = ManaHermesAdapter(
+            runtime,
+            ManaCapabilityGate { Result.success(Unit) },
+            ManaToolExecutor { executions++; ManaToolResult(true, "ok") }
+        )
+        adapter.execute(request.copy(maxToolCalls = 1)) {}
+        assertEquals(1, executions)
+        assertEquals(2, runtime.results.size)
+        assertEquals(false, runtime.results.last().success)
+    }
+
+    @Test fun unsupportedMessageRoleIsRejectedBeforeRuntimeStarts() = runBlocking {
+        var runtimeStarted = false
+        val runtime = object : HermesAgentRuntime {
+            override suspend fun run(request: ManaAgentRequest, emit: suspend (HermesRuntimeEvent) -> Unit) {
+                runtimeStarted = true
+            }
+            override suspend fun submitToolResult(requestId: String, callId: String, result: ManaToolResult) = Unit
+        }
+        val adapter = ManaHermesAdapter(
+            runtime,
+            ManaCapabilityGate { Result.success(Unit) },
+            ManaToolExecutor { ManaToolResult(true, "") }
+        )
+        try {
+            adapter.execute(request.copy(messages = listOf(ManaAgentMessage("developer", "not allowed"))) {}
+        } catch (_: IllegalArgumentException) {
+            // Expected: reject unsupported roles before invoking the runtime.
+        }
+        assertEquals(false, runtimeStarted)
+    }
+
 }
