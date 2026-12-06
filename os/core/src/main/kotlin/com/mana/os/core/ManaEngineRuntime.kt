@@ -226,6 +226,9 @@ class ManaEngineRuntime(
             neuralMeshReport = meshReport
         )
     }
+    /** Complete discoverable Hydra tool catalog; policy is enforced at invocation time. */
+    fun registeredTools(): List<String> = shogun.registeredTools()
+
     fun executeTask(task: ShogunTask): ShogunTaskReport {
         check(engineState == ManaEngineState.READY) { "MANA Engine is not ready" }
         return shogun.execute(task)
