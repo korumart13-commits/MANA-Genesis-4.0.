@@ -4,9 +4,15 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.SecureRandom
 import java.time.Instant
-import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
 
 enum class DataSensitivity { PUBLIC, PERSONAL, SENSITIVE, SECRET }
 enum class SecurityAction { READ, WRITE, EXECUTE, SHARE, DELETE, NETWORK }
@@ -51,17 +57,97 @@ interface ManaSecurityStore {
 }
 
 /**
- * Persists policy records through a dedicated encrypted diary-format file.
- * The backing ManaDiaryStore must use its own Android Keystore alias and file.
- * Audit events remain in-memory diagnostics; grants and explicit denials survive restart.
+ * AES-GCM encrypted owner permission store. It uses a dedicated file and key alias,
+ * independent from MANA diary and memory records. The supplied key provider must be
+ * backed by Android Keystore in production.
  */
-class EncryptedFileManaSecurityStore(private val backing: ManaDiaryStore) : ManaSecurityStore {
-    override fun read(): ManaSecurityState {
-        val record = backing.readAll().firstOrNull { STATE_TAG in it.tags } ?: return ManaSecurityState()
-        val bytes = Base64.getDecoder().decode(record.body)
-        require(bytes.size <= MAX_PAYLOAD_BYTES) { "MANA security state exceeds its size limit." }
+class EncryptedFileManaSecurityStore(
+    private val file: File,
+    private val keys: ManaSecretKeyProvider,
+    private val keyAlias: String = KEY_ALIAS
+) : ManaSecurityStore {
+    private val lock = Any()
+    private val random = SecureRandom()
+
+    override fun read(): ManaSecurityState = synchronized(lock) {
+        if (!file.isFile) return@synchronized ManaSecurityState()
+        require(file.length() in (MAGIC.size + NONCE_BYTES + TAG_BYTES).toLong()..MAX_FILE_BYTES) {
+            "MANA security state file has an invalid size."
+        }
+        val payload = file.readBytes()
+        require(payload.copyOfRange(0, MAGIC.size).contentEquals(MAGIC)) {
+            "Unknown MANA security state file format."
+        }
+        val nonce = payload.copyOfRange(MAGIC.size, MAGIC.size + NONCE_BYTES)
+        val encrypted = payload.copyOfRange(MAGIC.size + NONCE_BYTES, payload.size)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, keys.getOrCreate(keyAlias), GCMParameterSpec(128, nonce))
+        cipher.updateAAD(MAGIC)
+        decodeState(cipher.doFinal(encrypted))
+    }
+
+    override fun write(state: ManaSecurityState) = synchronized(lock) {
+        val clear = encodeState(state)
+        require(clear.size <= MAX_FILE_BYTES - MAGIC.size - NONCE_BYTES - TAG_BYTES) {
+            "MANA security policy exceeds the encrypted file size limit."
+        }
+        val nonce = ByteArray(NONCE_BYTES).also(random::nextBytes)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, keys.getOrCreate(keyAlias), GCMParameterSpec(128, nonce))
+        cipher.updateAAD(MAGIC)
+        val encrypted = cipher.doFinal(clear)
+        val parent = file.absoluteFile.parentFile ?: error("MANA security path has no parent directory.")
+        require(parent.exists() || parent.mkdirs()) { "Cannot create MANA security directory." }
+        val temp = File.createTempFile("mana-security-", ".part", parent)
+        try {
+            FileOutputStream(temp).use { output ->
+                output.write(MAGIC)
+                output.write(nonce)
+                output.write(encrypted)
+                output.fd.sync()
+            }
+            try {
+                Files.move(
+                    temp.toPath(),
+                    file.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE
+                )
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        } finally {
+            if (temp.exists()) temp.delete()
+        }
+        Unit
+    }
+
+    private fun encodeState(state: ManaSecurityState): ByteArray {
+        require(state.grants.size <= MAX_RECORDS && state.explicitDenials.size <= MAX_RECORDS) {
+            "MANA security policy record count exceeds the supported storage envelope."
+        }
+        return ByteArrayOutputStream().use { buffer ->
+            DataOutputStream(buffer).use { output ->
+                output.writeUTF(VERSION)
+                output.writeInt(state.grants.size)
+                state.grants.forEach { grant ->
+                    writeCapability(output, grant.capability)
+                    output.writeBoolean(grant.expiresAt != null)
+                    grant.expiresAt?.let { output.writeLong(it.toEpochMilli()) }
+                }
+                output.writeInt(state.explicitDenials.size)
+                state.explicitDenials.sortedWith(compareBy<SecurityCapability> { it.principal }
+                    .thenBy { it.resource }.thenBy { it.action.name })
+                    .forEach { writeCapability(output, it) }
+            }
+            buffer.toByteArray()
+        }
+    }
+
+    private fun decodeState(bytes: ByteArray): ManaSecurityState {
+        require(bytes.size <= MAX_FILE_BYTES) { "MANA security state payload exceeds its size limit." }
         DataInputStream(ByteArrayInputStream(bytes)).use { input ->
-            require(input.readUTF() == MAGIC) { "Unknown MANA security state version." }
+            require(input.readUTF() == VERSION) { "Unknown MANA security state version." }
             val grantCount = input.readInt()
             require(grantCount in 0..MAX_RECORDS) { "MANA security grant count is invalid." }
             val grants = List(grantCount) {
@@ -79,41 +165,6 @@ class EncryptedFileManaSecurityStore(private val backing: ManaDiaryStore) : Mana
             }
             return ManaSecurityState(grants, denials)
         }
-    }
-
-    override fun write(state: ManaSecurityState) {
-        require(state.grants.size <= MAX_RECORDS && state.explicitDenials.size <= MAX_RECORDS) {
-            "MANA security policy record count exceeds the supported storage envelope."
-        }
-        val payload = ByteArrayOutputStream().use { buffer ->
-            DataOutputStream(buffer).use { output ->
-                output.writeUTF(MAGIC)
-                output.writeInt(state.grants.size)
-                state.grants.forEach { grant ->
-                    writeCapability(output, grant.capability)
-                    output.writeBoolean(grant.expiresAt != null)
-                    grant.expiresAt?.let { output.writeLong(it.toEpochMilli()) }
-                }
-                output.writeInt(state.explicitDenials.size)
-                state.explicitDenials.sortedWith(compareBy<SecurityCapability> { it.principal }
-                    .thenBy { it.resource }.thenBy { it.action.name })
-                    .forEach { writeCapability(output, it) }
-            }
-            buffer.toByteArray().also {
-                require(it.size <= MAX_PAYLOAD_BYTES) { "MANA security policy payload is too large." }
-            }
-        }
-        val now = Instant.now()
-        val existing = backing.readAll().filterNot { STATE_TAG in it.tags }
-        val record = ManaDiaryEntry(
-            id = STATE_ID,
-            title = "MANA security policy",
-            body = Base64.getEncoder().encodeToString(payload),
-            tags = setOf(STATE_TAG),
-            createdAt = now,
-            updatedAt = now
-        )
-        backing.writeAll(existing + record)
     }
 
     private fun readCapability(input: DataInputStream): SecurityCapability {
@@ -136,13 +187,15 @@ class EncryptedFileManaSecurityStore(private val backing: ManaDiaryStore) : Mana
     }
 
     private companion object {
-        const val STATE_ID = "mana-security-policy-state"
-        const val STATE_TAG = "mana:security-policy"
-        const val MAGIC = "MANA-SECURITY-V1"
+        const val KEY_ALIAS = "mana.security.v1"
+        const val VERSION = "MANA-SECURITY-V1"
+        const val NONCE_BYTES = 12
+        const val TAG_BYTES = 16
         const val MAX_RECORDS = 4_096
-        const val MAX_PAYLOAD_BYTES = 512 * 1_024
+        const val MAX_FILE_BYTES = 4 * 1_024 * 1_024
         const val MAX_PRINCIPAL_CHARS = 128
         const val MAX_RESOURCE_CHARS = 512
+        val MAGIC = byteArrayOf(0x4d, 0x41, 0x4e, 0x41, 0x53, 0x31)
     }
 }
 
