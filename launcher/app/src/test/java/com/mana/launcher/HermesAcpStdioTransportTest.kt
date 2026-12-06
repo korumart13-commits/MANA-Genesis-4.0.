@@ -148,7 +148,7 @@ class HermesAcpStdioTransportTest {
                 .put("params", JSONObject().put("sessionId", "session-1").put("update",
                     JSONObject().put("sessionUpdate", "agent_message_chunk")
                         .put("content", JSONObject().put("type", "text").put("text", "Hello from Hermes"))))
-            agentStdout.write((update.toString() + "\\n").toByteArray(StandardCharsets.UTF_8))
+            agentStdout.write((update.toString() + "\n").toByteArray(StandardCharsets.UTF_8))
             agentStdout.flush()
             assertEquals(HermesAcpSessionUpdate.MessageChunk("Hello from Hermes"), receivedUpdate.await())
 
@@ -159,7 +159,7 @@ class HermesAcpStdioTransportTest {
                     .put("options", org.json.JSONArray()
                         .put(JSONObject().put("optionId", "allow_once").put("kind", "allow_once").put("name", "Allow once"))
                         .put(JSONObject().put("optionId", "allow_always").put("kind", "allow_always").put("name", "Always allow"))))
-            agentStdout.write((permission.toString() + "\\n").toByteArray(StandardCharsets.UTF_8))
+            agentStdout.write((permission.toString() + "\n").toByteArray(StandardCharsets.UTF_8))
             agentStdout.flush()
             val response = JSONObject(kotlinx.coroutines.withContext(Dispatchers.IO) { reader.readLine() })
             assertEquals(91, response.getInt("id"))
