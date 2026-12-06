@@ -109,6 +109,11 @@ internal class ManaMcpCapabilityServer(
             "device.open_camera" -> "Opens the installed camera application; no photo is taken automatically."
             "device.set_volume" -> "Audio stream and level, for example media 5, ring 3 or alarm 4."
             "device.set_brightness" -> "Screen brightness integer from 0 to 255; Android special access may be required."
+            "memory.search_public" -> """JSON string: {"query":"optional search phrase","limit":10}. Returns ONLY memory explicitly classified PUBLIC; PERSONAL, SENSITIVE and SECRET entries are excluded."""
+            "memory.public_stats" -> "Empty input or {}. Returns aggregate counts for PUBLIC memory only."
+            "skills.find" -> """JSON string: {"query":"skill description","limit":5}. Returns verified skill IDs and summaries; does not reveal saved input templates."""
+            "skills.execute" -> """JSON string: {"skillId":"verified_skill_id","variables":{"name":"value"}}. Every underlying step is independently re-authorized by MANA Hydra."""
+            "engine.status" -> "Empty input or {}. Returns Engine readiness and health metadata."
             else -> "Input string in the format documented by the MANA capability."
         }
         return JSONObject()
@@ -130,6 +135,11 @@ internal class ManaMcpCapabilityServer(
         "device.open_camera" -> "Open the existing camera application without taking a photo."
         "device.set_volume" -> "Adjust a supported Android audio stream volume."
         "device.set_brightness" -> "Adjust Android screen brightness when special access is granted."
+        "memory.search_public" -> "Search MANA memory entries that the owner explicitly classified as PUBLIC. Private and sensitive entries are never returned."
+        "memory.public_stats" -> "Read aggregate counts of PUBLIC MANA memory items without disclosing their contents."
+        "skills.find" -> "Find previously verified MANA skills by query, returning identifiers and summaries but not stored input templates."
+        "skills.execute" -> "Execute a previously verified MANA skill through Shogun; Hydra rechecks every underlying capability grant."
+        "engine.status" -> "Read MANA Engine health and readiness metadata."
         else -> "Invoke the registered MANA Hydra capability '$toolId' through MANA's permission and audit layer."
     }
 
