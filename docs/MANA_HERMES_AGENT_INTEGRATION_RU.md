@@ -52,7 +52,7 @@ MANA Android App
   │    └─ Capability & Consent Gate
   ├─ MANA Engine
   │    ├─ Model Provider Router
-  │    ├─ Local Inference Adapter (existing llama.cpp/Qwen path; no Gemma)
+  │    ├─ Local Inference Adapter (existing llama.cpp/Qwen path; preserve the selected model family)
   │    └─ Cloud Provider Adapters (owner-configured keys)
   └─ Hermes Adapter
        ├─ Hermes Agent Runtime (pinned upstream snapshot)
@@ -84,7 +84,7 @@ Hermes возвращает структурированные события, �
 - зашифрованная persistent personality: preferences, goals, affect state, reflections;
 - Neural Mesh с ролями ANALYST / ALTERNATIVE / CONNECTOR и единым синтезом без специального поиска противоречий;
 - Adaptive Learning / generalized skills и подтверждённые успешные workflow;
-- локальный llama.cpp GGUF runtime и текущий Qwen starter-model flow; **Gemma не добавлять**;
+- локальный llama.cpp GGUF runtime и текущий Qwen starter-model flow; не менять ранее выбранную линейку локальной модели без отдельного решения владельца;
 - UTF-8 streaming, request-scoped cancellation и защита от утечки внутренних plan markers;
 - Android chat-only entrypoint и Binder/service separation;
 - encrypted storage, recovery, diagnostics, integrity checks и existing CI.
