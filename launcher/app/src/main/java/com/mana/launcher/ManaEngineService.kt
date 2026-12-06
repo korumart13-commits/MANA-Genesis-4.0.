@@ -25,6 +25,8 @@ class ManaEngineService : Service() {
     }
     private val ownerAcquired = AtomicBoolean(false)
     private val destroyed = AtomicBoolean(false)
+    private val pendingModelLoadLock = Any()
+    private val pendingModelLoadCallbacks = mutableListOf<(Result<String>) -> Unit>()
     @Volatile private var initializationComplete = false
     @Volatile private var initializationFailure: String? = null
 
@@ -37,7 +39,18 @@ class ManaEngineService : Service() {
                 ManaEngineProcessOwner.isPrepared() &&
                 ManaEngineProcessOwner.isInstalled()
         fun isReady(): Boolean = isInitialized() && ManaEngineProcessOwner.isRunning()
-        fun localModelRuntime(): LocalModelRuntime = checkNotNull(ManaEngineProcessOwner.localModelRuntime())
+        fun localModelRuntime(): LocalModelRuntime? = ManaEngineProcessOwner.localModelRuntime()
+        fun ensureSavedModelLoaded(callback: (Result<String>) -> Unit) {
+            val queued = synchronized(pendingModelLoadLock) {
+                if (!initializationComplete) {
+                    pendingModelLoadCallbacks.add(callback)
+                    true
+                } else {
+                    false
+                }
+            }
+            if (!queued) dispatchSavedModelLoad(callback)
+        }
         fun memoryService(): com.mana.os.core.ManaMemoryService? = ManaEngineProcessOwner.memoryService()
         fun availableSkills(query: String, limit: Int = 5) =
             checkNotNull(ManaEngineProcessOwner.engineRuntime()) { "MANA Engine is not initialized" }.availableSkills(query, limit)
@@ -113,8 +126,31 @@ class ManaEngineService : Service() {
                 stopSelf()
             } finally {
                 initializationComplete = true
+                flushPendingModelLoadCallbacks()
             }
         }
+    }
+
+    private fun dispatchSavedModelLoad(callback: (Result<String>) -> Unit) {
+        val failure = initializationFailure
+        if (failure != null) {
+            runCatching {
+                callback(Result.failure(IllegalStateException("MANA Engine initialization failed: $failure")))
+            }
+            return
+        }
+        runCatching {
+            ManaEngineProcessOwner.ensureSavedModelLoaded(this, callback)
+        }.onFailure { error ->
+            runCatching { callback(Result.failure(error)) }
+        }
+    }
+
+    private fun flushPendingModelLoadCallbacks() {
+        val callbacks = synchronized(pendingModelLoadLock) {
+            pendingModelLoadCallbacks.toList().also { pendingModelLoadCallbacks.clear() }
+        }
+        callbacks.forEach(::dispatchSavedModelLoad)
     }
 
     private fun releaseOwnerIfAcquired() {
