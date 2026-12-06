@@ -75,6 +75,57 @@ class HermesAcpStdioTransportTest {
         }
     }
 
+    @Test fun pendingPermissionDoesNotBlockOtherResponses() = runBlocking {
+        val agentStdout = PipedOutputStream()
+        val clientStdin = PipedInputStream(agentStdout)
+        val clientStdout = PipedOutputStream()
+        val agentStdin = PipedInputStream(clientStdout)
+        val permissionEntered = CompletableDeferred<Unit>()
+        val releasePermission = CompletableDeferred<Unit>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val transport = HermesAcpStdioTransport(
+            clientStdin,
+            clientStdout,
+            onServerRequest = { _, _ ->
+                permissionEntered.complete(Unit)
+                releasePermission.await()
+                JSONObject().put("outcome", JSONObject().put("outcome", "cancelled"))
+            }
+        )
+        val reader = BufferedReader(InputStreamReader(agentStdin, StandardCharsets.UTF_8))
+        try {
+            transport.start(scope)
+            val permissionRequest = JSONObject().put("jsonrpc", "2.0").put("id", 44)
+                .put("method", "session/request_permission").put("params", JSONObject())
+            agentStdout.write((permissionRequest.toString() + "\\n").toByteArray(StandardCharsets.UTF_8))
+            agentStdout.flush()
+            permissionEntered.await()
+
+            val pending = async { transport.request("initialize", JSONObject()) }
+            val outgoing = JSONObject(kotlinx.coroutines.withContext(Dispatchers.IO) { reader.readLine() })
+            agentStdout.write(
+                (JSONObject().put("jsonrpc", "2.0").put("id", outgoing.getLong("id"))
+                    .put("result", JSONObject().put("ready", true)).toString() + "\\n")
+                    .toByteArray(StandardCharsets.UTF_8)
+            )
+            agentStdout.flush()
+            assertTrue(pending.await().getBoolean("ready"))
+
+            releasePermission.complete(Unit)
+            val permissionResponse = JSONObject(kotlinx.coroutines.withContext(Dispatchers.IO) { reader.readLine() })
+            assertEquals(44, permissionResponse.getInt("id"))
+            assertEquals("cancelled", permissionResponse.getJSONObject("result")
+                .getJSONObject("outcome").getString("outcome"))
+        } finally {
+            releasePermission.complete(Unit)
+            transport.close()
+            scope.cancel()
+            agentStdout.close()
+            clientStdout.close()
+            agentStdin.close()
+        }
+    }
+
     @Test fun oversizedFrameIsRejected() = runBlocking {
         val agentStdout = PipedOutputStream()
         val clientStdin = PipedInputStream(agentStdout)
