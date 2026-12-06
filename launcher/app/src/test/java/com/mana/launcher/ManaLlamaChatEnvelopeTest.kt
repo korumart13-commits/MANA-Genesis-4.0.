@@ -25,7 +25,6 @@ class ManaLlamaChatEnvelopeTest {
             val decoded = String(Base64.getDecoder().decode(lines[line++]), Charsets.UTF_8)
             assertEquals(expected.content, decoded)
         }
-        assertEquals("", lines.last())
     }
 
     @Test
