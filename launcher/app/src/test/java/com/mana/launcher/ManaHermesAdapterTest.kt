@@ -141,7 +141,7 @@ class ManaHermesAdapterTest {
             ManaToolExecutor { ManaToolResult(true, "") }
         )
         try {
-            adapter.execute(request.copy(messages = listOf(ManaAgentMessage("developer", "not allowed"))) {}
+            adapter.execute(request.copy(messages = listOf(ManaAgentMessage("developer", "not allowed")))) {}
         } catch (_: IllegalArgumentException) {
             // Expected: reject unsupported roles before invoking the runtime.
         }
