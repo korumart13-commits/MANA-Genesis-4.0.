@@ -1693,11 +1693,10 @@ class MainActivity : Activity() {
                         }
                     )
                 }
-                val workspace = File(filesDir, "hermes-workspace").apply {
-                    check(exists() || mkdirs()) { "Не удалось создать рабочую папку Hermes." }
-                }
                 hermesClient = client
-                val sessionId = runBlocking { client.newManaSession(workspace.canonicalPath) }
+                val sessionId = runBlocking {
+                    client.newManaSession(HermesTermuxAcpBridgeServer.TERMUX_WORKSPACE)
+                }
                 hermesSessionId = sessionId
                 runOnUiThread {
                     hermesConnectButton?.isEnabled = true
