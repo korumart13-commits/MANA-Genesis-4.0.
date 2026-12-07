@@ -253,11 +253,13 @@ internal class HermesTermuxRuntimeConnector(context: Context) : Closeable {
     suspend fun connect(
         permissionHandler: HermesAcpPermissionHandler? = null,
         onSessionUpdate: suspend (HermesAcpSessionUpdate) -> Unit = {},
-        onTransportFailure: suspend (Exception) -> Unit = {}
+        onTransportFailure: suspend (Exception) -> Unit = {},
+        onCallbacksBound: (HermesTermuxUiCallbackRouter.BindingToken) -> Unit = {}
     ): HermesAcpClient = mutex.withLock {
         check(!closed) { "Hermes Termux connector is closed" }
         val bindingToken = uiCallbacks.bind(permissionHandler, onSessionUpdate, onTransportFailure)
         callbackToken = bindingToken
+        onCallbacksBound(bindingToken)
         client?.let { return@withLock it }
 
         val server = HermesTermuxAcpBridgeServer()
