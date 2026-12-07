@@ -55,8 +55,9 @@ internal class HermesTermuxAcpBridgeServer : Closeable {
             .putExtra(EXTRA_COMMAND_PATH, TERMUX_PYTHON)
             .putExtra(
                 EXTRA_ARGUMENTS,
-                arrayOf("-c", PYTHON_BRIDGE_SCRIPT, endpoint.port.toString(), endpoint.token)
+                arrayOf("-c", PYTHON_BRIDGE_SCRIPT, endpoint.port.toString())
             )
+            .putExtra(EXTRA_STDIN, endpoint.token + "\\n")
             .putExtra(EXTRA_WORKDIR, TERMUX_HOME)
             .putExtra(EXTRA_BACKGROUND, true)
             .putExtra(EXTRA_COMMAND_LABEL, "MANA — Hermes Agent")
@@ -155,6 +156,7 @@ internal class HermesTermuxAcpBridgeServer : Closeable {
         const val RUN_COMMAND_PERMISSION = "com.termux.permission.RUN_COMMAND"
         const val EXTRA_COMMAND_PATH = "com.termux.RUN_COMMAND_PATH"
         const val EXTRA_ARGUMENTS = "com.termux.RUN_COMMAND_ARGUMENTS"
+        const val EXTRA_STDIN = "com.termux.RUN_COMMAND_STDIN"
         const val EXTRA_WORKDIR = "com.termux.RUN_COMMAND_WORKDIR"
         const val EXTRA_BACKGROUND = "com.termux.RUN_COMMAND_BACKGROUND"
         const val EXTRA_COMMAND_LABEL = "com.termux.RUN_COMMAND_LABEL"
@@ -175,7 +177,7 @@ internal class HermesTermuxAcpBridgeServer : Closeable {
         private val PYTHON_BRIDGE_SCRIPT = """
 import socket, subprocess, threading, sys, shutil
 port = int(sys.argv[1])
-token = sys.argv[2]
+token = sys.stdin.readline().strip()
 acp = shutil.which("hermes-acp")
 hermes = shutil.which("hermes")
 command = [acp] if acp else ([hermes, "acp"] if hermes else None)
