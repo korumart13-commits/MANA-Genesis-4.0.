@@ -127,7 +127,8 @@ class ManaCapabilityPermissionsActivity : ComponentActivity() {
         }
         val allowed = policy.grants.associateBy { it.capability }
         val denied = policy.explicitDenials
-        val capabilities = (allowed.keys + denied)
+        val registered = runCatching { current.registeredCapabilities() }.getOrElse { emptyList() }
+        val capabilities = (registered + allowed.keys + denied)
             .filter { it.principal == OWNER }
             .distinct()
             .sortedWith(compareBy<SecurityCapability> { it.resource }.thenBy { it.action.name })
@@ -213,6 +214,9 @@ class ManaCapabilityPermissionsActivity : ComponentActivity() {
         "skills.catalog.read" -> "Поиск проверенных навыков"
         "skills.execute" -> "Запуск проверенных навыков"
         "engine.status.read" -> "Просмотр состояния MANA Engine"
+        "personality.state.read" -> "Чтение устойчивой модели личности MANA"
+        "personality.reflections.read" -> "Чтение личных рефлексий MANA"
+        "personality.goals.write" -> "Изменение личных целей MANA"
         else -> resource
     }
 
