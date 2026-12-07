@@ -58,5 +58,6 @@ class HermesAcpPermissionHandlerTest {
                 JSONObject().put("optionId", "deny").put("kind", "reject_once").put("name", "Deny")
             ))
         handler.handle("session/request_permission", params)
+        Unit
     }
 }
