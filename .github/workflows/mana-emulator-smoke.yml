@@ -11,6 +11,7 @@ on:
       - 'os/core/**'
       - 'tools/validate_mana_gltf.py'
       - 'tools/validate_mana_game_pack.py'
+      - 'tools/ci/mana-emulator-smoke.sh'
       - 'game/mana-xz-world/**'
       - '.github/workflows/mana-emulator-smoke.yml'
   pull_request:
@@ -20,6 +21,7 @@ on:
       - 'os/core/**'
       - 'tools/validate_mana_gltf.py'
       - 'tools/validate_mana_game_pack.py'
+      - 'tools/ci/mana-emulator-smoke.sh'
       - 'game/mana-xz-world/**'
       - '.github/workflows/mana-emulator-smoke.yml'
 
