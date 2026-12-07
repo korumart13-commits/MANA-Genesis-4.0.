@@ -32,6 +32,20 @@ class HermesAcpPermissionHandlerTest {
         assertEquals("allow_always", result.getJSONObject("outcome").getString("optionId"))
     }
 
+    @Test fun dismissedPermissionPromptReturnsCancelledOutcome() = runBlocking {
+        val handler = HermesAcpPermissionHandler(
+            HermesAcpPermissionDecider { HermesAcpPermissionDecision(null) }
+        )
+        val params = JSONObject()
+            .put("sessionId", "session-1")
+            .put("toolCall", JSONObject().put("toolCallId", "tool-1"))
+            .put("options", JSONArray().put(
+                JSONObject().put("optionId", "allow").put("kind", "allow_once").put("name", "Allow")
+            ))
+        val result = handler.handle("session/request_permission", params)
+        assertEquals("cancelled", result.getJSONObject("outcome").getString("outcome"))
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun refusesDecisionNotOfferedByHermes() = runBlocking {
         val handler = HermesAcpPermissionHandler(
