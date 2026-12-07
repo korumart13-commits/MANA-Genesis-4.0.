@@ -1780,9 +1780,9 @@ class MainActivity : Activity() {
     }
 
     private fun redactPermissionValue(value: String): String = value
-        .replace(Regex("(?i)\\\\bBearer\\\\s+[^\\\\s\\\"']+"), "Bearer [скрыто]")
-        .replace(Regex("(?i)\\\\b(?:api[_-]?key|token|password|secret)\\\\s*[:=]\\\\s*[^\\\\s,;]+"), "[секрет скрыт]")
-        .replace(Regex("\\\\bsk-[A-Za-z0-9_-]{16,}\\\\b"), "[ключ скрыт]")
+        .replace(Regex("(?i)\\bBearer\\s+[^\\s\"']+"), "Bearer [скрыто]")
+        .replace(Regex("(?i)\\b(?:api[_-]?key|token|password|secret)\\s*[:=]\\s*[^\\s,;]+"), "[секрет скрыт]")
+        .replace(Regex("\\bsk-[A-Za-z0-9_-]{16,}\\b"), "[ключ скрыт]")
 
     private fun renderHermesUpdate(update: HermesAcpSessionUpdate) {
         when (update) {
