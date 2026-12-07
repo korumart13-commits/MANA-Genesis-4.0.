@@ -69,6 +69,7 @@ data class ShogunTaskReport(
  */
 class ManaShogun(private val hydra: ManaHydraRegistry) {
     fun registeredTools(): List<String> = hydra.registeredTools()
+    fun registeredCapabilities(): List<SecurityCapability> = hydra.registeredCapabilities()
 
     fun execute(task: ShogunTask): ShogunTaskReport {
         val results = mutableListOf<ManaHydraResult>()
