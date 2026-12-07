@@ -1772,12 +1772,17 @@ class MainActivity : Activity() {
                 sensitiveKey.containsMatchIn(key) -> "[скрыто]"
                 value is org.json.JSONObject || value is org.json.JSONArray -> "[структурированные данные]"
                 value == null || value == org.json.JSONObject.NULL -> "null"
-                else -> value.toString().take(320)
+                else -> redactPermissionValue(value.toString().take(320))
             }
             safe.put(key.take(96), display)
         }
         return safe.toString().take(1_200).ifBlank { "нет параметров" }
     }
+
+    private fun redactPermissionValue(value: String): String = value
+        .replace(Regex("(?i)\\\\bBearer\\\\s+[^\\\\s\\\"']+"), "Bearer [скрыто]")
+        .replace(Regex("(?i)\\\\b(?:api[_-]?key|token|password|secret)\\\\s*[:=]\\\\s*[^\\\\s,;]+"), "[секрет скрыт]")
+        .replace(Regex("\\\\bsk-[A-Za-z0-9_-]{16,}\\\\b"), "[ключ скрыт]")
 
     private fun renderHermesUpdate(update: HermesAcpSessionUpdate) {
         when (update) {
