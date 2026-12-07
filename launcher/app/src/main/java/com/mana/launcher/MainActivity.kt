@@ -1666,6 +1666,7 @@ class MainActivity : Activity() {
         Thread({
             try {
                 val connector = ManaEngineProcessOwner.hermesTermuxConnector(applicationContext)
+                hermesConnector = connector
                 val permissionHandler = HermesAcpPermissionHandler(
                     HermesAcpPermissionDecider { request -> awaitHermesPermission(request) }
                 )
@@ -1674,15 +1675,29 @@ class MainActivity : Activity() {
                         permissionHandler = permissionHandler,
                         onSessionUpdate = { update ->
                             runOnUiThread { renderHermesUpdate(update) }
+                        },
+                        onTransportFailure = { error ->
+                            runOnUiThread {
+                                if (hermesConnector === connector) {
+                                    connector.disconnect()
+                                    hermesConnector = null
+                                    hermesClient = null
+                                    hermesSessionId = null
+                                    hermesConnectButton?.isEnabled = true
+                                    hermesConnectButton?.text = "Подключить Hermes Agent"
+                                    chatInput?.hint = "Напиши сообщение MANA"
+                                    chatOutput?.append("\n\nСвязь с Hermes потеряна: ${error.message}")
+                                    ManaAvatarState.returnToIdle()
+                                }
+                            }
                         }
                     )
                 }
                 val workspace = File(filesDir, "hermes-workspace").apply {
                     check(exists() || mkdirs()) { "Не удалось создать рабочую папку Hermes." }
                 }
-                val sessionId = runBlocking { client.newManaSession(workspace.canonicalPath) }
-                hermesConnector = connector
                 hermesClient = client
+                val sessionId = runBlocking { client.newManaSession(workspace.canonicalPath) }
                 hermesSessionId = sessionId
                 runOnUiThread {
                     hermesConnectButton?.isEnabled = true
