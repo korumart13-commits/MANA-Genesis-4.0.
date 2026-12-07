@@ -47,7 +47,6 @@ internal class ManaContactCapabilityBridge(
         return JSONObject()
             .put("found", match != null)
             .put("displayName", match?.displayName?.take(MAX_NAME_CHARS) ?: JSONObject.NULL)
-            .put("matchCount", if (match == null) 0 else 1)
             .put("lookup", "single-number-local")
             .put("note", "Only the matched display name is returned; the address book is not enumerated.")
             .toString()
