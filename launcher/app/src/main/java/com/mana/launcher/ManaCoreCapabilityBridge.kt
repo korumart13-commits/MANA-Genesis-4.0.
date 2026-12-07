@@ -4,6 +4,8 @@ import com.mana.os.core.DataSensitivity
 import com.mana.os.core.ManaHydraRegistry
 import com.mana.os.core.ManaHydraTool
 import com.mana.os.core.ManaMemoryService
+import com.mana.os.core.ManaDiaryService
+import com.mana.os.core.ManaDiaryEntry
 import com.mana.os.core.ManaSecurityService
 import com.mana.os.core.SecurityAction
 import com.mana.os.core.SecurityCapability
@@ -21,6 +23,7 @@ import org.json.JSONObject
  */
 internal class ManaCoreCapabilityBridge(
     private val memory: ManaMemoryService,
+    private val diary: ManaDiaryService,
     private val host: ManaCoreCapabilityHost,
     private val security: ManaSecurityService,
     private val hydra: ManaHydraRegistry
@@ -64,6 +67,64 @@ internal class ManaCoreCapabilityBridge(
                 host.engineStatus().toString()
             }
         )
+
+        registerTool(
+            id = "memory.search_personal",
+            resource = "memory.personal.read",
+            action = SecurityAction.READ,
+            description = "Search only PERSONAL MANA memory entries. Requires a separate owner grant; does not expose SENSITIVE or SECRET entries.",
+            execute = ::searchPersonalMemory,
+            grantByDefault = false
+        )
+        registerTool(
+            id = "memory.search_sensitive",
+            resource = "memory.sensitive.read",
+            action = SecurityAction.READ,
+            description = "Search only SENSITIVE MANA memory entries. Requires a separate explicit owner grant; SECRET entries remain excluded.",
+            execute = ::searchSensitiveMemory,
+            grantByDefault = false
+        )
+        registerTool(
+            id = "memory.remember_personal",
+            resource = "memory.personal.write",
+            action = SecurityAction.WRITE,
+            description = "Store a PERSONAL memory entry locally in encrypted MANA memory. Requires a separate owner grant.",
+            execute = ::rememberPersonalMemory,
+            grantByDefault = false
+        )
+        registerTool(
+            id = "memory.remember_sensitive",
+            resource = "memory.sensitive.write",
+            action = SecurityAction.WRITE,
+            description = "Store a SENSITIVE memory entry locally in encrypted MANA memory. Requires a separate owner grant.",
+            execute = ::rememberSensitiveMemory,
+            grantByDefault = false
+        )
+        registerTool(
+            id = "diary.search",
+            resource = "diary.entries.read",
+            action = SecurityAction.READ,
+            description = "Search private MANA Diary entries. Returns titles and body only after a separate persistent owner grant.",
+            execute = ::searchDiary,
+            grantByDefault = false
+        )
+        registerTool(
+            id = "diary.entry.create",
+            resource = "diary.entries.write",
+            action = SecurityAction.WRITE,
+            description = "Create a private MANA Diary entry in the dedicated encrypted diary store. Requires a separate owner grant.",
+            execute = ::createDiaryEntry,
+            grantByDefault = false
+        )
+        registerTool(
+            id = "diary.entry.update",
+            resource = "diary.entries.write",
+            action = SecurityAction.WRITE,
+            description = "Update an existing private MANA Diary entry in the dedicated encrypted diary store. Requires a separate owner grant.",
+            execute = ::updateDiaryEntry,
+            grantByDefault = false
+        )
+
         registerTool(
             id = "personality.snapshot",
             resource = "personality.state.read",
@@ -117,6 +178,148 @@ internal class ManaCoreCapabilityBridge(
             security.ensureGrant(SecurityGrant(SecurityCapability(OWNER, resource, action)))
         }
     }
+
+
+    private fun searchMemoryBySensitivity(input: String, sensitivity: DataSensitivity): String {
+        val params = parseInput(input)
+        requireOnlyKeys(params, setOf("query", "limit"))
+        val query = params.optString("query").trim()
+        require(query.length <= MAX_QUERY_CHARS) { "Memory search query is too long." }
+        val limit = params.optInt("limit", 10)
+        require(limit in 1..MAX_RESULTS) { "Memory result limit must be between 1 and $MAX_RESULTS." }
+        val items = memory.recall(query)
+            .asSequence()
+            .filter { it.sensitivity == sensitivity }
+            .take(limit)
+            .map(::memoryItemJson)
+            .toList()
+        return JSONObject().put("items", JSONArray(items)).put("count", items.size).toString()
+    }
+
+    private fun searchPersonalMemory(input: String): String =
+        searchMemoryBySensitivity(input, DataSensitivity.PERSONAL)
+
+    private fun searchSensitiveMemory(input: String): String =
+        searchMemoryBySensitivity(input, DataSensitivity.SENSITIVE)
+
+    private fun rememberPersonalMemory(input: String): String =
+        rememberMemory(input, DataSensitivity.PERSONAL)
+
+    private fun rememberSensitiveMemory(input: String): String =
+        rememberMemory(input, DataSensitivity.SENSITIVE)
+
+    private fun rememberMemory(input: String, sensitivity: DataSensitivity): String {
+        val params = parseInput(input)
+        requireOnlyKeys(params, setOf("category", "content", "pinned", "expiresAt"))
+        val category = params.optString("category").trim()
+        val content = params.optString("content").trim()
+        require(category.isNotBlank() && category.length <= MAX_MEMORY_CATEGORY_CHARS) {
+            "Memory category must contain 1 to $MAX_MEMORY_CATEGORY_CHARS characters."
+        }
+        require(content.isNotBlank() && content.length <= MAX_MEMORY_CONTENT_CHARS) {
+            "Memory content must contain 1 to $MAX_MEMORY_CONTENT_CHARS characters."
+        }
+        require(!params.has("pinned") || params.opt("pinned") is Boolean) {
+            "pinned must be a boolean."
+        }
+        val expiresAt = if (params.has("expiresAt")) {
+            val value = params.opt("expiresAt")
+            require(value is String) { "expiresAt must be an ISO-8601 string." }
+            runCatching { java.time.Instant.parse(value) }
+                .getOrElse { throw IllegalArgumentException("expiresAt must be a valid ISO-8601 instant.", it) }
+                .also { require(it.isAfter(java.time.Instant.now())) { "expiresAt must be in the future." } }
+        } else null
+        val item = memory.remember(
+            category = category,
+            content = content,
+            sensitivity = sensitivity,
+            expiresAt = expiresAt,
+            pinned = params.optBoolean("pinned", false)
+        )
+        return memoryItemJson(item).toString()
+    }
+
+    private fun memoryItemJson(item: com.mana.os.core.ManaMemoryItem): JSONObject =
+        JSONObject()
+            .put("id", item.id)
+            .put("category", item.category)
+            .put("content", item.content)
+            .put("sensitivity", item.sensitivity.name)
+            .put("createdAt", item.createdAt.toString())
+            .put("expiresAt", item.expiresAt?.toString() ?: JSONObject.NULL)
+            .put("pinned", item.pinned)
+
+    private fun searchDiary(input: String): String {
+        val params = parseInput(input)
+        requireOnlyKeys(params, setOf("query", "limit"))
+        val query = params.optString("query").trim()
+        require(query.length <= MAX_DIARY_QUERY_CHARS) { "Diary search query is too long." }
+        val limit = params.optInt("limit", 20)
+        require(limit in 1..MAX_DIARY_RESULTS) {
+            "Diary result limit must be between 1 and $MAX_DIARY_RESULTS."
+        }
+        val entries = diary.search(query).take(limit)
+        val items = JSONArray()
+        entries.forEach { items.put(diaryEntryJson(it)) }
+        return JSONObject().put("items", items).put("count", items.length()).toString()
+    }
+
+    private fun createDiaryEntry(input: String): String {
+        val params = parseInput(input)
+        requireOnlyKeys(params, setOf("title", "body", "tags"))
+        val title = params.optString("title").trim()
+        val body = params.optString("body").trim()
+        require(title.isNotBlank() && title.length <= MAX_DIARY_TEXT_CHARS) {
+            "Diary title must contain 1 to $MAX_DIARY_TEXT_CHARS characters."
+        }
+        require(body.isNotBlank() && body.length <= MAX_DIARY_TEXT_CHARS) {
+            "Diary body must contain 1 to $MAX_DIARY_TEXT_CHARS characters."
+        }
+        val entry = diary.create(title, body, parseTags(params.optJSONArray("tags")))
+        return diaryEntryJson(entry).toString()
+    }
+
+    private fun updateDiaryEntry(input: String): String {
+        val params = parseInput(input)
+        requireOnlyKeys(params, setOf("id", "title", "body", "tags"))
+        val id = params.optString("id").trim()
+        val title = params.optString("title").trim()
+        val body = params.optString("body").trim()
+        require(id.isNotBlank() && id.length <= 128) { "Diary update requires an entry id." }
+        require(title.isNotBlank() && title.length <= MAX_DIARY_TEXT_CHARS) {
+            "Diary title must contain 1 to $MAX_DIARY_TEXT_CHARS characters."
+        }
+        require(body.isNotBlank() && body.length <= MAX_DIARY_TEXT_CHARS) {
+            "Diary body must contain 1 to $MAX_DIARY_TEXT_CHARS characters."
+        }
+        val entry = diary.update(id, title, body, parseTags(params.optJSONArray("tags")))
+        return diaryEntryJson(entry).toString()
+    }
+
+    private fun parseTags(tags: JSONArray?): Set<String> {
+        if (tags == null) return emptySet()
+        require(tags.length() <= MAX_DIARY_TAGS) { "Too many Diary tags." }
+        val result = linkedSetOf<String>()
+        for (index in 0 until tags.length()) {
+            val value = tags.opt(index)
+            require(value is String) { "Diary tags must be strings." }
+            val tag = value.trim()
+            require(tag.isNotBlank() && tag.length <= MAX_DIARY_TAG_CHARS) {
+                "Diary tags must contain 1 to $MAX_DIARY_TAG_CHARS characters."
+            }
+            result += tag
+        }
+        return result
+    }
+
+    private fun diaryEntryJson(entry: ManaDiaryEntry): JSONObject =
+        JSONObject()
+            .put("id", entry.id)
+            .put("title", entry.title)
+            .put("body", entry.body)
+            .put("tags", JSONArray(entry.tags.sorted()))
+            .put("createdAt", entry.createdAt.toString())
+            .put("updatedAt", entry.updatedAt.toString())
 
     private fun personalitySnapshot(input: String): String {
         val params = parseInput(input)
@@ -243,6 +446,13 @@ internal class ManaCoreCapabilityBridge(
         const val MAX_INPUT_CHARS = 16_384
         const val MAX_GOAL_CHARS = 180
         const val MAX_REFLECTION_RESULTS = 4
+        const val MAX_MEMORY_CATEGORY_CHARS = 256
+        const val MAX_MEMORY_CONTENT_CHARS = 4_000
+        const val MAX_DIARY_QUERY_CHARS = 200
+        const val MAX_DIARY_RESULTS = 50
+        const val MAX_DIARY_TEXT_CHARS = 10_000
+        const val MAX_DIARY_TAGS = 32
+        const val MAX_DIARY_TAG_CHARS = 256
     }
 }
 
