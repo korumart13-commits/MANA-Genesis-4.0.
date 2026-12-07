@@ -142,6 +142,64 @@ class ManaMcpHttpServerTest {
         }
     }
 
+    @Test fun supportsHermesSdkV2AutoDiscoveryFallbackToLegacyInitialize() {
+        val server = ManaMcpHttpServer(ManaMcpCapabilityServer(FakeHost()))
+        try {
+            val config = server.start()
+            // Hermes MCP SDK v2 first probes server/discover when mode=auto.
+            // A legacy-compatible endpoint answers JSON-RPC method-not-found.
+            val discovery = post(
+                config,
+                JSONObject().put("jsonrpc", "2.0").put("id", 20).put("method", "server/discover")
+                    .put("params", JSONObject()),
+                protocolVersion = null
+            )
+            assertEquals(200, discovery.status)
+            val discoveryError = JSONObject(discovery.body).getJSONObject("error")
+            assertEquals(-32601, discoveryError.getInt("code"))
+
+            // The SDK then falls back to the handshake used by pre-2026 MCP servers.
+            val initialized = post(
+                config,
+                JSONObject().put("jsonrpc", "2.0").put("id", 21).put("method", "initialize")
+                    .put(
+                        "params",
+                        JSONObject()
+                            .put("protocolVersion", "2025-11-25")
+                            .put("capabilities", JSONObject())
+                            .put("clientInfo", JSONObject().put("name", "hermes-agent").put("version", "2.3.0"))
+                    ),
+                protocolVersion = null
+            )
+            assertEquals(200, initialized.status)
+            assertEquals(
+                ManaMcpCapabilityServer.PROTOCOL_VERSION,
+                JSONObject(initialized.body).getJSONObject("result").getString("protocolVersion")
+            )
+
+            val acknowledged = post(
+                config,
+                JSONObject().put("jsonrpc", "2.0").put("method", "notifications/initialized"),
+                protocolVersion = ManaMcpCapabilityServer.PROTOCOL_VERSION
+            )
+            assertEquals(202, acknowledged.status)
+            assertTrue(acknowledged.body.isEmpty())
+
+            val listed = post(
+                config,
+                JSONObject().put("jsonrpc", "2.0").put("id", 22).put("method", "tools/list"),
+                protocolVersion = ManaMcpCapabilityServer.PROTOCOL_VERSION
+            )
+            assertEquals(200, listed.status)
+            assertEquals(
+                2,
+                JSONObject(listed.body).getJSONObject("result").getJSONArray("tools").length()
+            )
+        } finally {
+            server.close()
+        }
+    }
+
     @Test fun notificationsReceiveAcceptedWithoutJsonRpcResponse() {
         val server = ManaMcpHttpServer(ManaMcpCapabilityServer(FakeHost()))
         try {
