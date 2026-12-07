@@ -232,7 +232,8 @@ internal class HermesTermuxRuntimeConnector(context: Context) : Closeable {
 
     suspend fun connect(
         permissionHandler: HermesAcpPermissionHandler? = null,
-        onSessionUpdate: suspend (HermesAcpSessionUpdate) -> Unit = {}
+        onSessionUpdate: suspend (HermesAcpSessionUpdate) -> Unit = {},
+        onTransportFailure: suspend (Exception) -> Unit = {}
     ): HermesAcpClient = mutex.withLock {
         check(!closed) { "Hermes Termux connector is closed" }
         client?.let { return@withLock it }
@@ -246,6 +247,7 @@ internal class HermesTermuxRuntimeConnector(context: Context) : Closeable {
             }
             val stdio = server.awaitTransport(onFailure = { error ->
                 android.util.Log.e("MANA-Hermes", "Hermes ACP transport failed", error)
+                onTransportFailure(error)
             })
             transport = stdio
             stdio.start(scope)
