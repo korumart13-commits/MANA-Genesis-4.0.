@@ -452,6 +452,7 @@ internal class ManaCoreCapabilityBridge(
     private fun assessIncomingCall(input: String): String {
         val params = parseInput(input)
         requireOnlyKeys(params, setOf("phone"))
+        require(params.opt("phone") is String) { "Incoming phone number must be a string." }
         val phone = params.optString("phone").trim()
         require(phone.length in 5..32 && phone.matches(Regex("[+0-9() .-]{5,32}"))) {
             "receptionist.assess_incoming_call requires one valid phone number."
