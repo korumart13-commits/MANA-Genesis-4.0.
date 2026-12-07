@@ -1675,6 +1675,7 @@ class MainActivity : Activity() {
                 val client = runBlocking {
                     connector.connect(
                         permissionHandler = permissionHandler,
+                        onCallbacksBound = { token -> hermesUiCallbackToken = token },
                         onSessionUpdate = { update ->
                             runOnUiThread { renderHermesUpdate(update) }
                         },
@@ -1698,8 +1699,7 @@ class MainActivity : Activity() {
                         }
                     )
                 }
-                val callbackToken = connector.currentUiCallbackToken()
-                hermesUiCallbackToken = callbackToken
+                val callbackToken = hermesUiCallbackToken
                 if (isFinishing || isDestroyed) {
                     connector.clearUiCallbacks(callbackToken)
                     return@Thread
