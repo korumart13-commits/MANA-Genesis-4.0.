@@ -340,6 +340,9 @@ class ManaEngineAndroidRuntime(
 
     internal fun registeredToolIds(): List<String> = runtime.registeredTools()
 
+    internal fun registeredCapabilities(): List<com.mana.os.core.SecurityCapability> =
+        runtime.registeredCapabilities()
+
     internal fun capabilityPolicySnapshot(): com.mana.os.core.ManaSecurityState =
         security.snapshot()
 
