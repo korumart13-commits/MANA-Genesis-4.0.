@@ -92,6 +92,8 @@ class MainActivity : Activity() {
     @Volatile private var hermesConnector: HermesTermuxRuntimeConnector? = null
     @Volatile private var hermesClient: HermesAcpClient? = null
     @Volatile private var hermesSessionId: String? = null
+    @Volatile private var hermesUiCallbackToken: HermesTermuxUiCallbackRouter.BindingToken? = null
+    @Volatile private var pendingHermesPermissionDialog: AlertDialog? = null
     private var textToSpeech: TextToSpeech? = null
     @Volatile private var voiceReady = false
     private var diaryService: ManaDiaryService? = null
@@ -1665,6 +1667,7 @@ class MainActivity : Activity() {
         Thread({
             try {
                 val connector = ManaEngineProcessOwner.hermesTermuxConnector(applicationContext)
+                if (isFinishing || isDestroyed) return@Thread
                 hermesConnector = connector
                 val permissionHandler = HermesAcpPermissionHandler(
                     HermesAcpPermissionDecider { request -> awaitHermesPermission(request) }
@@ -1692,12 +1695,23 @@ class MainActivity : Activity() {
                         }
                     )
                 }
+                val callbackToken = connector.currentUiCallbackToken()
+                hermesUiCallbackToken = callbackToken
+                if (isFinishing || isDestroyed) {
+                    connector.clearUiCallbacks(callbackToken)
+                    return@Thread
+                }
                 hermesClient = client
                 val sessionId = runBlocking {
                     client.newManaSession(HermesTermuxAcpBridgeServer.TERMUX_WORKSPACE)
                 }
+                if (isFinishing || isDestroyed) {
+                    connector.clearUiCallbacks(callbackToken)
+                    return@Thread
+                }
                 hermesSessionId = sessionId
                 runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
                     hermesConnectButton?.isEnabled = true
                     hermesConnectButton?.text = "Отключить Hermes Agent"
                     chatOutput?.text = "Hermes Agent подключён.\nMANA MCP-инструменты доступны в этой сессии. Напиши сообщение."
@@ -1752,6 +1766,12 @@ class MainActivity : Activity() {
                     if (continuation.isActive) continuation.resume(HermesAcpPermissionDecision(null))
                 }
                 .create()
+            dialog.setOnDismissListener {
+                if (pendingHermesPermissionDialog === dialog) {
+                    pendingHermesPermissionDialog = null
+                }
+            }
+            pendingHermesPermissionDialog = dialog
             continuation.invokeOnCancellation {
                 runOnUiThread { runCatching { dialog.dismiss() } }
             }
@@ -2115,6 +2135,13 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        pendingHermesPermissionDialog?.cancel()
+        pendingHermesPermissionDialog = null
+        val callbackToken = hermesUiCallbackToken
+        if (callbackToken != null) {
+            hermesConnector?.clearUiCallbacks(callbackToken)
+            hermesUiCallbackToken = null
+        }
         cancelEngineInitializationWait()
         reconnectController?.cancel()
         if (manaEngineBound) {
