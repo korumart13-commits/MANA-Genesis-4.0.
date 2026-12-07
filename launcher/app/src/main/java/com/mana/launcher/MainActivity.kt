@@ -2094,10 +2094,6 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    private companion object {
-        const val HERMES_RUN_COMMAND_PERMISSION_REQUEST = 4110
-    }
-
     private fun showMessage(message: String) {
         android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show()
     }
@@ -2207,6 +2203,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        const val HERMES_RUN_COMMAND_PERMISSION_REQUEST = 4110
         private const val ENGINE_INIT_POLL_MS = 250L
         private const val ENGINE_INIT_TIMEOUT_MS = 120_000L
         const val EXTRA_OPEN_AVATAR = "com.mana.launcher.OPEN_AVATAR_FROM_SYSTEM_ASSISTANT"
