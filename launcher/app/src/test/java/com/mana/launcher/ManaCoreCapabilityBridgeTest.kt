@@ -8,6 +8,9 @@ import com.mana.os.core.ManaMemoryService
 import com.mana.os.core.ManaMemoryStore
 import com.mana.os.core.ManaDiaryEntry
 import com.mana.os.core.ManaDiaryStore
+import com.mana.os.core.ManaLifeManagerService
+import com.mana.os.core.ManaLifeTask
+import com.mana.os.core.ManaLifeTaskStore
 import com.mana.os.core.ManaDiaryService
 import com.mana.os.core.ManaSecurityService
 import com.mana.os.core.SecurityAction
@@ -86,6 +89,14 @@ class ManaCoreCapabilityBridgeTest {
 
     private fun diary(): ManaDiaryService = ManaDiaryService(DiaryStore())
 
+    private class LifeTaskStore(initial: List<ManaLifeTask> = emptyList()) : ManaLifeTaskStore {
+        private var tasks = initial.toList()
+        override fun readAll(): List<ManaLifeTask> = tasks.toList()
+        override fun writeAll(tasks: List<ManaLifeTask>) { this.tasks = tasks.toList() }
+    }
+
+    private fun lifeManager(): ManaLifeManagerService = ManaLifeManagerService(LifeTaskStore())
+
     private fun memory(): ManaMemoryService = ManaMemoryService(
         MemoryStore(
             listOf(
@@ -117,7 +128,7 @@ class ManaCoreCapabilityBridgeTest {
     @Test fun registersEngineMemoryAndSkillToolsThroughHydra() {
         val security = ManaSecurityService()
         val hydra = ManaHydraRegistry(security)
-        val bridge = ManaCoreCapabilityBridge(memory(), diary(), FakeHost(), security, hydra)
+        val bridge = ManaCoreCapabilityBridge(memory(), diary(), lifeManager(), FakeHost(), security, hydra)
         bridge.register()
 
         assertTrue(hydra.registeredTools().containsAll(
@@ -145,7 +156,7 @@ class ManaCoreCapabilityBridgeTest {
     @Test fun publicMemorySearchNeverReturnsPersonalOrSecretItems() {
         val security = ManaSecurityService()
         val hydra = ManaHydraRegistry(security)
-        ManaCoreCapabilityBridge(memory(), diary(), FakeHost(), security, hydra).register()
+        ManaCoreCapabilityBridge(memory(), diary(), lifeManager(), FakeHost(), security, hydra).register()
 
         val result = hydra.invoke(
             ManaHydraCall(
@@ -165,7 +176,7 @@ class ManaCoreCapabilityBridgeTest {
     @Test fun publicStatsDoesNotIncludePrivateOrSecretCounts() {
         val security = ManaSecurityService()
         val hydra = ManaHydraRegistry(security)
-        ManaCoreCapabilityBridge(memory(), diary(), FakeHost(), security, hydra).register()
+        ManaCoreCapabilityBridge(memory(), diary(), lifeManager(), FakeHost(), security, hydra).register()
 
         val result = hydra.invoke(
             ManaHydraCall("memory.public_stats", "owner", "{}")
@@ -179,7 +190,7 @@ class ManaCoreCapabilityBridgeTest {
         val security = ManaSecurityService()
         val hydra = ManaHydraRegistry(security)
         val host = FakeHost()
-        ManaCoreCapabilityBridge(memory(), diary(), host, security, hydra).register()
+        ManaCoreCapabilityBridge(memory(), diary(), lifeManager(), host, security, hydra).register()
 
         val search = hydra.invoke(
             ManaHydraCall("skills.find", "owner", JSONObject().put("query", "open app").toString())
@@ -207,7 +218,7 @@ class ManaCoreCapabilityBridgeTest {
         val security = ManaSecurityService()
         val hydra = ManaHydraRegistry(security)
         val host = FakeHost()
-        ManaCoreCapabilityBridge(memory(), diary(), host, security, hydra).register()
+        ManaCoreCapabilityBridge(memory(), diary(), lifeManager(), host, security, hydra).register()
 
         val result = runCatching {
             hydra.invoke(ManaHydraCall("skills.execute", "owner", "{\"skillId\":\"bad id\"}"))
@@ -220,7 +231,7 @@ class ManaCoreCapabilityBridgeTest {
     @Test fun personalityStateIsRegisteredButRequiresAnExplicitOwnerGrant() {
         val security = ManaSecurityService()
         val hydra = ManaHydraRegistry(security)
-        ManaCoreCapabilityBridge(memory(), diary(), FakeHost(), security, hydra).register()
+        ManaCoreCapabilityBridge(memory(), diary(), lifeManager(), FakeHost(), security, hydra).register()
 
         val stateCapability = SecurityCapability("owner", "personality.state.read", SecurityAction.READ)
         assertTrue(hydra.registeredCapabilities().contains(stateCapability))
@@ -242,7 +253,7 @@ class ManaCoreCapabilityBridgeTest {
         val security = ManaSecurityService()
         val hydra = ManaHydraRegistry(security)
         val host = FakeHost()
-        ManaCoreCapabilityBridge(memory(), diary(), host, security, hydra).register()
+        ManaCoreCapabilityBridge(memory(), diary(), lifeManager(), host, security, hydra).register()
 
         val reflectionCapability = SecurityCapability(
             "owner", "personality.reflections.read", SecurityAction.READ
@@ -302,7 +313,7 @@ class ManaCoreCapabilityBridgeTest {
         val memory = memory().also {
             it.remember("Sensitive", "private medical context", DataSensitivity.SENSITIVE)
         }
-        ManaCoreCapabilityBridge(memory, diary(), FakeHost(), security, hydra).register()
+        ManaCoreCapabilityBridge(memory, diary(), lifeManager(), FakeHost(), security, hydra).register()
 
         assertTrue(runCatching {
             hydra.invoke(ManaHydraCall("memory.search_personal", "owner", "{}"))
@@ -337,7 +348,7 @@ class ManaCoreCapabilityBridgeTest {
         val security = ManaSecurityService()
         val hydra = ManaHydraRegistry(security)
         val memory = memory()
-        ManaCoreCapabilityBridge(memory, diary(), FakeHost(), security, hydra).register()
+        ManaCoreCapabilityBridge(memory, diary(), lifeManager(), FakeHost(), security, hydra).register()
 
         val personalInput = JSONObject()
             .put("category", "Project")
@@ -378,7 +389,7 @@ class ManaCoreCapabilityBridgeTest {
         val security = ManaSecurityService()
         val hydra = ManaHydraRegistry(security)
         val diary = diary()
-        ManaCoreCapabilityBridge(memory(), diary, FakeHost(), security, hydra).register()
+        ManaCoreCapabilityBridge(memory(), diary, lifeManager(), FakeHost(), security, hydra).register()
 
         val readCapability = SecurityCapability(
             "owner", "diary.entries.read", SecurityAction.READ
@@ -438,7 +449,7 @@ class ManaCoreCapabilityBridgeTest {
         val security = ManaSecurityService()
         val hydra = ManaHydraRegistry(security)
         val diary = diary()
-        ManaCoreCapabilityBridge(memory(), diary, FakeHost(), security, hydra).register()
+        ManaCoreCapabilityBridge(memory(), diary, lifeManager(), FakeHost(), security, hydra).register()
         security.grant(SecurityGrant(SecurityCapability(
             "owner", "diary.entries.write", SecurityAction.WRITE
         )))
@@ -468,10 +479,129 @@ class ManaCoreCapabilityBridgeTest {
         assertTrue(diary.search("").isEmpty())
     }
 
+
+    @Test fun lifeManagerToolsRequireSeparateReadAndWriteOwnerGrants() {
+        val security = ManaSecurityService()
+        val hydra = ManaHydraRegistry(security)
+        val life = lifeManager()
+        ManaCoreCapabilityBridge(memory(), diary(), life, FakeHost(), security, hydra).register()
+
+        assertTrue(hydra.registeredTools().containsAll(
+            listOf("life.tasks.list", "life.task.add", "life.task.complete")
+        ))
+        assertTrue(runCatching {
+            hydra.invoke(ManaHydraCall("life.tasks.list", "owner", "{}"))
+        }.isFailure)
+
+        val addInput = JSONObject()
+            .put("title", "Prepare Hermes bot test")
+            .put("dueAt", "2027-01-15T10:00:00Z")
+            .toString()
+        assertTrue(runCatching {
+            hydra.invoke(ManaHydraCall("life.task.add", "owner", addInput))
+        }.isFailure)
+
+        security.grant(SecurityGrant(SecurityCapability(
+            "owner", "life.tasks.write", SecurityAction.WRITE
+        )))
+        val created = JSONObject(
+            hydra.invoke(ManaHydraCall("life.task.add", "owner", addInput)).output
+        )
+        assertEquals("Prepare Hermes bot test", created.getString("title"))
+        assertFalse(created.getBoolean("completed"))
+        assertFalse(created.getBoolean("requiresConfirmation"))
+        val taskId = created.getString("id")
+
+        assertTrue(runCatching {
+            hydra.invoke(ManaHydraCall("life.tasks.list", "owner", "{}"))
+        }.isFailure)
+        security.grant(SecurityGrant(SecurityCapability(
+            "owner", "life.tasks.read", SecurityAction.READ
+        )))
+        val listed = JSONObject(
+            hydra.invoke(ManaHydraCall("life.tasks.list", "owner", "{}")).output
+        ).getJSONArray("items")
+        assertEquals(1, listed.length())
+        assertEquals(taskId, listed.getJSONObject(0).getString("id"))
+
+        val completed = JSONObject(
+            hydra.invoke(
+                ManaHydraCall("life.task.complete", "owner", JSONObject().put("id", taskId).toString())
+            ).output
+        )
+        assertTrue(completed.getBoolean("completed"))
+    }
+
+    @Test fun lifeManagerCannotSelfApproveConfirmationRequiredTasks() {
+        val security = ManaSecurityService()
+        val hydra = ManaHydraRegistry(security)
+        val life = lifeManager()
+        ManaCoreCapabilityBridge(memory(), diary(), life, FakeHost(), security, hydra).register()
+        security.grant(SecurityGrant(SecurityCapability(
+            "owner", "life.tasks.write", SecurityAction.WRITE
+        )))
+
+        val task = JSONObject(
+            hydra.invoke(
+                ManaHydraCall(
+                    "life.task.add",
+                    "owner",
+                    JSONObject()
+                        .put("title", "Send an important message")
+                        .put("requiresConfirmation", true)
+                        .toString()
+                )
+            ).output
+        )
+        assertTrue(task.getBoolean("requiresConfirmation"))
+        val result = runCatching {
+            hydra.invoke(
+                ManaHydraCall(
+                    "life.task.complete",
+                    "owner",
+                    JSONObject().put("id", task.getString("id")).toString()
+                )
+            )
+        }
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message?.contains("Owner confirmation is required") == true)
+        assertFalse(life.list(includeCompleted = true).single().completed)
+    }
+
+    @Test fun lifeManagerRejectsUnknownFieldsAndInvalidDueDates() {
+        val security = ManaSecurityService()
+        val hydra = ManaHydraRegistry(security)
+        val life = lifeManager()
+        ManaCoreCapabilityBridge(memory(), diary(), life, FakeHost(), security, hydra).register()
+        security.grant(SecurityGrant(SecurityCapability(
+            "owner", "life.tasks.write", SecurityAction.WRITE
+        )))
+
+        assertTrue(runCatching {
+            hydra.invoke(
+                ManaHydraCall(
+                    "life.task.add",
+                    "owner",
+                    JSONObject().put("title", "Task").put("runNow", true).toString()
+                )
+            )
+        }.isFailure)
+        assertTrue(runCatching {
+            hydra.invoke(
+                ManaHydraCall(
+                    "life.task.add",
+                    "owner",
+                    JSONObject().put("title", "Task").put("dueAt", "tomorrow").toString()
+                )
+            )
+        }.isFailure)
+        assertTrue(life.list(includeCompleted = true).isEmpty())
+    }
+
     @Test fun unknownPrincipalCannotReuseOwnerGrant() {
         val security = ManaSecurityService()
         val hydra = ManaHydraRegistry(security)
-        ManaCoreCapabilityBridge(memory(), diary(), FakeHost(), security, hydra).register()
+        ManaCoreCapabilityBridge(memory(), diary(), lifeManager(), FakeHost(), security, hydra).register()
 
         val result = runCatching {
             hydra.invoke(
@@ -494,7 +624,7 @@ class ManaCoreCapabilityBridgeTest {
         )
         security.deny(capability)
 
-        ManaCoreCapabilityBridge(memory(), diary(), FakeHost(), security, hydra).register()
+        ManaCoreCapabilityBridge(memory(), diary(), lifeManager(), FakeHost(), security, hydra).register()
 
         val result = runCatching {
             hydra.invoke(
