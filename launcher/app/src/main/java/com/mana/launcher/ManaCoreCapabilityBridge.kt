@@ -64,6 +64,38 @@ internal class ManaCoreCapabilityBridge(
                 host.engineStatus().toString()
             }
         )
+        registerTool(
+            id = "personality.snapshot",
+            resource = "personality.state.read",
+            action = SecurityAction.READ,
+            description = "Read MANA's stored behavioral self-model: established preferences, goals and modeled affect metadata. This record is not proof of subjective consciousness.",
+            execute = ::personalitySnapshot,
+            grantByDefault = false
+        )
+        registerTool(
+            id = "personality.reflections.read",
+            resource = "personality.reflections.read",
+            action = SecurityAction.READ,
+            description = "Read recent private MANA reflection notes; a separate persistent owner grant is required.",
+            execute = ::readPersonalityReflections,
+            grantByDefault = false
+        )
+        registerTool(
+            id = "personality.goal.add",
+            resource = "personality.goals.write",
+            action = SecurityAction.WRITE,
+            description = "Add a goal to MANA's encrypted personality state. This records a goal but does not execute external actions.",
+            execute = ::addPersonalityGoal,
+            grantByDefault = false
+        )
+        registerTool(
+            id = "personality.goal.complete",
+            resource = "personality.goals.write",
+            action = SecurityAction.WRITE,
+            description = "Mark an existing MANA personal goal completed in encrypted personality state.",
+            execute = ::completePersonalityGoal,
+            grantByDefault = false
+        )
     }
 
     private fun registerTool(
