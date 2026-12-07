@@ -1636,7 +1636,7 @@ class MainActivity : Activity() {
             hermesSessionId = null
             hermesConnectButton?.text = "Подключить Hermes Agent"
             chatInput?.hint = "Напиши сообщение MANA"
-            chatOutput?.append("\\n\\nHermes отключён. Следующие сообщения снова пойдут в MANA.")
+            chatOutput?.append("\n\nHermes отключён. Следующие сообщения снова пойдут в MANA.")
             return
         }
         if (packageManager.getLaunchIntentForPackage(HermesTermuxAcpBridgeServer.TERMUX_PACKAGE) == null) {
@@ -1661,7 +1661,7 @@ class MainActivity : Activity() {
         }
         hermesConnectButton?.isEnabled = false
         hermesConnectButton?.text = "Подключаю Hermes…"
-        chatOutput?.text = "Подключаю Hermes Agent через Termux.\\nПроверяю ACP и инструменты MANA…"
+        chatOutput?.text = "Подключаю Hermes Agent через Termux.\nПроверяю ACP и инструменты MANA…"
 
         Thread({
             try {
@@ -1687,7 +1687,7 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     hermesConnectButton?.isEnabled = true
                     hermesConnectButton?.text = "Отключить Hermes Agent"
-                    chatOutput?.text = "Hermes Agent подключён.\\nMANA MCP-инструменты доступны в этой сессии. Напиши сообщение."
+                    chatOutput?.text = "Hermes Agent подключён.\nMANA MCP-инструменты доступны в этой сессии. Напиши сообщение."
                     chatInput?.hint = "Сообщение MANA + Hermes"
                     ManaAvatarState.responseReady()
                 }
@@ -1701,7 +1701,7 @@ class MainActivity : Activity() {
                     chatOutput?.text = "Не удалось подключить Hermes: ${error.message ?: error.javaClass.simpleName}"
                     showTermuxSetup(
                         "Не удалось запустить Hermes через Termux. Проверь разрешение RUN_COMMAND, " +
-                            "параметр allow-external-apps=true и наличие команды hermes/ hermes-acp.\\n\\n" +
+                            "параметр allow-external-apps=true и наличие команды hermes/ hermes-acp.\n\n" +
                             (error.message ?: "Нет дополнительной информации.")
                     )
                     ManaAvatarState.returnToIdle()
@@ -1725,9 +1725,9 @@ class MainActivity : Activity() {
             val dialog = AlertDialog.Builder(this)
                 .setTitle("Hermes запрашивает разрешение")
                 .setMessage(
-                    "Действие: ${request.title.ifBlank { request.toolCallId }}\\n" +
-                        "Параметры: ${permissionInputPreview(request.rawInput)}\\n" +
-                        "Сеанс: ${request.sessionId}\\n\\n" +
+                    "Действие: ${request.title.ifBlank { request.toolCallId }}\n" +
+                        "Параметры: ${permissionInputPreview(request.rawInput)}\n" +
+                        "Сеанс: ${request.sessionId}\n\n" +
                         "Выбери один из вариантов, которые предложил сам Hermes."
                 )
                 .setItems(labels) { _, which ->
@@ -1770,13 +1770,13 @@ class MainActivity : Activity() {
             is HermesAcpSessionUpdate.MessageChunk -> chatOutput?.append(update.text)
             is HermesAcpSessionUpdate.ThoughtChunk -> Unit // Internal reasoning is not rendered as user-facing text.
             is HermesAcpSessionUpdate.ToolCallStarted ->
-                chatOutput?.append("\\n\\n[Инструмент Hermes] ${update.title.ifBlank { update.kind }}")
+                chatOutput?.append("\n\n[Инструмент Hermes] ${update.title.ifBlank { update.kind }}")
             is HermesAcpSessionUpdate.ToolCallProgress ->
-                chatOutput?.append("\\n[Статус инструмента] ${update.status}")
+                chatOutput?.append("\n[Статус инструмента] ${update.status}")
             is HermesAcpSessionUpdate.ModeChanged ->
-                chatOutput?.append("\\n[Режим Hermes] ${update.modeId}")
+                chatOutput?.append("\n[Режим Hermes] ${update.modeId}")
             is HermesAcpSessionUpdate.Usage ->
-                chatOutput?.append("\\n[Контекст] ${update.used ?: "?"}/${update.size ?: "?"}")
+                chatOutput?.append("\n[Контекст] ${update.used ?: "?"}/${update.size ?: "?"}")
             is HermesAcpSessionUpdate.Unknown -> Unit
         }
     }
@@ -1789,7 +1789,7 @@ class MainActivity : Activity() {
         val activeSession = sessionId?.takeIf { it.isNotBlank() } ?: return
         stopCurrentSpeechForUserInput()
         ManaAvatarState.beginThinking()
-        chatOutput?.text = "Ты: $prompt\\n\\nHermes Agent выполняет запрос…"
+        chatOutput?.text = "Ты: $prompt\n\nHermes Agent выполняет запрос…"
         Thread({
             try {
                 runBlocking { client.prompt(activeSession, prompt) }
@@ -1799,7 +1799,7 @@ class MainActivity : Activity() {
                 }
             } catch (error: Exception) {
                 runOnUiThread {
-                    chatOutput?.append("\\n\\nОшибка Hermes ACP: ${error.message}")
+                    chatOutput?.append("\n\nОшибка Hermes ACP: ${error.message}")
                     ManaAvatarState.returnToIdle()
                 }
             }
@@ -1810,7 +1810,7 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("Подключение Hermes через Termux")
             .setMessage(
-                message + "\\n\\n" +
+                message + "\n\n" +
                     "Однократная настройка Termux: включи allow-external-apps=true в termux.properties. " +
                     "В Android также должно быть выдано MANA разрешение «Run commands in Termux environment». " +
                     "Hermes Agent должен быть установлен в Termux. После настройки вернись сюда и нажми подключение ещё раз."
