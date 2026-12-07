@@ -260,6 +260,8 @@ class ManaCapabilityPermissionsActivity : ComponentActivity() {
         "contacts.lookup" -> "Поиск имени по одному номеру в адресной книге"
         "life.tasks.read" -> "Чтение личных задач MANA Life Manager"
         "life.tasks.write" -> "Создание и выполнение задач MANA Life Manager"
+        "receptionist.policy.read" -> "Чтение настроек Smart Receptionist"
+        "receptionist.assessment.read" -> "Оценка входящего вызова Smart Receptionist"
         else -> resource
     }
 
