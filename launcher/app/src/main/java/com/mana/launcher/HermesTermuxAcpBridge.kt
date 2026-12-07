@@ -10,7 +10,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import org.json.JSONObject
 import java.io.Closeable
 import java.io.EOFException
 import java.net.InetAddress
@@ -49,7 +48,7 @@ internal class HermesTermuxAcpBridgeServer : Closeable {
         return Endpoint(server.localPort, token)
     }
 
-    fun createRunCommandIntent(context: Context, endpoint: Endpoint): Intent {
+    fun createRunCommandIntent(endpoint: Endpoint): Intent {
         require(endpoint.token == token) { "Endpoint does not belong to this bridge" }
         return Intent(ACTION_RUN_COMMAND)
             .setClassName(TERMUX_PACKAGE, TERMUX_RUN_COMMAND_SERVICE)
@@ -240,8 +239,9 @@ internal class HermesTermuxRuntimeConnector(context: Context) : Closeable {
         bridge = server
         try {
             val endpoint = server.start()
-            val started = appContext.startService(server.createRunCommandIntent(appContext, endpoint))
-                ?: error("Termux did not accept the Hermes launch command")
+            checkNotNull(appContext.startService(server.createRunCommandIntent(endpoint))) {
+                "Termux did not accept the Hermes launch command"
+            }
             val stdio = server.awaitTransport(onFailure = { error ->
                 android.util.Log.e("MANA-Hermes", "Hermes ACP transport failed", error)
             })
