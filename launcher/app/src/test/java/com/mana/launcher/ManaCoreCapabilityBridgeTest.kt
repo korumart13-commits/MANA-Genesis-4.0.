@@ -721,6 +721,7 @@ class ManaCoreCapabilityBridgeTest {
         )
         assertTrue(result.getBoolean("callerKnown"))
         assertFalse(result.getBoolean("unknownCaller"))
+        assertFalse(result.toString().contains("Known contact"))
         assertTrue(result.getBoolean("requiresOwnerConsent"))
         assertFalse(result.getBoolean("automationPerformed"))
     }
