@@ -29,7 +29,7 @@ internal data class HermesAcpPermissionOption(
 )
 
 internal data class HermesAcpPermissionDecision(
-    val selectedOptionId: String
+    val selectedOptionId: String?
 )
 
 internal class HermesAcpPermissionHandler(
@@ -68,12 +68,14 @@ internal class HermesAcpPermissionHandler(
                 options = options
             )
         )
-        require(options.any { it.id == decision.selectedOptionId }) {
+        val selectedOptionId = decision.selectedOptionId
+            ?: return JSONObject().put("outcome", JSONObject().put("outcome", "cancelled"))
+        require(options.any { it.id == selectedOptionId }) {
             "Permission decider selected an option not offered by Hermes"
         }
         return JSONObject().put(
             "outcome",
-            JSONObject().put("outcome", "selected").put("optionId", decision.selectedOptionId)
+            JSONObject().put("outcome", "selected").put("optionId", selectedOptionId)
         )
     }
 
