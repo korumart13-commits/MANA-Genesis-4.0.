@@ -518,7 +518,10 @@ class ManaEngineAndroidRuntime(
             "personality.reflections.read",
             "diary.search",
             "diary.entry.create",
-            "diary.entry.update" -> DataSensitivity.SENSITIVE
+            "diary.entry.update",
+            "life.tasks.list",
+            "life.task.add",
+            "life.task.complete" -> DataSensitivity.SENSITIVE
             else -> DataSensitivity.PERSONAL
         }
         val report: ShogunTaskReport = runtime.executeTask(
