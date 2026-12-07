@@ -1,27 +1,54 @@
 # MANA ↔ Hermes adapter contract (H2)
 
-This module is a version-independent boundary, not an embedded Hermes runtime.
+**Состояние на 7 декабря 2026 года:** generic H2 adapter и отдельный ACP/MCP runtime bridge реализованы как разные слои. H2 — внутренняя версия-независимая граница для typed agent/tool execution. ACP — реальный wire protocol для Hermes процесса в Termux. Не считать H2 моделью всех событий ACP: Hermes ACP tool-call updates в основном описывают выполняемую работу и не являются универсальным каналом перехвата каждого builtin tool.
 
 ## Ownership
-- MANA Brain owns identity, final response, persistent personality/memory, and capability policy.
-- Hermes-compatible runtime may stream text and propose tool calls only.
-- Tool proposals are validated and authorized by MANA before execution.
-- Tool outputs are returned to the agent as result envelopes; they are not automatically treated as trusted instructions or shown as user-facing text.
+
+- MANA Brain owns identity, canonical memory, goals, policy and the intended final user-facing synthesis.
+- Hermes runs as an agent execution runtime in a separate Termux UID through RUN_COMMAND; it is not embedded as Python inside the APK.
+- MANA-owned capabilities exposed through MCP are dispatched by MANA and authorized through the canonical MANA Engine/Hydra registry.
+- Hermes builtin tools (terminal, code execution, browser, web research, files, skills, subagents, automations and external MCP servers) remain Hermes-owned. They execute in the Termux environment and follow its sandbox and Hermes permission mechanisms; ACP does not let MANA universally intercept each of those operations.
+- Android runtime/special permissions and protected APIs remain enforced by Android. No root, SELinux bypass or sandbox escape is provided.
 
 ## Contracts implemented
-- Request/session IDs and role/content messages.
-- Typed streaming events for text, tool proposals, warnings and completion.
-- Tool proposal validation: bounded IDs, JSON-object arguments, bounded argument size and capability count.
-- MANA capability gate before tool execution.
-- Per-request tool-call limit and duplicate call-ID rejection.
-- Failure isolation for tool errors and runtime errors; coroutine cancellation is propagated.
-- Result envelope submitted to the runtime, with a separate user-facing event stream.
 
-## Explicitly not implemented
-- No Hermes Python runtime or upstream source imported.
-- No unrestricted terminal, browser, filesystem or Android tool is exposed.
-- No direct Android permission grant or external side effect.
-- No claim of Android device compatibility or end-to-end Hermes integration.
+- Internal H2 request/session IDs, role/content messages and typed stream events.
+- Tool proposal shape validation: IDs, JSON object arguments, capability identifiers and payload sizes.
+- Capability authorization before H2 adapter tool execution; optional explicit per-request tool-call budget, with no default artificial tool-call ceiling.
+- Duplicate call-ID checks and failure isolation; coroutine cancellation propagates.
+- Result envelopes and a separate event stream; untrusted tool output is not treated as policy or system instruction.
+- ACP JSON-RPC stdio transport/client for initialize, session/new, session/prompt and session/cancel; notification mapping for session/update; permission request handling; request correlation and timeouts.
+- Inbound ACP JSON-RPC 2.0 envelope validation, including request/response shape, params/result/error object checks and response-ID validation.
+- MANA MCP Streamable HTTP endpoint bound to 127.0.0.1 with ephemeral bearer token, Host/Origin checks, bounded headers/body, tools/list and tools/call. It is stateless request/response HTTP; SSE and long-lived MCP sessions are not implemented.
+- Termux companion launcher starts the installed hermes-acp/hermes acp process with a fixed Python shim. A single-use authenticated loopback channel carries ACP stdio; on channel shutdown the shim terminates Hermes. MANA clears stale connector state after transport failure.
+- Encrypted persistent MANA grants/denials/expiry use AES-GCM with an Android Keystore-backed key. Registration defaults cannot silently override an explicit denial/revocation.
 
-## Next gate
-Implement a fake-runtime contract test first, then an audited concrete Hermes transport/runtime. Keep upstream commit and MIT notices pinned before importing upstream code.
+## Current MANA MCP capability catalog
+
+The current initial catalog contains existing Android device capabilities and these five MANA core capabilities:
+
+- memory.search_public — searches only entries explicitly classified PUBLIC.
+- memory.public_stats — returns aggregate public-memory statistics.
+- skills.find — searches available verified skills.
+- skills.execute — executes a saved verified skill; each lower-level command is reauthorized by Hydra.
+- engine.status — returns MANA Engine status.
+
+Private memory, Diary, contacts, Life Manager, personality and other personal modules are not exported yet. Each needs its own narrow schema, sensitivity classification, consent flow and audit trail. The current catalog is not the complete planned MANA OS feature set.
+
+## Permission semantics
+
+- ACP permission prompts display the action, a sanitized parameter preview and exactly the options offered by Hermes. Dismissing the dialog returns a cancelled outcome.
+- MANA's persistent grants manage MANA Hydra capabilities; they do not silently rewrite Hermes builtin-tool permissions.
+- Termux requires the explicit Android permission com.termux.permission.RUN_COMMAND and the owner-controlled allow-external-apps=true setting. That setting permits authorized external applications to start commands in Termux; it is a sensitive trust decision. MANA does not enable it automatically.
+- The owner can pre-authorize supported MANA Hydra resource/action pairs persistently. Android OS permission prompts and role requirements remain separate.
+
+## Remaining integration gates
+
+- Validate the current Hermes Termux APT package and its signing provenance. The audited upstream Termux guide marks the package path as unstable/canary and does not provide a stable release channel, so this is experimental until verified on the target ARM64 device.
+- Complete and pass Gradle unit tests, API 36 emulator install/launch and instrumentation tests on the latest PR head.
+- Confirm live ACP/MCP compatibility with the actual Hermes package, including MCP protocol negotiation, headers, tool discovery/calls, errors, notification handling and reconnect.
+- Route Hermes chat output through MANA Brain for final synthesis while preserving provenance and streaming.
+- Expand MANA capabilities module-by-module with consent-aware schemas; do not dump personal records into Hermes context by default.
+- Test process start/stop, process death, cancellation and reconnection on a physical realme RMX5566, recording the exact build fingerprint.
+
+**Release rule:** source code, contract tests or a successful debug compile alone do not prove a production-ready MANA XZ APK or operation on the target phone.
