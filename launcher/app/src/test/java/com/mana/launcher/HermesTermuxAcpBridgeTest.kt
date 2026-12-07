@@ -66,7 +66,7 @@ class HermesTermuxAcpBridgeTest {
         val clientSocket = Socket("127.0.0.1", endpoint.port)
         try {
             clientSocket.getOutputStream().write(
-                "MANA-HERMES-ACP/1 ${endpoint.token} READY\\n".toByteArray(StandardCharsets.US_ASCII)
+                "MANA-HERMES-ACP/1 ${endpoint.token} READY\n".toByteArray(StandardCharsets.US_ASCII)
             )
             clientSocket.getOutputStream().flush()
             bridge.awaitTransport()
