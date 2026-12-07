@@ -103,7 +103,8 @@ internal class ManaCoreCapabilityBridge(
         resource: String,
         action: SecurityAction,
         description: String,
-        execute: (String) -> String
+        execute: (String) -> String,
+        grantByDefault: Boolean = true
     ) {
         hydra.register(object : ManaHydraTool {
             override val id = id
@@ -112,7 +113,57 @@ internal class ManaCoreCapabilityBridge(
         })
         // These are MANA-owned read surfaces or a delegated executor whose underlying
         // tool calls are independently gated. No grant is added to any underlying tool.
-        security.ensureGrant(SecurityGrant(SecurityCapability(OWNER, resource, action)))
+        if (grantByDefault) {
+            security.ensureGrant(SecurityGrant(SecurityCapability(OWNER, resource, action)))
+        }
+    }
+
+    private fun personalitySnapshot(input: String): String {
+        val params = parseInput(input)
+        require(params.length() == 0) { "personality.snapshot takes no input." }
+        return host.personalitySnapshot().toString()
+    }
+
+    private fun readPersonalityReflections(input: String): String {
+        val params = parseInput(input)
+        requireOnlyKeys(params, setOf("limit"))
+        val limit = params.optInt("limit", 4)
+        require(limit in 1..MAX_REFLECTION_RESULTS) {
+            "personality.reflections.read limit must be between 1 and $MAX_REFLECTION_RESULTS."
+        }
+        val items = host.personalityReflections(limit)
+        return JSONObject().put("items", items).put("count", items.length()).toString()
+    }
+
+    private fun addPersonalityGoal(input: String): String {
+        val params = parseInput(input)
+        requireOnlyKeys(params, setOf("description", "selfProposed"))
+        val description = params.optString("description").trim()
+        require(description.isNotBlank() && description.length <= MAX_GOAL_CHARS) {
+            "personality.goal.add requires a description of 1 to $MAX_GOAL_CHARS characters."
+        }
+        require(!params.has("selfProposed") || params.opt("selfProposed") is Boolean) {
+            "selfProposed must be a boolean."
+        }
+        return host.addPersonalityGoal(description, params.optBoolean("selfProposed", true)).toString()
+    }
+
+    private fun completePersonalityGoal(input: String): String {
+        val params = parseInput(input)
+        requireOnlyKeys(params, setOf("id"))
+        val id = params.optString("id").trim()
+        require(id.isNotBlank() && id.length <= 128) {
+            "personality.goal.complete requires a valid goal id."
+        }
+        return host.completePersonalityGoal(id).toString()
+    }
+
+    private fun requireOnlyKeys(params: JSONObject, allowed: Set<String>) {
+        val keys = params.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            require(key in allowed) { "Unsupported input field: $key" }
+        }
     }
 
     private fun searchPublicMemory(input: String): String {
@@ -190,6 +241,8 @@ internal class ManaCoreCapabilityBridge(
         const val MAX_SKILL_VARIABLES = 24
         const val MAX_SKILL_VARIABLE_CHARS = 4_000
         const val MAX_INPUT_CHARS = 16_384
+        const val MAX_GOAL_CHARS = 180
+        const val MAX_REFLECTION_RESULTS = 4
     }
 }
 
@@ -197,4 +250,8 @@ internal interface ManaCoreCapabilityHost {
     fun engineStatus(): JSONObject
     fun findSkills(query: String, limit: Int): JSONArray
     fun executeSkill(skillId: String, variables: Map<String, String>): JSONObject
+    fun personalitySnapshot(): JSONObject
+    fun personalityReflections(limit: Int): JSONArray
+    fun addPersonalityGoal(description: String, selfProposed: Boolean): JSONObject
+    fun completePersonalityGoal(id: String): JSONObject
 }
