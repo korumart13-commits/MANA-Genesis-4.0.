@@ -62,23 +62,24 @@ internal class HermesAcpStdioTransport(
                 while (!closed) {
                     val line = readFrame() ?: throw EOFException("Hermes ACP process closed stdout")
                     val message = JSONObject(line)
-                    when {
-                        message.has("method") && message.has("id") -> launch { handleServerRequest(message) }
-                        message.has("method") -> {
-                            val method = message.optString("method")
-                            val params = message.optJSONObject("params") ?: JSONObject()
+                    requireJsonRpcEnvelope(message)
+                    if (message.has("method")) {
+                        val method = message.getString("method")
+                        val params = message.optJSONObject("params") ?: JSONObject()
+                        if (message.has("id")) {
+                            launch { handleServerRequest(message) }
+                        } else {
                             notificationHandlers.forEach { handler -> handler(method, params) }
                         }
-                        message.has("id") -> {
-                            val id = message.optLong("id", -1L)
-                            val waiter = pending.remove(id) ?: continue
-                            if (message.has("error")) {
-                                waiter.completeExceptionally(
-                                    HermesAcpProtocolException(message.optJSONObject("error") ?: JSONObject())
-                                )
-                            } else {
-                                waiter.complete(message.optJSONObject("result") ?: JSONObject())
-                            }
+                    } else {
+                        val id = (message.get("id") as Number).toLong()
+                        val waiter = pending.remove(id) ?: continue
+                        if (message.has("error")) {
+                            waiter.completeExceptionally(
+                                HermesAcpProtocolException(message.getJSONObject("error"))
+                            )
+                        } else {
+                            waiter.complete(message.getJSONObject("result"))
                         }
                     }
                 }
@@ -131,6 +132,59 @@ internal class HermesAcpStdioTransport(
         require(method.matches(Regex("[A-Za-z0-9_./-]{1,128}"))) { "Invalid ACP method" }
         check(!closed) { "ACP transport is closed" }
         writeMessage(JSONObject().put("jsonrpc", "2.0").put("method", method).put("params", params))
+    }
+
+    private fun requireJsonRpcEnvelope(message: JSONObject) {
+        if (message.opt("jsonrpc") != "2.0") {
+            throw HermesAcpProtocolException("Inbound ACP frame is not JSON-RPC 2.0")
+        }
+        val hasMethod = message.has("method")
+        val hasResult = message.has("result")
+        val hasError = message.has("error")
+        if (hasMethod) {
+            val method = message.opt("method")
+            if (method !is String || method.isBlank() || method.length > 128) {
+                throw HermesAcpProtocolException("Inbound ACP method is invalid")
+            }
+            if (hasResult || hasError) {
+                throw HermesAcpProtocolException("ACP request/notification cannot contain result or error")
+            }
+            if (message.has("id") && !isValidRpcId(message.opt("id"))) {
+                throw HermesAcpProtocolException("Inbound ACP request ID is invalid")
+            }
+            val params = message.opt("params")
+            if (params != null && params !is JSONObject) {
+                throw HermesAcpProtocolException("Inbound ACP params must be a JSON object")
+            }
+        } else {
+            if (!message.has("id") || hasResult == hasError) {
+                throw HermesAcpProtocolException("Inbound ACP response envelope is invalid")
+            }
+            val id = message.opt("id")
+            if (id !is Number || !isIntegralRpcNumber(id)) {
+                throw HermesAcpProtocolException("Inbound ACP response ID is invalid")
+            }
+            if (hasResult && message.opt("result") !is JSONObject) {
+                throw HermesAcpProtocolException("Inbound ACP result must be a JSON object")
+            }
+            if (hasError && message.opt("error") !is JSONObject) {
+                throw HermesAcpProtocolException("Inbound ACP error must be a JSON object")
+            }
+        }
+    }
+
+    private fun isValidRpcId(value: Any?): Boolean = when (value) {
+        is String -> value.isNotBlank() && value.length <= 128
+        is Number -> isIntegralRpcNumber(value)
+        else -> false
+    }
+
+    private fun isIntegralRpcNumber(value: Number): Boolean {
+        val doubleValue = value.toDouble()
+        return doubleValue.isFinite() &&
+            doubleValue >= 0.0 &&
+            doubleValue <= Long.MAX_VALUE.toDouble() &&
+            doubleValue % 1.0 == 0.0
     }
 
     private suspend fun handleServerRequest(message: JSONObject) {
