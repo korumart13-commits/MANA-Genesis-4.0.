@@ -210,7 +210,22 @@ up = threading.Thread(target=pump, args=(sock.makefile("rb", 0), proc.stdin), da
 down = threading.Thread(target=pump, args=(proc.stdout, sock.makefile("wb", 0)), daemon=True)
 up.start()
 down.start()
-code = proc.wait()
+# Either Hermes exits or the MANA-owned socket closes. Never leave Hermes orphaned.
+while proc.poll() is None and up.is_alive():
+    up.join(timeout=0.2)
+if proc.poll() is None:
+    try:
+        proc.terminate()
+    except ProcessLookupError:
+        pass
+    try:
+        code = proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        code = proc.wait()
+else:
+    code = proc.wait()
+down.join(timeout=2)
 try:
     sock.shutdown(socket.SHUT_RDWR)
 except OSError:
