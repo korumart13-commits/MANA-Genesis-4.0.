@@ -1644,9 +1644,8 @@ class MainActivity : Activity() {
             return
         }
         if (checkSelfPermission(HermesTermuxAcpBridgeServer.RUN_COMMAND_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(
-                arrayOf(HermesTermuxAcpBridgeServer.RUN_COMMAND_PERMISSION),
-                HERMES_RUN_COMMAND_PERMISSION_REQUEST
+            showTermuxSetup(
+                "Сначала выдай MANA разрешение «Run commands in Termux environment» в настройках приложения."
             )
             return
         }
@@ -1831,7 +1830,7 @@ class MainActivity : Activity() {
             .setMessage(
                 message + "\n\n" +
                     "Однократная настройка Termux: включи Allow external apps (allow-external-apps=true) в настройках Termux. " +
-                    "В Android также должно быть выдано MANA разрешение «Run commands in Termux environment». " +
+                    "В настройках MANA: Разрешения → Дополнительные разрешения → Run commands in Termux environment. " +
                     "Hermes Agent должен быть установлен в Termux. После настройки вернись сюда и нажми подключение ещё раз."
             )
             .setNegativeButton("Закрыть", null)
@@ -2066,10 +2065,6 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == HERMES_RUN_COMMAND_PERMISSION_REQUEST) {
-            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) connectHermesAgent()
-            else showTermuxSetup("MANA не получила разрешение на запуск команд в Termux.")
-        }
         if (requestCode == audioPermissionRequestCode) {
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startVoiceInput()
             else {
@@ -2246,7 +2241,6 @@ class MainActivity : Activity() {
     }
 
     companion object {
-        const val HERMES_RUN_COMMAND_PERMISSION_REQUEST = 4110
         private const val ENGINE_INIT_POLL_MS = 250L
         private const val ENGINE_INIT_TIMEOUT_MS = 120_000L
         const val EXTRA_OPEN_AVATAR = "com.mana.launcher.OPEN_AVATAR_FROM_SYSTEM_ASSISTANT"
