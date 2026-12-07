@@ -1,5 +1,6 @@
 package com.mana.launcher
 
+import android.Manifest
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -13,6 +14,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import android.app.AlertDialog
 import com.mana.os.core.SecurityAction
 import com.mana.os.core.SecurityCapability
@@ -36,6 +38,15 @@ class ManaCapabilityPermissionsActivity : ComponentActivity() {
     private lateinit var root: LinearLayout
     private var binder: ManaEngineService.LocalBinder? = null
     private var bound = false
+
+    private val contactsPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        renderPolicy(
+            if (granted) "Android разрешил MANA доступ к контактам. Теперь отдельно выдай Hydra-разрешение contacts.lookup."
+            else "Android не выдал доступ к контактам. Поиск контактов останется недоступен."
+        )
+    }
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -103,6 +114,22 @@ class ManaCapabilityPermissionsActivity : ComponentActivity() {
         )
         root.addView(actionButton("Обновить список") { renderPolicy() })
 
+        val hasAndroidContactsPermission =
+            checkSelfPermission(Manifest.permission.READ_CONTACTS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        root.addView(
+            text(
+                if (hasAndroidContactsPermission) "Android READ_CONTACTS: разрешено"
+                else "Android READ_CONTACTS: не разрешено",
+                13,
+                if (hasAndroidContactsPermission) accent else Color.rgb(255, 190, 130)
+            )
+        )
+        if (!hasAndroidContactsPermission) {
+            root.addView(actionButton("Разрешить Android-доступ к контактам") {
+                contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+            })
+        }
+
         if (message != null) {
             root.addView(text(message, 13, accent))
         }
@@ -146,7 +173,7 @@ class ManaCapabilityPermissionsActivity : ComponentActivity() {
 
         root.addView(
             text(
-                "Важно о приватности: разрешая чтение личной памяти, чувствительной памяти, Diary или рефлексий, ты разрешаешь передавать эти данные подключённой сессии Hermes. Если в Hermes выбран облачный провайдер, данные могут обрабатываться этим провайдером согласно его настройкам. Выдавай такие права только при доверии к текущей конфигурации Hermes.",
+                "Важно о приватности: разрешая чтение личной памяти, чувствительной памяти, Diary, рефлексий или контактов, ты разрешаешь передавать соответствующие результаты подключённой сессии Hermes. Если в Hermes выбран облачный провайдер, данные могут обрабатываться этим провайдером согласно его настройкам. Выдавай такие права только при доверии к текущей конфигурации Hermes.",
                 12,
                 Color.rgb(255, 205, 132)
             )
@@ -230,6 +257,7 @@ class ManaCapabilityPermissionsActivity : ComponentActivity() {
         "memory.sensitive.write" -> "Запись чувствительной памяти MANA"
         "diary.entries.read" -> "Чтение личного дневника MANA"
         "diary.entries.write" -> "Создание и изменение записей дневника MANA"
+        "contacts.lookup" -> "Поиск имени по одному номеру в адресной книге"
         else -> resource
     }
 
