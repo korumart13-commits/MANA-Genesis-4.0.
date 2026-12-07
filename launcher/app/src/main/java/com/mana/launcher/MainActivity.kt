@@ -1825,11 +1825,14 @@ class MainActivity : Activity() {
             .setTitle("Подключение Hermes через Termux")
             .setMessage(
                 message + "\n\n" +
-                    "Однократная настройка Termux: включи allow-external-apps=true в termux.properties. " +
+                    "Однократная настройка Termux: включи Allow external apps (allow-external-apps=true) в настройках Termux. " +
                     "В Android также должно быть выдано MANA разрешение «Run commands in Termux environment». " +
                     "Hermes Agent должен быть установлен в Termux. После настройки вернись сюда и нажми подключение ещё раз."
             )
             .setNegativeButton("Закрыть", null)
+            .setNeutralButton("Настройки MANA") { _, _ ->
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            }
             .setPositiveButton("Открыть Termux") { _, _ ->
                 packageManager.getLaunchIntentForPackage(HermesTermuxAcpBridgeServer.TERMUX_PACKAGE)?.let { startActivity(it) }
             }
