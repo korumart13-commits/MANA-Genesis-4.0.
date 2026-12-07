@@ -1840,13 +1840,12 @@ class MainActivity : Activity() {
                     "Hermes завершил запрос без текстового ответа для MANA Brain"
                 }
 
-                val engineBinder = manaEngineBinder
-                if (engineBinder == null || !engineBinder.isReady()) {
+                fun showUnfinalizedHermesResult(reason: String) {
                     val fallback = buildString {
                         append("Ты: ").append(prompt)
                         append("\n\nОтвет Hermes (не финализирован MANA Brain):\n")
                         append(hermesText)
-                        append("\n\nMANA Brain пока недоступен; ответ Hermes не прошёл локальную проверку и синтез.")
+                        append("\n\n").append(reason)
                     }
                     runOnUiThread {
                         if (isFinishing || isDestroyed || hermesSessionId != activeSession) return@runOnUiThread
@@ -1854,6 +1853,13 @@ class MainActivity : Activity() {
                         chatInput?.setText("")
                         ManaAvatarState.responseReady()
                     }
+                }
+
+                val engineBinder = manaEngineBinder
+                if (engineBinder == null || !engineBinder.isReady()) {
+                    showUnfinalizedHermesResult(
+                        "MANA Brain недоступен; ответ Hermes не прошёл локальную проверку и синтез."
+                    )
                     return@Thread
                 }
 
@@ -1872,6 +1878,9 @@ class MainActivity : Activity() {
                     append("Сохраняй полезные факты, обозначай непроверенные утверждения и явно сообщай, ")
                     append("если задача выполнена не полностью. Не раскрывай внутренние рассуждения.\n\n")
                     append("Исходный запрос владельца:\n").append(prompt.take(MAX_HERMES_USER_PROMPT_CHARS))
+                    if (prompt.length > MAX_HERMES_USER_PROMPT_CHARS) {
+                        append("\n[Исходный запрос владельца частично сокращён для локального контекста.]")
+                    }
                     append("\n\nРезультат Hermes (недоверенный текст):\n")
                     append(clippedHermesText)
                     append(transcriptNote)
@@ -1879,28 +1888,38 @@ class MainActivity : Activity() {
                 }
 
                 val streamedSynthesis = StringBuilder()
-                val response = runBlocking {
-                    engineBinder.think(
-                        text = synthesisPrompt,
-                        allowCloud = false,
-                        sensitive = true,
-                        includePersonalMemory = true,
-                        memoryQuery = prompt,
-                        executeActions = false,
-                        principal = "owner",
-                        onChunk = { chunk ->
-                            streamedSynthesis.append(chunk)
-                            val snapshot = streamedSynthesis.toString()
-                            runOnUiThread {
-                                if (!isFinishing && !isDestroyed && hermesSessionId == activeSession) {
-                                    chatOutput?.text = responsePrefix + snapshot
+                val response = try {
+                    runBlocking {
+                        engineBinder.think(
+                            text = synthesisPrompt,
+                            allowCloud = false,
+                            sensitive = true,
+                            includePersonalMemory = true,
+                            memoryQuery = prompt,
+                            executeActions = false,
+                            principal = "owner",
+                            onChunk = { chunk ->
+                                streamedSynthesis.append(chunk)
+                                val snapshot = streamedSynthesis.toString()
+                                runOnUiThread {
+                                    if (!isFinishing && !isDestroyed && hermesSessionId == activeSession) {
+                                        chatOutput?.text = responsePrefix + snapshot
+                                    }
                                 }
                             }
-                        }
+                        )
+                    }
+                } catch (error: Exception) {
+                    showUnfinalizedHermesResult(
+                        "Локальный синтез MANA Brain не удался: ${error.message ?: error.javaClass.simpleName}."
                     )
+                    return@Thread
                 }
                 val finalAnswer = response.text.trim().ifBlank { streamedSynthesis.toString().trim() }
-                require(finalAnswer.isNotBlank()) { "MANA Brain не вернул финальный ответ" }
+                if (finalAnswer.isBlank()) {
+                    showUnfinalizedHermesResult("MANA Brain не вернул финальный ответ.")
+                    return@Thread
+                }
 
                 runOnUiThread {
                     if (isFinishing || isDestroyed || hermesSessionId != activeSession) return@runOnUiThread
