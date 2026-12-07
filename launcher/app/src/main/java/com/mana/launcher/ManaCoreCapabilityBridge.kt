@@ -8,6 +8,8 @@ import com.mana.os.core.ManaDiaryService
 import com.mana.os.core.ManaDiaryEntry
 import com.mana.os.core.ManaLifeManagerService
 import com.mana.os.core.ManaLifeTask
+import com.mana.os.core.ManaSmartReceptionistPolicy
+import com.mana.os.core.ManaCallDecision
 import com.mana.os.core.ManaSecurityService
 import com.mana.os.core.SecurityAction
 import com.mana.os.core.SecurityCapability
@@ -27,6 +29,7 @@ internal class ManaCoreCapabilityBridge(
     private val memory: ManaMemoryService,
     private val diary: ManaDiaryService,
     private val lifeManager: ManaLifeManagerService,
+    private val receptionistPolicy: ManaSmartReceptionistPolicy,
     private val host: ManaCoreCapabilityHost,
     private val security: ManaSecurityService,
     private val hydra: ManaHydraRegistry
@@ -150,6 +153,23 @@ internal class ManaCoreCapabilityBridge(
             action = SecurityAction.WRITE,
             description = "Complete a Life Manager task only when it does not require owner confirmation. Hermes cannot approve confirmation-required tasks.",
             execute = ::completeLifeTask,
+            grantByDefault = false
+        )
+
+        registerTool(
+            id = "receptionist.policy",
+            resource = "receptionist.policy.read",
+            action = SecurityAction.READ,
+            description = "Read MANA Smart Receptionist policy settings. This does not enable call screening or answer calls.",
+            execute = ::readReceptionistPolicy,
+            grantByDefault = false
+        )
+        registerTool(
+            id = "receptionist.assess_incoming_call",
+            resource = "receptionist.assessment.read",
+            action = SecurityAction.READ,
+            description = "Assess one incoming number against local contacts and the MANA receptionist policy. Requires separate contacts.lookup and Android READ_CONTACTS permissions; it never answers or records calls.",
+            execute = ::assessIncomingCall,
             grantByDefault = false
         )
 
@@ -410,6 +430,58 @@ internal class ManaCoreCapabilityBridge(
             .put("dueAt", task.dueAt?.toString() ?: JSONObject.NULL)
             .put("completed", task.completed)
             .put("requiresConfirmation", task.requiresConfirmation)
+
+
+    private fun readReceptionistPolicy(input: String): String {
+        val params = parseInput(input)
+        require(params.length() == 0) { "receptionist.policy takes no input." }
+        val settings = receptionistPolicy.settings
+        return JSONObject()
+            .put("personality", settings.personality)
+            .put("delaySeconds", settings.autoAnswerDelay.seconds)
+            .put("summarizeCalls", settings.summarizeCalls)
+            .put("handleUnknownNumbers", settings.handleUnknownNumbers)
+            .put("mode", "policy_only")
+            .put("callScreeningActive", false)
+            .put("autoAnswerEnabled", false)
+            .put("recordingEnabled", false)
+            .put("requiresOwnerConsent", true)
+            .toString()
+    }
+
+    private fun assessIncomingCall(input: String): String {
+        val params = parseInput(input)
+        requireOnlyKeys(params, setOf("phone"))
+        val phone = params.optString("phone").trim()
+        require(phone.length in 5..32 && phone.matches(Regex("[+0-9() .-]{5,32}"))) {
+            "receptionist.assess_incoming_call requires one valid phone number."
+        }
+        // This nested Hydra invocation independently requires contacts.lookup and
+        // Android READ_CONTACTS; the matched name/number never leaves this assessment.
+        val contactResult = JSONObject(
+            hydra.invoke(
+                ManaHydraCall(
+                    toolId = "contacts.lookup_phone",
+                    principal = OWNER,
+                    input = JSONObject().put("phone", phone).toString(),
+                    sensitivity = DataSensitivity.SENSITIVE
+                )
+            ).output
+        )
+        val known = contactResult.optBoolean("found", false)
+        val decision: ManaCallDecision = receptionistPolicy.onIncomingCall(known)
+        return JSONObject()
+            .put("callerKnown", known)
+            .put("unknownCaller", decision.unknownCaller)
+            .put("delaySeconds", decision.delay.seconds)
+            .put("offerSummary", decision.offerSummary)
+            .put("requiresOwnerConsent", decision.requiresOwnerConsent)
+            .put("callScreeningActive", false)
+            .put("automationPerformed", false)
+            .put("recordingStarted", false)
+            .put("note", "Policy assessment only. No call was answered, declined, recorded or altered.")
+            .toString()
+    }
 
     private fun personalitySnapshot(input: String): String {
         val params = parseInput(input)
