@@ -29,6 +29,8 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import android.view.ViewGroup
 import android.widget.EditText
 import android.text.InputType
@@ -86,6 +88,10 @@ class MainActivity : Activity() {
     private var chatInput: EditText? = null
     private var chatOutput: TextView? = null
     private var modelStatus: TextView? = null
+    private var hermesConnectButton: TextView? = null
+    @Volatile private var hermesConnector: HermesTermuxRuntimeConnector? = null
+    @Volatile private var hermesClient: HermesAcpClient? = null
+    @Volatile private var hermesSessionId: String? = null
     private var textToSpeech: TextToSpeech? = null
     @Volatile private var voiceReady = false
     private var diaryService: ManaDiaryService? = null
@@ -862,6 +868,10 @@ class MainActivity : Activity() {
             avatarPanel = null
         }, LinearLayout.LayoutParams(0, dp(42), 1f))
         overlay.addView(controls)
+        hermesConnectButton = action("Подключить Hermes Agent") { toggleHermesAgent() }.apply {
+            setPadding(0, dp(10), 0, dp(6))
+        }
+        overlay.addView(hermesConnectButton, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(6) })
         val lp = FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
             leftMargin = dp(14)
             rightMargin = dp(14)
@@ -1527,6 +1537,12 @@ class MainActivity : Activity() {
     private fun sendToLocalModel() {
         val prompt = chatInput?.text?.toString()?.trim().orEmpty()
         if (prompt.isBlank()) return
+        val activeHermes = hermesClient
+        val activeHermesSession = hermesSessionId
+        if (activeHermes != null && !activeHermesSession.isNullOrBlank()) {
+            sendToHermes(prompt, activeHermes, activeHermesSession)
+            return
+        }
         stopCurrentSpeechForUserInput()
         ManaAvatarState.beginThinking()
         chatOutput?.text = "Ты: $prompt\n\nMANA думает…"
@@ -1609,6 +1625,180 @@ class MainActivity : Activity() {
         } else {
             submit(false)
         }
+    }
+
+
+    private fun toggleHermesAgent() {
+        if (hermesConnector?.isConnected == true) {
+            hermesConnector?.disconnect()
+            hermesConnector = null
+            hermesClient = null
+            hermesSessionId = null
+            hermesConnectButton?.text = "Подключить Hermes Agent"
+            chatOutput?.append("\\n\\nHermes отключён. Следующие сообщения снова пойдут в MANA.")
+            return
+        }
+        if (packageManager.getLaunchIntentForPackage(HermesTermuxAcpBridgeServer.TERMUX_PACKAGE) == null) {
+            showTermuxSetup("Стандартный Termux не найден. Установи Termux и затем повтори подключение.")
+            return
+        }
+        if (checkSelfPermission(HermesTermuxAcpBridgeServer.RUN_COMMAND_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(
+                arrayOf(HermesTermuxAcpBridgeServer.RUN_COMMAND_PERMISSION),
+                HERMES_RUN_COMMAND_PERMISSION_REQUEST
+            )
+            return
+        }
+        connectHermesAgent()
+    }
+
+    private fun connectHermesAgent() {
+        val binder = manaEngineBinder
+        if (binder == null || !binder.isReady()) {
+            showMessage("Сначала дождись запуска MANA Engine. Hermes подключается к его MCP-инструментам.")
+            return
+        }
+        hermesConnectButton?.isEnabled = false
+        hermesConnectButton?.text = "Подключаю Hermes…"
+        chatOutput?.text = "Подключаю Hermes Agent через Termux.\\nПроверяю ACP и инструменты MANA…"
+
+        Thread({
+            try {
+                val connector = ManaEngineProcessOwner.hermesTermuxConnector(applicationContext)
+                val permissionHandler = HermesAcpPermissionHandler(
+                    HermesAcpPermissionDecider { request -> awaitHermesPermission(request) }
+                )
+                val client = runBlocking {
+                    connector.connect(
+                        permissionHandler = permissionHandler,
+                        onSessionUpdate = { update ->
+                            runOnUiThread { renderHermesUpdate(update) }
+                        }
+                    )
+                }
+                val workspace = File(filesDir, "hermes-workspace").apply {
+                    check(exists() || mkdirs()) { "Не удалось создать рабочую папку Hermes." }
+                }
+                val sessionId = runBlocking { client.newManaSession(workspace.canonicalPath) }
+                hermesConnector = connector
+                hermesClient = client
+                hermesSessionId = sessionId
+                runOnUiThread {
+                    hermesConnectButton?.isEnabled = true
+                    hermesConnectButton?.text = "Отключить Hermes Agent"
+                    chatOutput?.text = "Hermes Agent подключён.\\nMANA MCP-инструменты доступны в этой сессии. Напиши сообщение."
+                    chatInput?.hint = "Сообщение MANA + Hermes"
+                    ManaAvatarState.responseReady()
+                }
+            } catch (error: Exception) {
+                runCatching { ManaEngineProcessOwner.hermesTermuxConnector(applicationContext).disconnect() }
+                runOnUiThread {
+                    hermesClient = null
+                    hermesSessionId = null
+                    hermesConnectButton?.isEnabled = true
+                    hermesConnectButton?.text = "Подключить Hermes Agent"
+                    chatOutput?.text = "Не удалось подключить Hermes: ${error.message ?: error.javaClass.simpleName}"
+                    showTermuxSetup(
+                        "Не удалось запустить Hermes через Termux. Проверь разрешение RUN_COMMAND, " +
+                            "параметр allow-external-apps=true и наличие команды hermes/ hermes-acp.\\n\\n" +
+                            (error.message ?: "Нет дополнительной информации.")
+                    )
+                    ManaAvatarState.returnToIdle()
+                }
+            }
+        }, "MANA-Hermes-Connect").apply { isDaemon = true; start() }
+    }
+
+    private suspend fun awaitHermesPermission(
+        request: HermesAcpPermissionRequest
+    ): HermesAcpPermissionDecision = suspendCancellableCoroutine { continuation ->
+        runOnUiThread {
+            if (isFinishing || isDestroyed) {
+                if (continuation.isActive) continuation.resume(HermesAcpPermissionDecision(null))
+                return@runOnUiThread
+            }
+            val options = request.options
+            val labels = options.map { option ->
+                "${option.label.ifBlank { option.kind }}  •  ${option.kind}"
+            }.toTypedArray()
+            val dialog = AlertDialog.Builder(this)
+                .setTitle("Hermes запрашивает разрешение")
+                .setMessage(
+                    "Действие: ${request.title.ifBlank { request.toolCallId }}\\n" +
+                        "Сеанс: ${request.sessionId}\\n\\n" +
+                        "Выбери один из вариантов, которые предложил сам Hermes."
+                )
+                .setItems(labels) { _, which ->
+                    if (continuation.isActive) {
+                        continuation.resume(HermesAcpPermissionDecision(options[which].id))
+                    }
+                }
+                .setOnCancelListener {
+                    if (continuation.isActive) continuation.resume(HermesAcpPermissionDecision(null))
+                }
+                .create()
+            continuation.invokeOnCancellation {
+                runOnUiThread { runCatching { dialog.dismiss() } }
+            }
+            dialog.show()
+        }
+    }
+
+    private fun renderHermesUpdate(update: HermesAcpSessionUpdate) {
+        when (update) {
+            is HermesAcpSessionUpdate.MessageChunk -> chatOutput?.append(update.text)
+            is HermesAcpSessionUpdate.ThoughtChunk -> Unit // Internal reasoning is not rendered as user-facing text.
+            is HermesAcpSessionUpdate.ToolCallStarted ->
+                chatOutput?.append("\\n\\n[Инструмент Hermes] ${update.title.ifBlank { update.kind }}")
+            is HermesAcpSessionUpdate.ToolCallProgress ->
+                chatOutput?.append("\\n[Статус инструмента] ${update.status}")
+            is HermesAcpSessionUpdate.ModeChanged ->
+                chatOutput?.append("\\n[Режим Hermes] ${update.modeId}")
+            is HermesAcpSessionUpdate.Usage ->
+                chatOutput?.append("\\n[Контекст] ${update.used ?: "?"}/${update.size ?: "?"}")
+            is HermesAcpSessionUpdate.Unknown -> Unit
+        }
+    }
+
+    private fun sendToHermes(
+        prompt: String,
+        client: HermesAcpClient,
+        sessionId: String?
+    ) {
+        val activeSession = sessionId?.takeIf { it.isNotBlank() } ?: return
+        stopCurrentSpeechForUserInput()
+        ManaAvatarState.beginThinking()
+        chatOutput?.text = "Ты: $prompt\\n\\nHermes Agent выполняет запрос…"
+        Thread({
+            try {
+                runBlocking { client.prompt(activeSession, prompt) }
+                runOnUiThread {
+                    chatInput?.setText("")
+                    ManaAvatarState.responseReady()
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    chatOutput?.append("\\n\\nОшибка Hermes ACP: ${error.message}")
+                    ManaAvatarState.returnToIdle()
+                }
+            }
+        }, "MANA-Hermes-Prompt").apply { isDaemon = true; start() }
+    }
+
+    private fun showTermuxSetup(message: String) {
+        AlertDialog.Builder(this)
+            .setTitle("Подключение Hermes через Termux")
+            .setMessage(
+                message + "\\n\\n" +
+                    "Однократная настройка Termux: включи allow-external-apps=true в termux.properties. " +
+                    "В Android также должно быть выдано MANA разрешение «Run commands in Termux environment». " +
+                    "Hermes Agent должен быть установлен в Termux. После настройки вернись сюда и нажми подключение ещё раз."
+            )
+            .setNegativeButton("Закрыть", null)
+            .setPositiveButton("Открыть Termux") { _, _ ->
+                packageManager.getLaunchIntentForPackage(HermesTermuxAcpBridgeServer.TERMUX_PACKAGE)?.let(::startActivity)
+            }
+            .show()
     }
 
     private fun initializeVoice() {
@@ -1833,6 +2023,10 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == HERMES_RUN_COMMAND_PERMISSION_REQUEST) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) connectHermesAgent()
+            else showTermuxSetup("MANA не получила разрешение на запуск команд в Termux.")
+        }
         if (requestCode == audioPermissionRequestCode) {
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startVoiceInput()
             else {
@@ -1898,6 +2092,10 @@ class MainActivity : Activity() {
         textToSpeech?.stop()
         textToSpeech?.shutdown()
         super.onDestroy()
+    }
+
+    private companion object {
+        const val HERMES_RUN_COMMAND_PERMISSION_REQUEST = 4110
     }
 
     private fun showMessage(message: String) {
