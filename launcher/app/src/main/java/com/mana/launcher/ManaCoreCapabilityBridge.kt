@@ -6,6 +6,8 @@ import com.mana.os.core.ManaHydraTool
 import com.mana.os.core.ManaMemoryService
 import com.mana.os.core.ManaDiaryService
 import com.mana.os.core.ManaDiaryEntry
+import com.mana.os.core.ManaLifeManagerService
+import com.mana.os.core.ManaLifeTask
 import com.mana.os.core.ManaSecurityService
 import com.mana.os.core.SecurityAction
 import com.mana.os.core.SecurityCapability
@@ -24,6 +26,7 @@ import org.json.JSONObject
 internal class ManaCoreCapabilityBridge(
     private val memory: ManaMemoryService,
     private val diary: ManaDiaryService,
+    private val lifeManager: ManaLifeManagerService,
     private val host: ManaCoreCapabilityHost,
     private val security: ManaSecurityService,
     private val hydra: ManaHydraRegistry
@@ -122,6 +125,31 @@ internal class ManaCoreCapabilityBridge(
             action = SecurityAction.WRITE,
             description = "Update an existing private MANA Diary entry in the dedicated encrypted diary store. Requires a separate owner grant.",
             execute = ::updateDiaryEntry,
+            grantByDefault = false
+        )
+
+        registerTool(
+            id = "life.tasks.list",
+            resource = "life.tasks.read",
+            action = SecurityAction.READ,
+            description = "List personal Life Manager tasks. Requires a separate persistent owner grant.",
+            execute = ::listLifeTasks,
+            grantByDefault = false
+        )
+        registerTool(
+            id = "life.task.add",
+            resource = "life.tasks.write",
+            action = SecurityAction.WRITE,
+            description = "Add a personal task to MANA's encrypted Life Manager store. Requires a separate owner grant.",
+            execute = ::addLifeTask,
+            grantByDefault = false
+        )
+        registerTool(
+            id = "life.task.complete",
+            resource = "life.tasks.write",
+            action = SecurityAction.WRITE,
+            description = "Complete a Life Manager task only when it does not require owner confirmation. Hermes cannot approve confirmation-required tasks.",
+            execute = ::completeLifeTask,
             grantByDefault = false
         )
 
@@ -321,6 +349,67 @@ internal class ManaCoreCapabilityBridge(
             .put("createdAt", entry.createdAt.toString())
             .put("updatedAt", entry.updatedAt.toString())
 
+
+    private fun listLifeTasks(input: String): String {
+        val params = parseInput(input)
+        requireOnlyKeys(params, setOf("includeCompleted", "limit"))
+        require(!params.has("includeCompleted") || params.opt("includeCompleted") is Boolean) {
+            "includeCompleted must be a boolean."
+        }
+        val limit = params.optInt("limit", 30)
+        require(limit in 1..MAX_LIFE_TASK_RESULTS) {
+            "Life task list limit must be between 1 and $MAX_LIFE_TASK_RESULTS."
+        }
+        val tasks = lifeManager.list(params.optBoolean("includeCompleted", false)).take(limit)
+        val items = JSONArray()
+        tasks.forEach { items.put(lifeTaskJson(it)) }
+        return JSONObject().put("items", items).put("count", items.length()).toString()
+    }
+
+    private fun addLifeTask(input: String): String {
+        val params = parseInput(input)
+        requireOnlyKeys(params, setOf("title", "dueAt", "requiresConfirmation"))
+        val title = params.optString("title").trim()
+        require(title.isNotBlank() && title.length <= MAX_LIFE_TASK_TITLE_CHARS) {
+            "Life task title must contain 1 to $MAX_LIFE_TASK_TITLE_CHARS characters."
+        }
+        require(!params.has("requiresConfirmation") || params.opt("requiresConfirmation") is Boolean) {
+            "requiresConfirmation must be a boolean."
+        }
+        val dueAt = if (params.has("dueAt")) {
+            val value = params.opt("dueAt")
+            require(value is String) { "dueAt must be an ISO-8601 string." }
+            runCatching { java.time.Instant.parse(value) }
+                .getOrElse { throw IllegalArgumentException("dueAt must be a valid ISO-8601 instant.", it) }
+        } else null
+        val task = lifeManager.add(
+            title = title,
+            dueAt = dueAt,
+            requiresConfirmation = params.optBoolean("requiresConfirmation", false)
+        )
+        return lifeTaskJson(task).toString()
+    }
+
+    private fun completeLifeTask(input: String): String {
+        val params = parseInput(input)
+        requireOnlyKeys(params, setOf("id"))
+        val id = params.optString("id").trim()
+        require(id.isNotBlank() && id.length <= 128) {
+            "life.task.complete requires a valid task id."
+        }
+        // Never translate a model-authored tool call into owner approval.
+        val task = lifeManager.complete(id, approvedByUser = false)
+        return lifeTaskJson(task).toString()
+    }
+
+    private fun lifeTaskJson(task: ManaLifeTask): JSONObject =
+        JSONObject()
+            .put("id", task.id)
+            .put("title", task.title)
+            .put("dueAt", task.dueAt?.toString() ?: JSONObject.NULL)
+            .put("completed", task.completed)
+            .put("requiresConfirmation", task.requiresConfirmation)
+
     private fun personalitySnapshot(input: String): String {
         val params = parseInput(input)
         require(params.length() == 0) { "personality.snapshot takes no input." }
@@ -453,6 +542,8 @@ internal class ManaCoreCapabilityBridge(
         const val MAX_DIARY_TEXT_CHARS = 10_000
         const val MAX_DIARY_TAGS = 32
         const val MAX_DIARY_TAG_CHARS = 256
+        const val MAX_LIFE_TASK_RESULTS = 100
+        const val MAX_LIFE_TASK_TITLE_CHARS = 180
     }
 }
 
