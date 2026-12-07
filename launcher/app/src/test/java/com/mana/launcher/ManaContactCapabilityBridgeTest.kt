@@ -94,7 +94,7 @@ class ManaContactCapabilityBridgeTest {
 
         val result = JSONObject(call(hydra).output)
         assertFalse(result.getBoolean("found"))
-        assertEquals(0, result.getInt("matchCount"))
+        assertFalse(result.has("matchCount"))
         assertTrue(result.isNull("displayName"))
     }
 
