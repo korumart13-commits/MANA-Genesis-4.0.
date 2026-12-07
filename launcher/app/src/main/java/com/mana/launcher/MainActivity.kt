@@ -1635,6 +1635,7 @@ class MainActivity : Activity() {
             hermesClient = null
             hermesSessionId = null
             hermesConnectButton?.text = "Подключить Hermes Agent"
+            chatInput?.hint = "Напиши сообщение MANA"
             chatOutput?.append("\\n\\nHermes отключён. Следующие сообщения снова пойдут в MANA.")
             return
         }
@@ -1796,7 +1797,7 @@ class MainActivity : Activity() {
             )
             .setNegativeButton("Закрыть", null)
             .setPositiveButton("Открыть Termux") { _, _ ->
-                packageManager.getLaunchIntentForPackage(HermesTermuxAcpBridgeServer.TERMUX_PACKAGE)?.let(::startActivity)
+                packageManager.getLaunchIntentForPackage(HermesTermuxAcpBridgeServer.TERMUX_PACKAGE)?.let { startActivity(it) }
             }
             .show()
     }
