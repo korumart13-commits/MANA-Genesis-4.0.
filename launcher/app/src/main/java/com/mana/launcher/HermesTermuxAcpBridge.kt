@@ -241,6 +241,7 @@ internal class HermesTermuxRuntimeConnector(context: Context) : Closeable {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
+    private val uiCallbacks = HermesTermuxUiCallbackRouter()
     @Volatile private var bridge: HermesTermuxAcpBridgeServer? = null
     @Volatile private var transport: HermesAcpStdioTransport? = null
     @Volatile private var client: HermesAcpClient? = null
@@ -254,6 +255,7 @@ internal class HermesTermuxRuntimeConnector(context: Context) : Closeable {
         onTransportFailure: suspend (Exception) -> Unit = {}
     ): HermesAcpClient = mutex.withLock {
         check(!closed) { "Hermes Termux connector is closed" }
+        uiCallbacks.bind(permissionHandler, onSessionUpdate, onTransportFailure)
         client?.let { return@withLock it }
 
         val server = HermesTermuxAcpBridgeServer()
@@ -278,18 +280,18 @@ internal class HermesTermuxRuntimeConnector(context: Context) : Closeable {
                     }
                 }
                 server.close()
-                onTransportFailure(error)
+                uiCallbacks.onTransportFailure(error)
             })
             connectedTransport = stdio
             synchronized(this) {
                 check(!closed && bridge === server) { "Hermes connection was cancelled while starting" }
                 transport = stdio
             }
+            stdio.setServerRequestHandler(uiCallbacks::handlePermissionRequest)
             stdio.start(scope)
             val acp = HermesAcpClient(
                 transport = stdio,
-                onSessionUpdate = onSessionUpdate,
-                permissionHandler = permissionHandler
+                onSessionUpdate = uiCallbacks::onSessionUpdate
             )
             acp.initialize()
             synchronized(this) {
@@ -310,8 +312,12 @@ internal class HermesTermuxRuntimeConnector(context: Context) : Closeable {
 
     fun activeClient(): HermesAcpClient? = client
 
+    /** Detaches Activity callbacks without stopping the process-owned Hermes session. */
+    fun clearUiCallbacks() = uiCallbacks.clear()
+
     @Synchronized
     fun disconnect() {
+        uiCallbacks.clear()
         client = null
         transport?.close()
         transport = null
