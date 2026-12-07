@@ -1,5 +1,13 @@
 # Реальный протокол Hermes для MANA: ACP + MCP
 
+> **Фактическое состояние PR #68 на 7 декабря 2026 года.**  
+> Реализован Android-side ACP-клиент и Termux companion launcher: MANA запускает фиксированный Python shim через Termux RUN_COMMAND, shim запускает установленный hermes-acp/hermes acp, а двусторонний ACP stdio передаётся по одноразовому loopback TCP каналу с временным 256-битным токеном. При закрытии MANA-канала shim завершает дочерний Hermes-процесс; при transport failure MANA сбрасывает stale connection state. Это не embedded Python runtime в APK.  
+>  
+> MANA MCP endpoint подключается к ACP session/new. Реализованы stateless HTTP POST JSON requests, JSON-RPC notifications (HTTP 202 без JSON-RPC body), initialize, ping, tools/list, tools/call, auth token, Host/Origin checks и транспортные лимиты. В ACP stdio добавлена проверка JSON-RPC 2.0 envelope, type ID, result/error exclusivity и object params/results.  
+>  
+> **Новый CI после последнего изменения тестов выполняется.** Предыдущие Gradle/Emulator прогоны были отменены при следующих pushes, поэтому не считать их подтверждением. Физический realme RMX5566 пока не проверен.  
+
+
 **Проверенный upstream snapshot:** `61898f28d33599c47e98aa9bb4c9e54019256bad`.
 
 ## Что выяснилось при аудите исходников
@@ -28,21 +36,23 @@ Hermes Agent умеет запускаться как ACP-сервер кома�
 
 ## Что ещё не подключено и не проверено
 
-- Нет готового Hermes runtime/process launcher в Android APK. ACP transport и session client — реализованный слой протокола, но он не запускает сам Hermes Python runtime.
-- Поэтому MCP endpoint и конфигурация ACP готовы как компоненты интеграции, но end-to-end сеанс с живым Hermes на RMX5566 ещё не подтверждён.
-- HTTP transport реализует JSON request/response path Streamable HTTP; server-sent events и long-lived MCP sessions пока не реализованы. Клиент должен использовать stateless HTTP request/response совместимость.
-- Текущий MANA Hydra catalog расширен, но это ещё не все запланированные модули. Diary, приватная память, контакты, Life Manager и другие персональные модули требуют отдельного permission-aware экспонирования.
-- Текущие Android capabilities не создают root, не обходят Android runtime/special permissions и не заменяют системные проверки.
-- На проверенном upstream snapshot Hermes Python требует `>=3.11,<3.15`; upstream на том snapshot документировал Android/Termux runtime как нестабильный/canary. Ограничения фонового исполнения Android сохраняются.
-- Ни одна сборка APK, физическая установка или проверка на realme RMX5566 не считается пройденной только по наличию исходников или unit tests.
+- Нет embedded Hermes Python runtime в APK. Используется отдельный companion-процесс в Termux через официальный RUN_COMMAND API; Hermes должен быть установлен владельцем отдельно.
+- Upstream Hermes Termux APT package в проверенном руководстве помечен как нестабильный canary, без опубликованного stable-канала. Поэтому этот способ запуска остаётся экспериментальным до проверки upstream пакета, подписи и поведения на ARM64 Android.
+- MANA MCP сейчас предоставляет только доступные Hydra capabilities: Android device tools и пять core-инструментов. Diary, приватная память, контакты, Life Manager, personality и другие персональные модули не подключены.
+- HTTP реализация stateless; SSE и long-lived MCP sessions не реализованы. Совместимость с используемым Hermes MCP-клиентом должна подтверждаться live end-to-end тестом, а не только тестами нашего HTTP сервера.
+- В режиме прямого Hermes-чата его ответ отображается напрямую; финальная постобработка и синтез ответа MANA Brain пока не подключены к этому режиму.
+- Встроенные Hermes tools не перехватываются MANA универсально через ACP. MANA-owned MCP tool calls проходят Hydra gate; штатные Hermes tools выполняются в Termux и подчиняются его sandbox и системе разрешений Hermes.
+- Android runtime/special permissions, системные роли, sandbox и SELinux остаются под контролем Android. MANA не создаёт root и не обходит системные проверки.
+- Нет подтверждённой live проверки на физическом realme RMX5566. Успешная Gradle-сборка или emulator запуск не заменяет тест на целевом устройстве.
 
 ## Следующая реализация
 
-- Подключить проверенный Hermes ACP process/runtime к Android lifecycle (embedded ARM64 runtime или явно включаемый companion); обеспечить надёжный start/stop, process death recovery, foreground/service constraints и отсутствие зависаний UI.
-- Проверить MCP HTTP протокол с официальным MCP SDK Hermes, включая negotiated protocol version, request headers, tool discovery/calls, error responses, notification acknowledgements и reconnect.
-- Добавлять Diary, Life Manager, personality и приватную память только с точной политикой consent: allow once/session/always, persistent encrypted grants и аудит. Личные данные не должны попадать в облачную модель без отдельного согласия.
-- Дополнить тесты duplicate IDs, malformed JSON-RPC, invalid headers, body limits, connection saturation, cancellation и endpoint shutdown.
-- Только затем запускать полный Android build, emulator install/launch и отдельное тестирование на RMX5566. Не объявлять интеграцию полностью готовой до этого этапа.
+- Завершить и подтвердить Gradle unit tests, API 36 emulator install/launch и instrumentation tests на актуальной вершине PR.
+- Подтвердить wire compatibility с установленным Hermes через официальную MCP/ACP реализацию, включая negotiated protocol version, server config, auth headers, tools/list/call, errors, notification acknowledgements и reconnect.
+- Подключить MANA Brain в качестве единственного финального synthesizer для Hermes chat mode, сохранив потоковый ответ и прозрачную provenance.
+- Расширять MANA catalog по одному модулю: приватная память, Diary, контакты, Life Manager, personality — с узкими схемами данных, persistent encrypted grants, consent и аудитом.
+- Проверить подписанный upstream Termux package и фактическую установку Hermes на ARM64; только после этого решать, можно ли сделать сопровождаемый runtime installer.
+- После CI — отдельная проверка на realme RMX5566 с точным build fingerprint, process restart, cancellation и Android permission flow.
 
 ## Источники upstream
 
