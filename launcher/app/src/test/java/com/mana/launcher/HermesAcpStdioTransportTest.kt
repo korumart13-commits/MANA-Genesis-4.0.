@@ -197,6 +197,64 @@ class HermesAcpStdioTransportTest {
         }
     }
 
+    @Test fun promptCapturesOnlyAssistantChunksFromTheActiveSession() = runBlocking {
+        val agentStdout = PipedOutputStream()
+        val clientStdin = PipedInputStream(agentStdout)
+        val clientStdout = PipedOutputStream()
+        val agentStdin = PipedInputStream(clientStdout)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val transport = HermesAcpStdioTransport(clientStdin, clientStdout)
+        val client = HermesAcpClient(transport)
+        try {
+            transport.start(scope)
+            val pending = async { client.promptWithCapturedText("session-1", "original question") }
+            val sent = JSONObject(kotlinx.coroutines.withContext(Dispatchers.IO) {
+                BufferedReader(InputStreamReader(agentStdin, StandardCharsets.UTF_8)).readLine()
+            })
+            assertEquals("session/prompt", sent.getString("method"))
+
+            fun notification(sessionId: String, kind: String, text: String) = JSONObject()
+                .put("jsonrpc", "2.0")
+                .put("method", "session/update")
+                .put(
+                    "params",
+                    JSONObject()
+                        .put("sessionId", sessionId)
+                        .put(
+                            "update",
+                            JSONObject()
+                                .put("sessionUpdate", kind)
+                                .put("content", JSONObject().put("type", "text").put("text", text))
+                        )
+                )
+
+            val frames = listOf(
+                notification("another-session", "agent_message_chunk", "ignore me"),
+                notification("session-1", "agent_thought_chunk", "do not capture reasoning"),
+                notification("session-1", "agent_message_chunk", "Final "),
+                notification("session-1", "agent_message_chunk", "answer")
+            ).joinToString(separator = "") { it.toString() + "\\n" } +
+                JSONObject()
+                    .put("jsonrpc", "2.0")
+                    .put("id", sent.getLong("id"))
+                    .put("result", JSONObject().put("stopReason", "end_turn"))
+                    .toString() + "\\n"
+            agentStdout.write(frames.toByteArray(StandardCharsets.UTF_8))
+            agentStdout.flush()
+
+            val result = pending.await()
+            assertEquals("Final answer", result.assistantText)
+            assertEquals("end_turn", result.response.getString("stopReason"))
+            assertTrue(!result.textTruncated)
+        } finally {
+            transport.close()
+            scope.cancel()
+            agentStdout.close()
+            clientStdout.close()
+            agentStdin.close()
+        }
+    }
+
     @Test fun acpClientWiresSessionUpdatesAndHostPermissionDecisions() = runBlocking {
         val agentStdout = PipedOutputStream()
         val clientStdin = PipedInputStream(agentStdout)
