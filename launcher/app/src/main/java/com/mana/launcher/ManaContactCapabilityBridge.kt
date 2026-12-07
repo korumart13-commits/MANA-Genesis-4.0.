@@ -33,6 +33,7 @@ internal class ManaContactCapabilityBridge(
         while (keys.hasNext()) {
             require(keys.next() == "phone") { "Unsupported contact lookup field." }
         }
+        require(params.opt("phone") is String) { "Contact lookup phone must be a string." }
         val phone = params.optString("phone").trim()
         require(phone.length in 5..MAX_PHONE_CHARS) {
             "contacts.lookup_phone requires a phone number of 5 to $MAX_PHONE_CHARS characters."
