@@ -11,6 +11,8 @@ import com.mana.os.core.ManaHydraCall
 import com.mana.os.core.ManaHydraRegistry
 import com.mana.os.core.ManaMemoryService
 import com.mana.os.core.ManaDiaryService
+import com.mana.os.core.ManaLifeManagerService
+import com.mana.os.core.EncryptedFileManaLifeTaskStore
 import com.mana.os.core.ManaMicroworldService
 import com.mana.os.core.ManaReasoningPort
 import com.mana.os.core.ManaReasoningRequest
@@ -89,6 +91,32 @@ class ManaEngineAndroidRuntime(
             }.getOrNull()
             throw IllegalStateException(
                 "MANA encrypted Diary could not be opened. Existing entries were not replaced; recovery: ${recovery?.name ?: "unavailable"}",
+                error
+            )
+        }
+    }
+    private val lifeManagerService = run {
+        val lifeFile = File(appContext.filesDir, "mana/life-manager.bin")
+        try {
+            ManaLifeManagerService(
+                EncryptedFileManaLifeTaskStore(
+                    EncryptedFileManaDiaryStore(
+                        lifeFile,
+                        keyProvider,
+                        "mana.life-manager.v1"
+                    )
+                )
+            )
+        } catch (error: Exception) {
+            val recovery = runCatching {
+                ManaEncryptedDataRecovery.preserve(
+                    lifeFile,
+                    File(appContext.filesDir, "mana/recovery"),
+                    "life-manager"
+                )
+            }.getOrNull()
+            throw IllegalStateException(
+                "MANA Life Manager encrypted task store could not be opened. Existing tasks were not replaced; recovery: ${recovery?.name ?: "unavailable"}",
                 error
             )
         }
@@ -224,12 +252,19 @@ class ManaEngineAndroidRuntime(
             override fun start(context: ManaSystemContext) { context.services["microworld"] = microworld }
         })
         system.register(object : ManaSystemModule {
+            override val id = "engine.life-manager"
+            override val dependencies = setOf("engine.diary")
+            override fun start(context: ManaSystemContext) {
+                context.services["life-manager"] = lifeManagerService
+            }
+        })
+        system.register(object : ManaSystemModule {
             override val id = "engine.brain"
             override fun start(context: ManaSystemContext) { context.services["reasoning"] = reasoning }
         })
         system.register(object : ManaSystemModule {
             override val id = "engine.shogun"
-            override val dependencies = setOf("engine.brain", "engine.memory", "engine.microworld", "engine.diary")
+            override val dependencies = setOf("engine.brain", "engine.memory", "engine.microworld", "engine.diary", "engine.life-manager")
             override fun start(context: ManaSystemContext) {
                 context.services["shogun"] = shogun
                 context.services["hydra"] = hydra
@@ -264,6 +299,7 @@ class ManaEngineAndroidRuntime(
         ManaCoreCapabilityBridge(
             memory = memoryService,
             diary = diaryService,
+            lifeManager = lifeManagerService,
             host = object : ManaCoreCapabilityHost {
                 override fun engineStatus() = org.json.JSONObject()
                     .put("state", health().state.name)
