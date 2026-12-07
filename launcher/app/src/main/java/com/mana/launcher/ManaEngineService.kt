@@ -55,6 +55,9 @@ class ManaEngineService : Service() {
         fun capabilityPolicySnapshot(): com.mana.os.core.ManaSecurityState =
             checkNotNull(ManaEngineProcessOwner.engineRuntime()) { "MANA Engine is not initialized" }
                 .capabilityPolicySnapshot()
+        fun registeredCapabilities(): List<com.mana.os.core.SecurityCapability> =
+            checkNotNull(ManaEngineProcessOwner.engineRuntime()) { "MANA Engine is not initialized" }
+                .registeredCapabilities()
         fun setCapabilityPermission(
             resource: String,
             action: com.mana.os.core.SecurityAction,
