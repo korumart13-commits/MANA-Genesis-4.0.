@@ -217,6 +217,12 @@ class ManaCapabilityPermissionsActivity : ComponentActivity() {
         "personality.state.read" -> "Чтение устойчивой модели личности MANA"
         "personality.reflections.read" -> "Чтение личных рефлексий MANA"
         "personality.goals.write" -> "Изменение личных целей MANA"
+        "memory.personal.read" -> "Чтение личной памяти MANA"
+        "memory.sensitive.read" -> "Чтение чувствительной памяти MANA"
+        "memory.personal.write" -> "Запись личной памяти MANA"
+        "memory.sensitive.write" -> "Запись чувствительной памяти MANA"
+        "diary.entries.read" -> "Чтение личного дневника MANA"
+        "diary.entries.write" -> "Создание и изменение записей дневника MANA"
         else -> resource
     }
 
