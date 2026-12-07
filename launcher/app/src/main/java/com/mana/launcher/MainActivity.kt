@@ -1680,8 +1680,11 @@ class MainActivity : Activity() {
                         },
                         onTransportFailure = { error ->
                             runOnUiThread {
-                                if (hermesConnector === connector) {
+                                val ownsCallbacks = hermesUiCallbackToken != null &&
+                                    hermesUiCallbackToken == connector.currentUiCallbackToken()
+                                if (!isFinishing && !isDestroyed && hermesConnector === connector && ownsCallbacks) {
                                     connector.disconnect()
+                                    hermesUiCallbackToken = null
                                     hermesConnector = null
                                     hermesClient = null
                                     hermesSessionId = null
@@ -1719,8 +1722,13 @@ class MainActivity : Activity() {
                     ManaAvatarState.responseReady()
                 }
             } catch (error: Exception) {
-                runCatching { ManaEngineProcessOwner.hermesTermuxConnector(applicationContext).disconnect() }
+                val callbackToken = hermesUiCallbackToken
+                if (callbackToken != null) {
+                    hermesConnector?.clearUiCallbacks(callbackToken)
+                    hermesUiCallbackToken = null
+                }
                 runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
                     hermesClient = null
                     hermesSessionId = null
                     hermesConnectButton?.isEnabled = true
