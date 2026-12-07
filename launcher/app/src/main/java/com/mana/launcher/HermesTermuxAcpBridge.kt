@@ -246,7 +246,7 @@ internal class HermesTermuxRuntimeConnector(context: Context) : Closeable {
     @Volatile private var client: HermesAcpClient? = null
     @Volatile private var closed = false
 
-    val isConnected: Boolean get() = client != null && transport != null
+    val isConnected: Boolean get() = !closed && client != null && transport != null
 
     suspend fun connect(
         permissionHandler: HermesAcpPermissionHandler? = null,
@@ -263,11 +263,28 @@ internal class HermesTermuxRuntimeConnector(context: Context) : Closeable {
             checkNotNull(appContext.startService(server.createRunCommandIntent(endpoint))) {
                 "Termux did not accept the Hermes launch command"
             }
+            var connectedTransport: HermesAcpStdioTransport? = null
             val stdio = server.awaitTransport(onFailure = { error ->
                 android.util.Log.e("MANA-Hermes", "Hermes ACP transport failed", error)
+                synchronized(this@HermesTermuxRuntimeConnector) {
+                    if (
+                        connectedTransport != null &&
+                        transport === connectedTransport &&
+                        bridge === server
+                    ) {
+                        client = null
+                        transport = null
+                        bridge = null
+                    }
+                }
+                server.close()
                 onTransportFailure(error)
             })
-            transport = stdio
+            connectedTransport = stdio
+            synchronized(this) {
+                check(!closed && bridge === server) { "Hermes connection was cancelled while starting" }
+                transport = stdio
+            }
             stdio.start(scope)
             val acp = HermesAcpClient(
                 transport = stdio,
@@ -275,7 +292,12 @@ internal class HermesTermuxRuntimeConnector(context: Context) : Closeable {
                 permissionHandler = permissionHandler
             )
             acp.initialize()
-            client = acp
+            synchronized(this) {
+                check(!closed && bridge === server && transport === stdio) {
+                    "Hermes connection ended before ACP initialization completed"
+                }
+                client = acp
+            }
             acp
         } catch (error: Exception) {
             transport?.close()
