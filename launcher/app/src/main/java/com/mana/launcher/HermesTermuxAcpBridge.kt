@@ -245,6 +245,7 @@ internal class HermesTermuxRuntimeConnector(context: Context) : Closeable {
     @Volatile private var bridge: HermesTermuxAcpBridgeServer? = null
     @Volatile private var transport: HermesAcpStdioTransport? = null
     @Volatile private var client: HermesAcpClient? = null
+    @Volatile private var callbackToken: HermesTermuxUiCallbackRouter.BindingToken? = null
     @Volatile private var closed = false
 
     val isConnected: Boolean get() = !closed && client != null && transport != null
@@ -255,7 +256,7 @@ internal class HermesTermuxRuntimeConnector(context: Context) : Closeable {
         onTransportFailure: suspend (Exception) -> Unit = {}
     ): HermesAcpClient = mutex.withLock {
         check(!closed) { "Hermes Termux connector is closed" }
-        uiCallbacks.bind(permissionHandler, onSessionUpdate, onTransportFailure)
+        callbackToken = uiCallbacks.bind(permissionHandler, onSessionUpdate, onTransportFailure)
         client?.let { return@withLock it }
 
         val server = HermesTermuxAcpBridgeServer()
@@ -312,12 +313,20 @@ internal class HermesTermuxRuntimeConnector(context: Context) : Closeable {
 
     fun activeClient(): HermesAcpClient? = client
 
-    /** Detaches Activity callbacks without stopping the process-owned Hermes session. */
-    fun clearUiCallbacks() = uiCallbacks.clear()
+    /** Current UI owner token, captured by the Activity that initiated/reused this connection. */
+    fun currentUiCallbackToken(): HermesTermuxUiCallbackRouter.BindingToken? = callbackToken
+
+    /** Detaches only the requesting Activity; a stale Activity cannot clear a newer binding. */
+    @Synchronized
+    fun clearUiCallbacks(token: HermesTermuxUiCallbackRouter.BindingToken?) {
+        uiCallbacks.clear(token)
+        if (token == null || token == callbackToken) callbackToken = null
+    }
 
     @Synchronized
     fun disconnect() {
         uiCallbacks.clear()
+        callbackToken = null
         client = null
         transport?.close()
         transport = null
