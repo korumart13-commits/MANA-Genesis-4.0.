@@ -114,6 +114,10 @@ internal class ManaMcpCapabilityServer(
             "skills.find" -> """JSON string: {"query":"skill description","limit":5}. Returns verified skill IDs and summaries; does not reveal saved input templates."""
             "skills.execute" -> """JSON string: {"skillId":"verified_skill_id","variables":{"name":"value"}}. Every underlying step is independently re-authorized by MANA Hydra."""
             "engine.status" -> "Empty input or {}. Returns Engine readiness and health metadata."
+            "personality.snapshot" -> "Empty input or {}. Returns established preferences, goals and modeled affect metadata from MANA's stored behavioral self-model; not proof of subjective consciousness."
+            "personality.reflections.read" -> """JSON string: {"limit":4}. Returns recent private reflections; needs a separate owner grant."""
+            "personality.goal.add" -> """JSON string: {"description":"goal text","selfProposed":true}. Writes one goal to encrypted personality state; needs owner grant."""
+            "personality.goal.complete" -> """JSON string: {"id":"existing-goal-id"}. Marks an existing goal complete; needs owner grant."""
             else -> "Input string in the format documented by the MANA capability."
         }
         return JSONObject()
@@ -140,6 +144,10 @@ internal class ManaMcpCapabilityServer(
         "skills.find" -> "Find previously verified MANA skills by query, returning identifiers and summaries but not stored input templates."
         "skills.execute" -> "Execute a previously verified MANA skill through Shogun; Hydra rechecks every underlying capability grant."
         "engine.status" -> "Read MANA Engine health and readiness metadata."
+        "personality.snapshot" -> "Read MANA's stored behavioral self-model after the owner grants access."
+        "personality.reflections.read" -> "Read recent private MANA reflection notes after a separate owner grant."
+        "personality.goal.add" -> "Add a self-development goal to MANA's encrypted personality state after owner authorization."
+        "personality.goal.complete" -> "Mark a stored MANA personality goal completed after owner authorization."
         else -> "Invoke the registered MANA Hydra capability '$toolId' through MANA's permission and audit layer."
     }
 
