@@ -14,7 +14,7 @@ class ManaMcpHttpServerTest {
     private class FakeHost : ManaMcpToolHost {
         override fun registeredToolIds(): List<String> = listOf("device.open_url", "memory.recall")
         override fun invokeTool(toolId: String, input: String): ManaMcpToolExecution =
-            ManaMcpToolExecution(true, "$"+"toolId:$"+"input")
+            ManaMcpToolExecution(true, toolId + ":" + input)
     }
 
     private data class HttpResult(val status: Int, val body: String)
