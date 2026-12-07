@@ -96,7 +96,7 @@ done
 APP_PID="$(adb shell pidof com.mana.launcher 2>/dev/null | tr -d '\r' || true)"
 if [ -z "$APP_PID" ]; then
   echo "FAIL: MANA launcher process did not remain alive after launch." >&2
-  adb logcat -d -v threadtime | grep -E 'com\\.mana\\.launcher|FATAL EXCEPTION|Fatal signal' | tail -n 250 || true
+  adb logcat -d -v threadtime | grep -E 'com[.]mana[.]launcher|FATAL EXCEPTION|Fatal signal' | tail -n 250 || true
   exit 1
 fi
 echo "MANA launcher process is alive: $APP_PID"
@@ -105,18 +105,22 @@ echo "MANA launcher process is alive: $APP_PID"
 # (for example Bluetooth) may crash independently on hosted AOSP ATD runners;
 # treating every system-process crash as an app regression creates false reds.
 CRASH_LOG="$(adb logcat -d -t 12000)"
-if printf '%s\\n' "$CRASH_LOG" | awk '
-  /FATAL EXCEPTION/ { in_fatal=1; remaining=12; block=$0; found=0; next }
+APP_JAVA_CRASH="$(printf '%s\n' "$CRASH_LOG" | awk '
+  /FATAL EXCEPTION/ { in_fatal=1; remaining=20; block=$0; next }
   in_fatal {
-    block=block "\\n" $0
+    block=block "\n" $0
+    if ($0 ~ /Process: com[.]mana[.]launcher([, ]|$)/) {
+      print block
+      exit 0
+    }
     remaining--
-    if ($0 ~ /Process: com[.]mana[.]launcher([, ]|$)/) found=1
-    if (found) { print block; exit 0 }
     if (remaining <= 0) { in_fatal=0; block="" }
   }
-  END { if (!found) exit 1 }
-' || printf '%s\\n' "$CRASH_LOG" | grep -E 'Fatal signal [0-9]+.*pid [0-9]+ \\(com[.]mana[.]launcher\\)'; then
+')"
+APP_NATIVE_CRASH="$(printf '%s\n' "$CRASH_LOG" | grep -E 'Fatal signal [0-9]+.*pid [0-9]+ \(com[.]mana[.]launcher\)' || true)"
+if [ -n "$APP_JAVA_CRASH" ] || [ -n "$APP_NATIVE_CRASH" ]; then
   echo "FAIL: a fatal crash was attributed to the MANA launcher process." >&2
+  printf '%s\n%s\n' "$APP_JAVA_CRASH" "$APP_NATIVE_CRASH"
   exit 1
 fi
 adb shell dumpsys activity activities | grep -E 'com.mana.launcher|mResumedActivity|topResumedActivity'
