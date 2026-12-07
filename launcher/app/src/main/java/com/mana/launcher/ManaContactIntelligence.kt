@@ -12,7 +12,7 @@ data class ManaContactMatch(
     val matchedNumber: String
 )
 
-/** Local-only contact lookup. No contact data is uploaded or sent to cloud providers. */
+/** Resolves one number locally; the caller controls whether the matched name is forwarded to another session. */
 internal interface ManaContactLookupPort {
     fun hasPermission(): Boolean
     fun findByPhone(phone: String): ManaContactMatch?
