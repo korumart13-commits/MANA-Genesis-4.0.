@@ -69,4 +69,27 @@ class HermesTermuxUiCallbackRouterTest {
         assertEquals(listOf("old"), first)
         assertEquals(listOf("new"), second)
     }
+
+    @Test
+    fun staleActivityTokenCannotClearCallbacksBoundByANewerActivity() = runBlocking {
+        val router = HermesTermuxUiCallbackRouter()
+        val oldActivityUpdates = mutableListOf<String>()
+        val newActivityUpdates = mutableListOf<String>()
+        val oldToken = router.bind(
+            permissionHandler = null,
+            onSessionUpdate = { oldActivityUpdates += (it as HermesAcpSessionUpdate.ModeChanged).modeId },
+            onTransportFailure = {}
+        )
+        router.bind(
+            permissionHandler = null,
+            onSessionUpdate = { newActivityUpdates += (it as HermesAcpSessionUpdate.ModeChanged).modeId },
+            onTransportFailure = {}
+        )
+
+        router.clear(oldToken)
+        router.onSessionUpdate(HermesAcpSessionUpdate.ModeChanged("current"))
+
+        assertTrue(oldActivityUpdates.isEmpty())
+        assertEquals(listOf("current"), newActivityUpdates)
+    }
 }
