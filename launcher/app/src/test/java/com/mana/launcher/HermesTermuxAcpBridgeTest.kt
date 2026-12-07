@@ -1,6 +1,5 @@
 package com.mana.launcher
 
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,10 +29,11 @@ class HermesTermuxAcpBridgeTest {
                 "MANA-HERMES-ACP/1 ${endpoint.token} READY\n".toByteArray(StandardCharsets.US_ASCII)
             )
             clientSocket.getOutputStream().flush()
-            transport = bridge.awaitTransport()
-            transport.start(scope)
+            val activeTransport = bridge.awaitTransport()
+            transport = activeTransport
+            activeTransport.start(scope)
 
-            val pending = async { transport.request("initialize", JSONObject().put("protocolVersion", 1)) }
+            val pending = async { activeTransport.request("initialize", JSONObject().put("protocolVersion", 1)) }
             val requestLine = withContext(Dispatchers.IO) {
                 BufferedReader(InputStreamReader(clientSocket.getInputStream(), StandardCharsets.UTF_8)).readLine()
             }
