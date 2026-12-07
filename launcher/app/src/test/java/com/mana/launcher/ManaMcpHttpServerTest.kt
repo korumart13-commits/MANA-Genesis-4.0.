@@ -5,14 +5,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
+import java.net.Socket
 import java.nio.charset.StandardCharsets
 
 class ManaMcpHttpServerTest {
     private class FakeHost : ManaMcpToolHost {
         override fun registeredToolIds(): List<String> = listOf("device.open_url", "memory.recall")
         override fun invokeTool(toolId: String, input: String): ManaMcpToolExecution =
-            ManaMcpToolExecution(true, "$toolId:$input")
+            ManaMcpToolExecution(true, "$"+"toolId:$"+"input")
     }
 
     private data class HttpResult(val status: Int, val body: String)
@@ -42,6 +44,43 @@ class ManaMcpHttpServerTest {
         val body = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() }.orEmpty()
         connection.disconnect()
         return HttpResult(status, body)
+    }
+
+    private fun postWithRawOrigin(
+        config: HermesAcpMcpServerConfig,
+        request: JSONObject,
+        origin: String
+    ): HttpResult {
+        val uri = URI(config.url)
+        val port = uri.port
+        val payload = request.toString().toByteArray(StandardCharsets.UTF_8)
+        val requestHead = buildString {
+            append("POST /mcp HTTP/1.1\r\n")
+            append("Host: 127.0.0.1:").append(port).append("\r\n")
+            append("Authorization: ").append(config.headers.getValue("Authorization")).append("\r\n")
+            append("Origin: ").append(origin).append("\r\n")
+            append("Content-Type: application/json\r\n")
+            append("Accept: application/json, text/event-stream\r\n")
+            append("MCP-Protocol-Version: ").append(ManaMcpCapabilityServer.PROTOCOL_VERSION).append("\r\n")
+            append("Content-Length: ").append(payload.size).append("\r\n")
+            append("Connection: close\r\n\r\n")
+        }.toByteArray(StandardCharsets.US_ASCII)
+
+        Socket("127.0.0.1", port).use { socket ->
+            socket.soTimeout = 2_000
+            socket.getOutputStream().apply {
+                write(requestHead)
+                write(payload)
+                flush()
+            }
+            val response = socket.getInputStream().bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
+            val headerEnd = response.indexOf("\r\n\r\n")
+            require(headerEnd >= 0) { "Server returned an invalid HTTP response" }
+            val statusLine = response.substringBefore("\r\n")
+            val status = statusLine.split(' ').getOrNull(1)?.toIntOrNull()
+                ?: error("Server returned an invalid HTTP status line")
+            return HttpResult(status, response.substring(headerEnd + 4))
+        }
     }
 
     @Test fun startsOnLoopbackAndPublishesAnAuthenticatedHttpMcpEndpoint() {
@@ -125,7 +164,7 @@ class ManaMcpHttpServerTest {
             assertEquals(401, post(config, request, authorization = "Bearer wrong-token").status)
             assertEquals(
                 403,
-                post(config, request, origin = "http://attacker.example").status
+                postWithRawOrigin(config, request, "http://attacker.example").status
             )
         } finally {
             server.close()
@@ -146,6 +185,7 @@ class ManaMcpHttpServerTest {
             server.close()
         }
     }
+
     @Test fun explicitNullJsonRpcIdIsRejectedAndNotTreatedAsNotification() {
         val server = ManaMcpHttpServer(ManaMcpCapabilityServer(FakeHost()))
         try {
@@ -160,5 +200,4 @@ class ManaMcpHttpServerTest {
             server.close()
         }
     }
-
 }
