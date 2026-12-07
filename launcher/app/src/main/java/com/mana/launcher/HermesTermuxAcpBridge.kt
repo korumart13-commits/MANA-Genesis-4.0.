@@ -153,6 +153,7 @@ internal class HermesTermuxAcpBridgeServer : Closeable {
         const val TERMUX_RUN_COMMAND_SERVICE = "com.termux.app.RunCommandService"
         const val TERMUX_PYTHON = "/data/data/com.termux/files/usr/bin/python"
         const val TERMUX_HOME = "/data/data/com.termux/files/home"
+        const val TERMUX_WORKSPACE = "/data/data/com.termux/files/home/.mana-hermes-workspace"
         const val RUN_COMMAND_PERMISSION = "com.termux.permission.RUN_COMMAND"
         const val EXTRA_COMMAND_PATH = "com.termux.RUN_COMMAND_PATH"
         const val EXTRA_ARGUMENTS = "com.termux.RUN_COMMAND_ARGUMENTS"
@@ -175,12 +176,14 @@ internal class HermesTermuxAcpBridgeServer : Closeable {
          * remain separated; stderr stays in Termux's command log.
          */
         private val PYTHON_BRIDGE_SCRIPT = """
-import socket, subprocess, threading, sys, shutil
+import socket, subprocess, threading, sys, shutil, os
 port = int(sys.argv[1])
 token = sys.stdin.readline().strip()
 acp = shutil.which("hermes-acp")
 hermes = shutil.which("hermes")
 command = [acp] if acp else ([hermes, "acp"] if hermes else None)
+workspace = os.path.expanduser("~/.mana-hermes-workspace")
+os.makedirs(workspace, exist_ok=True)
 sock = socket.create_connection(("127.0.0.1", port), timeout=15)
 sock.sendall(("MANA-HERMES-ACP/1 " + token + (" READY" if command else " MISSING") + "\n").encode("ascii"))
 if command is None:
