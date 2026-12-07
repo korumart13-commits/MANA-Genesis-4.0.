@@ -120,6 +120,10 @@ class ManaEngineAndroidRuntime(
     private val hydra = ManaHydraRegistry(security)
     private val shogun = ManaShogun(hydra)
     private val androidCapabilities = ManaAndroidCapabilityBridge(appContext, security, hydra).also { it.register() }
+    private val contactCapabilities = ManaContactCapabilityBridge(
+        ManaContactIntelligence(appContext),
+        hydra
+    ).also { it.register() }
     private val personality = run {
         val personalityFile = File(appContext.filesDir, "mana/personality.bin")
         try {
@@ -464,11 +468,21 @@ class ManaEngineAndroidRuntime(
     }
 
     internal fun invokeTool(toolId: String, input: String): ManaMcpToolExecution {
+        val sensitivity = when (toolId) {
+            "contacts.lookup_phone",
+            "memory.search_sensitive",
+            "memory.remember_sensitive",
+            "personality.reflections.read",
+            "diary.search",
+            "diary.entry.create",
+            "diary.entry.update" -> DataSensitivity.SENSITIVE
+            else -> DataSensitivity.PERSONAL
+        }
         val report: ShogunTaskReport = runtime.executeTask(
             ShogunTask(
                 id = "mana-mcp-${java.util.UUID.randomUUID()}",
                 objective = "MCP invocation of MANA capability $toolId",
-                calls = listOf(ManaHydraCall(toolId, "owner", input, DataSensitivity.PERSONAL))
+                calls = listOf(ManaHydraCall(toolId, "owner", input, sensitivity))
             )
         )
         val output = buildList {
