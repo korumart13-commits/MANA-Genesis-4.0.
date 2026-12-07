@@ -267,6 +267,78 @@ class ManaEngineAndroidRuntime(
                         .put("results", results)
                         .put("failure", report.failure ?: org.json.JSONObject.NULL)
                 }
+
+                override fun personalitySnapshot(): org.json.JSONObject {
+                    val snapshot = this@ManaEngineAndroidRuntime.personalitySnapshot()
+                    val preferences = org.json.JSONArray()
+                    snapshot.preferences
+                        .filter { it.ownerConfirmed || it.evidenceIds.size >= 2 }
+                        .forEach { preference ->
+                            preferences.put(
+                                org.json.JSONObject()
+                                    .put("value", preference.value)
+                                    .put("ownerConfirmed", preference.ownerConfirmed)
+                                    .put("updatedAt", preference.updatedAt.toString())
+                            )
+                        }
+                    val goals = org.json.JSONArray()
+                    snapshot.goals.forEach { goal ->
+                        goals.put(
+                            org.json.JSONObject()
+                                .put("id", goal.id)
+                                .put("description", goal.description)
+                                .put("selfProposed", goal.selfProposed)
+                                .put("createdAt", goal.createdAt.toString())
+                                .put("completedAt", goal.completedAt?.toString() ?: org.json.JSONObject.NULL)
+                        )
+                    }
+                    val affect = org.json.JSONObject()
+                        .put("label", snapshot.affect.label)
+                        .put("intensity", snapshot.affect.intensity)
+                        .put("reason", snapshot.affect.reason)
+                        .put("updatedAt", snapshot.affect.updatedAt.toString())
+                    return org.json.JSONObject()
+                        .put("modelType", "stored_behavioral_self_model")
+                        .put("preferences", preferences)
+                        .put("goals", goals)
+                        .put("affectModel", affect)
+                        .put("updatedAt", snapshot.updatedAt.toString())
+                        .put("note", "This is a stored behavioral self-model, not evidence of subjective experience.")
+                }
+
+                override fun personalityReflections(limit: Int): org.json.JSONArray {
+                    val result = org.json.JSONArray()
+                    this@ManaEngineAndroidRuntime.personalitySnapshot().reflections
+                        .takeLast(limit)
+                        .forEachIndexed { index, reflection ->
+                            result.put(
+                                org.json.JSONObject()
+                                    .put("recentIndex", index)
+                                    .put("text", reflection)
+                            )
+                        }
+                    return result
+                }
+
+                override fun addPersonalityGoal(
+                    description: String,
+                    selfProposed: Boolean
+                ): org.json.JSONObject {
+                    val goal = this@ManaEngineAndroidRuntime.addPersonalityGoal(description, selfProposed)
+                    return org.json.JSONObject()
+                        .put("id", goal.id)
+                        .put("description", goal.description)
+                        .put("selfProposed", goal.selfProposed)
+                        .put("createdAt", goal.createdAt.toString())
+                }
+
+                override fun completePersonalityGoal(id: String): org.json.JSONObject {
+                    val goal = this@ManaEngineAndroidRuntime.completePersonalityGoal(id)
+                    return org.json.JSONObject()
+                        .put("id", goal.id)
+                        .put("description", goal.description)
+                        .put("completedAt", goal.completedAt?.toString() ?: org.json.JSONObject.NULL)
+                }
             },
             security = security,
             hydra = hydra
