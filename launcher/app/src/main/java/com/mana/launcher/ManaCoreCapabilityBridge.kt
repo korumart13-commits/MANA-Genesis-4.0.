@@ -18,10 +18,10 @@ import org.json.JSONObject
 /**
  * MANA's non-device engine tools surfaced through the same Hydra policy as Android actions.
  *
- * The first Hermes-facing personal-data surface is deliberately narrow: only items explicitly
- * classified PUBLIC can be searched. Private diary, personal memory and raw skill templates are
- * not copied into an arbitrary Hermes/cloud context by default. Skills may be executed, but each
- * underlying step still re-enters Hydra and must have its own current grant.
+ * Personal data capabilities are individually classified and consent-gated. The public
+ * memory tool returns only PUBLIC entries; personal/sensitive memory, Diary, personality and
+ * Life Manager use separate owner grants. SECRET memory and destructive diary operations are
+ * not exported to Hermes. Skill execution re-enters Hydra for every underlying operation.
  */
 internal class ManaCoreCapabilityBridge(
     private val memory: ManaMemoryService,
@@ -200,8 +200,9 @@ internal class ManaCoreCapabilityBridge(
             override val capability = SecurityCapability(OWNER, resource, action)
             override fun execute(input: String): String = execute(input)
         })
-        // These are MANA-owned read surfaces or a delegated executor whose underlying
-        // tool calls are independently gated. No grant is added to any underlying tool.
+        // Only baseline capabilities get first-run grants. Personal-data scopes and
+        // write operations pass grantByDefault=false and remain denied until owner approval.
+        // Delegated skill execution still re-authorizes every underlying Hydra operation.
         if (grantByDefault) {
             security.ensureGrant(SecurityGrant(SecurityCapability(OWNER, resource, action)))
         }
