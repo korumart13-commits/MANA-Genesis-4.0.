@@ -13,6 +13,8 @@ import com.mana.os.core.ManaMemoryService
 import com.mana.os.core.ManaDiaryService
 import com.mana.os.core.ManaLifeManagerService
 import com.mana.os.core.EncryptedFileManaLifeTaskStore
+import com.mana.os.core.ManaSmartReceptionistPolicy
+import com.mana.os.core.ManaReceptionistSettings
 import com.mana.os.core.ManaMicroworldService
 import com.mana.os.core.ManaReasoningPort
 import com.mana.os.core.ManaReasoningRequest
@@ -34,6 +36,7 @@ import com.mana.os.core.ManaSystemContext
 import com.mana.os.core.ManaSystemModule
 import com.mana.os.core.DeviceFacts
 import java.io.File
+import java.time.Duration
 
 /**
  * Android composition root for the shared MANA Engine runtime.
@@ -95,6 +98,14 @@ class ManaEngineAndroidRuntime(
             )
         }
     }
+    private val receptionistPolicy = ManaSmartReceptionistPolicy(
+        ManaReceptionistSettings(
+            personality = "playful",
+            autoAnswerDelay = Duration.ofSeconds(10),
+            summarizeCalls = true,
+            handleUnknownNumbers = true
+        )
+    )
     private val lifeManagerService = run {
         val lifeFile = File(appContext.filesDir, "mana/life-manager.bin")
         try {
@@ -271,6 +282,13 @@ class ManaEngineAndroidRuntime(
             }
         })
         system.register(object : ManaSystemModule {
+            override val id = "engine.receptionist-policy"
+            override val dependencies = setOf("engine.shogun")
+            override fun start(context: ManaSystemContext) {
+                context.services["receptionist-policy"] = receptionistPolicy
+            }
+        })
+        system.register(object : ManaSystemModule {
             override val id = "engine.android-capabilities"
             override val dependencies = setOf("engine.shogun")
             override fun start(context: ManaSystemContext) {
@@ -300,6 +318,7 @@ class ManaEngineAndroidRuntime(
             memory = memoryService,
             diary = diaryService,
             lifeManager = lifeManagerService,
+            receptionistPolicy = receptionistPolicy,
             host = object : ManaCoreCapabilityHost {
                 override fun engineStatus() = org.json.JSONObject()
                     .put("state", health().state.name)
