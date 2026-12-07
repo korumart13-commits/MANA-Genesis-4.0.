@@ -1919,11 +1919,6 @@ class MainActivity : Activity() {
         }, "MANA-Hermes-Prompt").apply { isDaemon = true; start() }
     }
 
-    private companion object {
-        const val MAX_HERMES_SYNTHESIS_CHARS = 8 * 1024
-        const val MAX_HERMES_USER_PROMPT_CHARS = 2 * 1024
-    }
-
     private fun showTermuxSetup(message: String) {
         AlertDialog.Builder(this)
             .setTitle("Подключение Hermes через Termux")
@@ -2348,6 +2343,8 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        private const val MAX_HERMES_SYNTHESIS_CHARS = 8 * 1024
+        private const val MAX_HERMES_USER_PROMPT_CHARS = 2 * 1024
         private const val ENGINE_INIT_POLL_MS = 250L
         private const val ENGINE_INIT_TIMEOUT_MS = 120_000L
         const val EXTRA_OPEN_AVATAR = "com.mana.launcher.OPEN_AVATAR_FROM_SYSTEM_ASSISTANT"
