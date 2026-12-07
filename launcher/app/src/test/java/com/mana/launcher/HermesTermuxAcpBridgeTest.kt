@@ -60,6 +60,26 @@ class HermesTermuxAcpBridgeTest {
     }
 
     @Test
+    fun closingBridgeClosesTheAuthenticatedTransportSocket() = runBlocking {
+        val bridge = HermesTermuxAcpBridgeServer()
+        val endpoint = bridge.start()
+        val clientSocket = Socket("127.0.0.1", endpoint.port)
+        try {
+            clientSocket.getOutputStream().write(
+                "MANA-HERMES-ACP/1 ${endpoint.token} READY\\n".toByteArray(StandardCharsets.US_ASCII)
+            )
+            clientSocket.getOutputStream().flush()
+            bridge.awaitTransport()
+            bridge.close()
+            val eof = withContext(Dispatchers.IO) { clientSocket.getInputStream().read() }
+            assertEquals(-1, eof)
+        } finally {
+            bridge.close()
+            clientSocket.close()
+        }
+    }
+
+    @Test
     fun invalidBridgeTokenIsRejected() = runBlocking {
         val bridge = HermesTermuxAcpBridgeServer()
         val endpoint = bridge.start()
