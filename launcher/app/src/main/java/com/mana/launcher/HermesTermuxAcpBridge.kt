@@ -29,7 +29,7 @@ import java.util.Base64
  * two processes. No shell is invoked by MANA and no Termux files are read directly.
  */
 internal class HermesTermuxAcpBridgeServer : Closeable {
-    data class Endpoint internal constructor(val port: Int, internal val token: String)
+    class Endpoint internal constructor(val port: Int, internal val token: String)
 
     private val random = SecureRandom()
     private val token = ByteArray(32).also(random::nextBytes).let {
