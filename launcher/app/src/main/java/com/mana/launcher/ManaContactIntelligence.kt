@@ -13,7 +13,7 @@ data class ManaContactMatch(
 )
 
 /** Resolves one number locally; the caller controls whether the matched name is forwarded to another session. */
-internal interface ManaContactLookupPort {
+interface ManaContactLookupPort {
     fun hasPermission(): Boolean
     fun findByPhone(phone: String): ManaContactMatch?
 }
