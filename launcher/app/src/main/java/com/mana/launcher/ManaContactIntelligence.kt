@@ -12,12 +12,17 @@ data class ManaContactMatch(
     val matchedNumber: String
 )
 
-/** Local-only contact lookup. No contact data is uploaded or sent to cloud providers. */
-class ManaContactIntelligence(private val context: Context) {
-    fun hasPermission(): Boolean =
+/** Resolves one number locally; the caller controls whether the matched name is forwarded to another session. */
+interface ManaContactLookupPort {
+    fun hasPermission(): Boolean
+    fun findByPhone(phone: String): ManaContactMatch?
+}
+
+class ManaContactIntelligence(private val context: Context) : ManaContactLookupPort {
+    override fun hasPermission(): Boolean =
         context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
-    fun findByPhone(phone: String): ManaContactMatch? {
+    override fun findByPhone(phone: String): ManaContactMatch? {
         if (!hasPermission()) throw SecurityException("READ_CONTACTS permission has not been granted")
         val normalized = phone.filter { it.isDigit() || it == '+' }
         require(normalized.length >= 5) { "Phone number is too short" }

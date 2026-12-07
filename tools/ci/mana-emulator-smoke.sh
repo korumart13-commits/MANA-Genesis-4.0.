@@ -93,10 +93,35 @@ for attempt in $(seq 1 30); do
   fi
   sleep 2
 done
-adb shell pidof com.mana.launcher
-if adb logcat -d -t 12000 | grep -E 'FATAL EXCEPTION|Fatal signal [0-9]+|Process: com.mana.launcher'; then
-  echo "A fatal application crash was detected in the emulator log." >&2
+APP_PID="$(adb shell pidof com.mana.launcher 2>/dev/null | tr -d '\r' || true)"
+if [ -z "$APP_PID" ]; then
+  echo "FAIL: MANA launcher process did not remain alive after launch." >&2
+  adb logcat -d -v threadtime | grep -E 'com[.]mana[.]launcher|FATAL EXCEPTION|Fatal signal' | tail -n 250 || true
   exit 1
 fi
-adb shell dumpsys activity activities | grep -E 'com.mana.launcher|mResumedActivity'
-echo "PASS: Android API $SDK, app/test APK installed, instrumentation passed, MANA launch process observed."
+echo "MANA launcher process is alive: $APP_PID"
+
+# Only fail on crashes attributed to the MANA app. A system-image component
+# (for example Bluetooth) may crash independently on hosted AOSP ATD runners;
+# treating every system-process crash as an app regression creates false reds.
+CRASH_LOG="$(adb logcat -d -t 12000)"
+APP_JAVA_CRASH="$(printf '%s\n' "$CRASH_LOG" | awk '
+  /FATAL EXCEPTION/ { in_fatal=1; remaining=20; block=$0; next }
+  in_fatal {
+    block=block "\n" $0
+    if ($0 ~ /Process: com[.]mana[.]launcher([, ]|$)/) {
+      print block
+      exit 0
+    }
+    remaining--
+    if (remaining <= 0) { in_fatal=0; block="" }
+  }
+')"
+APP_NATIVE_CRASH="$(printf '%s\n' "$CRASH_LOG" | grep -E 'Fatal signal [0-9]+.*pid [0-9]+ \(com[.]mana[.]launcher\)' || true)"
+if [ -n "$APP_JAVA_CRASH" ] || [ -n "$APP_NATIVE_CRASH" ]; then
+  echo "FAIL: a fatal crash was attributed to the MANA launcher process." >&2
+  printf '%s\n%s\n' "$APP_JAVA_CRASH" "$APP_NATIVE_CRASH"
+  exit 1
+fi
+adb shell dumpsys activity activities | grep -E 'com.mana.launcher|mResumedActivity|topResumedActivity'
+echo "PASS: Android API $SDK, app/test APK installed, instrumentation passed, MANA launch process observed without an app-attributed crash."

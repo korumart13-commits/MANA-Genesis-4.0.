@@ -43,6 +43,11 @@ class ManaHydraRegistry(private val security: ManaSecurityService) {
 
     @Synchronized
     fun registeredTools(): List<String> = tools.keys.toList()
+
+    /** Exact capability definitions, including tools with no grant yet. */
+    @Synchronized
+    fun registeredCapabilities(): List<SecurityCapability> =
+        tools.values.map { it.capability }.distinct()
 }
 
 data class ShogunTask(val id: String, val objective: String, val calls: List<ManaHydraCall>) {
@@ -64,6 +69,7 @@ data class ShogunTaskReport(
  */
 class ManaShogun(private val hydra: ManaHydraRegistry) {
     fun registeredTools(): List<String> = hydra.registeredTools()
+    fun registeredCapabilities(): List<SecurityCapability> = hydra.registeredCapabilities()
 
     fun execute(task: ShogunTask): ShogunTaskReport {
         val results = mutableListOf<ManaHydraResult>()

@@ -50,7 +50,10 @@ class ManaEngineRuntimeTest {
         return result?.getOrThrow() ?: error("Suspending test operation did not complete synchronously")
     }
 
-    private fun fixture(reasoner: ManaReasoningPort): Fixture {
+    private fun fixture(
+        reasoner: ManaReasoningPort,
+        personality: ManaPersonalityService? = null
+    ): Fixture {
         val system = ManaSystemCore(DeviceFacts("RMX5566RU", "bengal", 36, "5.15.197", "arm64-v8a"))
         system.register(object : ManaSystemModule {
             override val id = "engine.memory"
@@ -63,7 +66,8 @@ class ManaEngineRuntimeTest {
         val shogun = ManaShogun(ManaHydraRegistry(security))
         val engine = ManaEngineRuntime(
             system, reasoner, memory, world, shogun,
-            Clock.fixed(Instant.parse("2026-11-26T20:00:00Z"), ZoneOffset.UTC)
+            Clock.fixed(Instant.parse("2026-11-26T20:00:00Z"), ZoneOffset.UTC),
+            personality = personality
         )
         return Fixture(engine, memory, worldStore)
     }
@@ -123,6 +127,71 @@ class ManaEngineRuntimeTest {
         }
         assertTrue(reasoner.lastRequest!!.allowCloud)
         assertTrue(reasoner.lastRequest!!.prompt.contains("разрешённая личная заметка"))
+    }
+
+
+    private fun privatePersonality(): ManaPersonalityService =
+        ManaPersonalityService(InMemoryManaPersonalityStore()).also { personality ->
+            personality.observePreference(
+                "prefers deep blue", "owner-confirmed-preference", explicitlyConfirmedByOwner = true
+            )
+            personality.addGoal("finish private recovery roadmap", selfProposed = false)
+            personality.addReflection("private reflection should stay on device")
+        }
+
+    @Test fun personalityContextDoesNotReachCloudWithoutSeparateConsent() {
+        val reasoner = FakeReasoner()
+        val fixture = fixture(reasoner, privatePersonality())
+        fixture.engine.start()
+
+        runSuspend {
+            fixture.engine.think(ManaEngineRequest("ordinary question", allowCloud = true))
+        }
+
+        val prompt = reasoner.lastRequest!!.prompt
+        assertTrue(reasoner.lastRequest!!.allowCloud)
+        assertFalse(prompt.contains("prefers deep blue"))
+        assertFalse(prompt.contains("finish private recovery roadmap"))
+        assertFalse(prompt.contains("private reflection should stay on device"))
+    }
+
+    @Test fun personalityContextMayReachCloudOnlyWithSeparateExplicitConsent() {
+        val reasoner = FakeReasoner()
+        val fixture = fixture(reasoner, privatePersonality())
+        fixture.engine.start()
+
+        runSuspend {
+            fixture.engine.think(
+                ManaEngineRequest(
+                    "ordinary question",
+                    allowCloud = true,
+                    allowPersonalMemoryToCloud = true
+                )
+            )
+        }
+
+        val prompt = reasoner.lastRequest!!.prompt
+        assertTrue(reasoner.lastRequest!!.allowCloud)
+        assertTrue(prompt.contains("prefers deep blue"))
+        assertTrue(prompt.contains("finish private recovery roadmap"))
+        assertTrue(prompt.contains("private reflection should stay on device"))
+    }
+
+    @Test fun sensitiveRequestsKeepPersonalityContextLocal() {
+        val reasoner = FakeReasoner()
+        val fixture = fixture(reasoner, privatePersonality())
+        fixture.engine.start()
+
+        runSuspend {
+            fixture.engine.think(
+                ManaEngineRequest("sensitive question", allowCloud = true, sensitive = true)
+            )
+        }
+
+        val prompt = reasoner.lastRequest!!.prompt
+        assertFalse(reasoner.lastRequest!!.allowCloud)
+        assertTrue(prompt.contains("prefers deep blue"))
+        assertTrue(prompt.contains("private reflection should stay on device"))
     }
 
     @Test fun sensitiveRequestsCannotUseCloudEvenWhenCallerRequestsIt() {

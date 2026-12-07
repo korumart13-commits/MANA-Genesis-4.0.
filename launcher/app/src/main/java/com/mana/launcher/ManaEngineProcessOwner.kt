@@ -17,6 +17,7 @@ object ManaEngineProcessOwner {
     @Volatile private var memory: ManaMemoryService? = null
     @Volatile private var cloud: ManaCloudGateway? = null
     @Volatile private var yandex: ManaYandexAiStudioProvider? = null
+    @Volatile private var hermesConnector: HermesTermuxRuntimeConnector? = null
     private var serviceOwners = 0
     private var modelLoadRequested = false
     private val modelLoadCallbacks = mutableListOf<(Result<String>) -> Unit>()
@@ -163,7 +164,7 @@ object ManaEngineProcessOwner {
         synchronized(lock) {
             if (brain != null && inference != null && memory != null) return
             val app = context.applicationContext
-            val local = LocalModelRuntime(java.io.File(app.cacheDir, "mana-litert-cache"))
+            val local = LocalModelRuntime(app, java.io.File(app.cacheDir, "mana-litert-cache"))
             val cloudGateway = ManaCloudGateway(app, keyProvider)
             val yandexProvider = ManaYandexAiStudioProvider(app)
             val brainBridge = ManaBrainBridge(local, listOf(cloudGateway, yandexProvider))
@@ -216,6 +217,26 @@ object ManaEngineProcessOwner {
     fun isPrepared(): Boolean = brain != null && inference != null && memory != null
     fun isInstalled(): Boolean = engine != null
     fun engineRuntime(): ManaEngineAndroidRuntime? = engine
+    /** Resolve the already-running engine's local MCP endpoint for Hermes session/new. */
+    internal fun hermesMcpServerConfig(): HermesAcpMcpServerConfig {
+        val activeEngine = synchronized(lock) { engine }
+            ?: error("MANA Engine is not running; acquire the engine before creating a Hermes session")
+        return activeEngine.hermesMcpServerConfig()
+    }
+
+    /** Return the one process-owned Hermes connector; it is closed with the MANA Engine. */
+    internal fun hermesTermuxConnector(context: Context): HermesTermuxRuntimeConnector {
+        synchronized(lock) {
+            check(engine?.health()?.state == com.mana.os.core.ManaEngineState.READY) {
+                "MANA Engine must be READY before connecting Hermes"
+            }
+            hermesConnector?.let { return it }
+            return HermesTermuxRuntimeConnector(context.applicationContext).also {
+                hermesConnector = it
+            }
+        }
+    }
+
     fun brainBridge(): ManaBrainBridge? = brain
     fun localModelRuntime(): LocalModelRuntime? = inference
     fun memoryService(): ManaMemoryService? = memory
@@ -231,6 +252,8 @@ object ManaEngineProcessOwner {
     }
 
     private fun shutdownResourcesLocked() {
+        runCatching { hermesConnector?.close() }
+        hermesConnector = null
         runCatching { engine?.close() }
         engine = null
         brain?.shutdown()

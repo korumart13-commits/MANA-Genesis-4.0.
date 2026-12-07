@@ -7,14 +7,24 @@ import com.mana.os.core.EncryptedFileManaDiaryStore
 import com.mana.os.core.ManaEngineHealth
 import com.mana.os.core.ManaEngineRequest
 import com.mana.os.core.ManaEngineRuntime
+import com.mana.os.core.ManaHydraCall
 import com.mana.os.core.ManaHydraRegistry
 import com.mana.os.core.ManaMemoryService
+import com.mana.os.core.ManaDiaryService
+import com.mana.os.core.ManaLifeManagerService
+import com.mana.os.core.EncryptedFileManaLifeTaskStore
+import com.mana.os.core.ManaSmartReceptionistPolicy
+import com.mana.os.core.ManaReceptionistSettings
 import com.mana.os.core.ManaMicroworldService
 import com.mana.os.core.ManaReasoningPort
 import com.mana.os.core.ManaReasoningRequest
 import com.mana.os.core.ManaReasoningResult
+import com.mana.os.core.DataSensitivity
+import com.mana.os.core.ShogunTask
 import com.mana.os.core.ManaSecurityService
+import com.mana.os.core.EncryptedFileManaSecurityStore
 import com.mana.os.core.ManaSkillEvolutionEngine
+import com.mana.os.core.ShogunTaskReport
 import com.mana.os.core.EncryptedFileManaSkillStore
 import com.mana.os.core.InMemoryManaSkillStore
 import com.mana.os.core.EncryptedFileManaPersonalityStore
@@ -26,6 +36,7 @@ import com.mana.os.core.ManaSystemContext
 import com.mana.os.core.ManaSystemModule
 import com.mana.os.core.DeviceFacts
 import java.io.File
+import java.time.Duration
 
 /**
  * Android composition root for the shared MANA Engine runtime.
@@ -34,7 +45,7 @@ import java.io.File
 class ManaEngineAndroidRuntime(
     context: Context,
     private val brain: ManaBrainBridge,
-    memory: ManaMemoryService,
+    private val memoryService: ManaMemoryService,
     keyProvider: ManaAndroidKeyProvider
 ) : AutoCloseable {
     private val appContext = context.applicationContext
@@ -63,10 +74,95 @@ class ManaEngineAndroidRuntime(
             )
         }
     }
-    private val security = ManaSecurityService()
+    private val diaryService = run {
+        val diaryFile = File(appContext.filesDir, "mana/diary.bin")
+        try {
+            ManaDiaryService(
+                EncryptedFileManaDiaryStore(
+                    diaryFile,
+                    keyProvider,
+                    "mana.diary.v1"
+                )
+            )
+        } catch (error: Exception) {
+            val recovery = runCatching {
+                ManaEncryptedDataRecovery.preserve(
+                    diaryFile,
+                    File(appContext.filesDir, "mana/recovery"),
+                    "diary"
+                )
+            }.getOrNull()
+            throw IllegalStateException(
+                "MANA encrypted Diary could not be opened. Existing entries were not replaced; recovery: ${recovery?.name ?: "unavailable"}",
+                error
+            )
+        }
+    }
+    private val receptionistPolicy = ManaSmartReceptionistPolicy(
+        ManaReceptionistSettings(
+            personality = "playful",
+            autoAnswerDelay = Duration.ofSeconds(10),
+            summarizeCalls = true,
+            handleUnknownNumbers = true
+        )
+    )
+    private val lifeManagerService = run {
+        val lifeFile = File(appContext.filesDir, "mana/life-manager.bin")
+        try {
+            ManaLifeManagerService(
+                EncryptedFileManaLifeTaskStore(
+                    EncryptedFileManaDiaryStore(
+                        lifeFile,
+                        keyProvider,
+                        "mana.life-manager.v1"
+                    )
+                )
+            )
+        } catch (error: Exception) {
+            val recovery = runCatching {
+                ManaEncryptedDataRecovery.preserve(
+                    lifeFile,
+                    File(appContext.filesDir, "mana/recovery"),
+                    "life-manager"
+                )
+            }.getOrNull()
+            throw IllegalStateException(
+                "MANA Life Manager encrypted task store could not be opened. Existing tasks were not replaced; recovery: ${recovery?.name ?: "unavailable"}",
+                error
+            )
+        }
+    }
+    private val security = run {
+        val securityFile = File(appContext.filesDir, "mana/security.bin")
+        try {
+            ManaSecurityService(
+                EncryptedFileManaSecurityStore(
+                    securityFile,
+                    keyProvider,
+                    "mana.security.v1"
+                )
+            )
+        } catch (error: Exception) {
+            val recovery = runCatching {
+                ManaEncryptedDataRecovery.preserve(
+                    securityFile,
+                    File(appContext.filesDir, "mana/recovery"),
+                    "security-policy"
+                )
+            }.getOrNull()
+            throw IllegalStateException(
+                "MANA encrypted permission policy could not be opened. Existing grants were not replaced; recovery: ${recovery?.name ?: "unavailable"}",
+                error
+            )
+        }
+    }
     private val hydra = ManaHydraRegistry(security)
     private val shogun = ManaShogun(hydra)
     private val androidCapabilities = ManaAndroidCapabilityBridge(appContext, security, hydra).also { it.register() }
+    private val contactCapabilities = ManaContactCapabilityBridge(
+        ManaContactIntelligence(appContext),
+        hydra
+    ).also { it.register() }
     private val personality = run {
         val personalityFile = File(appContext.filesDir, "mana/personality.bin")
         try {
@@ -149,11 +245,17 @@ class ManaEngineAndroidRuntime(
         )
     )
     private val runtime: ManaEngineRuntime
+    @Volatile private var mcpHttpServer: ManaMcpHttpServer? = null
 
     init {
         system.register(object : ManaSystemModule {
             override val id = "engine.memory"
-            override fun start(context: ManaSystemContext) { context.services["memory"] = memory }
+            override fun start(context: ManaSystemContext) { context.services["memory"] = memoryService }
+        })
+        system.register(object : ManaSystemModule {
+            override val id = "engine.diary"
+            override val dependencies = setOf("engine.memory")
+            override fun start(context: ManaSystemContext) { context.services["diary"] = diaryService }
         })
         system.register(object : ManaSystemModule {
             override val id = "engine.microworld"
@@ -161,15 +263,29 @@ class ManaEngineAndroidRuntime(
             override fun start(context: ManaSystemContext) { context.services["microworld"] = microworld }
         })
         system.register(object : ManaSystemModule {
+            override val id = "engine.life-manager"
+            override val dependencies = setOf("engine.diary")
+            override fun start(context: ManaSystemContext) {
+                context.services["life-manager"] = lifeManagerService
+            }
+        })
+        system.register(object : ManaSystemModule {
             override val id = "engine.brain"
             override fun start(context: ManaSystemContext) { context.services["reasoning"] = reasoning }
         })
         system.register(object : ManaSystemModule {
             override val id = "engine.shogun"
-            override val dependencies = setOf("engine.brain", "engine.memory", "engine.microworld")
+            override val dependencies = setOf("engine.brain", "engine.memory", "engine.microworld", "engine.diary", "engine.life-manager")
             override fun start(context: ManaSystemContext) {
                 context.services["shogun"] = shogun
                 context.services["hydra"] = hydra
+            }
+        })
+        system.register(object : ManaSystemModule {
+            override val id = "engine.receptionist-policy"
+            override val dependencies = setOf("engine.shogun")
+            override fun start(context: ManaSystemContext) {
+                context.services["receptionist-policy"] = receptionistPolicy
             }
         })
         system.register(object : ManaSystemModule {
@@ -180,17 +296,150 @@ class ManaEngineAndroidRuntime(
             }
         })
         system.register(object : ManaSystemModule {
+            override val id = "engine.contacts"
+            override val dependencies = setOf("engine.shogun")
+            override fun start(context: ManaSystemContext) {
+                context.services["contact-capabilities"] = contactCapabilities
+            }
+        })
+        system.register(object : ManaSystemModule {
             override val id = "engine.skills"
-            override val dependencies = setOf("engine.android-capabilities")
+            override val dependencies = setOf("engine.android-capabilities", "engine.contacts")
             override fun start(context: ManaSystemContext) {
                 context.services["verified-skills"] = skillEvolution
             }
         })
         runtime = ManaEngineRuntime(
-            system, reasoning, memory, microworld, shogun,
+            system, reasoning, memoryService, microworld, shogun,
             skillEvolution = skillEvolution,
             personality = personality
         )
+        ManaCoreCapabilityBridge(
+            memory = memoryService,
+            diary = diaryService,
+            lifeManager = lifeManagerService,
+            receptionistPolicy = receptionistPolicy,
+            host = object : ManaCoreCapabilityHost {
+                override fun engineStatus() = org.json.JSONObject()
+                    .put("state", health().state.name)
+                    .put("systemPhase", health().systemPhase.name)
+                    .put("microworldRevision", health().microworldRevision)
+                    .put("activeMemoryItems", health().activeMemoryItems)
+                    .put("verifiedSkillCount", health().verifiedSkillCount)
+                    .put("lastFailure", health().lastFailure ?: org.json.JSONObject.NULL)
+
+                override fun findSkills(query: String, limit: Int): org.json.JSONArray {
+                    val result = org.json.JSONArray()
+                    availableSkills(query, limit).forEach { skill ->
+                        result.put(
+                            org.json.JSONObject()
+                                .put("id", skill.id)
+                                .put("title", skill.title)
+                                .put("description", skill.description)
+                                .put("version", skill.version)
+                                .put("successCount", skill.successCount)
+                                .put("failureCount", skill.failureCount)
+                        )
+                    }
+                    return result
+                }
+
+                override fun executeSkill(
+                    skillId: String,
+                    variables: Map<String, String>
+                ): org.json.JSONObject {
+                    val report = this@ManaEngineAndroidRuntime.executeSkill(skillId, "owner", variables)
+                    val results = org.json.JSONArray()
+                    report.results.forEach { result ->
+                        results.put(
+                            org.json.JSONObject()
+                                .put("toolId", result.toolId)
+                                .put("output", result.output)
+                                .put("completedAt", result.completedAt.toString())
+                        )
+                    }
+                    return org.json.JSONObject()
+                        .put("taskId", report.taskId)
+                        .put("completed", report.completed)
+                        .put("results", results)
+                        .put("failure", report.failure ?: org.json.JSONObject.NULL)
+                }
+
+                override fun personalitySnapshot(): org.json.JSONObject {
+                    val snapshot = this@ManaEngineAndroidRuntime.personalitySnapshot()
+                    val preferences = org.json.JSONArray()
+                    snapshot.preferences
+                        .filter { it.ownerConfirmed || it.evidenceIds.size >= 2 }
+                        .forEach { preference ->
+                            preferences.put(
+                                org.json.JSONObject()
+                                    .put("value", preference.value)
+                                    .put("ownerConfirmed", preference.ownerConfirmed)
+                                    .put("updatedAt", preference.updatedAt.toString())
+                            )
+                        }
+                    val goals = org.json.JSONArray()
+                    snapshot.goals.forEach { goal ->
+                        goals.put(
+                            org.json.JSONObject()
+                                .put("id", goal.id)
+                                .put("description", goal.description)
+                                .put("selfProposed", goal.selfProposed)
+                                .put("createdAt", goal.createdAt.toString())
+                                .put("completedAt", goal.completedAt?.toString() ?: org.json.JSONObject.NULL)
+                        )
+                    }
+                    val affect = org.json.JSONObject()
+                        .put("label", snapshot.affect.label)
+                        .put("intensity", snapshot.affect.intensity)
+                        .put("reason", snapshot.affect.reason)
+                        .put("updatedAt", snapshot.affect.updatedAt.toString())
+                    return org.json.JSONObject()
+                        .put("modelType", "stored_behavioral_self_model")
+                        .put("preferences", preferences)
+                        .put("goals", goals)
+                        .put("affectModel", affect)
+                        .put("updatedAt", snapshot.updatedAt.toString())
+                        .put("note", "This is a stored behavioral self-model, not evidence of subjective experience.")
+                }
+
+                override fun personalityReflections(limit: Int): org.json.JSONArray {
+                    val result = org.json.JSONArray()
+                    this@ManaEngineAndroidRuntime.personalitySnapshot().reflections
+                        .takeLast(limit)
+                        .forEachIndexed { index, reflection ->
+                            result.put(
+                                org.json.JSONObject()
+                                    .put("recentIndex", index)
+                                    .put("text", reflection)
+                            )
+                        }
+                    return result
+                }
+
+                override fun addPersonalityGoal(
+                    description: String,
+                    selfProposed: Boolean
+                ): org.json.JSONObject {
+                    val goal = this@ManaEngineAndroidRuntime.addPersonalityGoal(description, selfProposed)
+                    return org.json.JSONObject()
+                        .put("id", goal.id)
+                        .put("description", goal.description)
+                        .put("selfProposed", goal.selfProposed)
+                        .put("createdAt", goal.createdAt.toString())
+                }
+
+                override fun completePersonalityGoal(id: String): org.json.JSONObject {
+                    val goal = this@ManaEngineAndroidRuntime.completePersonalityGoal(id)
+                    return org.json.JSONObject()
+                        .put("id", goal.id)
+                        .put("description", goal.description)
+                        .put("completedAt", goal.completedAt?.toString() ?: org.json.JSONObject.NULL)
+                }
+            },
+            security = security,
+            hydra = hydra
+        ).register()
     }
 
     fun start(): ManaEngineHealth {
@@ -228,6 +477,24 @@ class ManaEngineAndroidRuntime(
         ), onChunk
     )
 
+    /**
+     * Starts/returns MANA's authenticated loopback MCP endpoint for an ACP session.
+     * The endpoint is created lazily and shares this process-owned engine lifetime.
+     */
+    @Synchronized
+    internal fun hermesMcpServerConfig(): HermesAcpMcpServerConfig {
+        check(runtime.health().state == com.mana.os.core.ManaEngineState.READY) {
+            "MANA Engine must be READY before publishing MCP tools to Hermes"
+        }
+        val server = mcpHttpServer ?: ManaMcpHttpServer(
+            ManaMcpCapabilityServer.fromEngine(this)
+        ).also { candidate ->
+            candidate.start()
+            mcpHttpServer = candidate
+        }
+        return server.configuration()
+    }
+
     fun health(): ManaEngineHealth = runtime.health()
 
     fun personalitySnapshot() = runtime.personalitySnapshot()
@@ -240,6 +507,57 @@ class ManaEngineAndroidRuntime(
         runtime.updatePersonalityAffect(label, intensity, reason)
     fun addPersonalityReflection(text: String) = runtime.addPersonalityReflection(text)
 
+    internal fun registeredToolIds(): List<String> = runtime.registeredTools()
+
+    internal fun registeredCapabilities(): List<com.mana.os.core.SecurityCapability> =
+        runtime.registeredCapabilities()
+
+    internal fun capabilityPolicySnapshot(): com.mana.os.core.ManaSecurityState =
+        security.snapshot()
+
+    internal fun setCapabilityPermission(
+        resource: String,
+        action: com.mana.os.core.SecurityAction,
+        allowed: Boolean
+    ) {
+        require(resource.length in 1..512 && resource.isNotBlank()) { "Invalid MANA capability resource." }
+        val capability = com.mana.os.core.SecurityCapability("owner", resource, action)
+        if (allowed) {
+            security.grant(com.mana.os.core.SecurityGrant(capability))
+        } else {
+            security.deny(capability)
+        }
+    }
+
+    internal fun invokeTool(toolId: String, input: String): ManaMcpToolExecution {
+        val sensitivity = when (toolId) {
+            "contacts.lookup_phone",
+            "memory.search_sensitive",
+            "memory.remember_sensitive",
+            "personality.reflections.read",
+            "diary.search",
+            "diary.entry.create",
+            "diary.entry.update",
+            "life.tasks.list",
+            "life.task.add",
+            "life.task.complete",
+            "receptionist.assess_incoming_call" -> DataSensitivity.SENSITIVE
+            else -> DataSensitivity.PERSONAL
+        }
+        val report: ShogunTaskReport = runtime.executeTask(
+            ShogunTask(
+                id = "mana-mcp-${java.util.UUID.randomUUID()}",
+                objective = "MCP invocation of MANA capability $toolId",
+                calls = listOf(ManaHydraCall(toolId, "owner", input, sensitivity))
+            )
+        )
+        val output = buildList {
+            report.results.forEach { add(it.output) }
+            report.failure?.let { add(it) }
+        }.joinToString("\n")
+        return ManaMcpToolExecution(report.completed, output)
+    }
+
     fun availableSkills(query: String, limit: Int = 5) = runtime.availableSkills(query, limit)
 
     fun executeSkill(skillId: String, principal: String, variables: Map<String, String> = emptyMap()) =
@@ -249,6 +567,8 @@ class ManaEngineAndroidRuntime(
         runtime.learnSkill(draft, evidence)
 
     override fun close() {
+        mcpHttpServer?.close()
+        mcpHttpServer = null
         runtime.stop()
     }
 }
