@@ -57,7 +57,7 @@ internal class HermesTermuxAcpBridgeServer : Closeable {
                 EXTRA_ARGUMENTS,
                 arrayOf("-c", PYTHON_BRIDGE_SCRIPT, endpoint.port.toString())
             )
-            .putExtra(EXTRA_STDIN, endpoint.token + "\\n")
+            .putExtra(EXTRA_STDIN, endpoint.token + "\n")
             .putExtra(EXTRA_WORKDIR, TERMUX_HOME)
             .putExtra(EXTRA_BACKGROUND, true)
             .putExtra(EXTRA_COMMAND_LABEL, "MANA — Hermes Agent")
