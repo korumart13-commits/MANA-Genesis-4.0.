@@ -21,6 +21,7 @@
 - Inbound ACP JSON-RPC 2.0 envelope validation, including request/response shape, params/result/error object checks and response-ID validation.
 - MANA MCP Streamable HTTP endpoint bound to 127.0.0.1 with ephemeral bearer token, Host/Origin checks, bounded headers/body, tools/list and tools/call. It is stateless request/response HTTP; SSE and long-lived MCP sessions are not implemented.
 - Termux companion launcher starts the installed hermes-acp/hermes acp process with a fixed Python shim. A single-use authenticated loopback channel carries ACP stdio; on channel shutdown the shim terminates Hermes. MANA clears stale connector state after transport failure.
+- ACP assistant message chunks are captured per active session (64 KiB transport bound); other sessions and thought chunks are excluded. MANA Brain then synthesizes the final user-facing answer through the local Engine with cloud disabled, sensitive mode enabled and action execution disabled. If synthesis is unavailable or fails, the Hermes draft is clearly labelled as unfinalized.
 - Encrypted persistent MANA grants/denials/expiry use AES-GCM with an Android Keystore-backed key. Registration defaults cannot silently override an explicit denial/revocation.
 
 ## Current MANA MCP capability catalog
@@ -47,7 +48,7 @@ Private memory, Diary, contacts, Life Manager, personality and other personal mo
 - Validate the current Hermes Termux APT package and its signing provenance. The audited upstream Termux guide marks the package path as unstable/canary and does not provide a stable release channel, so this is experimental until verified on the target ARM64 device.
 - Complete and pass Gradle unit tests, API 36 emulator install/launch and instrumentation tests on the latest PR head.
 - Confirm live ACP/MCP compatibility with the actual Hermes package, including MCP protocol negotiation, headers, tool discovery/calls, errors, notification handling and reconnect.
-- Route Hermes chat output through MANA Brain for final synthesis while preserving provenance and streaming.
+- Verify live Hermes→MCP→MANA Brain flow, including streamed final synthesis, protocol auto-negotiation, tool calls and reconnect on the installed Termux package.
 - Expand MANA capabilities module-by-module with consent-aware schemas; do not dump personal records into Hermes context by default.
 - Test process start/stop, process death, cancellation and reconnection on a physical realme RMX5566, recording the exact build fingerprint.
 
