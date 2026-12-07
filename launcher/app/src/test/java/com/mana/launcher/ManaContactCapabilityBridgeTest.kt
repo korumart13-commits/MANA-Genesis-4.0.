@@ -111,6 +111,9 @@ class ManaContactCapabilityBridgeTest {
         assertTrue(runCatching {
             call(hydra, input = """{"phone":"123"}""")
         }.isFailure)
+        assertTrue(runCatching {
+            call(hydra, input = """{"phone":358401234567}""")
+        }.isFailure)
         assertEquals(null, contacts.queriedPhone)
     }
 
