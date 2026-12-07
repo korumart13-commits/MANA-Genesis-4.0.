@@ -48,6 +48,77 @@ class HermesAcpStdioTransportTest {
         }
     }
 
+    @Test fun rejectsResponseWithoutJsonRpcVersionAndFailsPendingRequest() = runBlocking {
+        val agentStdout = PipedOutputStream()
+        val clientStdin = PipedInputStream(agentStdout)
+        val clientStdout = PipedOutputStream()
+        val agentStdin = PipedInputStream(clientStdout)
+        val failure = CompletableDeferred<Exception>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val transport = HermesAcpStdioTransport(
+            clientStdin,
+            clientStdout,
+            onFailure = { failure.complete(it) }
+        )
+        try {
+            transport.start(scope)
+            val pending = async { runCatching { transport.request("initialize", JSONObject()) } }
+            val sent = JSONObject(kotlinx.coroutines.withContext(Dispatchers.IO) {
+                BufferedReader(InputStreamReader(agentStdin, StandardCharsets.UTF_8)).readLine()
+            })
+            val malformed = JSONObject()
+                .put("id", sent.getLong("id"))
+                .put("result", JSONObject().put("ready", true))
+            agentStdout.write((malformed.toString() + "\\n").toByteArray(StandardCharsets.UTF_8))
+            agentStdout.flush()
+
+            assertTrue(failure.await().message?.contains("JSON-RPC 2.0") == true)
+            assertTrue(pending.await().isFailure)
+        } finally {
+            transport.close()
+            scope.cancel()
+            agentStdout.close()
+            clientStdout.close()
+            agentStdin.close()
+        }
+    }
+
+    @Test fun rejectsStringIdForClientResponseInsteadOfCoercingItToLong() = runBlocking {
+        val agentStdout = PipedOutputStream()
+        val clientStdin = PipedInputStream(agentStdout)
+        val clientStdout = PipedOutputStream()
+        val agentStdin = PipedInputStream(clientStdout)
+        val failure = CompletableDeferred<Exception>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val transport = HermesAcpStdioTransport(
+            clientStdin,
+            clientStdout,
+            onFailure = { failure.complete(it) }
+        )
+        try {
+            transport.start(scope)
+            val pending = async { runCatching { transport.request("initialize", JSONObject()) } }
+            val sent = JSONObject(kotlinx.coroutines.withContext(Dispatchers.IO) {
+                BufferedReader(InputStreamReader(agentStdin, StandardCharsets.UTF_8)).readLine()
+            })
+            val malformed = JSONObject()
+                .put("jsonrpc", "2.0")
+                .put("id", sent.getLong("id").toString())
+                .put("result", JSONObject().put("ready", true))
+            agentStdout.write((malformed.toString() + "\\n").toByteArray(StandardCharsets.UTF_8))
+            agentStdout.flush()
+
+            assertTrue(failure.await().message?.contains("response ID") == true)
+            assertTrue(pending.await().isFailure)
+        } finally {
+            transport.close()
+            scope.cancel()
+            agentStdout.close()
+            clientStdout.close()
+            agentStdin.close()
+        }
+    }
+
     @Test fun serverPermissionRequestsWithoutHostHandlerAreCancelled() = runBlocking {
         val agentStdout = PipedOutputStream()
         val clientStdin = PipedInputStream(agentStdout)
