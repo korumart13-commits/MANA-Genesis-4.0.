@@ -69,7 +69,7 @@ class HermesAcpStdioTransportTest {
             val malformed = JSONObject()
                 .put("id", sent.getLong("id"))
                 .put("result", JSONObject().put("ready", true))
-            agentStdout.write((malformed.toString() + "\\n").toByteArray(StandardCharsets.UTF_8))
+            agentStdout.write((malformed.toString() + "\n").toByteArray(StandardCharsets.UTF_8))
             agentStdout.flush()
 
             assertTrue(failure.await().message?.contains("JSON-RPC 2.0") == true)
@@ -105,7 +105,7 @@ class HermesAcpStdioTransportTest {
                 .put("jsonrpc", "2.0")
                 .put("id", sent.getLong("id").toString())
                 .put("result", JSONObject().put("ready", true))
-            agentStdout.write((malformed.toString() + "\\n").toByteArray(StandardCharsets.UTF_8))
+            agentStdout.write((malformed.toString() + "\n").toByteArray(StandardCharsets.UTF_8))
             agentStdout.flush()
 
             assertTrue(failure.await().message?.contains("response ID") == true)
