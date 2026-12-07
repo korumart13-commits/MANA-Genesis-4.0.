@@ -180,7 +180,7 @@ acp = shutil.which("hermes-acp")
 hermes = shutil.which("hermes")
 command = [acp] if acp else ([hermes, "acp"] if hermes else None)
 sock = socket.create_connection(("127.0.0.1", port), timeout=15)
-sock.sendall(("MANA-HERMES-ACP/1 " + token + (" READY" if command else " MISSING") + "\\n").encode("ascii"))
+sock.sendall(("MANA-HERMES-ACP/1 " + token + (" READY" if command else " MISSING") + "\n").encode("ascii"))
 if command is None:
     sock.close()
     raise SystemExit(127)
