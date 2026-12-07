@@ -243,8 +243,15 @@ class ManaEngineAndroidRuntime(
             }
         })
         system.register(object : ManaSystemModule {
+            override val id = "engine.contacts"
+            override val dependencies = setOf("engine.shogun")
+            override fun start(context: ManaSystemContext) {
+                context.services["contact-capabilities"] = contactCapabilities
+            }
+        })
+        system.register(object : ManaSystemModule {
             override val id = "engine.skills"
-            override val dependencies = setOf("engine.android-capabilities")
+            override val dependencies = setOf("engine.android-capabilities", "engine.contacts")
             override fun start(context: ManaSystemContext) {
                 context.services["verified-skills"] = skillEvolution
             }
