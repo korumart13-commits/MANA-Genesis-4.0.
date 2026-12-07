@@ -1726,6 +1726,7 @@ class MainActivity : Activity() {
                 .setTitle("Hermes запрашивает разрешение")
                 .setMessage(
                     "Действие: ${request.title.ifBlank { request.toolCallId }}\\n" +
+                        "Параметры: ${permissionInputPreview(request.rawInput)}\\n" +
                         "Сеанс: ${request.sessionId}\\n\\n" +
                         "Выбери один из вариантов, которые предложил сам Hermes."
                 )
@@ -1743,6 +1744,25 @@ class MainActivity : Activity() {
             }
             dialog.show()
         }
+    }
+
+
+    private fun permissionInputPreview(input: org.json.JSONObject): String {
+        val safe = org.json.JSONObject()
+        val sensitiveKey = Regex("(?i)(password|passwd|secret|token|api.?key|authorization|cookie|credential|private.?key)")
+        val keys = input.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val value = input.opt(key)
+            val display = when {
+                sensitiveKey.containsMatchIn(key) -> "[скрыто]"
+                value is org.json.JSONObject || value is org.json.JSONArray -> "[структурированные данные]"
+                value == null || value == org.json.JSONObject.NULL -> "null"
+                else -> value.toString().take(320)
+            }
+            safe.put(key.take(96), display)
+        }
+        return safe.toString().take(1_200).ifBlank { "нет параметров" }
     }
 
     private fun renderHermesUpdate(update: HermesAcpSessionUpdate) {
