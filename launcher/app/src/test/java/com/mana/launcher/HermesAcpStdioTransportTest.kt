@@ -233,12 +233,12 @@ class HermesAcpStdioTransportTest {
                 notification("session-1", "agent_thought_chunk", "do not capture reasoning"),
                 notification("session-1", "agent_message_chunk", "Final "),
                 notification("session-1", "agent_message_chunk", "answer")
-            ).joinToString(separator = "") { it.toString() + "\\n" } +
+            ).joinToString(separator = "") { it.toString() + "\n" } +
                 JSONObject()
                     .put("jsonrpc", "2.0")
                     .put("id", sent.getLong("id"))
                     .put("result", JSONObject().put("stopReason", "end_turn"))
-                    .toString() + "\\n"
+                    .toString() + "\n"
             agentStdout.write(frames.toByteArray(StandardCharsets.UTF_8))
             agentStdout.flush()
 
