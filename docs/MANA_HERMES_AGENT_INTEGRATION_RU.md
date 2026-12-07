@@ -1,5 +1,17 @@
 # Интеграция Hermes Agent в MANA Genesis 4.0
 
+> **Актуальный статус на 7 декабря 2026 года — PR #68 (chatgpt/mana-hermes-adapter-contract).**  
+> Реализованы Kotlin ACP JSON-RPC transport/client, потоковые session/update, обработка ACP permission requests, MANA MCP dispatcher и loopback Streamable HTTP endpoint. Android-приложение может запускать установленный Hermes в отдельном Termux UID через RUN_COMMAND; это companion-процесс, а не Python runtime, встроенный в APK. Одноразовый loopback-канал использует случайный токен; при закрытии канала shim завершает Hermes, а MANA сбрасывает состояние соединения при аварийном завершении процесса.  
+>  
+> Текущий MANA MCP catalog включает существующие Android device tools и пять core-инструментов: memory.search_public, memory.public_stats, skills.find, skills.execute, engine.status. Не экспортируются приватная память, Diary, контакты и Life Manager. HTTP реализация stateless: server-sent events и long-lived MCP sessions пока отсутствуют. В режиме прямого Hermes-чата его ответ пока отображается напрямую; финальная постобработка MANA Brain ещё не подключена.  
+>  
+> **Разрешение Termux чувствительное.** Требуются Android permission com.termux.permission.RUN_COMMAND и allow-external-apps=true в Termux. Второй параметр разрешает внешним приложениям с выданным RUN_COMMAND запускать команды от имени Termux; MANA использует это для запуска Hermes, включая его штатный terminal tool в пределах Termux sandbox. MANA не включает настройку автоматически: включай её только после того, как доверяешь MANA. Это не root и не обход Android sandbox. Официальное описание: https://github.com/termux/termux-app/wiki/RUN_COMMAND-Intent.  
+>  
+> **Ограничение upstream:** актуальное руководство Hermes для Termux по-прежнему предупреждает о нестабильном canary-пакете и отсутствии опубликованного stable-канала. Установка Hermes в Termux выполняется отдельно; MANA не скачивает и не устанавливает runtime автоматически. Android может приостанавливать/завершать фоновые процессы Termux. Руководство: https://hermes-agent.nousresearch.com/docs/getting-started/termux.  
+>  
+> **CI на момент фиксации этого статуса:** предыдущий запуск подтвердил сборку Kotlin/Android и сборку debug APK, но остановился на двух JUnit ошибках; исправления внесены в последующий commit. Новый Gradle/Emulator прогон запущен, его результаты не считать успешными до завершения. Физическая установка на realme RMX5566 не подтверждена. PR остаётся draft и unmerged; main не менялся.  
+
+
 **Статус:** архитектурное решение и план интеграции; код Hermes пока не импортирован, интеграционный runtime не реализован.
 **Базовая ветка:** `chatgpt/mana-qwen-chat-template`.
 **Рабочая ветка:** `chatgpt/mana-hermes-foundation`.
@@ -150,25 +162,27 @@ Hermes возвращает структурированные события, �
 
 ## 8. Что пока НЕ заявляется как готовое
 
-- Hermes source snapshot не добавлен в MANA repository.
-- Android embedded runtime не реализован и не проверен.
-- Нативный APK Hermes не существует в этом PR.
-- Hermes tools/skills/MCP не связаны с MANA capability registry.
-- Двусторонняя миграция памяти не реализована.
-- Никакой новый APK или прошивка этим документом не создаются.
+- Hermes Python runtime не встроен в APK: MANA запускает отдельно установленный Hermes companion в Termux через официальный RUN_COMMAND API.
+- Hermes Termux APT package upstream пока помечает как нестабильный canary; этот способ запуска — экспериментальная интеграция, а не подтверждённый production runtime.
+- MANA MCP не предоставляет пока все запланированные модули. Приватная память, Diary, контакты, Life Manager и другие персональные модули требуют отдельных узких capability schemas, consent и аудита.
+- MANA MCP HTTP endpoint работает в stateless request/response режиме; SSE и long-lived MCP sessions не реализованы.
+- В прямом Hermes-режиме ответ Hermes пока показывается без финального синтеза MANA Brain.
+- Автоматическая установка/обновление Hermes runtime не реализованы.
+- Нет подтверждённой живой end-to-end проверки на физическом realme RMX5566; CI emulator не заменяет device test.
+- Нет готовой прошивки, OTA-пакета, root-доступа или обхода Android sandbox; это отдельный трек системной интеграции.
 
 ## 9. Definition of Done для первой интеграции
 
-Первая интеграция считается принятой только если:
-- upstream SHA и MIT notices закреплены;
-- Android runtime способ упаковки воспроизводим;
-- MANA Brain остаётся единственным владельцем идентичности и итогового ответа;
-- Hermes tool calls проходят MANA capability gate;
-- потоковый ответ и отмена работают без утечки внутренних маркеров;
-- существующие personality, Neural Mesh, learning, local model и encrypted storage tests проходят;
-- отказ/перезапуск Hermes не теряет MANA данные;
-- CI публикует точные логи и артефакты;
-- физическая проверка на целевом Android устройстве помечена отдельно от эмулятора.
+Интеграция может считаться готовой к релизу только если:
+- upstream SHA и MIT notices закреплены, Termux-пакет проверен по подписи и происхождению;
+- Android runtime запускается воспроизводимо, а process death/reconnect/stop проверены на ARM64 Android;
+- MANA Brain остаётся единственным владельцем идентичности, канонической памяти и финального ответа;
+- Hermes tool calls к MANA проходят через MANA MCP и Hydra capability gate;
+- Android permission и Termux RUN_COMMAND trust boundary объяснены в UI; внешние приложения не получают неявного разрешения;
+- потоковый ответ, permission prompts и отмена работают без утечки внутренних маркеров;
+- отказ/перезапуск Hermes не теряет MANA memory, personality, diary, local model или настройки;
+- Gradle compile, все unit tests, API 36 emulator install/launch и instrumentation tests проходят;
+- физическая проверка на realme RMX5566 отмечена отдельно, с логами и точным build fingerprint.
 
 **Правило:** документация, наличие класса или успешный unit test сами по себе не доказывают готовность APK или работу на телефоне.
 
