@@ -228,6 +228,7 @@ class ManaEngineRuntime(
     }
     /** Complete discoverable Hydra tool catalog; policy is enforced at invocation time. */
     fun registeredTools(): List<String> = shogun.registeredTools()
+    fun registeredCapabilities(): List<SecurityCapability> = shogun.registeredCapabilities()
 
     fun executeTask(task: ShogunTask): ShogunTaskReport {
         check(engineState == ManaEngineState.READY) { "MANA Engine is not ready" }
