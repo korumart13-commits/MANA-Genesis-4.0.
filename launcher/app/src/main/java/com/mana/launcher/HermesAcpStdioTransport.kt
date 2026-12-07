@@ -9,6 +9,8 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -267,16 +269,43 @@ internal class HermesAcpProtocolException : Exception {
  * Small ACP lifecycle facade. Session prompts are submitted as ACP content blocks;
  * the canonical MANA memory remains outside the Hermes transcript.
  */
+internal data class HermesAcpPromptResult(
+    val response: JSONObject,
+    val assistantText: String,
+    val textTruncated: Boolean
+)
+
 internal class HermesAcpClient(
     private val transport: HermesAcpStdioTransport,
     private val onSessionUpdate: suspend (HermesAcpSessionUpdate) -> Unit = {},
     permissionHandler: HermesAcpPermissionHandler? = null
 ) {
+    private data class PromptCapture(
+        val sessionId: String,
+        val text: StringBuilder = StringBuilder(),
+        var truncated: Boolean = false
+    )
+
+    private val promptMutex = Mutex()
+    private val captureLock = Any()
+    @Volatile private var activePromptCapture: PromptCapture? = null
+
     init {
         permissionHandler?.let { handler -> transport.setServerRequestHandler(handler::handle) }
         transport.addNotificationHandler { method, params ->
             if (method == "session/update") {
-                HermesAcpSessionUpdateMapper.parse(params)?.let { onSessionUpdate(it) }
+                val update = HermesAcpSessionUpdateMapper.parse(params)
+                if (update is HermesAcpSessionUpdate.MessageChunk) {
+                    synchronized(captureLock) {
+                        val capture = activePromptCapture
+                        if (capture != null && params.optString("sessionId") == capture.sessionId) {
+                            val remaining = MAX_CAPTURED_ASSISTANT_TEXT_CHARS - capture.text.length
+                            if (remaining > 0) capture.text.append(update.text.take(remaining))
+                            if (update.text.length > remaining.coerceAtLeast(0)) capture.truncated = true
+                        }
+                    }
+                }
+                update?.let { onSessionUpdate(it) }
             }
         }
     }
@@ -319,21 +348,46 @@ internal class HermesAcpClient(
             ?: throw HermesAcpProtocolException("Hermes ACP returned no sessionId")
     }
 
-    suspend fun prompt(sessionId: String, text: String): JSONObject {
-        require(sessionId.isNotBlank() && sessionId.length <= 256) { "Invalid ACP session ID" }
-        require(text.isNotBlank() && text.length <= 128 * 1024) { "Invalid ACP prompt" }
-        val blocks = org.json.JSONArray().put(
-            JSONObject().put("type", "text").put("text", text)
-        )
-        return transport.request(
-            "session/prompt",
-            JSONObject().put("sessionId", sessionId).put("prompt", blocks),
-            timeoutMillis = HermesAcpStdioTransport.MAX_REQUEST_TIMEOUT_MS
-        )
-    }
+    suspend fun prompt(sessionId: String, text: String): JSONObject =
+        promptWithCapturedText(sessionId, text).response
+
+    /**
+     * Captures only assistant message chunks for this prompt/session. Thought chunks and
+     * other sessions are excluded. MANA Brain can then own final synthesis instead of
+     * presenting Hermes' unverified draft as the final MANA response.
+     */
+    suspend fun promptWithCapturedText(sessionId: String, text: String): HermesAcpPromptResult =
+        promptMutex.withLock {
+            require(sessionId.isNotBlank() && sessionId.length <= 256) { "Invalid ACP session ID" }
+            require(text.isNotBlank() && text.length <= 128 * 1024) { "Invalid ACP prompt" }
+            val capture = PromptCapture(sessionId)
+            synchronized(captureLock) { activePromptCapture = capture }
+            try {
+                val blocks = org.json.JSONArray().put(
+                    JSONObject().put("type", "text").put("text", text)
+                )
+                val response = transport.request(
+                    "session/prompt",
+                    JSONObject().put("sessionId", sessionId).put("prompt", blocks),
+                    timeoutMillis = HermesAcpStdioTransport.MAX_REQUEST_TIMEOUT_MS
+                )
+                val captured = synchronized(captureLock) {
+                    HermesAcpPromptResult(response, capture.text.toString(), capture.truncated)
+                }
+                captured
+            } finally {
+                synchronized(captureLock) {
+                    if (activePromptCapture === capture) activePromptCapture = null
+                }
+            }
+        }
 
     fun cancel(sessionId: String) {
         require(sessionId.isNotBlank() && sessionId.length <= 256) { "Invalid ACP session ID" }
         transport.notify("session/cancel", JSONObject().put("sessionId", sessionId))
+    }
+
+    private companion object {
+        const val MAX_CAPTURED_ASSISTANT_TEXT_CHARS = 64 * 1024
     }
 }
