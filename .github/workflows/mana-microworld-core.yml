@@ -11,6 +11,10 @@ on:
       - '.github/workflows/mana-microworld-core.yml'
   workflow_dispatch:
 
+concurrency:
+  group: mana-microworld-core-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
