@@ -155,6 +155,23 @@ class ManaEngineRuntime(
         ).execute(request)
     }
 
+    /**
+     * Default goal path: use MANA's own local-model planner. Cloud responses are
+     * rejected by ManaLocalModelTaskPlanner even if a configured provider misroutes.
+     */
+    suspend fun executeGoal(
+        request: ManaTaskPlanningRequest,
+        approvalPort: ManaActionApprovalPort = ManaDenyAllActionApprovals
+    ): ManaExecutionReport {
+        check(engineState == ManaEngineState.READY) { "MANA Engine is not ready" }
+        return ManaEngineExecutionCore(
+            shogun = shogun,
+            planner = ManaLocalModelTaskPlanner(reasoning),
+            approvalPort = approvalPort,
+            clock = clock
+        ).execute(request)
+    }
+
     @Synchronized
     fun stop(): ManaEngineHealth {
         if (engineState == ManaEngineState.STOPPED) return health()
