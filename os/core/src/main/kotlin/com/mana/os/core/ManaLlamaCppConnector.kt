@@ -47,8 +47,27 @@ class JniManaLlamaCppRuntime : ManaLlamaCppRuntime {
 }
 
 /**
+ * Resource estimates supplied by the selected model manifest. The model's actual
+ * KV-cache footprint must be benchmarked for its architecture and quantization.
+ */
+data class ManaLlamaCppResourceProfile(
+    val bytesPerCachedToken: Long,
+    val contextTokens: Int = 2_048,
+    val outputTokens: Int = 512,
+    val priority: ManaTaskPriority = ManaTaskPriority.NORMAL,
+    val requestedAccelerator: String? = null
+) {
+    init {
+        require(bytesPerCachedToken > 0L)
+        require(contextTokens in 256..32_768)
+        require(outputTokens in 1..8_192)
+    }
+}
+
+/**
  * Local-only chat connector for a verified GGUF model. It does not download models,
- * execute shell commands, or route prompts to a network.
+ * execute shell commands, or route prompts to a network. When a resource governor is
+ * configured, each request re-evaluates the device budget and applies context/thread limits.
  */
 class ManaLlamaCppConnector(
     private val modelFile: File,
@@ -56,7 +75,9 @@ class ManaLlamaCppConnector(
     private val contextSize: Int = 2_048,
     private val threads: Int = 4,
     private val maxTokens: Int = 512,
-    private val temperature: Float = 0.7f
+    private val temperature: Float = 0.7f,
+    private val resourceGovernor: ManaEngineResourceGovernor? = null,
+    private val resourceProfile: ManaLlamaCppResourceProfile? = null
 ) : ManaServiceConnector, AutoCloseable {
     override val descriptor = ManaConnectorDescriptor(
         id = "local.llama_cpp",
@@ -69,12 +90,17 @@ class ManaLlamaCppConnector(
 
     private val lock = Any()
     private var modelHandle: Long? = null
+    private var loadedContextSize: Int? = null
+    private var loadedThreads: Int? = null
 
     init {
         require(contextSize in 256..32_768)
         require(threads in 1..64)
         require(maxTokens in 1..8_192)
         require(temperature.isFinite() && temperature in 0.0f..2.0f)
+        require((resourceGovernor == null) == (resourceProfile == null)) {
+            "A resource governor and model resource profile must be supplied together."
+        }
         require(modelFile.name.endsWith(".gguf", ignoreCase = true)) {
             "llama.cpp requires a GGUF model file"
         }
@@ -87,12 +113,47 @@ class ManaLlamaCppConnector(
             synchronized(lock) {
                 val file = modelFile.canonicalFile
                 require(file.isFile && file.canRead()) { "Local GGUF model is missing or unreadable" }
-                val handle = modelHandle ?: runtime.loadModel(file.absolutePath, contextSize, threads)
+
+                val budget = resourceGovernor?.let { governor ->
+                    val profile = checkNotNull(resourceProfile)
+                    require(file.length() > 0L) { "A non-empty model file is required for resource budgeting." }
+                    governor.evaluate(
+                        ManaInferenceDemand(
+                            modelWeightsBytes = file.length(),
+                            modelAlreadyLoaded = modelHandle != null,
+                            bytesPerCachedToken = profile.bytesPerCachedToken,
+                            requestedContextTokens = profile.contextTokens,
+                            requestedOutputTokens = profile.outputTokens,
+                            priority = profile.priority,
+                            requestedAccelerator = profile.requestedAccelerator
+                        )
+                    ).also { decision ->
+                        check(decision.allowed) { "MANA resource governor denied local inference: " + decision.reason }
+                    }
+                }
+
+                val effectiveContext = budget?.let { it.contextTokens + it.outputTokens } ?: contextSize
+                val effectiveThreads = budget?.cpuThreads ?: threads
+                val effectiveMaxTokens = budget?.outputTokens ?: maxTokens
+
+                if (modelHandle != null &&
+                    (loadedContextSize != effectiveContext || loadedThreads != effectiveThreads)
+                ) {
+                    runtime.releaseModel(checkNotNull(modelHandle))
+                    modelHandle = null
+                    loadedContextSize = null
+                    loadedThreads = null
+                }
+
+                val handle = modelHandle ?: runtime.loadModel(file.absolutePath, effectiveContext, effectiveThreads)
                     .also { loaded ->
                         check(loaded != 0L) { "llama.cpp failed to load the GGUF model" }
                         modelHandle = loaded
+                        loadedContextSize = effectiveContext
+                        loadedThreads = effectiveThreads
                     }
-                runtime.generate(handle, parsed.prompt, maxTokens, temperature)
+
+                runtime.generate(handle, parsed.prompt, effectiveMaxTokens, temperature)
                     .also { output -> require(output.isNotBlank()) { "llama.cpp returned an empty response" } }
             }
         }
@@ -102,6 +163,8 @@ class ManaLlamaCppConnector(
         synchronized(lock) {
             modelHandle?.let(runtime::releaseModel)
             modelHandle = null
+            loadedContextSize = null
+            loadedThreads = null
         }
     }
 
