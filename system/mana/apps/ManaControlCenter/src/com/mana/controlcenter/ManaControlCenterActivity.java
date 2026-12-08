@@ -91,9 +91,9 @@ public final class ManaControlCenterActivity extends Activity {
                 new SettingAction("Доступность", "Специальные возможности", Settings.ACTION_ACCESSIBILITY_SETTINGS)
         });
 
-        TextView allSettings = actionCard("Все настройки Android",
+        View allSettings = actionCardView(new SettingAction("Все настройки Android",
                 "Открыть штатное приложение системных настроек",
-                Settings.ACTION_SETTINGS);
+                Settings.ACTION_SETTINGS));
         root.addView(allSettings, margins(-1, dp(68), 0, dp(12), 0, 0));
 
         LinearLayout note = new LinearLayout(this);
@@ -269,10 +269,6 @@ public final class ManaControlCenterActivity extends Activity {
         card.addView(text(action.description, 11, SECONDARY, false),
                 margins(-1, -2, 0, dp(3), 0, 0));
         return card;
-    }
-
-    private TextView actionCard(String title, String description, String action) {
-        return (TextView) actionCardView(new SettingAction(title, description, action));
     }
 
     private void openSettings(SettingAction action) {
