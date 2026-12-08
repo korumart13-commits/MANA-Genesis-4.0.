@@ -54,6 +54,8 @@ This is the authoritative completion ledger. A module catalog entry, UI placehol
 
 | MANA local model task planner | Implemented in feature branch; CI pending | Default goal path prompts the configured model locally, requests schema-bounded JSON, rejects remote/non-local responses, validates registered capabilities and action count, and injects caller identity/data sensitivity from trusted runtime state rather than model output. |
 
+| Local model backend neutrality | Implemented in feature branch; CI pending | Provider routing now identifies all connectors in the local namespace rather than hard-coding `local.llama_cpp`; cloud-disabled and sensitive requests can use any enabled, owner-authorized local model adapter, with fallback between local backends. |
+
 ## Required completion gates
 
 ### 1. Exact device and operating system
@@ -123,3 +125,10 @@ A requirement is marked complete only after its implementation is integrated int
 - The adapter checks schema version, exact root fields, action field names, action count, tool registration, JSON types, dependency limits and prompt/response sizes before returning a plan.
 - The plan is still independently revalidated and executed by MANA Engine through Shogun/Hydra; model output never directly invokes a tool.
 - Dedicated tests cover local-only routing, trusted identity/sensitivity, unknown capabilities, malformed/expanded schemas, prompt limits and action limits.
+
+## Local model backend neutrality — feature branch
+
+- The provider router now classifies local model adapters by the reserved local connector namespace instead of hard-coding llama.cpp as the only local option.
+- Sensitive and cloud-disabled requests can use any enabled local model adapter that is authorized and explicitly supports the requested sensitivity.
+- When a local provider fails, the reasoning adapter can fall back to another authorized local model. It never uses a cloud provider for a request with allowCloud=false.
+- This keeps model weights such as Gemma, Qwen or another compatible model as interchangeable local options; none of them is the MANA Engine.
