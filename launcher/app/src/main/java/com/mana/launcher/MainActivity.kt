@@ -902,6 +902,7 @@ class MainActivity : Activity() {
         content.removeAllViews()
         content.addView(label("MANA LIFE MANAGER", 23, textColor, true))
         content.addView(label("Локальные задачи хранятся в зашифрованном файле. Завершение задачи требует нажатия владельца.", 12, muted, false))
+        content.addView(label("Сроки сохраняются вместе с задачами. Уведомления пока не планируются автоматически.", 11, accentSoft, false))
         val input = EditText(this).apply {
             hint = "Новая задача"
             setTextColor(textColor)
@@ -911,14 +912,55 @@ class MainActivity : Activity() {
             setPadding(dp(12), 0, dp(12), 0)
         }
         content.addView(input, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
+        var selectedDueAt: java.time.Instant? = null
+        val dueSummary = label("Срок: не установлен", 12, muted, false)
+        content.addView(dueSummary, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
+        content.addView(action("Выбрать дату и время") {
+            val current = java.util.Calendar.getInstance()
+            android.app.DatePickerDialog(
+                this,
+                { _, year, month, day ->
+                    val chosen = java.util.Calendar.getInstance().apply {
+                        set(java.util.Calendar.YEAR, year)
+                        set(java.util.Calendar.MONTH, month)
+                        set(java.util.Calendar.DAY_OF_MONTH, day)
+                        set(java.util.Calendar.SECOND, 0)
+                        set(java.util.Calendar.MILLISECOND, 0)
+                    }
+                    android.app.TimePickerDialog(
+                        this,
+                        { _, hour, minute ->
+                            chosen.set(java.util.Calendar.HOUR_OF_DAY, hour)
+                            chosen.set(java.util.Calendar.MINUTE, minute)
+                            selectedDueAt = java.time.Instant.ofEpochMilli(chosen.timeInMillis)
+                            dueSummary.text = "Срок: " + java.text.DateFormat.getDateTimeInstance(
+                                java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT
+                            ).format(java.util.Date.from(selectedDueAt))
+                        },
+                        current.get(java.util.Calendar.HOUR_OF_DAY),
+                        current.get(java.util.Calendar.MINUTE),
+                        true
+                    ).show()
+                },
+                current.get(java.util.Calendar.YEAR),
+                current.get(java.util.Calendar.MONTH),
+                current.get(java.util.Calendar.DAY_OF_MONTH)
+            ).show()
+        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(5) })
+        content.addView(action("Сбросить срок") {
+            selectedDueAt = null
+            dueSummary.text = "Срок: не установлен"
+        }, LinearLayout.LayoutParams(-1, dp(38)))
         val tasksBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         lateinit var refresh: () -> Unit
         content.addView(action("Добавить задачу") {
             val title = input.text.toString().trim()
             if (title.isBlank()) showMessage("Напиши название задачи.")
             else try {
-                manager.add(title)
+                manager.add(title, dueAt = selectedDueAt)
                 input.setText("")
+                selectedDueAt = null
+                dueSummary.text = "Срок: не установлен"
                 refresh()
             } catch (error: Exception) {
                 showMessage("Не удалось добавить задачу: ${error.message}")
@@ -935,6 +977,18 @@ class MainActivity : Activity() {
                     background = rounded(panelRaised, 12)
                 }
                 item.addView(label(if (task.completed) "✓ ${task.title}" else task.title, 13, textColor, true))
+                task.dueAt?.let { due ->
+                    val overdue = !task.completed && due.isBefore(java.time.Instant.now())
+                    val dueLabel = java.text.DateFormat.getDateTimeInstance(
+                        java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT
+                    ).format(java.util.Date.from(due))
+                    item.addView(label(
+                        (if (overdue) "Просрочено • " else "Срок • ") + dueLabel,
+                        11,
+                        if (overdue) Color.rgb(255, 145, 145) else accentSoft,
+                        false
+                    ))
+                }
                 if (!task.completed) {
                     item.addView(action("Отметить выполненной") {
                         try {

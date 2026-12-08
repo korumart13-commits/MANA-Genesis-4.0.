@@ -60,6 +60,26 @@ jobs:
           grep -F 'project(":brain").projectDir = file("../engine/mana-brain")' launcher/settings.gradle.kts
           grep -F 'implementation(project(":brain"))' launcher/app/build.gradle.kts
           test ! -e launcher/app/src/main/java/com/mana/brain/ManaBrain.kt
+      - name: Validate Life Manager due-date persistence UI
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          main = Path("launcher/app/src/main/java/com/mana/launcher/MainActivity.kt").read_text()
+          required = [
+              "var selectedDueAt: java.time.Instant? = null",
+              "android.app.DatePickerDialog(",
+              "android.app.TimePickerDialog(",
+              "java.time.Instant.ofEpochMilli(chosen.timeInMillis)",
+              "manager.add(title, dueAt = selectedDueAt)",
+              "task.dueAt?.let { due ->",
+              "Просрочено • ",
+              "Срок: не установлен",
+          ]
+          missing = [item for item in required if item not in main]
+          assert not missing, f"Missing Life Manager due-date behavior: {missing}"
+          print("Validated owner-selected task due dates, persistence call and overdue indicator.")
+          PY
+
       - name: Validate MANA Engine service ownership boundaries
         run: |
           test -s MANA_K_CORE.md
