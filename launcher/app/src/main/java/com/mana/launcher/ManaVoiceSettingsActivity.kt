@@ -283,7 +283,7 @@ class ManaVoiceSettingsActivity : Activity() {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            backgroundColor = rounded(surfaceAlt, dp(12), outline)
+            background = rounded(surfaceAlt, dp(12), outline)
             isClickable = true
             isFocusable = true
             setOnClickListener { run() }
@@ -296,7 +296,7 @@ class ManaVoiceSettingsActivity : Activity() {
     private fun createCard() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(14), dp(13), dp(14), dp(13))
-        backgroundColor = rounded(surface, dp(15), outline)
+        background = rounded(surface, dp(15), outline)
     }
 
     private fun addText(parent: LinearLayout, value: String, size: Int, color: Int,
