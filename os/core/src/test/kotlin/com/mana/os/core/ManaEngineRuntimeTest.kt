@@ -52,7 +52,7 @@ class ManaEngineRuntimeTest {
     }
 
     private fun fixture(
-        reasoner: FakeReasoner,
+        reasoner: ManaReasoningPort,
         resourceGovernor: ManaEngineResourceGovernor? = null
     ): Fixture {
         val system = ManaSystemCore(DeviceFacts("RMX5566RU", "bengal", 36, "5.15.197", "arm64-v8a"))
@@ -147,6 +147,50 @@ class ManaEngineRuntimeTest {
     }
 
 
+
+
+    @Test fun executeGoalDefaultsToMANAOwnedLocalModelPlanner() {
+        var captured: ManaReasoningRequest? = null
+        val reasoner = object : ManaReasoningPort {
+            override suspend fun respond(request: ManaReasoningRequest): ManaReasoningResult {
+                captured = request
+                return ManaReasoningResult(
+                    """{"schemaVersion":1,"actions":[{"id":"step.read","toolId":"microworld.read","input":"today","dependsOn":[],"requestApproval":false}]}""",
+                    "local-test",
+                    true
+                )
+            }
+        }
+        val fixture = fixture(reasoner)
+        val granted = SecurityCapability("owner", "microworld", SecurityAction.READ)
+        fixture.security.grant(SecurityGrant(granted))
+        var executed = false
+        fixture.hydra.register(object : ManaHydraTool {
+            override val id = "microworld.read"
+            override val capability = granted.copy(principal = "template")
+            override fun execute(input: String): String {
+                executed = true
+                return "read:$input"
+            }
+        })
+        fixture.engine.start()
+
+        val report = runSuspend {
+            fixture.engine.executeGoal(
+                ManaTaskPlanningRequest(
+                    id = "local-model-goal",
+                    objective = "Read the local status",
+                    principal = "owner"
+                )
+            )
+        }
+
+        assertTrue(report.completed)
+        assertTrue(executed)
+        assertNotNull(captured)
+        assertFalse(captured!!.allowCloud)
+        assertEquals("today", report.actionResults.single().result?.output)
+    }
 
     @Test fun resourceGovernorIsExposedOnlyAfterEngineStartup() {
         val fixedNow = Instant.parse("2026-11-26T20:00:00Z")
