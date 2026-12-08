@@ -14,6 +14,10 @@ data class ManaHydraResult(val toolId: String, val output: String, val completed
 interface ManaHydraTool {
     val id: String
     val capability: SecurityCapability
+
+    /** Trusted host metadata; the model cannot lower this requirement in its plan. */
+    val requiresOwnerApproval: Boolean get() = false
+
     fun execute(input: String): String
 }
 
@@ -47,6 +51,10 @@ class ManaHydraRegistry(private val security: ManaSecurityService) {
 
     @Synchronized
     fun registeredTools(): List<String> = tools.keys.toList()
+
+    @Synchronized
+    fun requiresOwnerApproval(toolId: String): Boolean =
+        tools[toolId]?.requiresOwnerApproval ?: error("Unknown Hydra tool: $toolId")
 }
 
 data class ShogunTask(val id: String, val objective: String, val calls: List<ManaHydraCall>) {
