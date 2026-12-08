@@ -60,6 +60,36 @@ jobs:
           grep -F 'project(":brain").projectDir = file("../engine/mana-brain")' launcher/settings.gradle.kts
           grep -F 'implementation(project(":brain"))' launcher/app/build.gradle.kts
           test ! -e launcher/app/src/main/java/com/mana/brain/ManaBrain.kt
+      - name: Validate Contact Intelligence local directory boundaries
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          helper = Path("launcher/app/src/main/java/com/mana/launcher/ManaContactIntelligence.kt").read_text()
+          activity = Path("launcher/app/src/main/java/com/mana/launcher/ManaContactIntelligenceActivity.kt").read_text()
+          main = Path("launcher/app/src/main/java/com/mana/launcher/MainActivity.kt").read_text()
+          manifest = Path("launcher/app/src/main/AndroidManifest.xml").read_text()
+          required_helper = [
+              "fun search(query: String, limit: Int = 30)",
+              "if (!hasPermission()) throw SecurityException",
+              "ContactsContract.Contacts.CONTENT_FILTER_URI",
+              "phoneNumbersFor(id)",
+              "safeLimit = limit.coerceIn(1, 50)",
+          ]
+          required_activity = [
+              "requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS)",
+              "directory.search(query)",
+              "Intent(Intent.ACTION_VIEW, uri)",
+              "ClipboardManager",
+              "не загружает имена, номера или адреса в облако",
+          ]
+          assert all(x in helper for x in required_helper), "Contact provider search/permission contract missing"
+          assert all(x in activity for x in required_activity), "Contact UI/privacy contract missing"
+          assert "Открыть MANA Contact Intelligence" in main, "Contact Intelligence home entry missing"
+          assert 'android:name=".ManaContactIntelligenceActivity"' in manifest, "Contact activity not registered"
+          assert "WRITE_CONTACTS" not in manifest, "Contact Intelligence must not request write access"
+          print("Validated explicit read permission, bounded local search, native contact detail handoff and no contact write permission.")
+          PY
+
       - name: Validate MANA Engine service ownership boundaries
         run: |
           test -s MANA_K_CORE.md
