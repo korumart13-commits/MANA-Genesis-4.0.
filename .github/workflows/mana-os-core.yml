@@ -11,6 +11,10 @@ on:
       - '.github/workflows/mana-os-core.yml'
   workflow_dispatch:
 
+concurrency:
+  group: mana-os-core-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
