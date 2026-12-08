@@ -131,7 +131,7 @@ class ManaEngineRuntime(
      * The planner can select only registered Hydra capabilities; each step is
      * independently authorized and owner-confirmation flags default to deny.
      */
-    fun executeGoal(
+    suspend fun executeGoal(
         request: ManaTaskPlanningRequest,
         planner: ManaTaskPlanner,
         approvalPort: ManaActionApprovalPort = ManaDenyAllActionApprovals
