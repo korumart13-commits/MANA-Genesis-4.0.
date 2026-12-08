@@ -3,6 +3,7 @@ package com.mana.os.core
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -56,7 +57,7 @@ class ManaEngineExecutionCoreTest {
     private fun engine(
         fixture: Fixture,
         approval: ManaActionApprovalPort = ManaDenyAllActionApprovals,
-        plan: (ManaTaskPlanningRequest, List<String>) -> ManaExecutionPlan
+        plan: suspend (ManaTaskPlanningRequest, List<String>) -> ManaExecutionPlan
     ) = ManaEngineExecutionCore(
         shogun = fixture.shogun,
         planner = ManaTaskPlanner(plan),
@@ -80,7 +81,7 @@ class ManaEngineExecutionCoreTest {
             )
         }
 
-        val report = planner.execute(request())
+        val report = runBlocking { planner.execute(request()) }
 
         assertTrue(report.completed)
         assertEquals(listOf("first", "second"), f.calls)
@@ -106,7 +107,7 @@ class ManaEngineExecutionCoreTest {
             )
         }
 
-        assertFailsWith<IllegalArgumentException> { planner.execute(request()) }
+        assertFailsWith<IllegalArgumentException> { runBlocking { planner.execute(request()) } }
         assertTrue(f.calls.isEmpty())
     }
 
@@ -131,7 +132,7 @@ class ManaEngineExecutionCoreTest {
             )
         }
 
-        val report = planner.execute(request())
+        val report = runBlocking { planner.execute(request()) }
 
         assertFalse(report.completed)
         assertEquals(ManaPlannedActionState.BLOCKED, report.actionResults.single().state)
@@ -156,7 +157,7 @@ class ManaEngineExecutionCoreTest {
             )
         }
 
-        val report = planner.execute(request())
+        val report = runBlocking { planner.execute(request()) }
 
         assertFalse(report.completed)
         assertEquals(
@@ -186,7 +187,7 @@ class ManaEngineExecutionCoreTest {
             )
         }
 
-        assertFailsWith<IllegalArgumentException> { planner.execute(request()) }
+        assertFailsWith<IllegalArgumentException> { runBlocking { planner.execute(request()) } }
         assertTrue(f.calls.isEmpty())
     }
 
@@ -214,7 +215,7 @@ class ManaEngineExecutionCoreTest {
             approval = ManaActionApprovalPort { true }
         )
 
-        val report = planner.execute(request())
+        val report = runBlocking { planner.execute(request()) }
 
         assertFalse(report.completed)
         assertEquals(ManaPlannedActionState.BLOCKED, report.actionResults.single().state)
@@ -244,7 +245,7 @@ class ManaEngineExecutionCoreTest {
             )
         }
 
-        assertFailsWith<IllegalArgumentException> { planner.execute(request()) }
+        assertFailsWith<IllegalArgumentException> { runBlocking { planner.execute(request()) } }
         assertTrue(f.calls.isEmpty())
     }
 
@@ -275,7 +276,7 @@ class ManaEngineExecutionCoreTest {
             approval = ManaActionApprovalPort { true }
         )
 
-        val report = planner.execute(request())
+        val report = runBlocking { planner.execute(request()) }
 
         assertTrue(report.completed)
         assertEquals(listOf("authorized"), f.calls)
@@ -304,7 +305,7 @@ class ManaEngineExecutionCoreTest {
             )
         }
 
-        val report = planner.execute(request())
+        val report = runBlocking { planner.execute(request()) }
 
         assertFalse(report.completed)
         assertEquals(ManaPlannedActionState.BLOCKED, report.actionResults.single().state)
@@ -324,7 +325,7 @@ class ManaEngineExecutionCoreTest {
             )
         }
 
-        assertFailsWith<IllegalArgumentException> { planner.execute(request()) }
+        assertFailsWith<IllegalArgumentException> { runBlocking { planner.execute(request()) } }
         assertTrue(f.calls.isEmpty())
     }
 
@@ -342,7 +343,7 @@ class ManaEngineExecutionCoreTest {
             )
         }
 
-        assertFailsWith<IllegalArgumentException> { planner.execute(sensitiveRequest) }
+        assertFailsWith<IllegalArgumentException> { runBlocking { planner.execute(sensitiveRequest) } }
         assertTrue(f.calls.isEmpty())
     }
 
@@ -377,7 +378,7 @@ class ManaEngineExecutionCoreTest {
             )
         }
 
-        val report = planner.execute(request())
+        val report = runBlocking { planner.execute(request()) }
 
         assertFalse(report.completed)
         assertEquals(ManaPlannedActionState.BLOCKED, report.actionResults.single().state)
@@ -396,7 +397,7 @@ class ManaEngineExecutionCoreTest {
             )
         }
 
-        assertFailsWith<IllegalArgumentException> { planner.execute(request()) }
+        assertFailsWith<IllegalArgumentException> { runBlocking { planner.execute(request()) } }
         assertTrue(f.calls.isEmpty())
     }
 }
