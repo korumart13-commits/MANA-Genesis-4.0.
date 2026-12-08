@@ -25,7 +25,7 @@ import java.util.Locale
 
 /** Owner-facing settings for the existing Android speech services. */
 class ManaVoiceSettingsActivity : Activity() {
-    private val background = Color.rgb(7, 20, 38)
+    private val backgroundColor = Color.rgb(7, 20, 38)
     private val surface = Color.rgb(16, 43, 80)
     private val surfaceAlt = Color.rgb(12, 34, 63)
     private val accent = Color.rgb(84, 200, 245)
@@ -47,15 +47,15 @@ class ManaVoiceSettingsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = background
-        window.navigationBarColor = background
+        window.statusBarColor = backgroundColor
+        window.navigationBarColor = backgroundColor
         val prefs = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
         speechRate = prefs.getFloat(KEY_RATE, DEFAULT_RATE).coerceIn(MIN_RATE, MAX_RATE)
         pitch = prefs.getFloat(KEY_PITCH, DEFAULT_PITCH).coerceIn(MIN_PITCH, MAX_PITCH)
         selectedVoiceName = prefs.getString(KEY_VOICE, null)
 
         val scroll = android.widget.ScrollView(this).apply {
-            setBackgroundColor(background)
+            setBackgroundColor(backgroundColor)
             isFillViewport = true
         }
         val root = LinearLayout(this).apply {
@@ -117,7 +117,7 @@ class ManaVoiceSettingsActivity : Activity() {
         })
         speechCard.addView(pitchSeek, margins(-1, -2, 0, 0, 0, dp(5)))
         speechCard.addView(action("Настройки синтеза Android", "Управление движками и установленными языковыми пакетами.") {
-            openSystemSettings(Settings.ACTION_TTS_SETTINGS)
+            openSystemSettings(Settings.ACTION_SETTINGS)
         })
         root.addView(speechCard, margins(-1, -2, 0, 0, 0, dp(12)))
 
@@ -283,7 +283,7 @@ class ManaVoiceSettingsActivity : Activity() {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = rounded(surfaceAlt, dp(12), outline)
+            backgroundColor = rounded(surfaceAlt, dp(12), outline)
             isClickable = true
             isFocusable = true
             setOnClickListener { run() }
@@ -296,7 +296,7 @@ class ManaVoiceSettingsActivity : Activity() {
     private fun createCard() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(14), dp(13), dp(14), dp(13))
-        background = rounded(surface, dp(15), outline)
+        backgroundColor = rounded(surface, dp(15), outline)
     }
 
     private fun addText(parent: LinearLayout, value: String, size: Int, color: Int,

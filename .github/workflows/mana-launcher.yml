@@ -75,7 +75,7 @@ jobs:
               "voice_speech_rate",
               "voice_speech_pitch",
               "voice_tts_voice",
-              "Settings.ACTION_TTS_SETTINGS",
+              "Settings.ACTION_SETTINGS",
               "TextToSpeech.QUEUE_FLUSH",
               "savePreferences()",
           ]
