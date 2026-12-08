@@ -281,6 +281,36 @@ class ManaEngineExecutionCoreTest {
         assertEquals(listOf("authorized"), f.calls)
     }
 
+
+    @Test
+    fun networkCapabilityRequiresFreshApprovalByDefault() {
+        val f = fixture()
+        f.hydra.register(object : ManaHydraTool {
+            override val id = "cloud.request"
+            override val capability = SecurityCapability("template", "cloud", SecurityAction.NETWORK)
+            override fun execute(input: String): String {
+                f.calls += input
+                return "sent:$input"
+            }
+        })
+        f.security.grant(
+            SecurityGrant(SecurityCapability("owner", "cloud", SecurityAction.NETWORK))
+        )
+        val planner = engine(f) { request, _ ->
+            ManaExecutionPlan(
+                request.id,
+                request.objective,
+                listOf(ManaPlannedAction("step.network", "cloud.request", "owner", "private-data"))
+            )
+        }
+
+        val report = planner.execute(request())
+
+        assertFalse(report.completed)
+        assertEquals(ManaPlannedActionState.BLOCKED, report.actionResults.single().state)
+        assertTrue(f.calls.isEmpty())
+    }
+
     @Test
     fun plannerCannotForgeAuthenticatedCallerIdentity() {
         val f = fixture()
