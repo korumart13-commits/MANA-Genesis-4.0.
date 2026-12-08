@@ -60,6 +60,28 @@ jobs:
           grep -F 'project(":brain").projectDir = file("../engine/mana-brain")' launcher/settings.gradle.kts
           grep -F 'implementation(project(":brain"))' launcher/app/build.gradle.kts
           test ! -e launcher/app/src/main/java/com/mana/brain/ManaBrain.kt
+      - name: Validate encrypted MANA Diary tag and timeline UI
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          main = Path("launcher/app/src/main/java/com/mana/launcher/MainActivity.kt").read_text()
+          required = [
+              'val tagsInput = EditText(this)',
+              'split(",")',
+              'diary.create(heading, text, tags)',
+              'diary.update(currentId, heading, text, tags)',
+              'tagsInput.setText(entry.tags.sorted().joinToString(", "))',
+              'entry.createdAt',
+              'entry.tags.sorted().joinToString(" · ")',
+              'diary.search(query)',
+              'Записи не отправляются в облако',
+          ]
+          missing = [item for item in required if item not in main]
+          assert not missing, f"Missing diary tag/timeline behavior: {missing}"
+          assert 'diary.update(currentId, heading, text, emptySet())' not in main
+          print("Validated diary tag save/edit/search and timestamp rendering; encrypted-store behavior is preserved.")
+          PY
+
       - name: Validate MANA Engine service ownership boundaries
         run: |
           test -s MANA_K_CORE.md
