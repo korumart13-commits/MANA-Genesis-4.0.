@@ -144,7 +144,11 @@ class ManaEngineResourceGovernor(
 
         val fixedReserve = safeAdd(policy.systemReserveBytes, policy.runtimeReserveBytes)
         val modelMemory = if (demand.modelAlreadyLoaded) 0L else demand.modelWeightsBytes
-        val availableForCache = snapshot.availableMemoryBytes - fixedReserve - modelMemory
+        if (Long.MAX_VALUE - fixedReserve < modelMemory) {
+            return denied(snapshot, now, "Model memory estimate exceeds the available addressable budget.")
+        }
+        val fixedAndModelMemory = fixedReserve + modelMemory
+        val availableForCache = snapshot.availableMemoryBytes - fixedAndModelMemory
         if (availableForCache <= 0L) {
             return denied(snapshot, now, "Insufficient free memory for the model and required system reserves.")
         }
