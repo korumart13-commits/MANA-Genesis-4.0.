@@ -141,8 +141,8 @@ class ManaEngineExecutionCoreTest {
     @Test
     fun independentActionsContinueWhenOneCapabilityIsDeniedAndDependentStepsSkip() {
         val f = fixture()
-        registerReadTool(f, id = "local.read")
-        registerReadTool(f, id = "archive.read", resource = "archive")
+        registerReadTool(f, toolId = "local.read")
+        registerReadTool(f, toolId = "archive.read", resource = "archive")
         grantRead(f, resource = "archive")
         val planner = engine(f) { request, _ ->
             ManaExecutionPlan(
