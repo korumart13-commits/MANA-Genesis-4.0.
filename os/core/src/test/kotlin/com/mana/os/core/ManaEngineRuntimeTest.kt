@@ -189,7 +189,7 @@ class ManaEngineRuntimeTest {
         assertTrue(executed)
         assertNotNull(captured)
         assertFalse(captured!!.allowCloud)
-        assertEquals("today", report.actionResults.single().result?.output)
+        assertEquals("read:today", report.actionResults.single().result?.output)
     }
 
     @Test fun resourceGovernorIsExposedOnlyAfterEngineStartup() {
