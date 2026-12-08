@@ -60,6 +60,29 @@ jobs:
           grep -F 'project(":brain").projectDir = file("../engine/mana-brain")' launcher/settings.gradle.kts
           grep -F 'implementation(project(":brain"))' launcher/app/build.gradle.kts
           test ! -e launcher/app/src/main/java/com/mana/brain/ManaBrain.kt
+      - name: Validate Communication Manager owner-confirmed compose flow
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          activity = Path("launcher/app/src/main/java/com/mana/launcher/ManaCommunicationManagerActivity.kt").read_text()
+          main = Path("launcher/app/src/main/java/com/mana/launcher/MainActivity.kt").read_text()
+          manifest = Path("launcher/app/src/main/AndroidManifest.xml").read_text()
+          required = [
+              "Intent.ACTION_SENDTO",
+              'Uri.fromParts("smsto", number, null)',
+              'Uri.fromParts("mailto", address, null)',
+              "Intent.createChooser(intent,",
+              "Отправку всегда выполняешь ты",
+              "Черновики не сохраняются в MANA",
+          ]
+          missing = [item for item in required if item not in activity]
+          assert not missing, f"Missing Communication Manager behavior: {missing}"
+          assert "Открыть MANA Communication Manager" in main, "Communication Manager home entry missing"
+          assert 'android:name=".ManaCommunicationManagerActivity"' in manifest, "Communication Manager activity not registered"
+          assert "SEND_SMS" not in manifest and "READ_SMS" not in manifest, "Communication Manager must not request SMS permissions"
+          print("Validated SMS/email compose handoff, system share chooser and no direct message-send permissions.")
+          PY
+
       - name: Validate MANA Engine service ownership boundaries
         run: |
           test -s MANA_K_CORE.md
