@@ -83,6 +83,8 @@ jobs:
               "Settings.ACTION_BLUETOOTH_SETTINGS",
               "Settings.ACTION_DISPLAY_SETTINGS",
               "Settings.ACTION_SOUND_SETTINGS",
+              "Settings.ACTION_APP_NOTIFICATION_SETTINGS",
+              "Settings.EXTRA_APP_PACKAGE",
               "Settings.ACTION_SETTINGS",
               "ActivityNotFoundException",
               "Settings.ACTION_SECURITY_SETTINGS",
@@ -107,6 +109,6 @@ jobs:
           assert 'android.permission.BIND_QUICK_SETTINGS_TILE' in manifest
           assert 'android:value="false"' in manifest
           readme = Path("system/mana/apps/ManaControlCenter/README.md").read_text()
-          assert "not a fake radio toggle" in readme
+          assert "not a radio toggle" in readme
           print("Validated read-only RAM/battery/storage metrics, Android settings actions, and shortcut-only Quick Settings tile.")
           PY
