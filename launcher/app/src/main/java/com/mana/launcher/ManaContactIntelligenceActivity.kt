@@ -72,8 +72,7 @@ class ManaContactIntelligenceActivity : Activity() {
         searchInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                if (directory.hasPermission() && s?.length ?: 0 >= 2) performSearch()
-                else if (s.isNullOrBlank()) showStatus("Введи имя или номер для поиска.")
+                if (s.isNullOrBlank()) showStatus("Введи имя или номер для поиска.")
             }
             override fun afterTextChanged(s: Editable?) = Unit
         })
