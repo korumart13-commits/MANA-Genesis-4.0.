@@ -22,7 +22,7 @@ class ManaLocalModelTaskPlanner(
 ) : ManaTaskPlanner {
     init {
         require(maxResponseChars in 256..64_000)
-        require(maxPromptChars in 512..64_000)
+        require(maxPromptChars in 512..32_000)
     }
 
     override suspend fun createPlan(
