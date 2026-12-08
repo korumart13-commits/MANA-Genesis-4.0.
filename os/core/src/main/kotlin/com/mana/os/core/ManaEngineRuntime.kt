@@ -126,6 +126,25 @@ class ManaEngineRuntime(
         return shogun.execute(task)
     }
 
+    /**
+     * Plans and executes a user goal through MANA-owned typed actions.
+     * The planner can select only registered Hydra capabilities; each step is
+     * independently authorized and owner-confirmation flags default to deny.
+     */
+    fun executeGoal(
+        request: ManaTaskPlanningRequest,
+        planner: ManaTaskPlanner,
+        approvalPort: ManaActionApprovalPort = ManaDenyAllActionApprovals
+    ): ManaExecutionReport {
+        check(engineState == ManaEngineState.READY) { "MANA Engine is not ready" }
+        return ManaEngineExecutionCore(
+            shogun = shogun,
+            planner = planner,
+            approvalPort = approvalPort,
+            clock = clock
+        ).execute(request)
+    }
+
     @Synchronized
     fun stop(): ManaEngineHealth {
         if (engineState == ManaEngineState.STOPPED) return health()
