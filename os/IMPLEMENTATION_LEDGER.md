@@ -22,8 +22,8 @@ This is the authoritative completion ledger. A module catalog entry, UI placehol
 | Shogun / Hydra orchestration | Implemented + tested (JVM) | Typed task coordinator and capability-gated tool registry; default-deny authorization, audit events, per-call checks and stop-on-denial. Not Android Binder/SELinux enforcement and no arbitrary code execution. |
 | Unified MANA Engine runtime | Core JVM tests pass; Android integration source added, launcher CI pending | Connects system supervisor, reasoning port, encrypted memory, Microworld and Shogun; lifecycle/health reporting, bounded memory context, explicit personal-memory opt-in, separate consent for personal memory in cloud prompts, and sensitive-request cloud denial. Android composition root now wires BrainBridge, Android Keystore-backed Microworld storage and chat entry point; still an app-process prototype, not a privileged OS daemon. Target-device validation remains. |
 | MANA Brain routing | Implemented + tested | Local provider wins first; cloud requires explicit request permission; sensitive requests fail closed; provider selection is explicit. |
-| Android local inference | Prototype; Android source compile verified | LiteRT-LM Android Engine/Conversation adapter is connected to the launcher Brain bridge. Real inference, performance, thermal behavior and long sessions on RMX5566RU remain unverified. |
-| Local model catalog | Prototype with integrity checks | Pinned official Gemma 4 E2B LiteRT-LM artifact (2,588,147,712 bytes), owner acceptance of Apache 2.0, Wi-Fi-only DownloadManager transfer, free-space checks, exact size and SHA-256 verification. Device compatibility and actual target-device inference still require validation. |
+| Android local inference | Prototype adapter; not the final MANA Engine | Main currently contains a LiteRT-LM Android Engine/Conversation adapter and a Gemma model package. These are model-execution experiments only; they do not own planning, tool execution or device control. Real inference, performance, thermal behavior and long sessions on RMX5566RU remain unverified. |
+| Local model catalog | Prototype with integrity checks | Main contains a pinned Gemma 4 E2B LiteRT-LM model artifact (2,588,147,712 bytes), owner acceptance of Apache 2.0, Wi-Fi-only DownloadManager transfer, free-space checks, exact size and SHA-256 verification. Gemma is a replaceable model, not the MANA Engine. Device compatibility and actual target-device inference still require validation. |
 | Cloud AI | Prototype; provider tests pass | OpenAI Responses, Anthropic Messages, Gemini generateContent and xAI Responses adapters. Android gateway encrypts credentials with Android Keystore and requires explicit per-request consent; local inference remains preferred. Provider account credentials and live calls are not supplied by this repository. |
 | Yandex AI Studio / VK | Prototype; adapter tests and Android settings UI source compile verified | Official Yandex AI Studio provider and read-only VK users/profile + wall connectors have owner-facing settings, encrypted credential storage and opt-in controls. Live owner-authorized account tests and complete workflows remain. |
 | Encrypted MANA Memory | Implemented + tested (core), Android integration prototype | AES-GCM local persistence, categories, search, retention candidates and owner-controlled forgetting; Android local prompt retrieval uses text matching, not vector embeddings. |
@@ -57,7 +57,7 @@ This is the authoritative completion ledger. A module catalog entry, UI placehol
 - [ ] Test install/restore on a spare or safely recoverable device before touching the owner's daily phone.
 
 ### 2. Intelligence and model lifecycle
-- [ ] Verify LiteRT-LM model compatibility, actual inference, memory use, latency, thermal load and battery on the target phone.
+- [ ] Verify candidate model/backend compatibility, actual inference, memory use, latency, thermal load and battery on the target phone; keep MANA Engine backend-neutral.
 - [ ] Add license acceptance, model provenance/signature verification, storage/RAM compatibility checks and safe model rollback.
 - [ ] Move Brain from launcher-only adapter to a stable OS service/Binder contract.
 - [ ] Complete provider selection/settings UI for all cloud adapters; use Android Keystore, no embedded keys, no cloud without per-request permission.
@@ -85,3 +85,14 @@ This is the authoritative completion ledger. A module catalog entry, UI placehol
 ## Completion rule
 
 A requirement is marked complete only after its implementation is integrated into the MANA OS product, automated tests pass, and device-dependent behavior is verified on the target hardware. A source file, model preview, adapter test, Gradle compile, Minecraft pack artifact or module descriptor alone does not satisfy that rule.
+
+
+## Architecture correction — owned MANA Engine and ROM OTA contract (2026-12-09)
+
+- Canonical project name remains **MANA Engine**; "MonoEngine" is not an established repository module/name.
+- MANA Engine is the project's own orchestration/execution core. Gemma, LiteRT-LM, llama.cpp and Hermes are not the Engine; model runtimes and agent frameworks are replaceable adapters.
+- Gemma remains one possible model/research skeleton only. It must not be a hard dependency for system-control capabilities. Models generate outputs; Hydra capability modules and Android system services perform actual device actions.
+- Hermes is an agent/skill compatibility source. The current ACP/MCP Termux/loopback bridge exists only in open review branches and is not the final standalone design; the final package must not require a public IP, remote server or mandatory Termux.
+- The intended final device-control path is MANA Engine → Hydra policy/capability registry → Android Binder/AIDL and supported Android/OEM services. Full system privileges require proper product integration, signing and policy configuration.
+- A true MANA OS package is a signed Android OTA generated from a real target-files build. The RMX5566RU audit still reports bootloader/vbmeta locked and Verified Boot green; exact device tree, matching kernel/vendor, partition/AVB metadata, trusted signing path and tested stock recovery remain missing. No flashable ROM is claimed.
+- Detailed contract: `docs/MANA_ENGINE_OWNED_CORE_AND_ROM_OTA_RU.md`. This specification update does not claim that the standalone Engine, embedded Hermes runtime or RMX5566RU OTA has been built.
