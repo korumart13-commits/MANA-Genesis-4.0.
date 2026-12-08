@@ -36,7 +36,9 @@ class ManaEngineRuntimeTest {
     private data class Fixture(
         val engine: ManaEngineRuntime,
         val memory: ManaMemoryService,
-        val worldStore: WorldStore
+        val worldStore: WorldStore,
+        val security: ManaSecurityService,
+        val hydra: ManaHydraRegistry
     )
 
     private fun <T> runSuspend(block: suspend () -> T): T {
@@ -58,12 +60,13 @@ class ManaEngineRuntimeTest {
         val worldStore = WorldStore()
         val world = ManaMicroworldService(worldStore)
         val security = ManaSecurityService()
-        val shogun = ManaShogun(ManaHydraRegistry(security))
+        val hydra = ManaHydraRegistry(security)
+        val shogun = ManaShogun(hydra)
         val engine = ManaEngineRuntime(
             system, reasoner, memory, world, shogun,
             Clock.fixed(Instant.parse("2026-11-26T20:00:00Z"), ZoneOffset.UTC)
         )
-        return Fixture(engine, memory, worldStore)
+        return Fixture(engine, memory, worldStore, security, hydra)
     }
 
     @Test fun startsSystemAndExposesReadyHealth() {
@@ -132,6 +135,46 @@ class ManaEngineRuntimeTest {
         }
         assertFalse(reasoner.lastRequest!!.allowCloud)
         assertTrue(reasoner.lastRequest!!.sensitive)
+    }
+
+
+    @Test fun executeGoalUsesMANAPlannerAndHydraAfterEngineStartup() {
+        val fixture = fixture(FakeReasoner())
+        val capability = SecurityCapability("owner", "microworld", SecurityAction.WRITE)
+        fixture.security.grant(SecurityGrant(capability))
+        var executions = 0
+        fixture.hydra.register(object : ManaHydraTool {
+            override val id = "microworld.observe"
+            override val capability = capability
+            override fun execute(input: String): String {
+                executions += 1
+                return "saved:$input"
+            }
+        })
+        fixture.engine.start()
+
+        val request = ManaTaskPlanningRequest(
+            id = "runtime-goal",
+            objective = "Record a local observation",
+            principal = "owner"
+        )
+        val report = runSuspend {
+            fixture.engine.executeGoal(
+                request,
+                ManaTaskPlanner { task, available ->
+                    assertEquals(listOf("microworld.observe"), available)
+                    ManaExecutionPlan(
+                        task.id,
+                        task.objective,
+                        listOf(ManaPlannedAction("step.observe", "microworld.observe", "owner", "signal"))
+                    )
+                }
+            )
+        }
+
+        assertTrue(report.completed)
+        assertEquals(1, executions)
+        assertEquals("saved:signal", report.actionResults.single().result?.output)
     }
 
     @Test fun stopsSystemAndPersistsMicroworldPause() {
