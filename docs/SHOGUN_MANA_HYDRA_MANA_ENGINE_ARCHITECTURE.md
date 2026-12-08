@@ -30,20 +30,35 @@ Hydra is the multi-domain execution architecture coordinated by Shogun MANA. Its
 
 Each head has a declared capability manifest, input/output contract, permission requirements, resource limits, audit events and tests. A head cannot silently grant itself permissions, execute arbitrary shell commands, bypass Android security boundaries, or access another head's private data.
 
-### MANA Engine — runtime and integration layer
+### MANA Engine — project-owned runtime and execution core
 
-MANA Engine is the project-owned runtime integration layer that provides a stable contract between Shogun MANA/Hydra, local inference, cloud providers, system services, memory, tools and user interface. It includes:
+MANA Engine is MANA's own extensible runtime. It is not Gemma, LiteRT-LM, llama.cpp, Hermes or an Android subsystem. External projects are replaceable adapters or sources of capabilities; they do not own MANA's identity, policies, memory, planning or device-control architecture.
 
-1. Request and response contracts, cancellation and streaming.
-2. Capability registry and permission broker.
-3. Task scheduler, bounded execution and resource budgets.
-4. Provider routing and health checks.
-5. Event/audit trail and error isolation.
-6. Versioned plugin/adapter interfaces.
-7. Test harness and compatibility checks.
+The Engine owns:
+1. Core lifecycle, event bus, request/session state, cancellation, retries and recovery.
+2. Cognitive orchestration between Brain, Shogun, memory, models, skills and Hydra.
+3. Task planning, dependency ordering, scheduling and result verification.
+4. Capability registry, versioned module contracts and adapter discovery.
+5. Permission/policy broker and auditable action dispatch.
+6. Local model runtime interface, independent of any specific model or inference library.
+7. Agent compatibility adapters, including ACP/MCP and selected Hermes skills.
+8. Device capability gateway over Android framework APIs, Binder/AIDL and approved OEM interfaces.
+9. Resource governor for CPU/RAM/KV cache/thermal/battery budgets.
+10. Self-development supervisor for source inspection, patch generation, isolated builds/tests, version promotion and rollback.
 
-The existing Kotlin/JVM module `engine/mana-brain` is preserved as the first inference-routing foundation. MANA Engine grows around it in separate packages/modules; existing tests and behavior must remain valid unless a deliberate migration is covered by tests.
+The current Kotlin/JVM module `engine/mana-brain` and `os/core/ManaEngineRuntime.kt` are foundations, not the complete final engine. New interfaces must keep model backends and agent adapters replaceable. MANA Engine must still function when a model or optional agent adapter is unavailable.
 
+### Hermes compatibility — useful agent functions, not MANA's engine
+
+Hermes can supply reusable agent patterns, skills and ACP/MCP compatibility. MANA remains the only product identity and final policy/response owner. The final architecture must run locally without a public IP, external server, cloud account or mandatory Termux installation. In-device communication uses Binder or bounded local IPC.
+
+The current Hermes ACP/MCP work is in review branches, not main. Its Termux/loopback bridge is a feasibility prototype only; it does not yet satisfy the final no-Termux standalone requirement. The target is an embedded or MANA-packaged local execution adapter that maps supported Hermes tools to Hydra capabilities and keeps all personal/system actions behind MANA policy.
+
+### Local models are backends, not device-control engines
+
+Gemma may be one model or a research starting point, but it does not become MANA Engine and cannot by itself manage Android. llama.cpp is a candidate low-level ARM64/GGUF inference backend; LiteRT-LM remains an existing prototype adapter. Qwen and other model weights can be selected independently after licensing, memory, performance and thermal measurements.
+
+All system actions are executed by explicit Hydra capabilities through Android APIs/services. A model proposes or selects an action; the trusted MANA capability layer checks policy and performs only supported actions.
 ## Gecko integration — provisional identification
 
 The spoken name "Geeko" most likely refers to Mozilla Gecko, the browser engine. The repository tree currently contains no Gecko/GeckoView source, dependency, or adapter, so the exact existing engine/module the user remembers has not yet been identified in the current repository snapshot.
@@ -54,21 +69,21 @@ If "Geeko" refers to a different engine already developed in another branch/arch
 
 ## Selected local inference runtime
 
-The selected architecture change is recorded in [ADR-001](ADR-001-LOCAL-INFERENCE-ENGINE.md): llama.cpp becomes the intended primary CPU-first local inference backend behind MANA Engine, while the existing LiteRT-LM Android adapter remains available during migration and as an optional secondary backend. The switch is not considered complete until the new backend builds and passes benchmarks on RMX5566RU.
+The model runtime is an adapter owned by the MANA Engine contract, not the engine itself. The project keeps the model interface backend-neutral so that local model weights and inference libraries can change without rewriting Brain, Shogun, Hydra, memory or Android system services.
 
-llama.cpp is selected for its portable Android arm64-v8a NDK path, GGUF model ecosystem, runtime CPU-kernel selection and optional Arm KleidiAI acceleration. For RMX5566RU, CPU is the required baseline; Adreno 610 GPU acceleration remains experimental and Qualcomm QNN/NPU is not assumed. Begin device evaluation with quantized 1B–3B-class models and choose the default only after RAM, speed, heat and battery measurements.
+llama.cpp is the current CPU-first ARM64/GGUF integration direction. It is suitable as a replaceable low-level inference backend, but it does not provide Android device-control capabilities. GPU acceleration on Adreno 610 remains experimental; CPU is the baseline. The target model size and context must be selected by measured RAM, latency, throughput, thermal and battery results on RMX5566RU.
 
-LiteRT-LM remains in the current Android prototype at `launcher/app/src/main/java/com/mana/launcher/LocalModelRuntime.kt`. It must not be deleted until the llama.cpp backend passes parity and device tests. Neither runtime implements phone features by itself: Shogun plans, Hydra invokes permission-bounded tools, and MANA Engine routes model inference and tool execution.
-
+LiteRT-LM and the current Gemma model package are existing prototype components. They must not be presented as the MANA Engine or as mandatory long-term architecture. Gemma may remain an optional model/reference ("skeleton") if it proves useful; other compatible models, including Qwen, remain eligible. The final Engine must expose one stable interface across these choices.
 ## Inference and provider policy
 
-- Local inference is preferred and is the offline path.
-- LiteRT-LM/model loading, model licensing, device resource checks and lifecycle management are implementation work still required.
+- Local inference is the default and must remain usable without internet.
+- Model weights and low-level inference backends are pluggable and are not the MANA Engine.
+- Gemma is optional; the project must not depend on Gemma to provide system-control functionality.
 - Cloud models (OpenAI, Anthropic, Google, xAI and other explicitly configured providers) are optional adapters.
-- Cloud use requires user configuration/credentials and an explicit request policy. Never embed API secrets in source, firmware, APKs or public CI logs.
-- Sensitive requests remain local and must fail closed if a safe local provider is unavailable.
+- Cloud use requires user configuration and an explicit per-request policy.
+- Sensitive requests stay local and fail closed if a compatible local backend is unavailable.
 - Every result records provider identity and whether processing was local or remote.
-
+- The model runtime must support cancellation, bounded context/memory use, lifecycle management and crash isolation.
 ## System integration and security
 
 MANA Engine does not gain unrestricted root access. System operations are exposed through narrowly scoped, permission-checked Android system services and MANA System API capabilities. Privileged components are integrated as signed system/product/system_ext modules only as part of a controlled OS build. SELinux remains enforcing; Verified Boot and signing requirements are respected. No stealth persistence, exploit-based privilege escalation, bootloader bypass or hidden data collection is part of this design.
@@ -85,8 +100,11 @@ MANA Engine does not gain unrestricted root access. System operations are expose
 
 ## Current verified implementation boundary
 
-The repository currently has a Kotlin/JVM MANA Brain foundation and provider adapter files, but the Brain README explicitly lists the LiteRT-LM runtime, persistent encrypted memory, Android service/UI integration and credential storage as not yet implemented. The repository does not currently contain a complete AOSP source checkout or a validated bootable RMX5566RU firmware image. This architecture document records the requested direction; it does not claim those components have already been built.
+The main branch contains a Kotlin/JVM MANA Brain/provider-routing foundation, the OS-core ManaEngineRuntime, a self-development pipeline contract, Android ManaEngineService/Binder integration and local inference prototype code. These are working foundations, not a completed autonomous intelligence engine or a complete Android ROM. The repository's implementation ledger remains the source of truth for which exact components and CI runs are verified.
 
+The Hermes Agent/ACP/MCP implementation is currently in separate open review branches. The branch work is not merged into main and its Termux bridge is not the final standalone local integration. No physical-device end-to-end Hermes test is claimed.
+
+The repository does not yet contain a complete AOSP source checkout or a validated bootable RMX5566RU firmware image. Exact device tree, matching kernel/vendor sources, partition/AVB data and restore path remain open release gates.
 ## Acceptance criteria
 
 - Existing MANA Brain tests continue to pass.

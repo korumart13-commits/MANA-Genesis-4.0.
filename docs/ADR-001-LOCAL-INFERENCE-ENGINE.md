@@ -1,71 +1,89 @@
-# ADR-001: MANA local inference runtime — llama.cpp primary
+# ADR-001: Model inference backends behind the owned MANA Engine
 
-Status: accepted architecture direction; implementation and target-device benchmark pending.
-Date: 2026-11-26
+Status: accepted architecture direction; Android target-device performance and final backend selection pending.  
+Date: 2026-12-09
 
 ## Decision
 
-For MANA Genesis 4.0, adopt **llama.cpp as the primary local language-model inference runtime** behind the project-owned MANA Engine runtime interface. Keep the existing LiteRT-LM adapter as an optional secondary backend during migration and for models/formats/features where it has a proven advantage. Do not remove working LiteRT-LM code until the llama.cpp Android adapter passes parity and device tests.
+MANA Engine is a project-owned runtime and execution architecture. It must not be equated with any single model, model family, inference library or third-party agent.
 
-This changes the local model execution backend, not the system orchestrator:
-- Shogun MANA remains the central planner and decision coordinator.
-- Hydra remains the set of permission-bounded capability modules.
-- MANA Engine remains the project-owned integration, scheduling and runtime abstraction.
-- llama.cpp executes compatible local GGUF models.
-- Cloud adapters remain optional and policy-gated.
+Separate the responsibilities:
 
-## Why llama.cpp
+- **MANA Engine** owns lifecycle, scheduling, planning, memory routing, capability discovery, policy enforcement, agent orchestration, device-service adapters, resource governance and self-development.
+- **MANA Brain / Shogun** own MANA's single identity, intent understanding, planning decisions and final response.
+- **Hydra** executes registered, permission-bounded capabilities.
+- **Local inference adapters** execute model weights and return model output. They do not gain device-control authority.
+- **Hermes compatibility** exposes reusable agent/skill protocols through MANA adapters; Hermes does not replace MANA's identity, policy, memory or runtime.
 
-The upstream project now includes an Android Studio binding under `examples/llama.android/lib`, with a Kotlin `InferenceEngine` API, token `Flow`, GGUF metadata reader and JNI/CMake implementation. The upstream Android and NDK build guides document arm64-v8a support and optional Arm KleidiAI acceleration. The source revision inspected for this integration is pinned to upstream commit `e8d7128fea197f1cdc4dcfb1af3bf33564197e8c` (2026-11-26); do not silently track `master`. This gives MANA a portable CPU-first path across Android ARM64 devices and a broad quantized GGUF model ecosystem. The runtime can select compatible kernels based on the actual CPU rather than assuming one specific accelerator.
+The local inference backend is therefore replaceable. The currently selected CPU-first engineering direction is llama.cpp for compatible GGUF models on Android ARM64, subject to target-device validation. The existing LiteRT-LM adapter and Gemma model package are prototypes, not mandatory MANA Engine dependencies. Gemma may be one supported model or research starting point ("skeleton"), but it is not the engine and cannot itself implement complete phone control. Qwen and other licensed, technically compatible models remain eligible.
 
-Official references:
-- https://github.com/ggml-org/llama.cpp/blob/master/docs/android.md
-- https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md
+## Why keep the Engine independent
 
-## RMX5566RU backend policy
+The model is responsible for inference: interpreting a prompt and producing output. The trusted MANA Engine must decide how to assemble context, which model/runtime to invoke, whether a request may use cloud processing, what capability is available, how to execute it, how to verify the result, and how to recover from failure.
 
-The verified target profile is Qualcomm SM6225 / bengal with Adreno 610 and Android 16, arm64-v8a. The exact application-visible RAM budget remains unverified.
+Replacing a model or inference library must not require rewriting:
+- MANA identity and persistent memory;
+- Shogun task planning and orchestration;
+- Hydra capability registry and permission broker;
+- Android Binder/AIDL service contracts;
+- system services, apps and device integrations;
+- self-development workflow, versioning and rollback.
+
+## RMX5566RU local inference policy
+
+The current verified target profile is Qualcomm SM6225 / bengal with Adreno 610, Android 16 and arm64-v8a. The exact application-visible memory budget and sustained thermal envelope remain subject to fresh device measurement.
 
 1. CPU / ARM64 is the required baseline.
-2. Build with portable Android NDK settings; enable KleidiAI only where upstream build support and runtime CPU detection permit it.
-3. Treat Vulkan/OpenCL/Adreno acceleration as experimental until measured on this exact phone. Do not make GPU acceleration a release requirement.
-4. Do not assume Qualcomm QNN/Hexagon NPU availability. Current ExecuTorch QNN documentation lists verification on newer Qualcomm platforms such as SM8550 and SM8450, not this target profile.
-5. Start with quantized 1B–3B-class models and a conservative context window. The final model is chosen only after measuring peak resident memory, tokens/second, first-token latency, thermal throttling, battery draw and sustained-session stability. Model size alone is not a reliable RAM estimate.
-6. Keep larger models as optional downloads only if device measurements show adequate memory and thermals.
+2. llama.cpp is a candidate low-level model backend for GGUF weights; keep its JNI/library boundary behind the MANA-owned model interface.
+3. Adreno 610 GPU acceleration remains experimental until a real target-device benchmark proves it stable and beneficial.
+4. Do not assume Qualcomm QNN/Hexagon NPU availability without exact runtime and hardware evidence.
+5. Start with appropriately quantized small models; choose final model size/context only after measuring peak PSS/RSS, tokens per second, first-token latency, thermal throttling, battery draw and long-session stability.
+6. Gemma is optional. The model loader must support multiple models and must not hard-code Gemma as the only local option.
+7. LiteRT-LM remains only as an existing adapter/prototype while parity and target-device tests are evaluated; no part of MANA's planner, tool control or OS integration may depend on LiteRT-LM.
 
-## Capability boundary
+## Agent execution and Hermes
 
-An inference runtime runs neural-network models; it does not itself implement phone control, calling, contacts, system settings, diary, game automation, browser access or recovery. Those are Hydra capabilities exposed through permission-checked Android/MANA services. Shogun chooses and coordinates tools; the runtime generates model outputs. Never grant the model unrestricted shell/root access.
+Hermes Agent is a possible source of reusable agent behaviour, tools and ACP/MCP interoperability. The final MANA integration must be local and must not require a public IP, remote server, cloud account or mandatory Termux installation.
 
-For multimodal tasks, register separate model/runtime capability profiles (text, vision, audio, embeddings). Do not advertise a modality until the selected model and runtime have passed its tests.
+The current Hermes ACP/MCP bridge in separate review branches launches Hermes in a Termux UID and uses authenticated loopback transport. It is an engineering prototype, not proof of a standalone in-process Android runtime. The final route is to package or port the required execution capabilities behind MANA Engine's agent adapter and map system actions to Hydra. Preserve useful Hermes tool/skill behaviour where licensing and Android feasibility allow; do not make a Termux installation a prerequisite for the final MANA installer.
+
+## Backend-neutral interface
+
+The MANA Engine model interface must support:
+- model discovery and compatibility metadata;
+- local model import/download with size, hash, provenance and license checks;
+- bounded context and memory budgets;
+- token streaming and UTF-8-safe callbacks;
+- request cancellation and timeout;
+- model unload/reload and crash isolation;
+- modality declarations (text, image, audio, embeddings) only when explicitly supported and tested;
+- backend health, performance telemetry and automatic fallback among locally available adapters;
+- local-only enforcement for sensitive requests.
+
+Cloud adapters remain optional and require explicit owner configuration and request policy. A sensitive request must not silently fall back to a cloud provider.
 
 ## Migration plan
 
-1. Add the backend-neutral `LocalInferenceRuntime` contract to the Android module. The existing LiteRT-LM implementation now implements this contract, and `ManaBrainBridge` depends on the interface rather than a LiteRT-specific class.
-2. Integrate the upstream Android binding/JNI implementation at the pinned revision, retaining its license notices and exposing it through the same interface.
-3. Build the native library for Android arm64-v8a with portable CPU settings; enable KleidiAI only where the pinned upstream build supports it and device testing confirms benefit.
-4. Add model metadata validation, quantization/context settings, bounded memory, cancellation, crash isolation and explicit owner-controlled model import.
-5. Run identical prompt/latency/memory/thermal tests against both backends on the RMX5566RU.
-6. Make llama.cpp the default only after successful device tests. Keep LiteRT-LM as a selectable fallback until parity and stability are established.
-7. Remove the old backend only in a separate reviewed change after migration is proven.
+1. Preserve existing MANA Brain and OS-core tests; identify their stable public contracts.
+2. Keep the MANA Engine core independent from the local model adapter.
+3. Route the current LiteRT-LM prototype and the llama.cpp implementation through the same backend-neutral model contract.
+4. Add model metadata, context/resource policy, streaming, cancellation, lifecycle control and crash isolation.
+5. Compare available model/backends on the exact RMX5566RU using identical prompt sets and record measured RAM, speed, heat and battery results.
+6. Make one backend/model the default only after target-device evidence; keep alternatives optional and removable.
+7. Integrate Hermes-compatible agent execution behind the same MANA-owned capability and policy layer, without mandatory external IP/Termux in the final package.
 
 ## Acceptance criteria
 
-- Android arm64-v8a build succeeds reproducibly.
-- CPU inference works on the exact RMX5566RU.
-- GPU acceleration is optional and automatically disabled if unsupported or unstable.
-- Streaming, cancellation, context truncation and model unload/reload work without leaking resources.
-- Local-first and sensitive-request no-cloud policies remain unchanged.
-- No credentials or model files are embedded in source or firmware.
-- Device benchmark results are recorded before choosing the default model.
+- The MANA Engine and its tests build independently of Gemma, LiteRT-LM, llama.cpp and Hermes.
+- Switching model/backend does not change Hydra contracts, memory schema, Brain identity or Android service interfaces.
+- Local CPU inference works on the exact RMX5566RU before it is declared device-ready.
+- Streaming, cancellation, resource limits and model unload/reload work without leaks.
+- Device-control capabilities are invoked only through registered Hydra/Android service adapters.
+- No cloud use occurs unless explicitly enabled for the request.
+- Performance claims are based on recorded target-device measurements, not SoC marketing specifications.
 
+## Upstream references
 
-## Android integration source inspected
-
-- Upstream Android sample: https://github.com/ggml-org/llama.cpp/tree/e8d7128fea197f1cdc4dcfb1af3bf33564197e8c/examples/llama.android
-- Android library API: `lib/src/main/java/com/arm/aichat/InferenceEngine.kt`
-- Android JNI implementation: `lib/src/main/java/com/arm/aichat/internal/InferenceEngineImpl.kt`
-- Native JNI bridge: `lib/src/main/cpp/ai_chat.cpp`
-- Native CMake integration: `lib/src/main/cpp/CMakeLists.txt`
-
-The upstream sample currently declares minSdk 33 and NDK 29.0.13113456, with CMake 3.31.6. MANA must reconcile these with its Android product configuration before integration; do not copy only the Kotlin facade and assume native inference exists.
+- llama.cpp Android integration guide: https://github.com/ggml-org/llama.cpp/blob/master/docs/android.md
+- llama.cpp build guide: https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md
+- Android NDK and supported application ABI are governed by the selected Android build configuration and must be validated in CI and on the target device.
