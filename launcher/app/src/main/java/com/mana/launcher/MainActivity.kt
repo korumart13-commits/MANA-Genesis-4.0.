@@ -964,6 +964,7 @@ class MainActivity : Activity() {
         content.removeAllViews()
         content.addView(label("Дневник MANA", 24, textColor, true))
         content.addView(label("Локально и с шифрованием AES-GCM. Записи не отправляются в облако.", 12, muted, false))
+        content.addView(label("Метки помогают группировать заметки и участвуют в поиске.", 11, accentSoft, false))
         val title = EditText(this).apply {
             hint = "Заголовок"
             setTextColor(textColor)
@@ -984,6 +985,16 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
         content.addView(body, LinearLayout.LayoutParams(-1, dp(120)).apply { topMargin = dp(8) })
+        val tagsInput = EditText(this).apply {
+            hint = "Метки через запятую: идеи, дом, работа"
+            setTextColor(textColor)
+            setHintTextColor(muted)
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            background = rounded(panelRaised, 12)
+            setPadding(dp(12), 0, dp(12), 0)
+        }
+        content.addView(tagsInput, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
         val searchField = EditText(this).apply {
             hint = "Поиск по дневнику"
             setTextColor(textColor)
@@ -1001,12 +1012,18 @@ class MainActivity : Activity() {
             if (heading.isBlank() || text.isBlank()) {
                 showMessage("Добавь заголовок и текст записи.")
             } else try {
+                val tags = tagsInput.text.toString()
+                    .split(",")
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() }
+                    .toSet()
                 val currentId = editingDiaryId
-                if (currentId == null) diary.create(heading, text)
-                else diary.update(currentId, heading, text, emptySet())
+                if (currentId == null) diary.create(heading, text, tags)
+                else diary.update(currentId, heading, text, tags)
                 editingDiaryId = null
                 title.setText("")
                 body.setText("")
+                tagsInput.setText("")
                 renderEntries(searchField.text.toString())
                 showMessage("Запись сохранена в зашифрованном дневнике.")
             } catch (error: Exception) {
@@ -1032,12 +1049,20 @@ class MainActivity : Activity() {
                     background = rounded(panelRaised, 13)
                 }
                 item.addView(label(entry.title, 14, textColor, true))
-                item.addView(label(entry.body.take(180), 11, muted, false))
+                val metadata = buildString {
+                    append(java.text.DateFormat.getDateTimeInstance(
+                        java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT
+                    ).format(java.util.Date.from(entry.createdAt)))
+                    if (entry.tags.isNotEmpty()) append(" • ").append(entry.tags.sorted().joinToString(" · "))
+                }
+                item.addView(label(metadata, 10, accentSoft, false))
+                item.addView(label(entry.body.take(240), 11, muted, false))
                 val actions = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
                 actions.addView(action("Открыть") {
                     editingDiaryId = entry.id
                     title.setText(entry.title)
                     body.setText(entry.body)
+                    tagsInput.setText(entry.tags.sorted().joinToString(", "))
                     save.text = "Сохранить изменения"
                 }, LinearLayout.LayoutParams(0, dp(38), 1f))
                 actions.addView(action("Удалить") {
@@ -1052,6 +1077,7 @@ class MainActivity : Activity() {
                                     editingDiaryId = null
                                     title.setText("")
                                     body.setText("")
+                                    tagsInput.setText("")
                                     save.text = "Сохранить запись"
                                 }
                                 renderEntries(searchField.text.toString())
