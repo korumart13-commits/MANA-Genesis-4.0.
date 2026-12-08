@@ -52,6 +52,8 @@ This is the authoritative completion ledger. A module catalog entry, UI placehol
 
 | MANA llama.cpp resource-budget integration | Implemented in feature branch; CI pending | Model manifest supplies KV-cache estimate; adapter consults live resource governor before each local inference, caps context/output, adjusts CPU threads, falls back from unavailable accelerators, denies inference during critical thermal/memory conditions and reloads the model when effective context/thread settings change. |
 
+| MANA local model task planner | Implemented in feature branch; CI pending | Default goal path prompts the configured model locally, requests schema-bounded JSON, rejects remote/non-local responses, validates registered capabilities and action count, and injects caller identity/data sensitivity from trusted runtime state rather than model output. |
+
 ## Required completion gates
 
 ### 1. Exact device and operating system
@@ -112,3 +114,12 @@ A requirement is marked complete only after its implementation is integrated int
 - ManaEngineRuntime.evaluateResources exposes the configured governor only after Engine startup. ManaLlamaCppConnector can also consume a model-specific resource profile, re-evaluate the live budget per request, load the GGUF runtime with the chosen context/thread budget, cap output tokens, and reload the model if the budget changes.
 - Tests cover budget sizing, memory pressure, loaded-model accounting, stale telemetry, battery, thermal limits, CPU fallback, overflow, runtime wiring and enforcement in the llama.cpp adapter.
 - This is resource budgeting, not overclocking or an assertion that an unverified NPU/GPU runtime exists.
+
+## MANA local model task planner — feature branch
+
+- Added a Gson-backed strict JSON planner adapter to the project-owned MANA Engine.
+- The default ManaEngineRuntime.executeGoal(request) path now uses this planner with allowCloud=false; it rejects a result that is not explicitly marked local.
+- The model can propose only typed action IDs, registered tool IDs, bounded input strings and dependencies. It cannot provide caller identity, change request sensitivity, declare arbitrary shell/code execution, or invent capabilities.
+- The adapter checks schema version, exact root fields, action field names, action count, tool registration, JSON types, dependency limits and prompt/response sizes before returning a plan.
+- The plan is still independently revalidated and executed by MANA Engine through Shogun/Hydra; model output never directly invokes a tool.
+- Dedicated tests cover local-only routing, trusted identity/sensitivity, unknown capabilities, malformed/expanded schemas, prompt limits and action limits.
