@@ -9,7 +9,7 @@ Status: product and architecture requirements. This document is not a claim that
 - The phone is MANA's home: the primary local hardware environment and private device context.
 - MANA Microworld is MANA's persistent, expandable simulation and research universe for creating spaces, objects, experiments, and knowledge.
 - MANA Cloud Home is an optional persistent cloud environment for permitted background work, synchronization, and Microworld continuity.
-- Shogun coordinates reasoning and tasks; Hydra exposes permission-checked tools; MANA Engine routes local and cloud inference.
+- MANA Engine is the project-owned runtime/orchestration core: lifecycle, planning, memory routing, capability registry, policy broker, agent adapters, resource governor and system-service integration. Shogun coordinates the single MANA identity and task decisions; Hydra exposes permission-checked capabilities. Model runtimes and Hermes are replaceable adapters, not the Engine itself.
 
 All product modules must derive from this model and remain one coherent system, not unrelated assistant personas or duplicate apps.
 
@@ -21,7 +21,7 @@ No device image may be described as installable until device tree, kernel/KMI, v
 
 ## 3. AI runtime and provider ecosystem
 
-- Local inference: llama.cpp on Android ARM64 is the selected primary integration direction; LiteRT-LM may remain a fallback until comparative tests justify removal.
+- Local inference: a backend-neutral MANA Engine interface is required. llama.cpp is the selected CPU-first ARM64/GGUF adapter direction; LiteRT-LM is an existing prototype adapter only. Gemma is optional model material, never the MANA Engine or the system-control layer. Qwen and other compatible models remain eligible after license, memory, latency, thermal and device tests.
 - Cloud providers: support pluggable official integrations for OpenAI GPT, Google Gemini, Anthropic Claude, xAI Grok, and other providers where official APIs and terms permit.
 - Google ecosystem: design optional integrations for supported Google services (for example account-authorized productivity, storage, search, maps, and calendar capabilities where official APIs are available).
 - Target capacity: architecture should support up to 100 provider/service connectors, but this is a scalability target, not a claim that 100 integrations exist today.
@@ -69,7 +69,7 @@ Shogun MANA; MANA Brain and persistent memory; Hydra tool registry and permissio
 
 1. Unit tests for core logic, memory, Microworld persistence, permissions, and orchestration.
 2. Android module compilation and instrumentation tests on supported API levels.
-3. llama.cpp model-load, inference, memory, thermal, and battery tests on actual target hardware.
+3. Backend-neutral model-load/inference, memory, thermal and battery tests on actual target hardware; confirm the MANA Engine remains independent of any one model or inference library.
 4. Connector contract tests using mocks and official sandbox environments.
 5. Security review, dependency/license review, privacy review, and recovery/rollback validation.
 6. Device-specific ROM build and boot/hardware tests only after verified RMX5566RU device sources and a safe recovery route exist.
