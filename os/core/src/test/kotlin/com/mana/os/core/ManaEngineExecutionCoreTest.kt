@@ -222,6 +222,65 @@ class ManaEngineExecutionCoreTest {
     }
 
 
+
+    @Test
+    fun rejectsMissingDependencyBeforeExecutingAnything() {
+        val f = fixture()
+        registerReadTool(f)
+        grantRead(f)
+        val planner = engine(f) { request, _ ->
+            ManaExecutionPlan(
+                request.id,
+                request.objective,
+                listOf(
+                    ManaPlannedAction(
+                        "step.read",
+                        "local.read",
+                        "owner",
+                        "x",
+                        dependsOn = setOf("step.not-present")
+                    )
+                )
+            )
+        }
+
+        assertFailsWith<IllegalArgumentException> { planner.execute(request()) }
+        assertTrue(f.calls.isEmpty())
+    }
+
+    @Test
+    fun trustedHighImpactActionRunsOnlyAfterOwnerApprovalAndHydraGrant() {
+        val f = fixture()
+        f.hydra.register(object : ManaHydraTool {
+            override val id = "system.write"
+            override val capability = SecurityCapability("template", "system", SecurityAction.WRITE)
+            override val requiresOwnerApproval = true
+            override fun execute(input: String): String {
+                f.calls += input
+                return "written:$input"
+            }
+        })
+        f.security.grant(
+            SecurityGrant(SecurityCapability("owner", "system", SecurityAction.WRITE))
+        )
+        val planner = engine(
+            f,
+            plan = { request, _ ->
+                ManaExecutionPlan(
+                    request.id,
+                    request.objective,
+                    listOf(ManaPlannedAction("step.write", "system.write", "owner", "authorized"))
+                )
+            },
+            approval = ManaActionApprovalPort { true }
+        )
+
+        val report = planner.execute(request())
+
+        assertTrue(report.completed)
+        assertEquals(listOf("authorized"), f.calls)
+    }
+
     @Test
     fun plannerCannotForgeAuthenticatedCallerIdentity() {
         val f = fixture()
