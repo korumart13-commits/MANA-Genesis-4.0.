@@ -67,7 +67,7 @@ data class ManaExecutionPlan(
 
 /** The planner receives only the currently registered capability IDs, never raw Android privileges. */
 fun interface ManaTaskPlanner {
-    fun createPlan(
+    suspend fun createPlan(
         request: ManaTaskPlanningRequest,
         availableCapabilityIds: List<String>
     ): ManaExecutionPlan
@@ -113,7 +113,7 @@ class ManaEngineExecutionCore(
 ) {
     init { require(maximumActions in 1..ManaExecutionPlan.DEFAULT_MAX_ACTIONS) }
 
-    fun execute(request: ManaTaskPlanningRequest): ManaExecutionReport {
+    suspend fun execute(request: ManaTaskPlanningRequest): ManaExecutionReport {
         val available = shogun.availableCapabilities()
         val plan = planner.createPlan(request, available)
         require(plan.id == request.id) { "Planner returned a plan for a different request." }
