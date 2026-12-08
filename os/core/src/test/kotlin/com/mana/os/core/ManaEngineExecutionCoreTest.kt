@@ -28,11 +28,11 @@ class ManaEngineExecutionCoreTest {
 
     private fun registerReadTool(
         fixture: Fixture,
-        id: String = "local.read",
+        toolId: String = "local.read",
         resource: String = "local"
     ) {
         fixture.hydra.register(object : ManaHydraTool {
-            override val id = id
+            override val id = toolId
             override val capability = SecurityCapability("template", resource, SecurityAction.READ)
             override fun execute(input: String): String {
                 fixture.calls += input
@@ -162,8 +162,8 @@ class ManaEngineExecutionCoreTest {
         assertEquals(
             listOf(
                 ManaPlannedActionState.BLOCKED,
-                ManaPlannedActionState.SKIPPED,
-                ManaPlannedActionState.SUCCEEDED
+                ManaPlannedActionState.SUCCEEDED,
+                ManaPlannedActionState.SKIPPED
             ),
             report.actionResults.map { it.state }
         )
