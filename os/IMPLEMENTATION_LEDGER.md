@@ -46,6 +46,8 @@ This is the authoritative completion ledger. A module catalog entry, UI placehol
 | Recovery / updater | Designed only | No verified device recovery image, signed OTA, rollback test or stock restore package. |
 | AOSP / kernel / ROM | Blocked | No complete AOSP product build for exact RMX5566RU/RE645F. An official C85 5G (different MediaTek variant) source candidate was audited and rejected: it is MediaTek 5.15.180, while RMX5566RU diagnostics identify the standard C85 4G with Qualcomm SM6225/bengal/qcom and kernel 5.15.197. Exact matching Qualcomm source, DTS/DTBO, vendor modules, VINTF, AVB signing and recovery path remain unverified. No bootable MANA OS image exists. See [device kernel source audit](DEVICE_KERNEL_SOURCE_AUDIT_2026-11-25.md). |
 
+| MANA Engine goal execution planner | Implemented in feature branch; CI pending | Model-independent typed execution plans with registered-capability validation, dependency ordering, bounded action budget, per-action Hydra authorization, owner-approval gate and per-step result reporting. This is the first execution-core increment, not a complete autonomous engine. |
+
 ## Required completion gates
 
 ### 1. Exact device and operating system
@@ -85,3 +87,13 @@ This is the authoritative completion ledger. A module catalog entry, UI placehol
 ## Completion rule
 
 A requirement is marked complete only after its implementation is integrated into the MANA OS product, automated tests pass, and device-dependent behavior is verified on the target hardware. A source file, model preview, adapter test, Gradle compile, Minecraft pack artifact or module descriptor alone does not satisfy that rule.
+
+## MANA Engine goal execution core — feature branch
+
+- Added `ManaEngineExecutionCore` and typed planning/action/report contracts under `os/core`.
+- The planner receives only registered Hydra capability IDs; unregistered tool requests are rejected before execution.
+- Plans are limited to 64 actions, dependencies are topologically ordered, missing/cyclic dependencies are rejected, and failed/denied prerequisites skip dependent actions.
+- Every action is still authorized by `ManaSecurityService` through Hydra. High-impact steps can require a fresh owner approval; the default approval port denies.
+- Added tests for dependency order, unknown tools, denied owner approval, Hydra grants, denied dependency handling, cycles and request integrity.
+- The planner contract is model-independent: a local model or Hermes-compatible planner can propose a plan, but neither gains execution authority.
+- Android integration is not yet wired to this new planner, and CI must complete before calling this increment verified.
