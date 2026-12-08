@@ -60,6 +60,38 @@ jobs:
           grep -F 'project(":brain").projectDir = file("../engine/mana-brain")' launcher/settings.gradle.kts
           grep -F 'implementation(project(":brain"))' launcher/app/build.gradle.kts
           test ! -e launcher/app/src/main/java/com/mana/brain/ManaBrain.kt
+      - name: Validate MANA voice configuration and offline-first defaults
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          voice = Path("launcher/app/src/main/java/com/mana/launcher/ManaVoiceSettingsActivity.kt").read_text()
+          main = Path("launcher/app/src/main/java/com/mana/launcher/MainActivity.kt").read_text()
+          required = [
+              "TextToSpeech",
+              "SpeechRecognizer.isOnDeviceRecognitionAvailable",
+              "isNetworkConnectionRequired",
+              "voice_speech_rate",
+              "voice_speech_pitch",
+              "voice_tts_voice",
+              "Settings.ACTION_TTS_SETTINGS",
+              "TextToSpeech.QUEUE_FLUSH",
+              "savePreferences()",
+          ]
+          missing = [item for item in required if item not in voice]
+          assert not missing, f"Missing MANA Voice capabilities: {missing}"
+          assert "offlinePreferred" in main and "applyVoicePreferences(engine)" in main
+          assert "Настроить голос MANA" in main
+          manifest = ET.parse("launcher/app/src/main/AndroidManifest.xml").getroot()
+          activity = manifest.find("./application/activity[@android:name='.ManaVoiceSettingsActivity']", {
+              "android": "http://schemas.android.com/apk/res/android"
+          })
+          assert activity is not None
+          assert activity.attrib["{http://schemas.android.com/apk/res/android}exported"] == "false"
+          print("Validated MANA Voice settings screen, local-first TTS preference, and non-exported activity.")
+          PY
+
       - name: Validate MANA Engine service ownership boundaries
         run: |
           test -s MANA_K_CORE.md
