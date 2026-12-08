@@ -16,7 +16,13 @@ interface ManaHydraTool {
     val capability: SecurityCapability
 
     /** Trusted host metadata; the model cannot lower this requirement in its plan. */
-    val requiresOwnerApproval: Boolean get() = false
+    val requiresOwnerApproval: Boolean
+        get() = capability.action in setOf(
+            SecurityAction.EXECUTE,
+            SecurityAction.DELETE,
+            SecurityAction.SHARE,
+            SecurityAction.NETWORK
+        )
 
     fun execute(input: String): String
 }
