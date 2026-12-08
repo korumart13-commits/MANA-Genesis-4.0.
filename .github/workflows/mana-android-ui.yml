@@ -110,5 +110,9 @@ jobs:
           assert 'android:value="false"' in manifest
           readme = Path("system/mana/apps/ManaControlCenter/README.md").read_text()
           assert "not a radio toggle" in readme
+          assert "class MemoryRingView extends View" in source
+          assert "canvas.drawArc(arcBounds, -90f, usagePercent * 3.6f, false, progressPaint)" in source
+          assert "ramRing.setUsage(percent)" in source
+          print("Validated circular RAM usage visualization sourced from Android MemoryInfo.")
           print("Validated read-only RAM/battery/storage metrics, Android settings actions, and shortcut-only Quick Settings tile.")
           PY

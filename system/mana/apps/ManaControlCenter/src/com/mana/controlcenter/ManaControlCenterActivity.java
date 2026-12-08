@@ -356,6 +356,7 @@ public final class ManaControlCenterActivity extends Activity {
         private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint valuePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint progressPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF arcBounds = new RectF();
         private int usagePercent;
 
@@ -374,6 +375,10 @@ public final class ManaControlCenterActivity extends Activity {
             labelPaint.setColor(SECONDARY);
             labelPaint.setTextAlign(Paint.Align.CENTER);
             labelPaint.setTextSize(dp(10));
+            progressPaint.setStyle(Paint.Style.STROKE);
+            progressPaint.setStrokeWidth(dp(10));
+            progressPaint.setStrokeCap(Paint.Cap.ROUND);
+            progressPaint.setColor(ACCENT);
         }
 
         void setUsage(int percent) {
@@ -390,11 +395,6 @@ public final class ManaControlCenterActivity extends Activity {
             arcBounds.set(inset, inset, getWidth() - inset, getHeight() - inset);
 
             canvas.drawArc(arcBounds, -90f, 360f, false, trackPaint);
-            Paint progressPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            progressPaint.setStyle(Paint.Style.STROKE);
-            progressPaint.setStrokeWidth(dp(10));
-            progressPaint.setStrokeCap(Paint.Cap.ROUND);
-            progressPaint.setColor(ACCENT);
             canvas.drawArc(arcBounds, -90f, usagePercent * 3.6f, false, progressPaint);
 
             Paint.FontMetrics metrics = valuePaint.getFontMetrics();
