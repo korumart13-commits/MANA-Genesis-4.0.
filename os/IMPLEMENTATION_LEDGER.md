@@ -48,6 +48,8 @@ This is the authoritative completion ledger. A module catalog entry, UI placehol
 
 | MANA Engine goal execution planner | Implemented in feature branch; CI pending | Model-independent typed execution plans with registered-capability validation, dependency ordering, bounded action budget, per-action Hydra authorization, owner-approval gate and per-step result reporting. This is the first execution-core increment, not a complete autonomous engine. |
 
+| MANA Engine resource governor | Implemented in feature branch; CI pending | Host-supplied memory, thermal, battery, CPU and accelerator telemetry drives a bounded model/context/output/thread budget; stale telemetry, critical heat, low-battery background tasks and memory overflow fail closed. Wired into the MANA Engine runtime. |
+
 ## Required completion gates
 
 ### 1. Exact device and operating system
@@ -99,3 +101,12 @@ A requirement is marked complete only after its implementation is integrated int
 - `ManaEngineRuntime.executeGoal` now routes a ready Engine through this planner and Hydra executor. A host-supplied principal is preserved; plans cannot impersonate another principal or downgrade request sensitivity.
 - Hydra tool metadata can require owner approval. EXECUTE, DELETE, SHARE and NETWORK actions require fresh approval by default; host tools can also mark other high-impact actions.
 - Android UI/Binder wiring to an actual model-backed planner is still pending. CI must complete before calling this latest increment verified.
+
+## MANA Engine resource governor — feature branch
+
+- Added a device-neutral resource governor with explicit model weight residency, per-token cache estimates, context/output limits, CPU thread budgets, accelerator declarations, thermal severity, battery mode and snapshot freshness.
+- The Android/OEM adapter must supply a fresh snapshot and advertise only tested accelerators; the core never assumes GPU/NPU availability from a chipset name. Unsupported or thermally unavailable accelerators fall back to CPU.
+- Critical thermal states and insufficient memory deny inference; background inference is paused under low battery or severe thermal load. Interactive work can continue with a reduced budget where policy permits.
+- ManaEngineRuntime.evaluateResources exposes the configured governor only after Engine startup. The low-level model adapter still needs to consume the returned budget in a subsequent integration step.
+- Tests cover budget sizing, memory pressure, loaded-model accounting, stale telemetry, battery, thermal limits, CPU fallback, overflow and runtime wiring.
+- This is resource budgeting, not overclocking or an assertion that an unverified NPU/GPU runtime exists.
