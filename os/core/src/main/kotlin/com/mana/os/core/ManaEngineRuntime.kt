@@ -70,7 +70,8 @@ class ManaEngineRuntime(
     private val shogun: ManaShogun,
     private val clock: java.time.Clock = java.time.Clock.systemUTC(),
     private val maxMemoryItems: Int = 8,
-    private val maxMemoryChars: Int = 6_000
+    private val maxMemoryChars: Int = 6_000,
+    private val resourceGovernor: ManaEngineResourceGovernor? = null
 ) {
     @Volatile private var engineState: ManaEngineState = ManaEngineState.NEW
     @Volatile private var lastFailure: String? = null
@@ -124,6 +125,15 @@ class ManaEngineRuntime(
     fun executeTask(task: ShogunTask): ShogunTaskReport {
         check(engineState == ManaEngineState.READY) { "MANA Engine is not ready" }
         return shogun.execute(task)
+    }
+
+    /** Evaluate local inference demand using the device snapshot supplied by the platform adapter. */
+    fun evaluateResources(demand: ManaInferenceDemand): ManaInferenceBudget {
+        check(engineState == ManaEngineState.READY) { "MANA Engine is not ready" }
+        val governor = requireNotNull(resourceGovernor) {
+            "MANA resource telemetry is not configured for this runtime."
+        }
+        return governor.evaluate(demand)
     }
 
     /**
