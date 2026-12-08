@@ -50,6 +50,8 @@ This is the authoritative completion ledger. A module catalog entry, UI placehol
 
 | MANA Engine resource governor | Implemented in feature branch; CI pending | Host-supplied memory, thermal, battery, CPU and accelerator telemetry drives a bounded model/context/output/thread budget; stale telemetry, critical heat, low-battery background tasks and memory overflow fail closed. Wired into the MANA Engine runtime. |
 
+| MANA llama.cpp resource-budget integration | Implemented in feature branch; CI pending | Model manifest supplies KV-cache estimate; adapter consults live resource governor before each local inference, caps context/output, adjusts CPU threads, falls back from unavailable accelerators, denies inference during critical thermal/memory conditions and reloads the model when effective context/thread settings change. |
+
 ## Required completion gates
 
 ### 1. Exact device and operating system
@@ -107,6 +109,6 @@ A requirement is marked complete only after its implementation is integrated int
 - Added a device-neutral resource governor with explicit model weight residency, per-token cache estimates, context/output limits, CPU thread budgets, accelerator declarations, thermal severity, battery mode and snapshot freshness.
 - The Android/OEM adapter must supply a fresh snapshot and advertise only tested accelerators; the core never assumes GPU/NPU availability from a chipset name. Unsupported or thermally unavailable accelerators fall back to CPU.
 - Critical thermal states and insufficient memory deny inference; background inference is paused under low battery or severe thermal load. Interactive work can continue with a reduced budget where policy permits.
-- ManaEngineRuntime.evaluateResources exposes the configured governor only after Engine startup. The low-level model adapter still needs to consume the returned budget in a subsequent integration step.
-- Tests cover budget sizing, memory pressure, loaded-model accounting, stale telemetry, battery, thermal limits, CPU fallback, overflow and runtime wiring.
+- ManaEngineRuntime.evaluateResources exposes the configured governor only after Engine startup. ManaLlamaCppConnector can also consume a model-specific resource profile, re-evaluate the live budget per request, load the GGUF runtime with the chosen context/thread budget, cap output tokens, and reload the model if the budget changes.
+- Tests cover budget sizing, memory pressure, loaded-model accounting, stale telemetry, battery, thermal limits, CPU fallback, overflow, runtime wiring and enforcement in the llama.cpp adapter.
 - This is resource budgeting, not overclocking or an assertion that an unverified NPU/GPU runtime exists.
