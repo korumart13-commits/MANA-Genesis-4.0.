@@ -55,8 +55,8 @@ class ManaEngineExecutionCoreTest {
 
     private fun engine(
         fixture: Fixture,
-        plan: (ManaTaskPlanningRequest, List<String>) -> ManaExecutionPlan,
-        approval: ManaActionApprovalPort = ManaDenyAllActionApprovals
+        approval: ManaActionApprovalPort = ManaDenyAllActionApprovals,
+        plan: (ManaTaskPlanningRequest, List<String>) -> ManaExecutionPlan
     ) = ManaEngineExecutionCore(
         shogun = fixture.shogun,
         planner = ManaTaskPlanner(plan),
