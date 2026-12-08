@@ -140,12 +140,12 @@ class ManaEngineRuntimeTest {
 
     @Test fun executeGoalUsesMANAPlannerAndHydraAfterEngineStartup() {
         val fixture = fixture(FakeReasoner())
-        val capability = SecurityCapability("owner", "microworld", SecurityAction.WRITE)
-        fixture.security.grant(SecurityGrant(capability))
+        val grantedCapability = SecurityCapability("owner", "microworld", SecurityAction.WRITE)
+        fixture.security.grant(SecurityGrant(grantedCapability))
         var executions = 0
         fixture.hydra.register(object : ManaHydraTool {
             override val id = "microworld.observe"
-            override val capability = capability
+            override val capability = grantedCapability.copy(principal = "template")
             override fun execute(input: String): String {
                 executions += 1
                 return "saved:$input"
