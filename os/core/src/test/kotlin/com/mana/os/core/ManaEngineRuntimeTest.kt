@@ -9,6 +9,7 @@ import kotlin.coroutines.startCoroutine
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -50,7 +51,10 @@ class ManaEngineRuntimeTest {
         return result?.getOrThrow() ?: error("Suspending test operation did not complete synchronously")
     }
 
-    private fun fixture(reasoner: FakeReasoner): Fixture {
+    private fun fixture(
+        reasoner: FakeReasoner,
+        resourceGovernor: ManaEngineResourceGovernor? = null
+    ): Fixture {
         val system = ManaSystemCore(DeviceFacts("RMX5566RU", "bengal", 36, "5.15.197", "arm64-v8a"))
         system.register(object : ManaSystemModule {
             override val id = "engine.memory"
@@ -63,8 +67,13 @@ class ManaEngineRuntimeTest {
         val hydra = ManaHydraRegistry(security)
         val shogun = ManaShogun(hydra)
         val engine = ManaEngineRuntime(
-            system, reasoner, memory, world, shogun,
-            Clock.fixed(Instant.parse("2026-11-26T20:00:00Z"), ZoneOffset.UTC)
+            system = system,
+            reasoning = reasoner,
+            memory = memory,
+            microworld = world,
+            shogun = shogun,
+            clock = Clock.fixed(Instant.parse("2026-11-26T20:00:00Z"), ZoneOffset.UTC),
+            resourceGovernor = resourceGovernor
         )
         return Fixture(engine, memory, worldStore, security, hydra)
     }
@@ -137,6 +146,45 @@ class ManaEngineRuntimeTest {
         assertTrue(reasoner.lastRequest!!.sensitive)
     }
 
+
+
+    @Test fun resourceGovernorIsExposedOnlyAfterEngineStartup() {
+        val fixedNow = Instant.parse("2026-11-26T20:00:00Z")
+        val governor = ManaEngineResourceGovernor(
+            snapshotProvider = ManaResourceSnapshotProvider {
+                ManaResourceSnapshot(
+                    totalMemoryBytes = 8L * 1024L * 1024L * 1024L,
+                    availableMemoryBytes = 6L * 1024L * 1024L * 1024L,
+                    cpuCoreCount = 8,
+                    batteryPercent = 80,
+                    isCharging = true,
+                    thermalSeverity = ManaThermalSeverity.NONE,
+                    supportedAccelerators = setOf("adreno"),
+                    capturedAt = fixedNow
+                )
+            },
+            clock = Clock.fixed(fixedNow, ZoneOffset.UTC)
+        )
+        val fixture = fixture(FakeReasoner(), governor)
+        val demand = ManaInferenceDemand(
+            modelWeightsBytes = 1L * 1024L * 1024L * 1024L,
+            modelAlreadyLoaded = false,
+            bytesPerCachedToken = 128L * 1024L,
+            requestedContextTokens = 2_048,
+            requestedOutputTokens = 256,
+            requestedAccelerator = "adreno"
+        )
+
+        assertFailsWith<IllegalStateException> {
+            fixture.engine.evaluateResources(demand)
+        }
+        fixture.engine.start()
+        val budget = fixture.engine.evaluateResources(demand)
+
+        assertTrue(budget.allowed)
+        assertEquals(2_048, budget.contextTokens)
+        assertEquals("adreno", budget.accelerator)
+    }
 
     @Test fun executeGoalUsesMANAPlannerAndHydraAfterEngineStartup() {
         val fixture = fixture(FakeReasoner())
