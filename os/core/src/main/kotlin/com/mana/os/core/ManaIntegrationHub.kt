@@ -120,6 +120,9 @@ data class ManaProviderCandidate(
     val priority: Int = 0
 ) {
     init { require(estimatedCostMicros >= 0) }
+
+    /** Local model runtimes use the reserved "local." connector namespace. */
+    val isLocal: Boolean get() = connectorId.startsWith("local.")
 }
 
 /** Deterministic provider selection; sensitive requests never route to cloud by default. */
@@ -131,7 +134,7 @@ class ManaProviderRouter {
     ): ManaProviderCandidate? = candidates.asSequence()
         .filter { it.available }
         .filter { !sensitive || it.supportsSensitiveData }
-        .filter { cloudAllowed || it.connectorId == "local.llama_cpp" }
+        .filter { cloudAllowed || it.isLocal }
         .sortedWith(compareBy<ManaProviderCandidate> { it.estimatedCostMicros }
             .thenByDescending { it.priority }
             .thenBy { it.connectorId })
