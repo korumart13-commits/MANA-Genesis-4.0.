@@ -94,6 +94,8 @@ A requirement is marked complete only after its implementation is integrated int
 - The planner receives only registered Hydra capability IDs; unregistered tool requests are rejected before execution.
 - Plans are limited to 64 actions, dependencies are topologically ordered, missing/cyclic dependencies are rejected, and failed/denied prerequisites skip dependent actions.
 - Every action is still authorized by `ManaSecurityService` through Hydra. High-impact steps can require a fresh owner approval; the default approval port denies.
-- Added tests for dependency order, unknown tools, denied owner approval, Hydra grants, denied dependency handling, cycles and request integrity.
-- The planner contract is model-independent: a local model or Hermes-compatible planner can propose a plan, but neither gains execution authority.
-- Android integration is not yet wired to this new planner, and CI must complete before calling this increment verified.
+- Added tests for dependency order, unknown tools/dependencies, denied owner approval, Hydra grants, denied dependency handling, cycles, owner identity, sensitivity, high-impact action defaults and runtime integration.
+- The planner contract is model-independent and asynchronous: a local model or Hermes-compatible planner can propose a typed plan without blocking the host thread, but neither gains execution authority.
+- `ManaEngineRuntime.executeGoal` now routes a ready Engine through this planner and Hydra executor. A host-supplied principal is preserved; plans cannot impersonate another principal or downgrade request sensitivity.
+- Hydra tool metadata can require owner approval. EXECUTE, DELETE, SHARE and NETWORK actions require fresh approval by default; host tools can also mark other high-impact actions.
+- Android UI/Binder wiring to an actual model-backed planner is still pending. CI must complete before calling this latest increment verified.
