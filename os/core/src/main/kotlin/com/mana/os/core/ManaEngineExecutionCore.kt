@@ -122,7 +122,7 @@ class ManaEngineExecutionCore(
         require(plan.actions.all { it.principal == request.principal }) {
             "Planner attempted to change the authenticated caller identity."
         }
-        require(plan.actions.all { it.sensitivity.ordinal >= request.sensitivity.ordinal }) {
+        require(plan.actions.all { it.sensitivity.level >= request.sensitivity.level }) {
             "Planner attempted to lower the request data-sensitivity classification."
         }
         val unknown = plan.actions.map { it.toolId }.distinct().filterNot { it in available }
