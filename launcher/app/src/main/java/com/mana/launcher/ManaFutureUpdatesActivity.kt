@@ -25,6 +25,7 @@ class ManaFutureUpdatesActivity : Activity() {
     private lateinit var service: ManaFutureUpdateService
     private lateinit var list: LinearLayout
     private lateinit var ideaInput: EditText
+    private lateinit var filterInput: EditText
     private var initializationError: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,12 +71,25 @@ class ManaFutureUpdatesActivity : Activity() {
         root.addView(ideaInput, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
         root.addView(button("Записать идею голосом") { startVoiceCapture() })
         root.addView(button("Сохранить идею") { saveIdea() })
-        root.addView(text("Сохранённые идеи", 18, 0xFFFFFFFF.toInt(), true).apply {
+        filterInput = EditText(this).apply {
+            hint = "Поиск по идеям и этапам"
+            setTextColor(0xFFFFFFFF.toInt())
+            setHintTextColor(0xFF9CB6D4.toInt())
+            isSingleLine = true
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        root.addView(filterInput, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(12) })
+        root.addView(text("Сохранённые идеи и этапы", 18, 0xFFFFFFFF.toInt(), true).apply {
             setPadding(0, dp(20), 0, dp(8))
         })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(list)
         setContentView(scroll)
+        filterInput.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = refresh()
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        })
         refresh()
     }
 
@@ -130,9 +144,16 @@ class ManaFutureUpdatesActivity : Activity() {
 
     private fun refresh() {
         list.removeAllViews()
-        val ideas = service.list().sortedByDescending { it.updatedAt }
+        val query = filterInput.text.toString().trim()
+        val ideas = service.list().sortedByDescending { it.updatedAt }.filter { idea ->
+            query.isBlank() ||
+                idea.description.contains(query, ignoreCase = true) ||
+                stageLabel(idea.stage).contains(query, ignoreCase = true)
+        }
         if (ideas.isEmpty()) {
-            list.addView(text("Пока нет сохранённых идей.", 13, 0xFF9CB6D4.toInt(), false))
+            val emptyMessage = if (query.isBlank()) "Пока нет сохранённых идей."
+                else "По запросу «$query» ничего не найдено."
+            list.addView(text(emptyMessage, 13, 0xFF9CB6D4.toInt(), false))
             return
         }
         ideas.forEach { idea ->
@@ -142,10 +163,19 @@ class ManaFutureUpdatesActivity : Activity() {
                 setBackgroundColor(0xFF102B50.toInt())
             }
             card.addView(text(idea.description, 15, 0xFFFFFFFF.toInt(), true))
+            val updated = java.text.DateFormat.getDateTimeInstance(
+                java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT
+            ).format(java.util.Date.from(idea.updatedAt))
+            card.addView(text("Обновлено: $updated", 10, 0xFF9CB6D4.toInt(), false))
             card.addView(text("Этап: ${stageLabel(idea.stage)}", 12, 0xFF69C6FF.toInt(), false))
+            val progress = stageProgress(idea.stage)
+            if (progress > 0) card.addView(text("Ход работы: $progress из 6 этапов", 11, 0xFF9CB6D4.toInt(), false))
             val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             val next = nextStage(idea.stage)
-            if (next != null) actions.addView(button("Далее") { advance(idea, next) })
+            if (next != null) {
+                val nextLabel = if (next == ManaUpdateStage.INSTALLED) "Отметить установленным" else "Далее"
+                actions.addView(button(nextLabel) { advance(idea, next) })
+            }
             if (idea.stage != ManaUpdateStage.INSTALLED && idea.stage != ManaUpdateStage.REJECTED) {
                 actions.addView(button("Отклонить") { confirmReject(idea) })
             }
@@ -159,18 +189,29 @@ class ManaFutureUpdatesActivity : Activity() {
     private fun advance(idea: ManaUpdateIdea, next: ManaUpdateStage) {
         val action = {
             try {
-                service.advance(idea.id, next, ownerApproved = next == ManaUpdateStage.OWNER_APPROVED)
+                service.advance(
+                    idea.id,
+                    next,
+                    ownerApproved = next == ManaUpdateStage.OWNER_APPROVED || next == ManaUpdateStage.INSTALLED
+                )
                 refresh()
             } catch (error: Exception) { showMessage("Этап не изменён: ${error.message}") }
         }
-        if (next == ManaUpdateStage.OWNER_APPROVED) {
-            AlertDialog.Builder(this)
-                .setTitle("Подтвердить реализацию идеи?")
-                .setMessage("Это подтверждает только твоё решение включить идею в план. MANA ещё не собрала и не установила обновление.")
+        when (next) {
+            ManaUpdateStage.OWNER_APPROVED -> AlertDialog.Builder(this)
+                .setTitle("Подтвердить включение в план?")
+                .setMessage("Это только запись твоего решения включить идею в план. MANA ещё не собрала и не установила обновление.")
                 .setNegativeButton("Отмена", null)
-                .setPositiveButton("Подтвердить", { _, _ -> action() })
+                .setPositiveButton("Подтвердить") { _, _ -> action() }
                 .show()
-        } else action()
+            ManaUpdateStage.INSTALLED -> AlertDialog.Builder(this)
+                .setTitle("Записать установку вручную?")
+                .setMessage("Эта отметка означает только, что ты сам установил соответствующее обновление. MANA не устанавливает OTA и не проверяет прошивку автоматически.")
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Я установил") { _, _ -> action() }
+                .show()
+            else -> action()
+        }
     }
 
     private fun confirmReject(idea: ManaUpdateIdea) {
@@ -202,7 +243,18 @@ class ManaFutureUpdatesActivity : Activity() {
         ManaUpdateStage.PLANNED -> ManaUpdateStage.BUILDING
         ManaUpdateStage.BUILDING -> ManaUpdateStage.TESTED
         ManaUpdateStage.TESTED -> ManaUpdateStage.OWNER_APPROVED
-        ManaUpdateStage.OWNER_APPROVED, ManaUpdateStage.INSTALLED, ManaUpdateStage.REJECTED -> null
+        ManaUpdateStage.OWNER_APPROVED -> ManaUpdateStage.INSTALLED
+        ManaUpdateStage.INSTALLED, ManaUpdateStage.REJECTED -> null
+    }
+
+    private fun stageProgress(stage: ManaUpdateStage): Int = when (stage) {
+        ManaUpdateStage.IDEA -> 1
+        ManaUpdateStage.PLANNED -> 2
+        ManaUpdateStage.BUILDING -> 3
+        ManaUpdateStage.TESTED -> 4
+        ManaUpdateStage.OWNER_APPROVED -> 5
+        ManaUpdateStage.INSTALLED -> 6
+        ManaUpdateStage.REJECTED -> 0
     }
 
     private fun stageLabel(stage: ManaUpdateStage): String = when (stage) {
@@ -211,7 +263,7 @@ class ManaFutureUpdatesActivity : Activity() {
         ManaUpdateStage.BUILDING -> "В разработке (отметка владельца)"
         ManaUpdateStage.TESTED -> "Тестирование отмечено владельцем"
         ManaUpdateStage.OWNER_APPROVED -> "Одобрено владельцем"
-        ManaUpdateStage.INSTALLED -> "Установлено"
+        ManaUpdateStage.INSTALLED -> "Владелец отметил установленным вручную (автопроверки нет)"
         ManaUpdateStage.REJECTED -> "Отклонено"
     }
 
