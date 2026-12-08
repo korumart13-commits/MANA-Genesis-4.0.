@@ -5,7 +5,10 @@ import android.app.ActivityManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.BatteryManager;
@@ -17,7 +20,6 @@ import android.text.format.Formatter;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -39,7 +41,7 @@ public final class ManaControlCenterActivity extends Activity {
 
     private TextView ramValue;
     private TextView ramDetails;
-    private ProgressBar ramProgress;
+    private MemoryRingView ramRing;
     private TextView batteryValue;
     private TextView batteryDetails;
     private TextView storageValue;
@@ -124,15 +126,21 @@ public final class ManaControlCenterActivity extends Activity {
     private void addMetrics(LinearLayout root) {
         LinearLayout ramCard = createCard();
         addText(ramCard, "ОПЕРАТИВНАЯ ПАМЯТЬ", 11, ACCENT, true);
-        ramValue = text("Сбор данных…", 22, PRIMARY, true);
-        ramCard.addView(ramValue, margins(-1, -2, 0, dp(5), 0, 0));
-        ramDetails = text("RAM", 12, SECONDARY, false);
-        ramCard.addView(ramDetails, margins(-1, -2, 0, 0, 0, dp(10)));
-        ramProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        ramProgress.setMax(100);
-        ramProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(ACCENT));
-        ramProgress.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(OUTLINE));
-        ramCard.addView(ramProgress, new LinearLayout.LayoutParams(-1, dp(7)));
+        LinearLayout ramSummary = new LinearLayout(this);
+        ramSummary.setOrientation(LinearLayout.HORIZONTAL);
+        ramSummary.setGravity(Gravity.CENTER_VERTICAL);
+        ramRing = new MemoryRingView(this);
+        ramSummary.addView(ramRing, new LinearLayout.LayoutParams(dp(124), dp(124)));
+
+        LinearLayout ramLabels = new LinearLayout(this);
+        ramLabels.setOrientation(LinearLayout.VERTICAL);
+        ramLabels.setPadding(dp(13), 0, 0, 0);
+        ramValue = text("Сбор данных…", 19, PRIMARY, true);
+        ramLabels.addView(ramValue, margins(-1, -2, 0, dp(5), 0, 0));
+        ramDetails = text("Показатели RAM", 12, SECONDARY, false);
+        ramLabels.addView(ramDetails, margins(-1, -2, 0, 0, 0, 0));
+        ramSummary.addView(ramLabels, new LinearLayout.LayoutParams(0, -2, 1f));
+        ramCard.addView(ramSummary, margins(-1, -2, 0, dp(8), 0, 0));
         root.addView(ramCard, margins(-1, -2, 0, 0, 0, dp(10)));
 
         LinearLayout row = new LinearLayout(this);
@@ -187,11 +195,11 @@ public final class ManaControlCenterActivity extends Activity {
             ramValue.setText(formatBytes(used) + " используется");
             ramDetails.setText(formatBytes(available) + " доступно из " + formatBytes(total)
                     + (info.lowMemory ? " • Android сообщает о низком запасе RAM" : " • системный запас доступен"));
-            ramProgress.setProgress(percent);
+            ramRing.setUsage(percent);
         } catch (Exception error) {
             ramValue.setText("Недоступно");
             ramDetails.setText("Android не предоставил сведения об оперативной памяти");
-            ramProgress.setProgress(0);
+            ramRing.setUsage(0);
         }
     }
 
@@ -338,6 +346,66 @@ public final class ManaControlCenterActivity extends Activity {
 
     private int dp(int value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    /**
+     * Circular RAM usage indicator. Values are supplied by ActivityManager;
+     * this view only visualizes them and does not change memory allocation.
+     */
+    private final class MemoryRingView extends View {
+        private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint valuePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF arcBounds = new RectF();
+        private int usagePercent;
+
+        MemoryRingView(android.content.Context context) {
+            super(context);
+            trackPaint.setStyle(Paint.Style.STROKE);
+            trackPaint.setStrokeWidth(dp(10));
+            trackPaint.setStrokeCap(Paint.Cap.ROUND);
+            trackPaint.setColor(OUTLINE);
+
+            valuePaint.setColor(PRIMARY);
+            valuePaint.setTextAlign(Paint.Align.CENTER);
+            valuePaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+            valuePaint.setTextSize(dp(23));
+
+            labelPaint.setColor(SECONDARY);
+            labelPaint.setTextAlign(Paint.Align.CENTER);
+            labelPaint.setTextSize(dp(10));
+        }
+
+        void setUsage(int percent) {
+            usagePercent = Math.max(0, Math.min(100, percent));
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float cx = getWidth() / 2f;
+            float cy = getHeight() / 2f;
+            float inset = dp(13);
+            arcBounds.set(inset, inset, getWidth() - inset, getHeight() - inset);
+
+            canvas.drawArc(arcBounds, -90f, 360f, false, trackPaint);
+            Paint progressPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            progressPaint.setStyle(Paint.Style.STROKE);
+            progressPaint.setStrokeWidth(dp(10));
+            progressPaint.setStrokeCap(Paint.Cap.ROUND);
+            progressPaint.setColor(ACCENT);
+            canvas.drawArc(arcBounds, -90f, usagePercent * 3.6f, false, progressPaint);
+
+            Paint.FontMetrics metrics = valuePaint.getFontMetrics();
+            float valueBaseline = cy - (metrics.ascent + metrics.descent) / 2f - dp(5);
+            canvas.drawText(usagePercent + "%", cx, valueBaseline, valuePaint);
+            canvas.drawText("используется", cx, cy + dp(22), labelPaint);
+        }
+
+        private int dp(int value) {
+            return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+        }
     }
 
     private static final class SettingAction {
