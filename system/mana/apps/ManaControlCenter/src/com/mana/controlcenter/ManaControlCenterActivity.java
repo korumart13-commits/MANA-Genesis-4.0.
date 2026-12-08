@@ -80,7 +80,7 @@ public final class ManaControlCenterActivity extends Activity {
         addActionGrid(root, new SettingAction[] {
                 new SettingAction("Экран", "Яркость и дисплей", Settings.ACTION_DISPLAY_SETTINGS),
                 new SettingAction("Звук", "Громкость и вибрация", Settings.ACTION_SOUND_SETTINGS),
-                new SettingAction("Уведомления", "Системные уведомления", Settings.ACTION_NOTIFICATION_SETTINGS),
+                new SettingAction("Уведомления", "Системные уведомления", Settings.ACTION_APP_NOTIFICATION_SETTINGS),
                 new SettingAction("Энергия", "Режим экономии батареи", Settings.ACTION_BATTERY_SAVER_SETTINGS)
         });
         addText(root, "Система и защита", 19, PRIMARY, true, dp(20), dp(8));
@@ -272,8 +272,12 @@ public final class ManaControlCenterActivity extends Activity {
     }
 
     private void openSettings(SettingAction action) {
+        Intent intent = new Intent(action.action);
+        if (Settings.ACTION_APP_NOTIFICATION_SETTINGS.equals(action.action)) {
+            intent.putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+        }
         try {
-            startActivity(new Intent(action.action));
+            startActivity(intent);
         } catch (ActivityNotFoundException | SecurityException unavailable) {
             try {
                 startActivity(new Intent(Settings.ACTION_SETTINGS));
