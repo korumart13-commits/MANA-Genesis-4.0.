@@ -67,3 +67,41 @@ jobs:
                   assert activity.attrib.get(android_ns + "exported") == "true", f"{path}: activity exported must be explicit"
           print("Validated 4 manifests: no runtime permissions requested; exported activities are explicit.")
           PY
+      - name: Validate MANA Settings navigation contract
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("system/mana/apps/ManaSettings/src/com/mana/settings/ManaSettingsActivity.java").read_text()
+          required = [
+              "Settings.ACTION_WIFI_SETTINGS",
+              "Settings.ACTION_BLUETOOTH_SETTINGS",
+              "Settings.ACTION_DISPLAY_SETTINGS",
+              "Settings.ACTION_SOUND_SETTINGS",
+              "Settings.ACTION_APP_NOTIFICATION_SETTINGS",
+              "Settings.ACTION_MANAGE_ALL_APPLICATIONS_SETTINGS",
+              "Settings.ACTION_PRIVACY_SETTINGS",
+              "Settings.ACTION_SECURITY_SETTINGS",
+              "Settings.ACTION_BATTERY_SAVER_SETTINGS",
+              "Settings.ACTION_ACCESSIBILITY_SETTINGS",
+              "Settings.ACTION_DEVICE_INFO_SETTINGS",
+              "Settings.ACTION_INTERNAL_STORAGE_SETTINGS",
+              "Settings.ACTION_SETTINGS",
+              "ActivityNotFoundException",
+              "Build.VERSION.SDK_INT",
+              "Build.VERSION.SECURITY_PATCH",
+          ]
+          missing = [item for item in required if item not in source]
+          assert not missing, f"Missing MANA Settings navigation contract entries: {missing}"
+          forbidden = [
+              "Settings.System.putInt",
+              "Settings.Secure.putInt",
+              "Settings.Global.putInt",
+              "su -c",
+              "Runtime.getRuntime().exec",
+          ]
+          found = [item for item in forbidden if item in source]
+          assert not found, f"MANA Settings must not write protected settings or execute shell commands: {found}"
+          readme = Path("system/mana/apps/ManaSettings/README.md").read_text()
+          assert "not a SystemUI replacement" in readme
+          print("Validated public Android settings routes, OEM fallback and non-privileged navigation-only behavior.")
+          PY
