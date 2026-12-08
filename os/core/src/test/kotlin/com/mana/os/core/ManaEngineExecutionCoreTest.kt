@@ -221,6 +221,80 @@ class ManaEngineExecutionCoreTest {
         assertTrue(f.calls.isEmpty())
     }
 
+
+    @Test
+    fun plannerCannotForgeAuthenticatedCallerIdentity() {
+        val f = fixture()
+        registerReadTool(f)
+        grantRead(f)
+        val planner = engine(f) { request, _ ->
+            ManaExecutionPlan(
+                request.id,
+                request.objective,
+                listOf(ManaPlannedAction("step.read", "local.read", "admin", "spoofed"))
+            )
+        }
+
+        assertFailsWith<IllegalArgumentException> { planner.execute(request()) }
+        assertTrue(f.calls.isEmpty())
+    }
+
+    @Test
+    fun plannerCannotDowngradeRequestSensitivity() {
+        val f = fixture()
+        registerReadTool(f)
+        grantRead(f)
+        val sensitiveRequest = request().copy(sensitivity = DataSensitivity.SENSITIVE)
+        val planner = engine(f) { request, _ ->
+            ManaExecutionPlan(
+                request.id,
+                request.objective,
+                listOf(ManaPlannedAction("step.read", "local.read", "owner", "downgraded"))
+            )
+        }
+
+        assertFailsWith<IllegalArgumentException> { planner.execute(sensitiveRequest) }
+        assertTrue(f.calls.isEmpty())
+    }
+
+    @Test
+    fun trustedHydraToolMetadataRequiresApprovalEvenWhenPlanOmitsIt() {
+        val f = fixture()
+        f.hydra.register(object : ManaHydraTool {
+            override val id = "system.write"
+            override val capability = SecurityCapability("template", "system", SecurityAction.WRITE)
+            override val requiresOwnerApproval = true
+            override fun execute(input: String): String {
+                f.calls += input
+                return "written:$input"
+            }
+        })
+        f.security.grant(
+            SecurityGrant(SecurityCapability("owner", "system", SecurityAction.WRITE))
+        )
+        val planner = engine(f) { request, _ ->
+            ManaExecutionPlan(
+                request.id,
+                request.objective,
+                listOf(
+                    ManaPlannedAction(
+                        "step.write",
+                        "system.write",
+                        "owner",
+                        "must-confirm",
+                        requiresOwnerApproval = false
+                    )
+                )
+            )
+        }
+
+        val report = planner.execute(request())
+
+        assertFalse(report.completed)
+        assertEquals(ManaPlannedActionState.BLOCKED, report.actionResults.single().state)
+        assertTrue(f.calls.isEmpty())
+    }
+
     @Test
     fun plannerCannotChangeRequestIdentityOrObjective() {
         val f = fixture()
