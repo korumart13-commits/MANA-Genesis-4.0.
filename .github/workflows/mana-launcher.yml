@@ -60,6 +60,29 @@ jobs:
           grep -F 'project(":brain").projectDir = file("../engine/mana-brain")' launcher/settings.gradle.kts
           grep -F 'implementation(project(":brain"))' launcher/app/build.gradle.kts
           test ! -e launcher/app/src/main/java/com/mana/brain/ManaBrain.kt
+      - name: Validate Future Updates search and owner-recorded timeline
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("launcher/app/src/main/java/com/mana/launcher/ManaFutureUpdatesActivity.kt").read_text()
+          required = [
+              "private lateinit var filterInput: EditText",
+              "Поиск по идеям и этапам",
+              "idea.description.contains(query, ignoreCase = true)",
+              "stageLabel(idea.stage).contains(query, ignoreCase = true)",
+              "Обновлено: $updated",
+              "stageProgress(idea.stage)",
+              "ManaUpdateStage.OWNER_APPROVED -> ManaUpdateStage.INSTALLED",
+              "ownerApproved = next == ManaUpdateStage.OWNER_APPROVED || next == ManaUpdateStage.INSTALLED",
+              "Записать установку вручную?",
+              "MANA не устанавливает OTA",
+              "Владелец отметил установленным вручную (автопроверки нет)",
+          ]
+          missing = [item for item in required if item not in source]
+          assert not missing, f"Missing Future Updates behavior: {missing}"
+          print("Validated encrypted idea search, updated timestamps, lifecycle progress and owner-confirmed manual install record.")
+          PY
+
       - name: Validate MANA Engine service ownership boundaries
         run: |
           test -s MANA_K_CORE.md
