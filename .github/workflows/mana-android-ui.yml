@@ -67,3 +67,46 @@ jobs:
                   assert activity.attrib.get(android_ns + "exported") == "true", f"{path}: activity exported must be explicit"
           print("Validated 4 manifests: no runtime permissions requested; exported activities are explicit.")
           PY
+      - name: Validate MANA Control Center dashboard and read-only metrics
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("system/mana/apps/ManaControlCenter/src/com/mana/controlcenter/ManaControlCenterActivity.java").read_text()
+          required = [
+              "ActivityManager.MemoryInfo",
+              "manager.getMemoryInfo(info)",
+              "Intent.ACTION_BATTERY_CHANGED",
+              "BatteryManager.EXTRA_LEVEL",
+              "StatFs",
+              "getAvailableBytes()",
+              "Settings.ACTION_WIFI_SETTINGS",
+              "Settings.ACTION_BLUETOOTH_SETTINGS",
+              "Settings.ACTION_DISPLAY_SETTINGS",
+              "Settings.ACTION_SOUND_SETTINGS",
+              "Settings.ACTION_SETTINGS",
+              "ActivityNotFoundException",
+              "Settings.ACTION_SECURITY_SETTINGS",
+          ]
+          missing = [item for item in required if item not in source]
+          assert not missing, f"Missing Control Center capabilities: {missing}"
+          forbidden = [
+              "killBackgroundProcesses",
+              "forceStopPackage",
+              "Settings.System.putInt",
+              "Settings.Secure.putInt",
+              "Settings.Global.putInt",
+              "Runtime.getRuntime().exec",
+              "su -c",
+          ]
+          found = [item for item in forbidden if item in source]
+          assert not found, f"Control Center must remain read-only: {found}"
+          tile = Path("system/mana/apps/ManaControlCenter/src/com/mana/controlcenter/ManaControlCenterTileService.java").read_text()
+          assert "Tile.STATE_INACTIVE" in tile
+          assert "setSubtitle" in tile
+          manifest = Path("system/mana/apps/ManaControlCenter/AndroidManifest.xml").read_text()
+          assert 'android.permission.BIND_QUICK_SETTINGS_TILE' in manifest
+          assert 'android:value="false"' in manifest
+          readme = Path("system/mana/apps/ManaControlCenter/README.md").read_text()
+          assert "not a fake radio toggle" in readme
+          print("Validated read-only RAM/battery/storage metrics, Android settings actions, and shortcut-only Quick Settings tile.")
+          PY
