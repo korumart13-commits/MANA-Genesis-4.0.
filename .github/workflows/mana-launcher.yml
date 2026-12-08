@@ -28,6 +28,12 @@ on:
       - 'os/core/**'
       - '.github/workflows/mana-launcher.yml'
   workflow_dispatch:
+    inputs:
+      run_model_smoke:
+        description: Run the optional Gemma model download and Android 16 emulator smoke test
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -235,7 +241,10 @@ jobs:
             fi
           done
           sha256sum "$APK" > app/build/outputs/apk/release/SHA256SUMS.txt
-      - name: Download and verify official Gemma 4 E2B LiteRT-LM weights
+      # Gemma is an optional model backend, not MANA Engine. Its multi-gigabyte download
+      # and emulator inference are opt-in so OS-core changes do not pay this cost.
+      - name: Download and verify optional Gemma 4 E2B LiteRT-LM model
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_model_smoke }}
         timeout-minutes: 60
         run: |
           set -euo pipefail
@@ -278,7 +287,8 @@ jobs:
           (cd release/offline && sha256sum MANA-Martynova-Genesis-4.0.apk MANA-Martynova-AI-Gemma4-E2B.litertlm MANA-Genesis-4.0-source-project.zip > SHA256SUMS.txt)
           (cd release/offline && zip -0 -q ../MANA-Martynova-FULL-PACKAGE.zip MANA-Martynova-Genesis-4.0.apk MANA-Martynova-AI-Gemma4-E2B.litertlm MANA-Genesis-4.0-source-project.zip README-FIRST-RU.txt SHA256SUMS.txt)
           sha256sum release/MANA-Martynova-FULL-PACKAGE.zip > release/MANA-Martynova-FULL-PACKAGE.zip.sha256
-      - name: Verify Gemma inference and MANA lifecycle on Pixel 6 / Android 16
+      - name: Verify optional local model inference on Pixel 6 / Android 16
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_model_smoke }}
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
@@ -291,15 +301,16 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 1800
           script: bash tools/verify_mana_emulator.sh
-      - name: Upload Pixel 6 emulator diagnostics
-        if: always()
+      - name: Upload optional Pixel 6 model-smoke diagnostics
+        if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.run_model_smoke }}
         uses: actions/upload-artifact@v4
         with:
           name: MANA-Pixel6-Android16-Release-Gate-Logs
           path: release/emulator-results/
           if-no-files-found: warn
           retention-days: 14
-      - name: Upload complete offline MANA bundle (APK + 2.59 GB model)
+      - name: Upload optional offline APK + model bundle
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_model_smoke }}
         uses: actions/upload-artifact@v4
         with:
           name: MANA-Martynova-FULL-PACKAGE-APK-AND-AI
