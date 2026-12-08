@@ -11,6 +11,7 @@ import java.time.Instant
 data class ManaTaskPlanningRequest(
     val id: String,
     val objective: String,
+    /** Authenticated caller identity supplied by the trusted host, never by the model. */
     val principal: String,
     val constraints: List<String> = emptyList(),
     val sensitivity: DataSensitivity = DataSensitivity.PERSONAL
@@ -118,6 +119,12 @@ class ManaEngineExecutionCore(
         require(plan.id == request.id) { "Planner returned a plan for a different request." }
         require(plan.objective == request.objective) { "Planner changed the requested objective." }
         require(plan.actions.size <= maximumActions) { "Planner exceeded the configured action budget." }
+        require(plan.actions.all { it.principal == request.principal }) {
+            "Planner attempted to change the authenticated caller identity."
+        }
+        require(plan.actions.all { it.sensitivity.ordinal >= request.sensitivity.ordinal }) {
+            "Planner attempted to lower the request data-sensitivity classification."
+        }
         val unknown = plan.actions.map { it.toolId }.distinct().filterNot { it in available }
         require(unknown.isEmpty()) {
             "Planner requested unregistered capabilities: " + unknown.joinToString()
@@ -154,7 +161,9 @@ internal class ManaExecutionPlanExecutor(
                 continue
             }
 
-            if (action.requiresOwnerApproval) {
+            // Trusted tool metadata cannot be weakened by a model-generated plan.
+            val approvalRequired = action.requiresOwnerApproval || hydra.requiresOwnerApproval(action.toolId)
+            if (approvalRequired) {
                 val approved = runCatching { approvalPort.approve(action) }.getOrDefault(false)
                 if (!approved) {
                     results[action.id] = ManaPlannedActionResult(
