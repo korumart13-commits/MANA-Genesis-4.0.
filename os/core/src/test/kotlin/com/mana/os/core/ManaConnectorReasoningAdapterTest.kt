@@ -85,6 +85,56 @@ class ManaConnectorReasoningAdapterTest {
         assertEquals(true, result.local)
     }
 
+
+    @Test
+    fun localOnlyRoutingAcceptsAnyRegisteredLocalModelBackend() = runBlocking {
+        val registry = ManaConnectorRegistry()
+        registry.register(FakeConnector(descriptor("local.gemma", sensitive = true)) { "gemma-local-answer" })
+        registry.register(FakeConnector(descriptor("local.qwen", sensitive = true)) { "qwen-local-answer" })
+        registry.setEnabled("local.gemma", true)
+        registry.setEnabled("local.qwen", true)
+        registry.authorize(ManaConnectorGrant("local.gemma", setOf("chat.respond")))
+        registry.authorize(ManaConnectorGrant("local.qwen", setOf("chat.respond")))
+        val adapter = ManaConnectorReasoningAdapter(
+            registry,
+            ManaProviderCatalog {
+                listOf(
+                    candidate("local.gemma", sensitive = true, cost = 1),
+                    candidate("local.qwen", sensitive = true, cost = 5)
+                )
+            }
+        )
+
+        val result = adapter.respond(ManaReasoningRequest("offline goal", false, true, null))
+
+        assertEquals("gemma-local-answer", result.text)
+        assertEquals("local.gemma", result.provider)
+        assertEquals(true, result.local)
+    }
+
+    @Test
+    fun localModelFailureFallsBackToAnotherAuthorizedLocalModel() = runBlocking {
+        val registry = ManaConnectorRegistry()
+        registry.register(FakeConnector(descriptor("local.gemma")) { error("model unavailable") })
+        registry.register(FakeConnector(descriptor("local.llama_cpp")) { "llama-fallback" })
+        registry.setEnabled("local.gemma", true)
+        registry.setEnabled("local.llama_cpp", true)
+        registry.authorize(ManaConnectorGrant("local.gemma", setOf("chat.respond")))
+        registry.authorize(ManaConnectorGrant("local.llama_cpp", setOf("chat.respond")))
+        val adapter = ManaConnectorReasoningAdapter(
+            registry,
+            ManaProviderCatalog {
+                listOf(candidate("local.gemma", cost = 0), candidate("local.llama_cpp", cost = 10))
+            }
+        )
+
+        val result = adapter.respond(ManaReasoningRequest("offline goal", false, false, null))
+
+        assertEquals("llama-fallback", result.text)
+        assertEquals("local.llama_cpp", result.provider)
+        assertTrue(result.local)
+    }
+
     @Test
     fun missingOwnerGrantMakesProviderUnavailable() = runBlocking {
         val registry = ManaConnectorRegistry()
