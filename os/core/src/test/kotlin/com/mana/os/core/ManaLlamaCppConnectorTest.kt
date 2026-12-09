@@ -258,13 +258,13 @@ class ManaLlamaCppConnectorTest {
             val result = async(Dispatchers.IO) {
                 connector.execute("chat.respond", envelope("in-flight request"))
             }
-            assertTrue("Native generation did not start", runtime.generationStarted.await(5, TimeUnit.SECONDS))
+            assertTrue(runtime.generationStarted.await(5, TimeUnit.SECONDS), "Native generation did not start")
             val activeId = requireNotNull(runtime.lastRequestId)
 
             connector.cancelCurrent()
 
-            assertTrue("Cancellation was not sent to native runtime",
-                runtime.generationCancelled.await(5, TimeUnit.SECONDS))
+            assertTrue(runtime.generationCancelled.await(5, TimeUnit.SECONDS),
+                "Cancellation was not sent to native runtime")
             assertEquals(listOf(activeId), runtime.cancelledRequestIds)
             var cancellationObserved = false
             try {
@@ -272,7 +272,7 @@ class ManaLlamaCppConnectorTest {
             } catch (_: CancellationException) {
                 cancellationObserved = true
             }
-            assertTrue("Inference should complete with a cancellation exception", cancellationObserved)
+            assertTrue(cancellationObserved, "Inference should complete with a cancellation exception")
         } finally {
             connector.close()
             model.delete()
