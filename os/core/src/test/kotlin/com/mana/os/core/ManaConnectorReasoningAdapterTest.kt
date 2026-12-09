@@ -24,8 +24,12 @@ class ManaConnectorReasoningAdapterTest {
         supportsSensitiveData = sensitive
     )
 
-    private fun candidate(id: String, sensitive: Boolean = false, cost: Long = 0) =
-        ManaProviderCandidate(id, "chat.respond", true, sensitive, cost)
+    private fun candidate(
+        id: String,
+        sensitive: Boolean = false,
+        cost: Long = 0,
+        available: Boolean = true
+    ) = ManaProviderCandidate(id, "chat.respond", available, sensitive, cost)
 
     @Test
     fun ordinaryRequestUsesCheapestAuthorizedProvider() = runBlocking {
@@ -199,4 +203,32 @@ class ManaConnectorReasoningAdapterTest {
             runBlocking { adapter.respond(ManaReasoningRequest("hello", false, false, null)) }
         }
     }
+    @Test
+    fun unavailableExplicitCloudPreferenceFallsBackToLocal() = runBlocking {
+        val registry = ManaConnectorRegistry()
+        var cloudCalls = 0
+        registry.register(FakeConnector(descriptor("cloud.gpt")) { cloudCalls++; "cloud-answer" })
+        registry.register(FakeConnector(descriptor("local.llama_cpp", sensitive = true)) { "local-answer" })
+        registry.setEnabled("cloud.gpt", true)
+        registry.setEnabled("local.llama_cpp", true)
+        registry.authorize(ManaConnectorGrant("cloud.gpt", setOf("chat.respond")))
+        registry.authorize(ManaConnectorGrant("local.llama_cpp", setOf("chat.respond")))
+        val adapter = ManaConnectorReasoningAdapter(
+            registry,
+            ManaProviderCatalog {
+                listOf(
+                    candidate("cloud.gpt", cost = 0, available = false),
+                    candidate("local.llama_cpp", sensitive = true, cost = 10)
+                )
+            }
+        )
+
+        val result = adapter.respond(ManaReasoningRequest("use cloud if available", true, false, "cloud.gpt"))
+
+        assertEquals("local-answer", result.text)
+        assertEquals("local.llama_cpp", result.provider)
+        assertTrue(result.local)
+        assertEquals(0, cloudCalls)
+    }
+
 }
