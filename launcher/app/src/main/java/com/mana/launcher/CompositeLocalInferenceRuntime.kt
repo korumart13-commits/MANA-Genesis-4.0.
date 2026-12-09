@@ -26,6 +26,17 @@ class CompositeLocalInferenceRuntime(
     private val ownedBackends = Collections.newSetFromMap(
         IdentityHashMap<LocalInferenceRuntime, Boolean>()
     )
+    private val activeGenerations = Collections.newSetFromMap(
+        IdentityHashMap<LocalInferenceCancellation, Boolean>()
+    )
+
+    /** Cancel in-flight inference before a backend is unloaded or replaced. */
+    private fun cancelActiveGenerations() {
+        val pending = synchronized(operationLock) {
+            activeGenerations.toList().also { activeGenerations.clear() }
+        }
+        pending.forEach(LocalInferenceCancellation::cancel)
+    }
 
     private data class QueuedOperation(
         val start: ((() -> Unit) -> Unit),
@@ -125,6 +136,7 @@ class CompositeLocalInferenceRuntime(
                 finish()
                 return@enqueue
             }
+            cancelActiveGenerations()
             active.set(null)
             unloadOwnedThen(target = null) { cleanup ->
                 if (cleanup.isFailure) {
@@ -174,16 +186,47 @@ class CompositeLocalInferenceRuntime(
         onChunk: (String) -> Unit,
         callback: (Result<Unit>) -> Unit
     ): LocalInferenceCancellation {
-        if (closed.get()) {
-            runCatching { callback(Result.failure(IllegalStateException("MANA local inference is shut down."))) }
-            return LocalInferenceCancellation().apply { cancel() }
+        val selected: LocalInferenceRuntime
+        val cancellation = LocalInferenceCancellation()
+        synchronized(operationLock) {
+            if (closed.get()) {
+                runCatching { callback(Result.failure(IllegalStateException("MANA local inference is shut down."))) }
+                cancellation.cancel()
+                return cancellation
+            }
+            if (operationRunning || operations.isNotEmpty()) {
+                runCatching { callback(Result.failure(IllegalStateException("Local model is changing; retry inference when the switch completes."))) }
+                cancellation.cancel()
+                return cancellation
+            }
+            selected = active.get()?.takeIf { it.isReady() } ?: run {
+                runCatching { callback(Result.failure(IllegalStateException("No verified local model is loaded."))) }
+                cancellation.cancel()
+                return cancellation
+            }
+            activeGenerations.add(cancellation)
         }
-        val selected = active.get()
-        if (selected == null || !selected.isReady()) {
-            runCatching { callback(Result.failure(IllegalStateException("No verified local model is loaded."))) }
-            return LocalInferenceCancellation()
+
+        val completed = AtomicBoolean(false)
+        try {
+            val backendCancellation = selected.generate(
+                prompt,
+                onChunk = { chunk -> if (!cancellation.isCancelled()) runCatching { onChunk(chunk) } },
+                callback = { result ->
+                    if (completed.compareAndSet(false, true)) {
+                        synchronized(operationLock) { activeGenerations.remove(cancellation) }
+                        runCatching { callback(result) }
+                    }
+                }
+            )
+            cancellation.attach(backendCancellation::cancel)
+        } catch (error: Exception) {
+            synchronized(operationLock) { activeGenerations.remove(cancellation) }
+            if (completed.compareAndSet(false, true)) {
+                runCatching { callback(Result.failure(error)) }
+            }
         }
-        return selected.generate(prompt, onChunk, callback)
+        return cancellation
     }
 
     override fun unload(callback: (Result<Unit>) -> Unit) {
@@ -192,6 +235,7 @@ class CompositeLocalInferenceRuntime(
             if (completed.compareAndSet(false, true)) runCatching { callback(result) }
         }
         enqueue(start = { finish ->
+            cancelActiveGenerations()
             active.set(null)
             val backends = if (liteRt === llamaCpp) listOf(liteRt) else listOf(liteRt, llamaCpp)
             val failures = AtomicReference<Throwable?>(null)
@@ -233,6 +277,7 @@ class CompositeLocalInferenceRuntime(
     override fun shutdown() {
         if (closed.compareAndSet(false, true)) {
             active.set(null)
+            cancelActiveGenerations()
             val rejected = synchronized(operationLock) {
                 val queued = operations.toList()
                 operations.clear()
