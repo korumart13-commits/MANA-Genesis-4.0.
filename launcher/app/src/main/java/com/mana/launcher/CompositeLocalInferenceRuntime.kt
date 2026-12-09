@@ -79,13 +79,19 @@ class CompositeLocalInferenceRuntime(
         }
 
         if (previous != null && previous !== target) {
+            // Retain ownership until unload is confirmed. If native cleanup fails,
+            // a later switch retries it instead of silently abandoning a loaded backend.
+            loading.set(previous)
             try {
                 previous.unload { result ->
                     if (!isCurrent()) {
                         complete(Result.failure(IllegalStateException("Local model load was superseded.")))
                     } else {
                         result.fold(
-                            onSuccess = { loadSelected() },
+                            onSuccess = {
+                                loading.compareAndSet(previous, null)
+                                loadSelected()
+                            },
                             onFailure = { error -> complete(Result.failure(error)) }
                         )
                     }
