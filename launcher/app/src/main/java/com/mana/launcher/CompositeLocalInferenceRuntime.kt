@@ -83,18 +83,21 @@ class CompositeLocalInferenceRuntime(
                 return
             }
             val backend = pending[index]
-            try {
-                backend.unload { result ->
-                    if (result.isSuccess) {
-                        synchronized(operationLock) { ownedBackends.remove(backend) }
-                        unloadAt(index + 1)
-                    } else {
-                        callback(Result.failure(result.exceptionOrNull()
-                            ?: IllegalStateException("Local backend unload failed.")))
-                    }
+            val settled = AtomicBoolean(false)
+            fun finishBackend(result: Result<Unit>) {
+                if (!settled.compareAndSet(false, true)) return
+                if (result.isSuccess) {
+                    synchronized(operationLock) { ownedBackends.remove(backend) }
+                    unloadAt(index + 1)
+                } else {
+                    callback(Result.failure(result.exceptionOrNull()
+                        ?: IllegalStateException("Local backend unload failed.")))
                 }
+            }
+            try {
+                backend.unload(::finishBackend)
             } catch (error: Exception) {
-                callback(Result.failure(error))
+                finishBackend(Result.failure(error))
             }
         }
         unloadAt(0)
