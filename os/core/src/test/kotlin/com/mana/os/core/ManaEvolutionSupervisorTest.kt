@@ -116,4 +116,14 @@ class ManaEvolutionSupervisorTest {
         assertTrue(platform.events.contains("rollback"))
     }
 
+    @Test
+    fun postActivationRollbackExceptionIsReportedAsRollbackFailed() {
+        val platform = FakePlatform(healthOk = false, rollbackThrows = true)
+        val supervisor = ManaEvolutionSupervisor(platform, ManaEvolutionApprovalPort { true })
+        val result = supervisor.evolve(proposal(ManaEvolutionImpact.APP_CODE))
+
+        assertEquals(ManaEvolutionState.ROLLBACK_FAILED, result.state)
+        assertTrue(platform.events.contains("rollback"))
+    }
+
 }
