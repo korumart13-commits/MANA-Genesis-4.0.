@@ -1,22 +1,23 @@
 # MANA Genesis 4.0 — Android app, launcher and autonomous AI core
 
-The current deliverable is one Android application with the MANA launcher experience and integrated MANA Brain for the realme RMX5566 / RMX5566RU (RE645F), Android 16, arm64-v8a. This active release track is an installable APK and its source project; it is **not** an AOSP firmware/ROM build. Firmware research and platform contracts may remain in the repository as a separate future track, but they are not prerequisites for delivering the MANA app.
+The final product goal is a complete MANA OS for realme RMX5566RU / RE645F (Android 16, API 36, Qualcomm SM6225/bengal, arm64-v8a), with one unified MANA Intelligence and a project-owned MANA Engine. The Android launcher/application and JVM services are development and integration layers of that OS, not the final substitute for it. The authoritative system-wide requirements and staged ROM plan are in [MANA_OS_MASTER_CONTRACT_RU.md](docs/MANA_OS_MASTER_CONTRACT_RU.md).
 
 ## Current release scope (revised 2026-11-29)
 
-The immediate deliverable is the MANA Android app/launcher with a single MANA Brain, encrypted local memory, diary, learning/evolution services, Guardian permission-aware diagnostics, one shared avatar state/controller, and a local inference path using Gemma 4 E2B IT through LiteRT-LM. Optional cloud providers require user-supplied credentials and explicit routing consent.
+The near-term engineering work is to consolidate the existing Android modules and JVM core behind the owned MANA Engine API while progressing the device-specific AOSP integration in parallel. Local models are replaceable inference backends only; Gemma is optional research/test material and is not the MANA Engine. Hermes-derived ACP/MCP and agent capabilities must be integrated as local adapters, without a mandatory public IP or remote server in the final product.
 
-The APK contains the LiteRT-LM runtime and native libraries. The Gemma weights are a separate large model artifact and must be imported or downloaded, hash-verified, and loaded by the app. A successful APK build or presence of JNI libraries does **not** prove that Gemma can run. The dedicated Android instrumentation test must verify the model's exact size and SHA-256, load it through LiteRT-LM, and obtain a non-empty local-only response through MANA Brain before local AI is marked ready.
+Any inference backend must be independently testable and replaceable. A successful APK build, native library presence, model download or source-contract check does not prove autonomous local operation. Local readiness requires a real local-only response, offline operation, memory persistence and recovery tests on the target device.
 
 First-run setup explains required Android permissions, opens official system permission flows, and verifies the actual result. The app must not silently reboot, bypass permissions, claim to replace protected System UI/lock screen, or flash partitions. Visual direction uses the approved dark-navy MANA identity and the 27 November avatar/launcher design.
 
 MANA's autonomous work is resource-aware and Android-managed: WorkManager/foreground services, checkpoints, bounded retries, visible notifications, and cancellation. Android may defer or stop background work. Consequential actions, external data sharing, app/model installation and updates remain user-approved. The app audits only information exposed by Android APIs and marks inaccessible values as unknown. See [the revised app scope and self-audit specification](docs/MANA_OS_REVISED_SCOPE_AND_SELF_AUDIT_RU.md).
 
-## Later platform goal
+## System integration and firmware track
 
-- Verify exact RMX5566RU device tree, vendor interface and Linux kernel source.
-- Build the MANA system layer into AOSP after the device-specific source and recovery gates pass.
-- Preserve the stock boot chain until device-specific sources, recovery and signing are verified.
+- Build the MANA system layer into a pinned Android 16 AOSP tree and integrate the unified modules as product/system components.
+- Verify exact RMX5566RU device tree, vendor interface, kernel source, VINTF, partition metadata and signing/recovery path.
+- Preserve the native realme/OPlus hardware foundation, Google Play Services and required Realme services.
+- Do not describe an APK, source ZIP or unsigned archive as a complete OS or flashable OTA.
 
 ## Mana K — unified AI contract
 
