@@ -106,7 +106,7 @@ class ManaEvolutionSupervisor(
             slot = platform.stage(artifact)
             require(slot.isNotBlank()) { "Platform returned an empty staged slot identifier." }
             if (!platform.activate(slot)) {
-                val restored = platform.rollback(slot)
+                val restored = runCatching { platform.rollback(slot) }.getOrDefault(false)
                 return ManaEvolutionResult(
                     proposal.id,
                     if (restored) ManaEvolutionState.ROLLED_BACK else ManaEvolutionState.ROLLBACK_FAILED,
