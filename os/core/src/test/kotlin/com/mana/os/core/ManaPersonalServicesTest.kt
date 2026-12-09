@@ -448,4 +448,24 @@ class ManaPersonalServicesTest {
         assertTrue(store.readAll().isEmpty())
     }
 
+
+    @Test fun encryptedDiaryRejectsDuplicateAndBlankEntryIdsBeforeWriting() {
+        val directory = java.nio.file.Files.createTempDirectory("mana-diary-identifiers").toFile()
+        val key = diaryKey()
+        val file = File(directory, "diary.bin")
+        val store = EncryptedFileManaDiaryStore(file, ManaSecretKeyProvider { key }, "mana.diary.ids.test")
+        val now = Instant.parse("2026-12-10T00:00:00Z")
+        fun entry(id: String, title: String) =
+            ManaDiaryEntry(id, title, "body", emptySet(), now, now)
+
+        assertFailsWith<IllegalArgumentException> {
+            store.writeAll(listOf(entry("same", "A"), entry("same", "B")))
+        }
+        assertFailsWith<IllegalArgumentException> {
+            store.writeAll(listOf(entry("", "Blank ID")))
+        }
+        assertTrue(store.readAll().isEmpty())
+        directory.deleteRecursively()
+    }
+
 }
