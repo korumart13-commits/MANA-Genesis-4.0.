@@ -220,7 +220,10 @@ class EncryptedFileManaMemoryStore(private val diaryStore: ManaDiaryStore) : Man
     }
 
     override fun writeAll(items: List<ManaMemoryItem>) {
-        diaryStore.writeAll(items.map { item ->
+        // The diary-format backing store may be shared by multiple encrypted domains.
+        // Replace only memory records; preserve diary and other domain entries.
+        val unrelatedEntries = diaryStore.readAll().filterNot { "mana:memory" in it.tags }
+        val memoryEntries = items.map { item ->
             ManaDiaryEntry(
                 id = item.id,
                 title = item.category,
@@ -234,7 +237,8 @@ class EncryptedFileManaMemoryStore(private val diaryStore: ManaDiaryStore) : Man
                 createdAt = item.createdAt,
                 updatedAt = item.createdAt
             )
-        })
+        }
+        diaryStore.writeAll(unrelatedEntries + memoryEntries)
     }
 }
 
