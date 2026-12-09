@@ -114,6 +114,9 @@ class ManaEngineResourceGovernor(
     private val policy: ManaResourcePolicy = ManaResourcePolicy(),
     private val clock: Clock = Clock.systemUTC()
 ) {
+    /** Read a fresh, device-supplied snapshot for diagnostics without inventing model estimates. */
+    fun snapshot(): ManaResourceSnapshot = snapshotProvider.readSnapshot()
+
     fun evaluate(demand: ManaInferenceDemand): ManaInferenceBudget =
         evaluate(demand, snapshotProvider.readSnapshot())
 
