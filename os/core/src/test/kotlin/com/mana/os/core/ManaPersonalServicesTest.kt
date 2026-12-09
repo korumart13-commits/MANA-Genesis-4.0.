@@ -254,6 +254,28 @@ class ManaPersonalServicesTest {
         directory.deleteRecursively()
     }
 
+    @Test fun independentDiaryServicesMergeCreatesAndHideOtherDomains() {
+        val directory = java.nio.file.Files.createTempDirectory("mana-diary-services").toFile()
+        val key = diaryKey()
+        val provider = ManaSecretKeyProvider { key }
+        val file = File(directory, "shared.bin")
+        val firstStore = EncryptedFileManaDiaryStore(file, provider, "mana.diary.services.test")
+        val secondStore = EncryptedFileManaDiaryStore(file, provider, "mana.diary.services.test")
+        val first = ManaDiaryService(firstStore)
+        val second = ManaDiaryService(secondStore)
+
+        val firstEntry = first.create("First", "First diary entry")
+        val secondEntry = second.create("Second", "Second diary entry")
+        val memory = ManaMemoryService(EncryptedFileManaMemoryStore(firstStore))
+        val memoryEntry = memory.remember("note", "Private memory")
+
+        assertEquals(setOf(firstEntry.id, secondEntry.id), first.search("").map { it.id }.toSet())
+        assertEquals(setOf(firstEntry.id, secondEntry.id), second.search("").map { it.id }.toSet())
+        assertTrue(first.search("Private memory").isEmpty())
+        assertTrue(firstStore.readAll().any { it.id == memoryEntry.id })
+        directory.deleteRecursively()
+    }
+
     @Test fun independentStoreInstancesSerializeAtomicUpdatesForTheSameFile() {
         val directory = java.nio.file.Files.createTempDirectory("mana-shared-lock").toFile()
         val key = diaryKey()
