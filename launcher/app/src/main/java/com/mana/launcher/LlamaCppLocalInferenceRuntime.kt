@@ -173,13 +173,23 @@ class LlamaCppLocalInferenceRuntime(
         return cancellation
     }
 
-    override fun unload() {
+    override fun unload(callback: (Result<Unit>) -> Unit) {
         activeCancellation.get()?.cancel()
-        if (closed.get()) return
+        if (closed.get()) {
+            runCatching { callback(Result.success(Unit)) }
+            return
+        }
         try {
-            executor.execute { closeLoaded() }
-        } catch (_: RejectedExecutionException) {
-            // Shutdown already owns native cleanup.
+            executor.execute {
+                try {
+                    closeLoaded()
+                    runCatching { callback(Result.success(Unit)) }
+                } catch (error: Exception) {
+                    runCatching { callback(Result.failure(error)) }
+                }
+            }
+        } catch (rejected: RejectedExecutionException) {
+            runCatching { callback(Result.failure(rejected)) }
         }
     }
 
