@@ -83,6 +83,23 @@ class ManaLocalModelInventoryTest {
     }
 
     @Test
+    fun boundsFallbackInventoryAndKeepsDeterministicOrder() {
+        val root = createTempDirectory("mana-model-inventory-bound").toFile()
+        try {
+            repeat(40) { index ->
+                File(root, "model-%02d.gguf".format(index)).writeText("model-$index")
+            }
+
+            val result = ManaLocalModelInventory().candidates(root, null, null)
+
+            assertEquals(16, result.size)
+            assertEquals((0 until 16).map { "model-%02d.gguf".format(it) }, result.map { it.name })
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun rejectsSymlinkedModelThatResolvesOutsidePrivateDirectory() {
         val root = createTempDirectory("mana-model-root").toFile()
         val outside = createTempDirectory("mana-model-outside").toFile()
