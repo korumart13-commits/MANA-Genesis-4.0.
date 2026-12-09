@@ -85,43 +85,15 @@ object ManaEngineProcessOwner {
                 val catalog = ManaModelCatalog(app)
                 val modelDirectory = java.io.File(app.filesDir, "mana-models").canonicalFile
                 modelDirectory.mkdirs()
-                val candidates = linkedMapOf<String, java.io.File>()
-
-                fun addCandidate(file: java.io.File?) {
-                    if (file == null || !file.isFile || !file.canRead() || file.length() <= 0L) return
-                    val canonical = runCatching { file.canonicalFile }.getOrNull() ?: return
-                    val extension = canonical.extension.lowercase()
-                    if (extension !in setOf("gguf", "litertlm")) return
-                    // Imported models must remain inside MANA's private model directory.
-                    // The separately verified official catalog artifact is admitted below.
-                    val isPrivateModel = canonical.parentFile == modelDirectory
-                    val isVerifiedCatalogModel = runCatching {
-                        catalog.verifiedSavedModel()?.canonicalFile == canonical
-                    }.getOrDefault(false)
-                    if (isPrivateModel || isVerifiedCatalogModel) {
-                        candidates.putIfAbsent(canonical.path, canonical)
-                    }
-                }
-
                 val selectedName = java.io.File(modelDirectory, "selected-model.active")
                     .takeIf { it.isFile && it.canRead() }
                     ?.readText()
                     ?.trim()
-                    ?.takeIf { it.matches(Regex("[A-Za-z0-9._-]{1,128}")) }
-                selectedName?.let { name ->
-                    addCandidate(java.io.File(modelDirectory, name))
-                }
-                addCandidate(runCatching { catalog.verifiedSavedModel() }.getOrNull())
-
-                // Keep all valid locally imported models as fallback candidates. The active
-                // marker wins; remaining models are tried deterministically by filename.
-                modelDirectory.listFiles()
-                    ?.asSequence()
-                    ?.filter { it.isFile && it.extension.lowercase() in setOf("gguf", "litertlm") }
-                    ?.sortedBy { it.name.lowercase() }
-                    ?.forEach(::addCandidate)
-
-                val orderedCandidates = candidates.values.toList()
+                val orderedCandidates = com.mana.os.core.ManaLocalModelInventory().candidates(
+                    modelDirectory = modelDirectory,
+                    selectedFileName = selectedName,
+                    verifiedCatalogModel = runCatching { catalog.verifiedSavedModel() }.getOrNull()
+                )
                 if (orderedCandidates.isEmpty()) {
                     synchronized(lock) { modelLoadRequested = false }
                     callback?.invoke(Result.failure(
