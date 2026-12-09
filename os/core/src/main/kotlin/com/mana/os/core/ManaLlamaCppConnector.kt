@@ -111,6 +111,7 @@ class ManaLlamaCppConnector(
     private val requestIds = java.util.concurrent.atomic.AtomicLong(0L)
     private val cancellationLock = Any()
     private var cancellationRequestedBeforeStart = false
+    @Volatile private var executionPending: Boolean = false
     @Volatile private var activeRequestId: Long = 0L
 
     init {
@@ -145,28 +146,30 @@ class ManaLlamaCppConnector(
         val parsed = parseRequest(request)
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             synchronized(lock) {
-                val file = verifiedModelFile()
-                val budget = evaluateBudget(file)
-                val handle = ensureModelLoaded(file, budget)
-                val effectiveMaxTokens = budget?.outputTokens ?: maxTokens
-                val requestId = requestIds.incrementAndGet().also {
-                    check(it > 0L) { "llama.cpp request identifier overflowed" }
-                }
-                synchronized(cancellationLock) {
-                    activeRequestId = requestId
-                    if (cancellationRequestedBeforeStart) {
-                        runtime.cancelGeneration(handle, requestId)
-                        cancellationRequestedBeforeStart = false
-                    }
-                }
+                synchronized(cancellationLock) { executionPending = true }
                 try {
+                    val file = verifiedModelFile()
+                    val budget = evaluateBudget(file)
+                    val handle = ensureModelLoaded(file, budget)
+                    val effectiveMaxTokens = budget?.outputTokens ?: maxTokens
+                    val requestId = requestIds.incrementAndGet().also {
+                        check(it > 0L) { "llama.cpp request identifier overflowed" }
+                    }
+                    synchronized(cancellationLock) {
+                        activeRequestId = requestId
+                        if (cancellationRequestedBeforeStart) {
+                            runtime.cancelGeneration(handle, requestId)
+                            cancellationRequestedBeforeStart = false
+                        }
+                    }
                     runtime.generate(handle, parsed.prompt, effectiveMaxTokens, temperature, requestId)
                         .also { output ->
                             require(output.isNotBlank()) { "llama.cpp returned an empty response" }
                         }
                 } finally {
                     synchronized(cancellationLock) {
-                        if (activeRequestId == requestId) activeRequestId = 0L
+                        activeRequestId = 0L
+                        executionPending = false
                     }
                 }
             }
@@ -229,8 +232,9 @@ class ManaLlamaCppConnector(
             val requestId = activeRequestId
             if (requestId > 0L) {
                 runCatching { runtime.cancelGeneration(handle, requestId) }
-            } else {
-                // Covers cancellation in the small gap before nativeGenerate is entered.
+            } else if (executionPending) {
+                // Covers cancellation in the small gap before nativeGenerate is entered,
+                // but does not let a late cancel poison the next, unrelated request.
                 cancellationRequestedBeforeStart = true
             }
         }
