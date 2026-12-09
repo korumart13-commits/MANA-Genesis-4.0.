@@ -7,6 +7,7 @@ import com.mana.os.core.ManaEngineHealth
 import com.mana.os.core.ManaEngineRequest
 import com.mana.os.core.ManaInferenceDemand
 import com.mana.os.core.ManaInferenceBudget
+import com.mana.os.core.ManaResourceSnapshot
 import com.mana.os.core.ManaEngineResourceGovernor
 import com.mana.os.core.ManaEngineRuntime
 import com.mana.os.core.ManaHydraRegistry
@@ -149,6 +150,8 @@ class ManaEngineAndroidRuntime(
 
     fun evaluateResources(demand: ManaInferenceDemand): ManaInferenceBudget =
         runtime.evaluateResources(demand)
+
+    fun readResourceSnapshot(): ManaResourceSnapshot = runtime.readResourceSnapshot()
 
     override fun close() {
         runtime.stop()
