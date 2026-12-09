@@ -63,9 +63,26 @@ class ManaGenesisFirstBootService(context: Context) {
         if (ManaEngineProcessOwner.cloudGateway() != null) installed += "mana.cloud-gateway"
         if (ManaEngineProcessOwner.yandexProvider() != null) installed += "mana.yandex-gateway"
         val capabilities = linkedSetOf<String>()
-        val modelFile = File(app.filesDir, "mana-models/selected-model.litertlm")
-        if (modelFile.isFile && modelFile.canRead() && modelFile.length() > 0) {
-            capabilities += "local_model_file_present"
+        val modelDirectory = File(app.filesDir, "mana-models").canonicalFile
+        val localModels = modelDirectory.listFiles()
+            ?.filter { candidate ->
+                candidate.isFile && candidate.canRead() && candidate.length() > 0L &&
+                    candidate.extension.lowercase() in setOf("gguf", "litertlm")
+            }
+            .orEmpty()
+        if (localModels.isNotEmpty()) capabilities += "local_model_file_present"
+        if (localModels.any { it.extension.equals("gguf", ignoreCase = true) }) {
+            capabilities += "local_gguf_model_available"
+        }
+        if (localModels.any { it.extension.equals("litertlm", ignoreCase = true) }) {
+            capabilities += "local_litertlm_model_available"
+        }
+        val selectedName = File(modelDirectory, "selected-model.active")
+            .takeIf { it.isFile && it.canRead() }
+            ?.readText()
+            ?.trim()
+        if (selectedName != null && localModels.any { it.name == selectedName }) {
+            capabilities += "selected_local_model_available"
         }
         if (runCatching { java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) } }.isSuccess) capabilities += "android_keystore_provider_available"
         if (Build.VERSION.SDK_INT >= 29) capabilities += "scoped_storage_api_available"
