@@ -83,12 +83,11 @@ class CompositeLocalInferenceRuntime(
     override fun unload(callback: (Result<Unit>) -> Unit) {
         active.set(null)
         liteRt.unload { first ->
-            first.fold(
-                onFailure = { callback(Result.failure(it)) },
-                onSuccess = {
-                    llamaCpp.unload(callback)
-                }
-            )
+            llamaCpp.unload { second ->
+                val failure = first.exceptionOrNull() ?: second.exceptionOrNull()
+                if (failure == null) callback(Result.success(Unit))
+                else callback(Result.failure(failure))
+            }
         }
     }
 
