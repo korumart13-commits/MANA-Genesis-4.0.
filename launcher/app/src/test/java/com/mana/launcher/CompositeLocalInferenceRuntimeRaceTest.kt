@@ -202,4 +202,30 @@ class CompositeLocalInferenceRuntimeRaceTest {
         assertTrue(unloadResults.single().isSuccess)
     }
 
+    @Test
+    fun shutdownWaitsForGenerationStartupToAttachCancellationHandle() {
+        val lite = DeferredRuntime("LiteRT-LM").apply { blockGenerateStart = true }
+        val llama = DeferredRuntime("llama.cpp")
+        val runtime = CompositeLocalInferenceRuntime(lite, llama)
+        runtime.load(File("gemma.litertlm")) {}
+        lite.finishLoad()
+
+        val generationThread = Thread {
+            runtime.generate("request", {}, {})
+        }
+        generationThread.start()
+        assertTrue(lite.generateEntered.await(5, TimeUnit.SECONDS))
+
+        runtime.shutdown()
+        assertEquals(listOf("load"), lite.events)
+
+        lite.allowGenerateReturn.countDown()
+        generationThread.join(5_000)
+
+        assertFalse(generationThread.isAlive)
+        assertEquals(1, lite.cancellationCalls)
+        assertEquals(listOf("load", "shutdown"), lite.events)
+        assertFalse(runtime.isReady())
+    }
+
 }
