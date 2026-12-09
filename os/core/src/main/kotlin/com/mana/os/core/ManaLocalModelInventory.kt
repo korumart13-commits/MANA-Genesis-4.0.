@@ -26,9 +26,17 @@ class ManaLocalModelInventory {
             result.putIfAbsent(canonical.path, canonical)
         }
 
-        selectedFileName
+        val selectedName = selectedFileName
             ?.takeIf { it.matches(Regex("[A-Za-z0-9._-]{1,128}")) }
-            ?.let { add(File(root, it)) }
+        val verifiedCatalogFile = verifiedCatalogModel?.canonicalFile
+
+        // A newly completed publisher-verified download can be selected by its exact
+        // filename even though DownloadManager stores it outside the private model folder.
+        if (selectedName != null && verifiedCatalogFile?.name == selectedName) {
+            add(verifiedCatalogFile, allowOutsideRoot = true)
+        } else {
+            selectedName?.let { add(File(root, it)) }
+        }
 
         add(verifiedCatalogModel, allowOutsideRoot = true)
 
