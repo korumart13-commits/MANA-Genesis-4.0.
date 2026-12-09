@@ -278,6 +278,9 @@ jobs:
           (cd release/offline && sha256sum MANA-Martynova-Genesis-4.0.apk MANA-Martynova-AI-Gemma4-E2B.litertlm MANA-Genesis-4.0-source-project.zip > SHA256SUMS.txt)
           (cd release/offline && zip -0 -q ../MANA-Martynova-FULL-PACKAGE.zip MANA-Martynova-Genesis-4.0.apk MANA-Martynova-AI-Gemma4-E2B.litertlm MANA-Genesis-4.0-source-project.zip README-FIRST-RU.txt SHA256SUMS.txt)
           sha256sum release/MANA-Martynova-FULL-PACKAGE.zip > release/MANA-Martynova-FULL-PACKAGE.zip.sha256
+      - name: Stop Gradle daemons before Android 16 emulator allocation
+        run: gradle --stop
+
       - name: Verify Gemma inference and MANA lifecycle on Pixel 6 / Android 16
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -287,7 +290,7 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          emulator-options: -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 6144 -cores 4
+          emulator-options: -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096 -cores 2
           disable-animations: true
           emulator-boot-timeout: 1800
           script: bash tools/verify_mana_emulator.sh
