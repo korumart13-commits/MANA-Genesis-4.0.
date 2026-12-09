@@ -1,6 +1,10 @@
 package com.mana.launcher
 
 import android.content.Context
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
 import android.util.Log
@@ -67,7 +71,11 @@ internal object ManaEngineRecoveryScheduler {
             .getInt(ATTEMPTS, 0)
 }
 
-/** Starts the same app-owned foreground service; it never creates a parallel Engine instance. */
+/**
+ * Android 12+ restricts starting a foreground service from arbitrary background workers.
+ * Recovery therefore raises a user-actionable notification; tapping it opens the app, whose
+ * visible Activity starts/binds the Engine through the normal foreground-service entry point.
+ */
 internal class ManaEngineRecoveryWorker(
     appContext: Context,
     params: WorkerParameters
@@ -77,17 +85,47 @@ internal class ManaEngineRecoveryWorker(
             return Result.failure()
         }
         return try {
-            val intent = Intent(applicationContext, ManaEngineService::class.java)
+            val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val channelId = "mana_engine_recovery"
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                applicationContext.startForegroundService(intent)
-            } else {
-                applicationContext.startService(intent)
+                manager.createNotificationChannel(
+                    NotificationChannel(
+                        channelId,
+                        "Восстановление MANA",
+                        NotificationManager.IMPORTANCE_DEFAULT
+                    ).apply {
+                        description = "Уведомление о необходимости открыть MANA для восстановления ядра"
+                    }
+                )
             }
+            val openApp = Intent(applicationContext, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                putExtra("com.mana.launcher.EXTRA_ENGINE_RECOVERY", true)
+            }
+            val pending = PendingIntent.getActivity(
+                applicationContext,
+                4121,
+                openApp,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notification = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(applicationContext, channelId)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(applicationContext)
+            })
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle("MANA Engine требует восстановления")
+                .setContentText("Нажми, чтобы открыть MANA и повторно запустить локальное ядро.")
+                .setContentIntent(pending)
+                .setAutoCancel(true)
+                .setPriority(Notification.PRIORITY_DEFAULT)
+                .build()
+            manager.notify(4121, notification)
             Result.success()
         } catch (error: Exception) {
-            Log.e("MANA-Recovery", "Android refused the scheduled Engine restart.", error)
-            // Do not spin indefinitely if Android's foreground-service policy blocks the start.
-            if (runAttemptCount < 2) Result.retry() else Result.failure()
+            Log.e("MANA-Recovery", "Unable to post the Engine recovery notification.", error)
+            Result.failure()
         }
     }
 }
