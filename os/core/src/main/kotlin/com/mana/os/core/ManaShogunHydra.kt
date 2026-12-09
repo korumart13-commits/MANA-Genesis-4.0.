@@ -58,6 +58,11 @@ class ManaHydraRegistry(private val security: ManaSecurityService) {
     @Synchronized
     fun registeredTools(): List<String> = tools.keys.toList()
 
+    /** Returns descriptive metadata only for tools that explicitly provide it. */
+    @Synchronized
+    fun registeredToolDescriptors(): List<ManaCapabilityDescriptor> =
+        tools.values.mapNotNull { (it as? ManaDescribedHydraTool)?.descriptor }
+
     @Synchronized
     fun requiresOwnerApproval(toolId: String): Boolean =
         tools[toolId]?.requiresOwnerApproval ?: error("Unknown Hydra tool: $toolId")
