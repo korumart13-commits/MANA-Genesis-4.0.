@@ -41,7 +41,25 @@ class ManaLocalModelInventory {
         return result.values.toList()
     }
 
+    /** Read a selected-model marker with a strict 128-byte bound and filename-only syntax. */
+    fun readSelectedFileName(markerFile: File): String? {
+        if (!markerFile.isFile || !markerFile.canRead()) return null
+        val bytes = ByteArray(MAX_MARKER_BYTES + 1)
+        var total = 0
+        markerFile.inputStream().use { input ->
+            while (total < bytes.size) {
+                val count = input.read(bytes, total, bytes.size - total)
+                if (count < 0) break
+                total += count
+            }
+        }
+        if (total !in 1..MAX_MARKER_BYTES) return null
+        val name = String(bytes, 0, total, Charsets.US_ASCII)
+        return name.takeIf { it.matches(Regex("[A-Za-z0-9._-]{1,128}")) }
+    }
+
     companion object {
+        private const val MAX_MARKER_BYTES = 128
         private val SUPPORTED_EXTENSIONS = setOf("gguf", "litertlm")
     }
 }
