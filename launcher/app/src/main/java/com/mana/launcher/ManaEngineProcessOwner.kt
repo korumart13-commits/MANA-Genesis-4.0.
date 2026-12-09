@@ -100,6 +100,10 @@ object ManaEngineProcessOwner {
                 true
             }
         }
+        fun notifyLoadResult(result: Result<String>) {
+            runCatching { callback?.invoke(result) }
+                .onFailure { android.util.Log.w("MANA-Model", "Model-load observer callback failed.", it) }
+        }
 
         Thread({
             try {
@@ -115,7 +119,7 @@ object ManaEngineProcessOwner {
                     verifiedCatalogModel = runCatching { catalog.verifiedSavedModel() }.getOrNull()
                 )
                 if (orderedCandidates.isEmpty()) {
-                    if (finishCurrentLoad()) callback?.invoke(Result.failure(
+                    if (finishCurrentLoad()) notifyLoadResult(Result.failure(
                         IllegalStateException("Нет установленной локальной модели. Импортируй GGUF/LiteRT-LM или установи проверенную модель.")
                     ))
                     return@Thread
@@ -128,7 +132,7 @@ object ManaEngineProcessOwner {
                             "Все доступные локальные модели MANA завершили проверку загрузки с ошибкой."
                         )
                         failures.forEach(failure::addSuppressed)
-                        if (finishCurrentLoad()) callback?.invoke(Result.failure(failure))
+                        if (finishCurrentLoad()) notifyLoadResult(Result.failure(failure))
                         return
                     }
                     val candidate = orderedCandidates[index]
@@ -147,7 +151,7 @@ object ManaEngineProcessOwner {
                                         java.io.File(modelDirectory, "selected-model.active")
                                             .writeText(candidate.name)
                                     }
-                                    if (committed) callback?.invoke(Result.success(loaded))
+                                    if (committed) notifyLoadResult(Result.success(loaded))
                                 },
                                 onFailure = { error ->
                                     android.util.Log.w(
@@ -172,7 +176,7 @@ object ManaEngineProcessOwner {
                 }
                 tryCandidate(0, emptyList())
             } catch (error: Exception) {
-                if (finishCurrentLoad()) callback?.invoke(Result.failure(error))
+                if (finishCurrentLoad()) notifyLoadResult(Result.failure(error))
             }
         }, "MANA-Model-Bootstrap").apply {
             isDaemon = true
