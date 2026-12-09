@@ -208,23 +208,32 @@ class CompositeLocalInferenceRuntime(
         }
 
         val completed = AtomicBoolean(false)
+        val backendAttached = AtomicBoolean(false)
+        fun releaseGenerationWhenSettled() {
+            if (completed.get() && backendAttached.get()) {
+                synchronized(operationLock) { activeGenerations.remove(cancellation) }
+            }
+        }
         try {
             val backendCancellation = selected.generate(
                 prompt,
                 onChunk = { chunk -> if (!cancellation.isCancelled()) runCatching { onChunk(chunk) } },
                 callback = { result ->
                     if (completed.compareAndSet(false, true)) {
-                        synchronized(operationLock) { activeGenerations.remove(cancellation) }
                         runCatching { callback(result) }
                     }
+                    releaseGenerationWhenSettled()
                 }
             )
             cancellation.attach(backendCancellation::cancel)
+            backendAttached.set(true)
+            releaseGenerationWhenSettled()
         } catch (error: Exception) {
-            synchronized(operationLock) { activeGenerations.remove(cancellation) }
+            backendAttached.set(true)
             if (completed.compareAndSet(false, true)) {
                 runCatching { callback(Result.failure(error)) }
             }
+            releaseGenerationWhenSettled()
         }
         return cancellation
     }
