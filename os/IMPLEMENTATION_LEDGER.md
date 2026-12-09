@@ -205,3 +205,10 @@ A requirement is marked complete only after its implementation is integrated int
 - The recovery worker posts an actionable notification rather than starting a foreground service from the background (restricted on Android 12+). Tapping opens the visible app, which uses its normal foreground-service startup path; it does not create a second Engine or execute model-generated commands.
 - The service schedules recovery after initialization exceptions and after failing its startup health window. Android force-stop, OEM battery policy and foreground-service eligibility can still defer or block recovery.
 - This is app-process resilience, not privileged system-daemon supervision or a verified device-level watchdog. Reboot/Android 16 behavior and WorkManager execution still require instrumentation and target-device tests.
+
+
+## Offline model capability inventory correction
+
+- First-boot inventory now detects all readable, non-empty local `.gguf` and `.litertlm` files in the private model directory rather than checking for one hard-coded LiteRT-LM filename.
+- It records format availability and confirms the selected-model marker only when it matches an installed local model.
+- Inventory remains offline and observational; it does not download, execute or silently select unverified files.
