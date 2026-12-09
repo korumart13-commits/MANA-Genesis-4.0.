@@ -21,6 +21,7 @@ object ManaEngineProcessOwner {
     @Volatile private var avatarEmotionJournal: ManaDiaryService? = null
     private var serviceOwners = 0
     private var modelLoadRequested = false
+    private var modelLoadGeneration = 0L
 
     fun prepare(
         brainBridge: ManaBrainBridge,
@@ -74,14 +75,31 @@ object ManaEngineProcessOwner {
         callback: ((Result<String>) -> Unit)? = null
     ) {
         val app = context.applicationContext
-        val local = synchronized(lock) {
+        val load = synchronized(lock) {
             val runtime = inference ?: return
             if (runtime.isReady() || modelLoadRequested) return
             modelLoadRequested = true
-            runtime
+            modelLoadGeneration += 1
+            modelLoadGeneration to runtime
         }
+        val generation = load.first
+        val local = load.second
+
+        fun isCurrentLoad(): Boolean = synchronized(lock) {
+            inference === local && modelLoadGeneration == generation && modelLoadRequested
+        }
+        fun finishCurrentLoad(): Boolean = synchronized(lock) {
+            if (inference !== local || modelLoadGeneration != generation || !modelLoadRequested) {
+                false
+            } else {
+                modelLoadRequested = false
+                true
+            }
+        }
+
         Thread({
             try {
+                if (!isCurrentLoad()) return@Thread
                 val catalog = ManaModelCatalog(app)
                 val modelDirectory = java.io.File(app.filesDir, "mana-models").canonicalFile
                 modelDirectory.mkdirs()
@@ -93,28 +111,28 @@ object ManaEngineProcessOwner {
                     verifiedCatalogModel = runCatching { catalog.verifiedSavedModel() }.getOrNull()
                 )
                 if (orderedCandidates.isEmpty()) {
-                    synchronized(lock) { modelLoadRequested = false }
-                    callback?.invoke(Result.failure(
+                    if (finishCurrentLoad()) callback?.invoke(Result.failure(
                         IllegalStateException("Нет установленной локальной модели. Импортируй GGUF/LiteRT-LM или установи проверенную модель.")
                     ))
                     return@Thread
                 }
 
                 fun tryCandidate(index: Int, failures: List<Throwable>) {
+                    if (!isCurrentLoad()) return
                     if (index >= orderedCandidates.size) {
-                        synchronized(lock) { modelLoadRequested = false }
                         val failure = IllegalStateException(
                             "Все доступные локальные модели MANA завершили проверку загрузки с ошибкой."
                         )
                         failures.forEach(failure::addSuppressed)
-                        callback?.invoke(Result.failure(failure))
+                        if (finishCurrentLoad()) callback?.invoke(Result.failure(failure))
                         return
                     }
                     val candidate = orderedCandidates[index]
                     local.load(candidate) { result ->
+                        if (!isCurrentLoad()) return@load
                         result.fold(
                             onSuccess = { loaded ->
-                                synchronized(lock) { modelLoadRequested = false }
+                                if (!finishCurrentLoad()) return@fold
                                 // Persist only the filename, never an arbitrary external path.
                                 runCatching {
                                     java.io.File(modelDirectory, "selected-model.active")
@@ -123,20 +141,21 @@ object ManaEngineProcessOwner {
                                 callback?.invoke(Result.success(loaded))
                             },
                             onFailure = { error ->
-                                android.util.Log.w(
-                                    "MANA-Model",
-                                    "Local model failed to initialize; trying the next installed backend: ${candidate.name}",
-                                    error
-                                )
-                                tryCandidate(index + 1, failures + error)
+                                if (isCurrentLoad()) {
+                                    android.util.Log.w(
+                                        "MANA-Model",
+                                        "Local model failed to initialize; trying the next installed backend: ${candidate.name}",
+                                        error
+                                    )
+                                    tryCandidate(index + 1, failures + error)
+                                }
                             }
                         )
                     }
                 }
                 tryCandidate(0, emptyList())
             } catch (error: Exception) {
-                synchronized(lock) { modelLoadRequested = false }
-                callback?.invoke(Result.failure(error))
+                if (finishCurrentLoad()) callback?.invoke(Result.failure(error))
             }
         }, "MANA-Model-Bootstrap").apply {
             isDaemon = true
@@ -241,6 +260,8 @@ object ManaEngineProcessOwner {
     }
 
     private fun shutdownResourcesLocked() {
+        // Invalidate any asynchronous model-load callbacks before releasing runtimes.
+        modelLoadGeneration += 1
         runCatching { engine?.close() }
         engine = null
         brain?.shutdown()
