@@ -202,6 +202,6 @@ A requirement is marked complete only after its implementation is integrated int
 
 - Added an Android WorkManager recovery worker for service initialization failures. Retry state is persisted in app-private preferences and survives ordinary process death/reboot scheduling.
 - Retries use the existing bounded exponential-backoff policy (five attempts, capped delay, jitter); a stable READY health window resets the budget. Exhaustion leaves MANA in a safe degraded state instead of looping forever.
-- The worker restarts only the existing app-owned foreground service; it does not create a second Engine, bypass Android background-start restrictions, or execute model-generated commands.
+- The recovery worker posts an actionable notification rather than starting a foreground service from the background (restricted on Android 12+). Tapping opens the visible app, which uses its normal foreground-service startup path; it does not create a second Engine or execute model-generated commands.
 - The service schedules recovery after initialization exceptions and after failing its startup health window. Android force-stop, OEM battery policy and foreground-service eligibility can still defer or block recovery.
 - This is app-process resilience, not privileged system-daemon supervision or a verified device-level watchdog. Reboot/Android 16 behavior and WorkManager execution still require instrumentation and target-device tests.
