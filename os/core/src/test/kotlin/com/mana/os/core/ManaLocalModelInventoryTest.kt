@@ -4,17 +4,18 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.io.path.createTempDirectory
 
 class ManaLocalModelInventoryTest {
     @Test
     fun selectedModelComesFirstThenVerifiedCatalogAndSortedLocalFallbacks() {
-        val root = createTempDir(prefix = "mana-model-inventory")
+        val root = createTempDirectory("mana-model-inventory").toFile()
         try {
             val selected = File(root, "preferred.gguf").apply { writeText("selected") }
             val second = File(root, "zeta.litertlm").apply { writeText("zeta") }
             val third = File(root, "alpha.gguf").apply { writeText("alpha") }
             val ignored = File(root, "readme.txt").apply { writeText("not a model") }
-            val catalogDir = createTempDir(prefix = "mana-catalog-model")
+            val catalogDir = createTempDirectory("mana-catalog-model").toFile()
             try {
                 val catalog = File(catalogDir, "publisher-verified.litertlm").apply { writeText("verified") }
                 val result = ManaLocalModelInventory().candidates(
@@ -38,8 +39,8 @@ class ManaLocalModelInventoryTest {
 
     @Test
     fun rejectsTraversalEmptyFilesAndUnverifiedExternalModels() {
-        val root = createTempDir(prefix = "mana-model-inventory")
-        val outside = createTempDir(prefix = "mana-outside-model")
+        val root = createTempDirectory("mana-model-inventory").toFile()
+        val outside = createTempDirectory("mana-outside-model").toFile()
         try {
             val local = File(root, "local.gguf").apply { writeText("valid") }
             val empty = File(root, "empty.gguf").apply { createNewFile() }
