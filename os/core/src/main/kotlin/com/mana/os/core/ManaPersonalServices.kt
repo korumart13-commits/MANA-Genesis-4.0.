@@ -185,31 +185,38 @@ class EncryptedFileManaDiaryStore(
 
 class ManaDiaryService(private val store: ManaDiaryStore) {
     private val lock = Any()
-    // Domain-specific MANA records are owned by their own services, not by Diary.
-    private val entries = store.readAll()
-        .filter { entry -> entry.tags.none { it.startsWith("mana:") || it.startsWith("mana.") } }
-        .associateByTo(linkedMapOf()) { it.id }
+    private val entries = linkedMapOf<String, ManaDiaryEntry>()
+
+    init { refreshFromStore() }
+
+    private fun isDiaryEntry(entry: ManaDiaryEntry): Boolean =
+        entry.tags.none { it.startsWith("mana:") || it.startsWith("mana.") }
+
+    private fun refreshFromStore() {
+        entries.clear()
+        store.readAll().filter(::isDiaryEntry).forEach { entries[it.id] = it }
+    }
 
     fun create(title: String, body: String, tags: Set<String> = emptySet(), now: Instant = Instant.now()): ManaDiaryEntry =
         synchronized(lock) {
             require(title.isNotBlank() && body.isNotBlank())
             val entry = ManaDiaryEntry(java.util.UUID.randomUUID().toString(), title, body, tags, now, now)
-            entries[entry.id] = entry
-            persist()
+            persist(upsert = entry)
             entry
         }
 
     fun update(id: String, title: String, body: String, tags: Set<String>, now: Instant = Instant.now()): ManaDiaryEntry =
         synchronized(lock) {
+            refreshFromStore()
             val previous = entries[id] ?: error("Diary entry not found")
             require(title.isNotBlank() && body.isNotBlank())
             val updated = previous.copy(title = title, body = body, tags = tags, updatedAt = now)
-            entries[id] = updated
-            persist()
+            persist(upsert = updated)
             updated
         }
 
     fun search(query: String): List<ManaDiaryEntry> = synchronized(lock) {
+        refreshFromStore()
         val term = query.trim()
         if (term.isEmpty()) entries.values.sortedByDescending { it.updatedAt }
         else entries.values.filter { entry ->
@@ -219,6 +226,7 @@ class ManaDiaryService(private val store: ManaDiaryStore) {
     }
 
     fun exportText(): String = synchronized(lock) {
+        refreshFromStore()
         entries.values.sortedBy { it.createdAt }.joinToString("\n\n") { entry ->
             buildString {
                 append("# ").append(entry.title).append('\n')
@@ -231,13 +239,25 @@ class ManaDiaryService(private val store: ManaDiaryStore) {
 
     fun delete(id: String, approvedByUser: Boolean) = synchronized(lock) {
         require(approvedByUser) { "Explicit owner approval is required to delete a diary entry" }
-        require(entries.remove(id) != null) { "Diary entry not found" }
-        persist()
+        refreshFromStore()
+        require(entries.containsKey(id)) { "Diary entry not found" }
+        persist(deleteId = id)
     }
 
-    private fun persist() = store.updateAll { current ->
-        current.filter { entry -> entry.tags.none { it.startsWith("mana:") || it.startsWith("mana.") } } +
-            entries.values
+    /** Apply only this diary mutation, never a stale snapshot of the whole diary domain. */
+    private fun persist(upsert: ManaDiaryEntry? = null, deleteId: String? = null) {
+        require(upsert == null || deleteId == null)
+        store.updateAll { current ->
+            val otherDomains = current.filterNot(::isDiaryEntry)
+            val diaryEntries = current.filter(::isDiaryEntry)
+            val updatedDiary = when {
+                upsert != null -> diaryEntries.filterNot { it.id == upsert.id } + upsert
+                deleteId != null -> diaryEntries.filterNot { it.id == deleteId }
+                else -> diaryEntries
+            }
+            otherDomains + updatedDiary
+        }
+        refreshFromStore()
     }
 }
 
