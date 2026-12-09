@@ -116,6 +116,29 @@ class ManaPersonalServicesTest {
         directory.deleteRecursively()
     }
 
+    @Test fun independentMemoryServicesMergeMutationsWithoutStaleCacheLoss() {
+        val directory = java.nio.file.Files.createTempDirectory("mana-memory-services").toFile()
+        val key = diaryKey()
+        val provider = ManaSecretKeyProvider { key }
+        val file = File(directory, "shared.bin")
+        fun service() = ManaMemoryService(
+            EncryptedFileManaMemoryStore(
+                EncryptedFileManaDiaryStore(file, provider, "mana.memory.services.test")
+            )
+        )
+        val first = service()
+        val second = service()
+
+        val firstItem = first.remember("first", "Written by first service")
+        val secondItem = second.remember("second", "Written by second service")
+
+        assertEquals(setOf(firstItem.id, secondItem.id), first.recall().map { it.id }.toSet())
+        second.forget(firstItem.id, approvedByUser = true)
+        assertEquals(listOf(secondItem.id), first.recall().map { it.id })
+
+        directory.deleteRecursively()
+    }
+
     @Test fun memoryIsEncryptedPersistentAndOwnerControlled() {
         val directory = java.nio.file.Files.createTempDirectory("mana-memory").toFile()
         val key = diaryKey()
