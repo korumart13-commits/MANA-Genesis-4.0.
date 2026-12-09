@@ -214,6 +214,15 @@ class LocalModelRuntime(
         }
     }
 
+    override fun unload() {
+        if (closed.get()) return
+        try {
+            executor.execute { closeLoaded() }
+        } catch (_: RejectedExecutionException) {
+            // Shutdown already owns cleanup.
+        }
+    }
+
     override fun shutdown() {
         if (closed.compareAndSet(false, true)) {
             try {
