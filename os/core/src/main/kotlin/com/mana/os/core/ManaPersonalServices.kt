@@ -48,9 +48,11 @@ class EncryptedFileManaDiaryStore(
     private val keys: ManaSecretKeyProvider,
     private val keyAlias: String = KEY_ALIAS
 ) : ManaDiaryStore {
-    // All instances targeting the same canonical file share one process-wide lock.
-    private val lock: Any = fileLocks.computeIfAbsent(file.canonicalPath) { Any() }
-    private val lockFile: File get() = File(file.parentFile, file.name + ".lock")
+    // Canonicalize both the JVM lock key and OS lock-file path so aliases/symlinks
+    // to the same backing file cannot accidentally use different process locks.
+    private val canonicalFile: File = file.canonicalFile
+    private val lock: Any = fileLocks.computeIfAbsent(canonicalFile.path) { Any() }
+    private val lockFile: File get() = File(canonicalFile.parentFile, canonicalFile.name + ".lock")
     private val lockDepth = ThreadLocal.withInitial { 0 }
     private val random = SecureRandom()
 
@@ -80,12 +82,13 @@ class EncryptedFileManaDiaryStore(
     }
     private val magic = byteArrayOf(0x4d, 0x41, 0x4e, 0x41, 0x44, 0x31)
 
-    private val previousFile: File get() = File(file.parentFile, file.name + ".previous")
+    private val previousFile: File get() = File(canonicalFile.parentFile, canonicalFile.name + ".previous")
 
     override fun readAll(): List<ManaDiaryEntry> = withExclusiveFileLock {
         if (!file.isFile && !previousFile.isFile) return@withExclusiveFileLock emptyList()
-        val primaryFailure = runCatching { decode(file) }.exceptionOrNull()
-        if (primaryFailure == null) return@withExclusiveFileLock decode(file)
+        val primary = runCatching { decode(file) }
+        if (primary.isSuccess) return@withExclusiveFileLock primary.getOrThrow()
+        val primaryFailure = requireNotNull(primary.exceptionOrNull())
         val recovered = runCatching { decode(previousFile) }
         if (recovered.isSuccess) {
             // Keep the damaged primary untouched. The caller can continue from the
@@ -114,15 +117,22 @@ class EncryptedFileManaDiaryStore(
             require(count in 0..MAX_ENTRIES) { "Diary entry count is invalid" }
             List(count) {
                 val id = input.readUTF()
+                require(id.isNotBlank() && id.length <= 128) { "Diary entry ID is invalid" }
                 val title = input.readUTF()
                 val body = input.readUTF()
                 val tagCount = input.readInt()
                 require(tagCount in 0..MAX_TAGS) { "Diary tag count is invalid" }
-                val tags = buildSet { repeat(tagCount) { add(input.readUTF()) } }
+                val tagList = List(tagCount) { input.readUTF() }
+                require(tagList.toSet().size == tagList.size) { "Diary entry contains duplicate tags" }
+                require(tagList.all { it.length <= MAX_TAG_LENGTH }) { "Diary tag is too long" }
+                val tags = tagList.toSet()
                 val created = Instant.ofEpochMilli(input.readLong())
                 val updated = Instant.ofEpochMilli(input.readLong())
                 ManaDiaryEntry(id, title, body, tags, created, updated)
-            }.also { require(input.available() == 0) { "Unexpected trailing diary data" } }
+            }.also { entries ->
+                require(entries.map { it.id }.toSet().size == entries.size) { "Diary entry IDs must be unique" }
+                require(input.available() == 0) { "Unexpected trailing diary data" }
+            }
         }
     }
 
