@@ -10,13 +10,21 @@ class LocalInferenceCancellation {
     private val cancelAction = AtomicReference<(() -> Unit)?>(null)
 
     internal fun attach(action: () -> Unit) {
+        if (cancelled.get()) {
+            runCatching(action)
+            return
+        }
         cancelAction.set(action)
-        if (cancelled.get()) runCatching(action)
+        // Close the race where cancel() wins after the first check but before set().
+        // get/compare-and-set ensures the action is invoked by exactly one side.
+        if (cancelled.get() && cancelAction.compareAndSet(action, null)) {
+            runCatching(action)
+        }
     }
 
     fun cancel() {
         if (cancelled.compareAndSet(false, true)) {
-            cancelAction.get()?.let { runCatching(it) }
+            cancelAction.getAndSet(null)?.let { runCatching(it) }
         }
     }
 
