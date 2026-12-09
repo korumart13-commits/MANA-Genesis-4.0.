@@ -87,4 +87,27 @@ class CompositeLocalInferenceRuntimeRaceTest {
         assertEquals(1, results.size)
         assertTrue(results.single().isFailure)
     }
+    @Test
+    fun unloadWaitsForPendingNativeLoadBeforeReleasingBackends() {
+        val lite = DeferredRuntime("LiteRT-LM")
+        val llama = DeferredRuntime("llama.cpp")
+        val runtime = CompositeLocalInferenceRuntime(lite, llama)
+        val loadResults = mutableListOf<Result<String>>()
+        val unloadResults = mutableListOf<Result<Unit>>()
+
+        runtime.load(File("gemma.litertlm"), loadResults::add)
+        runtime.unload(unloadResults::add)
+
+        assertTrue(lite.events.isEmpty())
+        assertTrue(llama.events.isEmpty())
+
+        lite.finishLoad()
+
+        assertEquals("LiteRT-LM", loadResults.single().getOrThrow())
+        assertEquals(listOf("unload"), lite.events)
+        assertEquals(listOf("unload"), llama.events)
+        assertFalse(runtime.isReady())
+        assertTrue(unloadResults.single().isSuccess)
+    }
+
 }
