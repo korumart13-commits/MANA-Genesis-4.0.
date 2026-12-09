@@ -56,6 +56,10 @@ This is the authoritative completion ledger. A module catalog entry, UI placehol
 
 | Local model backend neutrality | Implemented in feature branch; CI pending | Provider routing now identifies all connectors in the local namespace rather than hard-coding `local.llama_cpp`; cloud-disabled and sensitive requests can use any enabled, owner-authorized local model adapter, with fallback between local backends. |
 
+| Android live resource telemetry | Implemented in feature branch; CI pending | Reads ActivityManager memory, BatteryManager battery/charging, PowerManager thermal state and available CPU cores. Unknown/older thermal telemetry is treated conservatively; no GPU/NPU is claimed without a tested adapter. Exposed through MANA runtime and diagnostics UI. |
+| Unified GGUF + LiteRT local runtime | Implemented in feature branch; CI pending | CompositeLocalInferenceRuntime selects `.gguf` → MANA llama.cpp JNI or `.litertlm` → existing LiteRT-LM; switches only after unloading the previous backend and restores the owner-selected model after service restart. |
+| GGUF model import | Implemented in feature branch; CI pending | Owner-initiated SAF import verifies GGUF magic, size/reserve and SHA-256; persists the active model choice and metadata locally. LiteRT-LM import remains pinned to the published Gemma artifact hash. |
+| ARM64 native packaging | Implemented in feature branch; CI pending | Android app Gradle config invokes the pinned CMake build for `arm64-v8a`, packages `libmana_llama_jni.so`, and uses the JNI runtime in the same process as the MANA Engine. |
 ## Required completion gates
 
 ### 1. Exact device and operating system
@@ -132,3 +136,13 @@ A requirement is marked complete only after its implementation is integrated int
 - Sensitive and cloud-disabled requests can use any enabled local model adapter that is authorized and explicitly supports the requested sensitivity.
 - When a local provider fails, the reasoning adapter can fall back to another authorized local model. It never uses a cloud provider for a request with allowCloud=false.
 - This keeps model weights such as Gemma, Qwen or another compatible model as interchangeable local options; none of them is the MANA Engine.
+
+## Android local inference integration — feature branch
+
+- The Android composition root supplies live memory, battery, charging, CPU-core and thermal telemetry through ManaAndroidResourceSnapshotProvider. Unknown thermal telemetry is conservatively classified; only CPU is advertised until an accelerator backend is actually tested.
+- MANA's local inference API now supports a composite backend: GGUF is loaded through the project-owned ManaLlamaCppConnector and JNI llama.cpp runtime; existing `.litertlm` weights remain an optional LiteRT-LM backend. Only one model backend remains loaded at a time.
+- Owner-initiated model import accepts GGUF after magic/header verification and records SHA-256 metadata locally. `.litertlm` imports continue to require the exact verified Gemma artifact hash. The active model choice is restored when the engine service restarts.
+- GGUF native model loading is performed before the runtime reports ready. ResourceGovernor applies a memory/context/output/thread budget before inference and re-evaluates it on each request.
+- JNI cancellation uses per-request IDs so a late cancellation cannot cancel a later request. The native decoder bounds output to the context remaining after prompt tokenization.
+- The Android status screen now shows live memory, CPU, battery, thermal state and explicitly marks unverified GPU/NPU accelerators as unavailable.
+- Android CMake packaging and the updated JNI request/cancellation ABI are under CI. No target-phone runtime measurement or final RMX5566RU OTA is claimed until tests and on-device validation complete.
