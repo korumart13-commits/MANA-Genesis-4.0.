@@ -36,7 +36,7 @@ class EncryptedFileManaAdaptiveKnowledgeStore(private val backing: ManaDiaryStor
     override fun updateAll(transform: (List<ManaKnowledgeItem>) -> List<ManaKnowledgeItem>) {
         backing.updateAll { current ->
             val items = current.filter { "mana.adaptive-knowledge" in it.tags }.map { entry ->
-                val separator = entry.body.indexOf('\\n')
+                val separator = entry.body.indexOf('\n')
                 require(separator > 0) { "Adaptive knowledge entry is malformed." }
                 ManaKnowledgeItem(entry.id, entry.title, entry.body.substring(0, separator),
                     entry.body.substring(separator + 1), entry.updatedAt)
@@ -47,7 +47,7 @@ class EncryptedFileManaAdaptiveKnowledgeStore(private val backing: ManaDiaryStor
                 ManaDiaryEntry(
                     id = item.id,
                     title = item.title,
-                    body = item.sourceUrl + "\\n" + item.snippet,
+                    body = item.sourceUrl + "\n" + item.snippet,
                     tags = setOf("mana.adaptive-knowledge"),
                     createdAt = item.savedAt,
                     updatedAt = item.savedAt
