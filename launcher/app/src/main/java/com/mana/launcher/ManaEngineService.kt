@@ -96,7 +96,8 @@ class ManaEngineService : Service() {
             healthHandler.postDelayed(stableHealthCheck, 60_000L)
         } catch (error: Exception) {
             android.util.Log.e("MANA", "Unable to initialize MANA Engine in service", error)
-            ManaEngineRecoveryScheduler.scheduleRetry(this, error)
+            runCatching { ManaEngineRecoveryScheduler.scheduleRetry(this, error) }
+                .onFailure { recoveryError -> android.util.Log.e("MANA-Recovery", "Unable to persist Engine recovery request", recoveryError) }
             stopSelf()
         }
     }
