@@ -9,6 +9,7 @@ import java.io.File
 interface ManaLlamaCppRuntime {
     fun loadModel(modelPath: String, contextSize: Int, threads: Int): Long
     fun generate(modelHandle: Long, prompt: String, maxTokens: Int, temperature: Float): String
+    fun cancelGeneration(modelHandle: Long) {}
     fun releaseModel(modelHandle: Long)
 }
 
@@ -21,6 +22,7 @@ class JniManaLlamaCppRuntime : ManaLlamaCppRuntime {
     private external fun nativeGenerate(
         modelHandle: Long, prompt: String, maxTokens: Int, temperature: Float
     ): String
+    private external fun nativeCancelGeneration(modelHandle: Long)
     private external fun nativeReleaseModel(modelHandle: Long)
 
     override fun loadModel(modelPath: String, contextSize: Int, threads: Int): Long =
@@ -28,6 +30,8 @@ class JniManaLlamaCppRuntime : ManaLlamaCppRuntime {
 
     override fun generate(modelHandle: Long, prompt: String, maxTokens: Int, temperature: Float): String =
         nativeGenerate(modelHandle, prompt, maxTokens, temperature)
+
+    override fun cancelGeneration(modelHandle: Long) = nativeCancelGeneration(modelHandle)
 
     override fun releaseModel(modelHandle: Long) = nativeReleaseModel(modelHandle)
 
@@ -89,7 +93,7 @@ class ManaLlamaCppConnector(
     )
 
     private val lock = Any()
-    private var modelHandle: Long? = null
+    @Volatile private var modelHandle: Long? = null
     private var loadedContextSize: Int? = null
     private var loadedThreads: Int? = null
 
@@ -182,6 +186,11 @@ class ManaLlamaCppConnector(
                 loadedContextSize = effectiveContext
                 loadedThreads = effectiveThreads
             }
+    }
+
+    /** Request cancellation of the currently running native decode loop, if one exists. */
+    fun cancelCurrent() {
+        modelHandle?.let { handle -> runCatching { runtime.cancelGeneration(handle) } }
     }
 
     override fun close() {
