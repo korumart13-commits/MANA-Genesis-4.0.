@@ -20,6 +20,7 @@ class CompositeLocalInferenceRuntime(
 ) : LocalInferenceRuntime {
     private val active = AtomicReference<LocalInferenceRuntime?>(null)
     private val closed = AtomicBoolean(false)
+    private val backendsShutdown = AtomicBoolean(false)
     private val operationLock = Any()
     private val operations = ArrayDeque<QueuedOperation>()
     private var operationRunning = false
@@ -222,10 +223,11 @@ class CompositeLocalInferenceRuntime(
         val startSettled = AtomicBoolean(false)
         fun finishGenerationStart() {
             if (startSettled.compareAndSet(false, true)) {
-                synchronized(operationLock) {
+                val shutdownNow = synchronized(operationLock) {
                     generationStarts = (generationStarts - 1).coerceAtLeast(0)
+                    closed.get() && generationStarts == 0
                 }
-                runNext()
+                if (shutdownNow) shutdownBackendsOnce() else runNext()
             }
         }
         fun releaseGenerationWhenSettled() {
@@ -313,19 +315,25 @@ class CompositeLocalInferenceRuntime(
         })
     }
 
+    private fun shutdownBackendsOnce() {
+        if (backendsShutdown.compareAndSet(false, true)) {
+            runCatching { liteRt.shutdown() }
+            if (llamaCpp !== liteRt) runCatching { llamaCpp.shutdown() }
+        }
+    }
+
     override fun shutdown() {
         if (closed.compareAndSet(false, true)) {
             active.set(null)
             cancelActiveGenerations()
-            val rejected = synchronized(operationLock) {
-                val queued = operations.toList()
+            val shutdownNow = synchronized(operationLock) {
+                val rejected = operations.toList()
                 operations.clear()
                 ownedBackends.clear()
-                queued
+                rejected.forEach { runCatching { it.reject() } }
+                generationStarts == 0
             }
-            rejected.forEach { runCatching { it.reject() } }
-            runCatching { liteRt.shutdown() }
-            runCatching { llamaCpp.shutdown() }
+            if (shutdownNow) shutdownBackendsOnce()
         }
     }
 }
