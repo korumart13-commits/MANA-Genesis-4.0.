@@ -148,8 +148,7 @@ object ManaEngineProcessOwner {
                                 onSuccess = { loaded ->
                                     val committed = finishCurrentLoad {
                                         // Persist only the filename, never an arbitrary external path.
-                                        java.io.File(modelDirectory, "selected-model.active")
-                                            .writeText(candidate.name)
+                                        persistSelectedModel(modelDirectory, candidate.name)
                                     }
                                     if (committed) notifyLoadResult(Result.success(loaded))
                                 },
@@ -277,6 +276,37 @@ object ManaEngineProcessOwner {
         synchronized(lock) {
             serviceOwners = 0
             shutdownResourcesLocked()
+        }
+    }
+
+    /** Atomically persist only a validated model filename; a crash cannot leave a partial marker. */
+    private fun persistSelectedModel(modelDirectory: java.io.File, fileName: String) {
+        require(fileName.matches(Regex("[A-Za-z0-9._-]{1,128}"))) {
+            "Selected model marker must contain a plain filename"
+        }
+        val marker = java.io.File(modelDirectory, "selected-model.active")
+        val temporary = java.io.File(modelDirectory, "selected-model.active.tmp")
+        try {
+            java.io.FileOutputStream(temporary).use { output ->
+                output.write(fileName.toByteArray(Charsets.US_ASCII))
+                output.fd.sync()
+            }
+            try {
+                java.nio.file.Files.move(
+                    temporary.toPath(),
+                    marker.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                )
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                java.nio.file.Files.move(
+                    temporary.toPath(),
+                    marker.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                )
+            }
+        } finally {
+            runCatching { temporary.delete() }
         }
     }
 
