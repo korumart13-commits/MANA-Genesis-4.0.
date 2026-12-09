@@ -427,4 +427,25 @@ class ManaPersonalServicesTest {
         directory.deleteRecursively()
     }
 
+
+    @Test fun diaryUpdateAndDeleteRecheckExistenceInsideAtomicTransaction() {
+        class MutableStore : ManaDiaryStore {
+            private var entries = emptyList<ManaDiaryEntry>()
+            override fun readAll() = entries.toList()
+            override fun writeAll(entries: List<ManaDiaryEntry>) { this.entries = entries.toList() }
+        }
+        val store = MutableStore()
+        val diary = ManaDiaryService(store)
+        val entry = diary.create("Original", "Body")
+        store.writeAll(emptyList()) // Simulate another service deleting after this instance loaded it.
+
+        assertFailsWith<IllegalStateException> {
+            diary.update(entry.id, "Resurrected", "Must not reappear", emptySet())
+        }
+        assertFailsWith<IllegalArgumentException> {
+            diary.delete(entry.id, approvedByUser = true)
+        }
+        assertTrue(store.readAll().isEmpty())
+    }
+
 }
