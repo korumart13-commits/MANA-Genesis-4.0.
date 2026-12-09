@@ -36,8 +36,10 @@ class LocalInferenceCancellation {
 
     fun cancel() {
         if (cancelled.compareAndSet(false, true)) {
-            cancelAction.getAndSet(null)?.let { runCatching(it) }
+            // Notify the request owner first so a synchronous native completion
+            // triggered by cancellation cannot be reported as a successful result.
             cancelObserver.getAndSet(null)?.let { runCatching(it) }
+            cancelAction.getAndSet(null)?.let { runCatching(it) }
         }
     }
 
