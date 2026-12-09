@@ -274,6 +274,9 @@ data class ManaMemoryItem(
 interface ManaMemoryStore {
     fun readAll(): List<ManaMemoryItem>
     fun writeAll(items: List<ManaMemoryItem>)
+    fun updateAll(transform: (List<ManaMemoryItem>) -> List<ManaMemoryItem>) {
+        synchronized(this) { writeAll(transform(readAll())) }
+    }
 }
 
 /** Encrypted file-backed memory store using the same authenticated AES-GCM envelope. */
@@ -295,33 +298,42 @@ class EncryptedFileManaMemoryStore(private val diaryStore: ManaDiaryStore) : Man
         )
     }
 
-    override fun writeAll(items: List<ManaMemoryItem>) {
-        // The diary-format backing store may be shared by multiple encrypted domains.
-        // Replace only memory records; preserve diary and other domain entries.
-        val memoryEntries = items.map { item ->
-            ManaDiaryEntry(
-                id = item.id,
-                title = item.category,
-                body = item.content,
-                tags = setOf(
-                    "mana:memory",
-                    "sensitivity:${item.sensitivity.name}",
-                    "pinned:${item.pinned}",
-                    "expires:${item.expiresAt?.toEpochMilli() ?: "none"}"
-                ),
-                createdAt = item.createdAt,
-                updatedAt = item.createdAt
-            )
-        }
+    override fun writeAll(items: List<ManaMemoryItem>) = updateAll { items }
+
+    override fun updateAll(transform: (List<ManaMemoryItem>) -> List<ManaMemoryItem>) {
         diaryStore.updateAll { current ->
+            val memoryItems = current.filter { "mana:memory" in it.tags }.map { entry ->
+                val tags = entry.tags
+                val sensitivity = tags.firstOrNull { it.startsWith("sensitivity:") }
+                    ?.removePrefix("sensitivity:")?.let { runCatching { DataSensitivity.valueOf(it) }.getOrNull() }
+                    ?: DataSensitivity.PERSONAL
+                val expiry = tags.firstOrNull { it.startsWith("expires:") }?.removePrefix("expires:")?.toLongOrNull()
+                ManaMemoryItem(entry.id, entry.title, entry.body, sensitivity, entry.createdAt,
+                    expiry?.let(Instant::ofEpochMilli), "pinned:true" in tags)
+            }
+            val updated = transform(memoryItems)
+            require(updated.size <= 10000) { "Memory item limit exceeded" }
+            val memoryEntries = updated.map { item ->
+                ManaDiaryEntry(
+                    id = item.id,
+                    title = item.category,
+                    body = item.content,
+                    tags = setOf(
+                        "mana:memory",
+                        "sensitivity:${item.sensitivity.name}",
+                        "pinned:${item.pinned}",
+                        "expires:${item.expiresAt?.toEpochMilli() ?: "none"}"
+                    ),
+                    createdAt = item.createdAt,
+                    updatedAt = item.createdAt
+                )
+            }
             current.filterNot { "mana:memory" in it.tags } + memoryEntries
         }
     }
 }
 
 class ManaMemoryService(private val store: ManaMemoryStore) {
-    private val items = store.readAll().associateByTo(linkedMapOf()) { it.id }
-
     @Synchronized fun remember(
         category: String,
         content: String,
@@ -332,29 +344,30 @@ class ManaMemoryService(private val store: ManaMemoryStore) {
     ): ManaMemoryItem {
         require(category.isNotBlank() && content.isNotBlank())
         val item = ManaMemoryItem(java.util.UUID.randomUUID().toString(), category, content, sensitivity, now, expiresAt, pinned)
-        items[item.id] = item
-        persist()
+        store.updateAll { current -> current + item }
         return item
     }
 
     @Synchronized fun recall(query: String = "", now: Instant = Instant.now()): List<ManaMemoryItem> {
         val term = query.trim()
-        return items.values.filter { item ->
+        return store.readAll().filter { item ->
             (item.expiresAt == null || now.isBefore(item.expiresAt)) &&
                 (term.isEmpty() || item.category.contains(term, true) || item.content.contains(term, true))
         }.sortedByDescending { it.createdAt }
     }
 
     @Synchronized fun expiredCandidates(now: Instant = Instant.now()): List<ManaMemoryItem> =
-        items.values.filter { !it.pinned && it.expiresAt != null && !now.isBefore(it.expiresAt) }
+        store.readAll().filter { !it.pinned && it.expiresAt != null && !now.isBefore(it.expiresAt) }
 
     @Synchronized fun forget(id: String, approvedByUser: Boolean) {
         require(approvedByUser) { "Explicit owner approval is required to forget a memory" }
-        require(items.remove(id) != null) { "Memory item not found" }
-        persist()
+        var removed = false
+        store.updateAll { current ->
+            val updated = current.filterNot { it.id == id }.also { removed = it.size != current.size }
+            updated
+        }
+        require(removed) { "Memory item not found" }
     }
-
-    private fun persist() = store.writeAll(items.values.toList())
 }
 
 data class ManaLifeTask(
