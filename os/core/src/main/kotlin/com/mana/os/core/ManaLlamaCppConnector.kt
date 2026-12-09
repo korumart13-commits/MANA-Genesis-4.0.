@@ -106,57 +106,82 @@ class ManaLlamaCppConnector(
         }
     }
 
+    /**
+     * Load and initialize the native GGUF model without generating a response.
+     * Android adapters use this during model selection so "ready" means native load succeeded.
+     */
+    suspend fun prepare(): ManaInferenceBudget? =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            synchronized(lock) {
+                val file = verifiedModelFile()
+                val budget = evaluateBudget(file)
+                ensureModelLoaded(file, budget)
+                budget
+            }
+        }
+
     override suspend fun execute(capability: String, request: String): String {
         require(capability == "chat.respond") { "Unsupported local model capability" }
         val parsed = parseRequest(request)
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             synchronized(lock) {
-                val file = modelFile.canonicalFile
-                require(file.isFile && file.canRead()) { "Local GGUF model is missing or unreadable" }
-
-                val budget = resourceGovernor?.let { governor ->
-                    val profile = checkNotNull(resourceProfile)
-                    require(file.length() > 0L) { "A non-empty model file is required for resource budgeting." }
-                    governor.evaluate(
-                        ManaInferenceDemand(
-                            modelWeightsBytes = file.length(),
-                            modelAlreadyLoaded = modelHandle != null,
-                            bytesPerCachedToken = profile.bytesPerCachedToken,
-                            requestedContextTokens = profile.contextTokens,
-                            requestedOutputTokens = profile.outputTokens,
-                            priority = profile.priority,
-                            requestedAccelerator = profile.requestedAccelerator
-                        )
-                    ).also { decision ->
-                        check(decision.allowed) { "MANA resource governor denied local inference: " + decision.reason }
-                    }
-                }
-
-                val effectiveContext = budget?.let { it.contextTokens + it.outputTokens } ?: contextSize
-                val effectiveThreads = budget?.cpuThreads ?: threads
+                val file = verifiedModelFile()
+                val budget = evaluateBudget(file)
+                val handle = ensureModelLoaded(file, budget)
                 val effectiveMaxTokens = budget?.outputTokens ?: maxTokens
-
-                if (modelHandle != null &&
-                    (loadedContextSize != effectiveContext || loadedThreads != effectiveThreads)
-                ) {
-                    runtime.releaseModel(checkNotNull(modelHandle))
-                    modelHandle = null
-                    loadedContextSize = null
-                    loadedThreads = null
-                }
-
-                val handle = modelHandle ?: runtime.loadModel(file.absolutePath, effectiveContext, effectiveThreads)
-                    .also { loaded ->
-                        check(loaded != 0L) { "llama.cpp failed to load the GGUF model" }
-                        modelHandle = loaded
-                        loadedContextSize = effectiveContext
-                        loadedThreads = effectiveThreads
-                    }
-
                 runtime.generate(handle, parsed.prompt, effectiveMaxTokens, temperature)
                     .also { output -> require(output.isNotBlank()) { "llama.cpp returned an empty response" } }
             }
         }
+    }
+
+    private fun verifiedModelFile(): File {
+        val file = modelFile.canonicalFile
+        require(file.isFile && file.canRead()) { "Local GGUF model is missing or unreadable" }
+        require(file.length() > 0L) { "Local GGUF model file is empty" }
+        return file
+    }
+
+    private fun evaluateBudget(file: File): ManaInferenceBudget? =
+        resourceGovernor?.let { governor ->
+            val profile = checkNotNull(resourceProfile)
+            governor.evaluate(
+                ManaInferenceDemand(
+                    modelWeightsBytes = file.length(),
+                    modelAlreadyLoaded = modelHandle != null,
+                    bytesPerCachedToken = profile.bytesPerCachedToken,
+                    requestedContextTokens = profile.contextTokens,
+                    requestedOutputTokens = profile.outputTokens,
+                    priority = profile.priority,
+                    requestedAccelerator = profile.requestedAccelerator
+                )
+            ).also { decision ->
+                check(decision.allowed) {
+                    "MANA resource governor denied local inference: " + decision.reason
+                }
+            }
+        }
+
+    private fun ensureModelLoaded(file: File, budget: ManaInferenceBudget?): Long {
+        val effectiveContext = budget?.let { it.contextTokens + it.outputTokens } ?: contextSize
+        val effectiveThreads = budget?.cpuThreads ?: threads
+
+        if (modelHandle != null &&
+            (loadedContextSize != effectiveContext || loadedThreads != effectiveThreads)
+        ) {
+            runtime.releaseModel(checkNotNull(modelHandle))
+            modelHandle = null
+            loadedContextSize = null
+            loadedThreads = null
+        }
+
+        return modelHandle ?: runtime.loadModel(file.absolutePath, effectiveContext, effectiveThreads)
+            .also { loaded ->
+                check(loaded != 0L) { "llama.cpp failed to load the GGUF model" }
+                modelHandle = loaded
+                loadedContextSize = effectiveContext
+                loadedThreads = effectiveThreads
+            }
     }
 
     override fun close() {
