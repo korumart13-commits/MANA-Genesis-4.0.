@@ -11,7 +11,8 @@ class ManaEvolutionSupervisorTest {
         var verifyOk: Boolean = true,
         var activateOk: Boolean = true,
         var healthOk: Boolean = true,
-        var rollbackOk: Boolean = true
+        var rollbackOk: Boolean = true,
+        var rollbackThrows: Boolean = false
     ) : ManaEvolutionPort {
         val events = mutableListOf<String>()
         override fun createPatch(proposal: ManaEvolutionProposal): ManaEvolutionArtifact {
@@ -41,6 +42,7 @@ class ManaEvolutionSupervisorTest {
         }
         override fun rollback(slotId: String): Boolean {
             events += "rollback"
+            if (rollbackThrows) error("rollback adapter failed")
             return rollbackOk
         }
     }
@@ -104,4 +106,14 @@ class ManaEvolutionSupervisorTest {
         assertFalse(platform.events.contains("stage"))
         assertFalse(platform.events.contains("activate"))
     }
+    @Test
+    fun rollbackExceptionIsReportedAsRollbackFailed() {
+        val platform = FakePlatform(activateOk = false, rollbackThrows = true)
+        val supervisor = ManaEvolutionSupervisor(platform, ManaEvolutionApprovalPort { true })
+        val result = supervisor.evolve(proposal(ManaEvolutionImpact.APP_CODE))
+
+        assertEquals(ManaEvolutionState.ROLLBACK_FAILED, result.state)
+        assertTrue(platform.events.contains("rollback"))
+    }
+
 }
