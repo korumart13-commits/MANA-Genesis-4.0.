@@ -34,7 +34,11 @@ class ManaLocalModelInventory {
 
         root.listFiles()
             ?.asSequence()
-            ?.filter { it.isFile && it.extension.lowercase() in SUPPORTED_EXTENSIONS }
+            ?.filter { candidate ->
+                candidate.isFile && candidate.canRead() && candidate.length() > 0L &&
+                    candidate.extension.lowercase() in SUPPORTED_EXTENSIONS &&
+                    runCatching { candidate.canonicalFile.parentFile == root }.getOrDefault(false)
+            }
             ?.sortedWith(compareBy<File> { it.name.lowercase() }.thenBy { it.name })
             ?.take(MAX_FALLBACK_MODELS)
             ?.forEach { add(it) }
