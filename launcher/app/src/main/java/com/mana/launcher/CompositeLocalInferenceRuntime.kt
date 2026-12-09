@@ -191,7 +191,7 @@ class CompositeLocalInferenceRuntime(
         }
         enqueue(start = { finish ->
             active.set(null)
-            val backends = listOf(liteRt, llamaCpp).distinctBy { System.identityHashCode(it) }
+            val backends = if (liteRt === llamaCpp) listOf(liteRt) else listOf(liteRt, llamaCpp)
             val failures = AtomicReference<Throwable?>(null)
             val remaining = AtomicInteger(backends.size)
             if (backends.isEmpty()) {
