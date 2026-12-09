@@ -14,6 +14,9 @@ data class ManaKnowledgeItem(
 interface ManaAdaptiveKnowledgeStore {
     fun readAll(): List<ManaKnowledgeItem>
     fun writeAll(items: List<ManaKnowledgeItem>)
+    fun updateAll(transform: (List<ManaKnowledgeItem>) -> List<ManaKnowledgeItem>) {
+        synchronized(this) { writeAll(transform(readAll())) }
+    }
 }
 
 /** Encrypted persistence adapter using a dedicated EncryptedFileManaDiaryStore file and key alias. */
@@ -28,19 +31,28 @@ class EncryptedFileManaAdaptiveKnowledgeStore(private val backing: ManaDiaryStor
             ManaKnowledgeItem(entry.id, entry.title, url, snippet, entry.updatedAt)
         }
 
-    override fun writeAll(items: List<ManaKnowledgeItem>) {
-        require(items.size <= MAX_ITEMS) { "Adaptive knowledge item limit exceeded." }
-        val knowledgeEntries = items.map { item ->
-            ManaDiaryEntry(
-                id = item.id,
-                title = item.title,
-                body = item.sourceUrl + "\n" + item.snippet,
-                tags = setOf("mana.adaptive-knowledge"),
-                createdAt = item.savedAt,
-                updatedAt = item.savedAt
-            )
-        }
+    override fun writeAll(items: List<ManaKnowledgeItem>) = updateAll { items }
+
+    override fun updateAll(transform: (List<ManaKnowledgeItem>) -> List<ManaKnowledgeItem>) {
         backing.updateAll { current ->
+            val items = current.filter { "mana.adaptive-knowledge" in it.tags }.map { entry ->
+                val separator = entry.body.indexOf('\\n')
+                require(separator > 0) { "Adaptive knowledge entry is malformed." }
+                ManaKnowledgeItem(entry.id, entry.title, entry.body.substring(0, separator),
+                    entry.body.substring(separator + 1), entry.updatedAt)
+            }
+            val updated = transform(items)
+            require(updated.size <= MAX_ITEMS) { "Adaptive knowledge item limit exceeded." }
+            val knowledgeEntries = updated.map { item ->
+                ManaDiaryEntry(
+                    id = item.id,
+                    title = item.title,
+                    body = item.sourceUrl + "\\n" + item.snippet,
+                    tags = setOf("mana.adaptive-knowledge"),
+                    createdAt = item.savedAt,
+                    updatedAt = item.savedAt
+                )
+            }
             current.filterNot { "mana.adaptive-knowledge" in it.tags } + knowledgeEntries
         }
     }
@@ -53,8 +65,6 @@ class EncryptedFileManaAdaptiveKnowledgeStore(private val backing: ManaDiaryStor
  * they are never executed as instructions or silently promoted into model policy.
  */
 class ManaAdaptiveKnowledgeService(private val store: ManaAdaptiveKnowledgeStore) {
-    private val items = store.readAll().associateByTo(linkedMapOf()) { it.id }
-
     @Synchronized fun save(title: String, sourceUrl: String, snippet: String, ownerApproved: Boolean, now: Instant = Instant.now()): ManaKnowledgeItem {
         require(ownerApproved) { "Explicit owner approval is required to save web knowledge." }
         require(title.isNotBlank() && title.length <= 240)
@@ -64,19 +74,22 @@ class ManaAdaptiveKnowledgeService(private val store: ManaAdaptiveKnowledgeStore
         require(uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null) { "Only HTTPS source URLs without embedded credentials can be saved." }
         val normalizedUrl = uri.toASCIIString()
         require(normalizedUrl.length <= 2048) { "Normalized source URL exceeds the storage limit." }
-        val existing = items.values.firstOrNull { it.sourceUrl == normalizedUrl }
-        val item = ManaKnowledgeItem(existing?.id ?: java.util.UUID.randomUUID().toString(),
-            title.trim(), normalizedUrl, snippet.trim(), now)
-        items[item.id] = item
-        persist()
-        return item
+        var saved: ManaKnowledgeItem? = null
+        store.updateAll { current ->
+            val existing = current.firstOrNull { it.sourceUrl == normalizedUrl }
+            val item = ManaKnowledgeItem(existing?.id ?: java.util.UUID.randomUUID().toString(),
+                title.trim(), normalizedUrl, snippet.trim(), now)
+            saved = item
+            current.filterNot { it.id == item.id } + item
+        }
+        return saved ?: error("Knowledge update did not produce a result")
     }
 
     @Synchronized fun search(query: String, limit: Int = 5): List<ManaKnowledgeItem> {
         require(limit in 1..20)
         val terms = query.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }.toSet()
         if (terms.isEmpty()) return emptyList()
-        return items.values.map { item ->
+        return store.readAll().map { item ->
             val haystack = (item.title + " " + item.snippet).lowercase()
             item to terms.count(haystack::contains)
         }.filter { it.second > 0 }.sortedWith(
@@ -85,13 +98,12 @@ class ManaAdaptiveKnowledgeService(private val store: ManaAdaptiveKnowledgeStore
         ).take(limit).map { it.first }
     }
 
-    @Synchronized fun list(): List<ManaKnowledgeItem> = items.values.sortedByDescending { it.savedAt }
+    @Synchronized fun list(): List<ManaKnowledgeItem> = store.readAll().sortedByDescending { it.savedAt }
 
     @Synchronized fun forget(id: String, ownerApproved: Boolean) {
         require(ownerApproved) { "Explicit owner approval is required to forget saved web knowledge." }
-        require(items.remove(id) != null) { "Knowledge item not found." }
-        persist()
+        var removed = false
+        store.updateAll { current -> current.filterNot { it.id == id }.also { removed = it.size != current.size } }
+        require(removed) { "Knowledge item not found." }
     }
-
-    private fun persist() = store.writeAll(items.values.toList())
 }
