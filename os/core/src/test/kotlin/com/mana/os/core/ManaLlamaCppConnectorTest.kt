@@ -1,15 +1,23 @@
 package com.mana.os.core
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.CancellationException
 
 class ManaLlamaCppConnectorTest {
-    private class FakeRuntime : ManaLlamaCppRuntime {
+    private class FakeRuntime(
+        private val blockGeneration: Boolean = false
+    ) : ManaLlamaCppRuntime {
         var loads = 0
         var releases = 0
         var lastPrompt: String? = null
@@ -18,6 +26,8 @@ class ManaLlamaCppConnectorTest {
         var lastMaxTokens: Int? = null
         var lastRequestId: Long? = null
         val cancelledRequestIds = mutableListOf<Long>()
+        val generationStarted = CountDownLatch(1)
+        val generationCancelled = CountDownLatch(1)
         override fun loadModel(modelPath: String, contextSize: Int, threads: Int): Long {
             loads++
             lastContextSize = contextSize
@@ -34,10 +44,18 @@ class ManaLlamaCppConnectorTest {
             lastPrompt = prompt
             lastMaxTokens = maxTokens
             lastRequestId = requestId
+            generationStarted.countDown()
+            if (blockGeneration) {
+                check(generationCancelled.await(5, TimeUnit.SECONDS)) {
+                    "Native cancellation did not arrive."
+                }
+                throw CancellationException("cancelled by test")
+            }
             return "local response"
         }
         override fun cancelGeneration(modelHandle: Long, requestId: Long) {
             cancelledRequestIds += requestId
+            generationCancelled.countDown()
         }
         override fun releaseModel(modelHandle: Long) { releases++ }
     }
@@ -232,23 +250,49 @@ class ManaLlamaCppConnectorTest {
     }
 
     @Test
-    fun cancellationTargetsOnlyTheActiveRequestId() = runBlocking {
-        val model = File.createTempFile("mana-cancel-", ".gguf")
-        model.writeBytes(ByteArray(1024))
-        val runtime = FakeRuntime()
+    fun cancellationTargetsOnlyAnInFlightNativeRequest() = runBlocking {
+        val model = File.createTempFile("mana-cancel-", ".gguf").apply { writeBytes(ByteArray(1024)) }
+        val runtime = FakeRuntime(blockGeneration = true)
+        val connector = ManaLlamaCppConnector(model, runtime)
         try {
-            val connector = ManaLlamaCppConnector(model, runtime)
-            connector.execute("chat.respond", envelope("first"))
+            val result = async(Dispatchers.IO) {
+                connector.execute("chat.respond", envelope("in-flight request"))
+            }
+            assertTrue("Native generation did not start", runtime.generationStarted.await(5, TimeUnit.SECONDS))
             val activeId = requireNotNull(runtime.lastRequestId)
 
             connector.cancelCurrent()
 
+            assertTrue("Cancellation was not sent to native runtime",
+                runtime.generationCancelled.await(5, TimeUnit.SECONDS))
             assertEquals(listOf(activeId), runtime.cancelledRequestIds)
+            assertFailsWith<CancellationException> {
+                withTimeout(5_000) { result.await() }
+            }
+        } finally {
+            connector.close()
+            model.delete()
+        }
+    }
+
+    @Test
+    fun lateCancellationDoesNotPoisonTheNextRequest() = runBlocking {
+        val model = File.createTempFile("mana-late-cancel-", ".gguf").apply { writeBytes(ByteArray(1024)) }
+        val runtime = FakeRuntime()
+        val connector = ManaLlamaCppConnector(model, runtime)
+        try {
+            connector.execute("chat.respond", envelope("first"))
+            val finishedId = requireNotNull(runtime.lastRequestId)
+
+            connector.cancelCurrent()
+            assertTrue(runtime.cancelledRequestIds.isEmpty())
+
             connector.execute("chat.respond", envelope("second"))
             val nextId = requireNotNull(runtime.lastRequestId)
-            assertTrue(nextId > activeId)
-            connector.close()
+            assertTrue(nextId > finishedId)
+            assertTrue(runtime.cancelledRequestIds.isEmpty())
         } finally {
+            connector.close()
             model.delete()
         }
     }
