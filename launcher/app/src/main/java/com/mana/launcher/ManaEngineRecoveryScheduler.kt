@@ -86,6 +86,10 @@ internal class ManaEngineRecoveryWorker(
         }
         return try {
             val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (!manager.areNotificationsEnabled()) {
+                Log.e("MANA-Recovery", "Notifications are disabled; unattended recovery cannot request the owner to reopen MANA.")
+                return Result.failure()
+            }
             val channelId = "mana_engine_recovery"
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 manager.createNotificationChannel(
