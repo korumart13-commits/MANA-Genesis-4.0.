@@ -1434,6 +1434,8 @@ class MainActivity : Activity() {
         Thread {
             try {
                 val file = catalog.verifiedSavedModel() ?: catalog.verifyCompletedDownload() ?: return@Thread
+                val modelDirectory = File(filesDir, "mana-models").apply { mkdirs() }
+                File(modelDirectory, "selected-model.active").writeText(file.name)
                 localRuntime.load(file) { result ->
                     runOnUiThread {
                         result.onSuccess { name ->
