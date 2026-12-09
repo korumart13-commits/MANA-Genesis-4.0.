@@ -227,14 +227,14 @@ class ManaLlamaCppConnector(
 
     /** Request cancellation of the currently running native decode loop, if one exists. */
     fun cancelCurrent() {
-        val handle = modelHandle ?: return
         synchronized(cancellationLock) {
             val requestId = activeRequestId
-            if (requestId > 0L) {
+            val handle = modelHandle
+            if (requestId > 0L && handle != null) {
                 runCatching { runtime.cancelGeneration(handle, requestId) }
             } else if (executionPending) {
-                // Covers cancellation in the small gap before nativeGenerate is entered,
-                // but does not let a late cancel poison the next, unrelated request.
+                // Covers cancellation while the model is being (re)loaded and before
+                // nativeGenerate is entered, without poisoning a later unrelated request.
                 cancellationRequestedBeforeStart = true
             }
         }
