@@ -219,6 +219,13 @@ class ManaDiaryService(private val store: ManaDiaryStore) {
     private fun isDiaryEntry(entry: ManaDiaryEntry): Boolean =
         entry.tags.none { it.startsWith("mana:") || it.startsWith("mana.") }
 
+    private fun requireUserDiaryTags(tags: Set<String>) {
+        require(tags.none { it.startsWith("mana:") || it.startsWith("mana.") }) {
+            "Tags beginning with reserved MANA domain prefixes cannot be assigned to diary entries."
+        }
+        require(tags.size <= 32 && tags.all { it.length <= 256 }) { "Diary tags exceed storage limits." }
+    }
+
     private fun refreshFromStore() {
         entries.clear()
         store.readAll().filter(::isDiaryEntry).forEach { entries[it.id] = it }
@@ -227,6 +234,7 @@ class ManaDiaryService(private val store: ManaDiaryStore) {
     fun create(title: String, body: String, tags: Set<String> = emptySet(), now: Instant = Instant.now()): ManaDiaryEntry =
         synchronized(lock) {
             require(title.isNotBlank() && body.isNotBlank())
+            requireUserDiaryTags(tags)
             val entry = ManaDiaryEntry(java.util.UUID.randomUUID().toString(), title, body, tags, now, now)
             persist(upsert = entry)
             entry
@@ -237,6 +245,7 @@ class ManaDiaryService(private val store: ManaDiaryStore) {
             refreshFromStore()
             val previous = entries[id] ?: error("Diary entry not found")
             require(title.isNotBlank() && body.isNotBlank())
+            requireUserDiaryTags(tags)
             val updated = previous.copy(title = title, body = body, tags = tags, updatedAt = now)
             persist(upsert = updated)
             updated
