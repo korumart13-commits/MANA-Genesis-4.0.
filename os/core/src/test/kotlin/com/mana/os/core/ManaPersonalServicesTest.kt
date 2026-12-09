@@ -219,6 +219,78 @@ class ManaPersonalServicesTest {
         directory.deleteRecursively()
     }
 
+    @Test fun allEncryptedPersonalDomainsPreserveEachOtherInSharedStore() {
+        val directory = java.nio.file.Files.createTempDirectory("mana-all-domains").toFile()
+        val key = diaryKey()
+        val provider = ManaSecretKeyProvider { key }
+        val file = File(directory, "shared.bin")
+        fun backing() = EncryptedFileManaDiaryStore(file, provider, "mana.all.domains.test")
+
+        val diary = ManaDiaryService(backing())
+        val diaryEntry = diary.create("Diary", "Preserve diary")
+        val memory = ManaMemoryService(EncryptedFileManaMemoryStore(backing()))
+        val memoryEntry = memory.remember("note", "Preserve memory")
+        val life = ManaLifeManagerService(EncryptedFileManaLifeTaskStore(backing()))
+        val task = life.add("Preserve task")
+        val updates = ManaFutureUpdateService(EncryptedFileManaFutureUpdateStore(backing()))
+        val idea = updates.capture("Preserve future update")
+        val knowledge = ManaAdaptiveKnowledgeService(EncryptedFileManaAdaptiveKnowledgeStore(backing()))
+        val knowledgeItem = knowledge.save(
+            "Local-first", "https://example.org/local-first", "Preserve adaptive knowledge",
+            ownerApproved = true
+        )
+
+        val verifyStore = backing()
+        assertTrue(verifyStore.readAll().any { it.id == diaryEntry.id })
+        assertTrue(verifyStore.readAll().any { it.id == memoryEntry.id })
+        assertTrue(verifyStore.readAll().any { it.id == task.id })
+        assertTrue(verifyStore.readAll().any { it.id == idea.id })
+        assertTrue(verifyStore.readAll().any { it.id == knowledgeItem.id })
+        assertEquals(memoryEntry.id, EncryptedFileManaMemoryStore(backing()).readAll().single().id)
+        assertEquals(task.id, EncryptedFileManaLifeTaskStore(backing()).readAll().single().id)
+        assertEquals(idea.id, EncryptedFileManaFutureUpdateStore(backing()).readAll().single().id)
+        assertEquals(knowledgeItem.id, EncryptedFileManaAdaptiveKnowledgeStore(backing()).readAll().single().id)
+        directory.deleteRecursively()
+    }
+
+    @Test fun independentStoreInstancesSerializeAtomicUpdatesForTheSameFile() {
+        val directory = java.nio.file.Files.createTempDirectory("mana-shared-lock").toFile()
+        val key = diaryKey()
+        val provider = ManaSecretKeyProvider { key }
+        val file = File(directory, "shared.bin")
+        val first = EncryptedFileManaDiaryStore(file, provider, "mana.shared.lock.test")
+        val second = EncryptedFileManaDiaryStore(file, provider, "mana.shared.lock.test")
+        val now = Instant.parse("2026-12-10T00:00:00Z")
+        val entryA = ManaDiaryEntry("domain-a", "A", "A", setOf("mana:test-a"), now, now)
+        val entryB = ManaDiaryEntry("domain-b", "B", "B", setOf("mana:test-b"), now, now)
+        val start = java.util.concurrent.CountDownLatch(1)
+        val done = java.util.concurrent.CountDownLatch(2)
+        val failure = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
+        val writerA = Thread {
+            try {
+                start.await()
+                first.updateAll { it + entryA }
+            } catch (error: Throwable) {
+                failure.compareAndSet(null, error)
+            } finally { done.countDown() }
+        }
+        val writerB = Thread {
+            try {
+                start.await()
+                second.updateAll { it + entryB }
+            } catch (error: Throwable) {
+                failure.compareAndSet(null, error)
+            } finally { done.countDown() }
+        }
+        writerA.start()
+        writerB.start()
+        start.countDown()
+        done.await()
+        failure.get()?.let { throw it }
+        assertEquals(setOf("domain-a", "domain-b"), first.readAll().map { it.id }.toSet())
+        directory.deleteRecursively()
+    }
+
     @Test fun adaptiveKnowledgeIsEncryptedOwnerApprovedAndSourceBound() {
         val directory = java.nio.file.Files.createTempDirectory("mana-knowledge").toFile()
         val key = diaryKey()
