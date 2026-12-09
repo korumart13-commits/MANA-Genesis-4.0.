@@ -81,4 +81,26 @@ class ManaLocalModelInventoryTest {
             outside.deleteRecursively()
         }
     }
+
+    @Test
+    fun rejectsSymlinkedModelThatResolvesOutsidePrivateDirectory() {
+        val root = createTempDirectory("mana-model-root").toFile()
+        val outside = createTempDirectory("mana-model-outside").toFile()
+        try {
+            val local = File(root, "local.gguf").apply { writeText("local model") }
+            val external = File(outside, "external.gguf").apply { writeText("external model") }
+            val link = File(root, "linked.gguf")
+            java.nio.file.Files.createSymbolicLink(link.toPath(), external.toPath())
+
+            val result = ManaLocalModelInventory().candidates(root, null, null)
+
+            assertEquals(listOf(local.canonicalFile), result)
+            assertTrue(link !in result)
+            assertTrue(external !in result)
+        } finally {
+            root.deleteRecursively()
+            outside.deleteRecursively()
+        }
+    }
+
 }
