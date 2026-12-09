@@ -14,6 +14,16 @@ data class ManaHydraResult(val toolId: String, val output: String, val completed
 interface ManaHydraTool {
     val id: String
     val capability: SecurityCapability
+
+    /** Trusted host metadata; the model cannot lower this requirement in its plan. */
+    val requiresOwnerApproval: Boolean
+        get() = capability.action in setOf(
+            SecurityAction.EXECUTE,
+            SecurityAction.DELETE,
+            SecurityAction.SHARE,
+            SecurityAction.NETWORK
+        )
+
     fun execute(input: String): String
 }
 
@@ -22,6 +32,8 @@ interface ManaHydraTool {
  * grants; registration alone never grants permission. This is a host-side policy layer,
  * not a replacement for Android permissions, Binder identity checks, or SELinux.
  */
+class ManaHydraAuthorizationException(message: String) : SecurityException(message)
+
 class ManaHydraRegistry(private val security: ManaSecurityService) {
     private val tools = linkedMapOf<String, ManaHydraTool>()
 
@@ -36,13 +48,19 @@ class ManaHydraRegistry(private val security: ManaSecurityService) {
         val tool = synchronized(this) { tools[call.toolId] } ?: error("Unknown Hydra tool: ${call.toolId}")
         val capability = tool.capability.copy(principal = call.principal)
         val decision = security.authorize(capability, call.sensitivity, now)
-        check(decision.effect == SecurityEffect.ALLOW) { "Hydra invocation denied: ${decision.reason}" }
+        if (decision.effect != SecurityEffect.ALLOW) {
+            throw ManaHydraAuthorizationException("Hydra invocation denied: ${decision.reason}")
+        }
         val output = tool.execute(call.input)
         return ManaHydraResult(tool.id, output, now)
     }
 
     @Synchronized
     fun registeredTools(): List<String> = tools.keys.toList()
+
+    @Synchronized
+    fun requiresOwnerApproval(toolId: String): Boolean =
+        tools[toolId]?.requiresOwnerApproval ?: error("Unknown Hydra tool: $toolId")
 }
 
 data class ShogunTask(val id: String, val objective: String, val calls: List<ManaHydraCall>) {
@@ -63,6 +81,15 @@ data class ShogunTaskReport(
  * no generated shell/code is executed. Each Hydra call independently passes authorization.
  */
 class ManaShogun(private val hydra: ManaHydraRegistry) {
+    fun availableCapabilities(): List<String> = hydra.registeredTools()
+
+    fun execute(
+        plan: ManaExecutionPlan,
+        approvalPort: ManaActionApprovalPort = ManaDenyAllActionApprovals,
+        clock: java.time.Clock = java.time.Clock.systemUTC(),
+        maximumActions: Int = ManaExecutionPlan.DEFAULT_MAX_ACTIONS
+    ): ManaExecutionReport = ManaExecutionPlanExecutor(hydra, clock, maximumActions).execute(plan, approvalPort)
+
     fun execute(task: ShogunTask): ShogunTaskReport {
         val results = mutableListOf<ManaHydraResult>()
         for (call in task.calls) {

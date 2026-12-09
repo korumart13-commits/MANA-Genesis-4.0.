@@ -5,6 +5,10 @@ import android.os.Build
 import com.mana.os.core.EncryptedFileMicroworldStore
 import com.mana.os.core.ManaEngineHealth
 import com.mana.os.core.ManaEngineRequest
+import com.mana.os.core.ManaInferenceDemand
+import com.mana.os.core.ManaInferenceBudget
+import com.mana.os.core.ManaResourceSnapshot
+import com.mana.os.core.ManaEngineResourceGovernor
 import com.mana.os.core.ManaEngineRuntime
 import com.mana.os.core.ManaHydraRegistry
 import com.mana.os.core.ManaMemoryService
@@ -77,6 +81,7 @@ class ManaEngineAndroidRuntime(
             abi = Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"
         )
     )
+    private val resourceGovernor = ManaEngineResourceGovernor(ManaAndroidResourceSnapshotProvider(appContext))
     private val runtime: ManaEngineRuntime
 
     init {
@@ -101,7 +106,14 @@ class ManaEngineAndroidRuntime(
                 context.services["hydra"] = hydra
             }
         })
-        runtime = ManaEngineRuntime(system, reasoning, memory, microworld, shogun)
+        runtime = ManaEngineRuntime(
+            system = system,
+            reasoning = reasoning,
+            memory = memory,
+            microworld = microworld,
+            shogun = shogun,
+            resourceGovernor = resourceGovernor
+        )
     }
 
     fun start(): ManaEngineHealth {
@@ -135,6 +147,11 @@ class ManaEngineAndroidRuntime(
     )
 
     fun health(): ManaEngineHealth = runtime.health()
+
+    fun evaluateResources(demand: ManaInferenceDemand): ManaInferenceBudget =
+        runtime.evaluateResources(demand)
+
+    fun readResourceSnapshot(): ManaResourceSnapshot = runtime.readResourceSnapshot()
 
     override fun close() {
         runtime.stop()

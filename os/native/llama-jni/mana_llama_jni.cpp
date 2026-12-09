@@ -14,6 +14,7 @@ struct ModelHandle {
     llama_model * model = nullptr;
     int32_t context_size = 0;
     int32_t threads = 0;
+    std::atomic<uint64_t> cancelled_request_id{0};
 };
 
 std::once_flag backend_once;
@@ -81,7 +82,7 @@ Java_com_mana_os_core_JniManaLlamaCppRuntime_nativeLoadModel(
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_mana_os_core_JniManaLlamaCppRuntime_nativeGenerate(
     JNIEnv * env, jobject /* thiz */, jlong raw_handle, jstring prompt_value,
-    jint max_tokens, jfloat temperature
+    jint max_tokens, jfloat temperature, jlong request_id
 ) {
     auto * handle = reinterpret_cast<ModelHandle *>(static_cast<intptr_t>(raw_handle));
     if (handle == nullptr || handle->model == nullptr) {
@@ -91,7 +92,7 @@ Java_com_mana_os_core_JniManaLlamaCppRuntime_nativeGenerate(
 
     const std::string prompt = from_java(env, prompt_value);
     if (prompt.empty() || max_tokens < 1 || max_tokens > 8192 ||
-        temperature < 0.0f || temperature > 2.0f) {
+        temperature < 0.0f || temperature > 2.0f || request_id <= 0) {
         throw_java(env, "Invalid llama.cpp generation request");
         return nullptr;
     }
@@ -100,8 +101,15 @@ Java_com_mana_os_core_JniManaLlamaCppRuntime_nativeGenerate(
     const int32_t token_count = -llama_tokenize(
         vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()), nullptr, 0, true, true
     );
-    if (token_count <= 0 || token_count + max_tokens > handle->context_size) {
-        throw_java(env, "Prompt and output exceed the configured llama.cpp context");
+    if (token_count <= 0 || token_count >= handle->context_size) {
+        throw_java(env, "Prompt exceeds the configured llama.cpp context");
+        return nullptr;
+    }
+    // Preserve the model's context limit while reducing output length for long prompts.
+    const int32_t available_output = handle->context_size - token_count;
+    const int32_t generation_limit = std::min(max_tokens, available_output);
+    if (generation_limit < 1) {
+        throw_java(env, "No context capacity remains for generated output");
         return nullptr;
     }
 
@@ -151,7 +159,14 @@ Java_com_mana_os_core_JniManaLlamaCppRuntime_nativeGenerate(
     }
 
     std::string output;
-    for (int32_t generated = 0; generated < max_tokens; ++generated) {
+    for (int32_t generated = 0; generated < generation_limit; ++generated) {
+        if (handle->cancelled_request_id.load(std::memory_order_acquire) ==
+            static_cast<uint64_t>(request_id)) {
+            release_generation(context, batch, sampler);
+            jclass cancelled = env->FindClass("java/util/concurrent/CancellationException");
+            if (cancelled != nullptr) env->ThrowNew(cancelled, "MANA local inference was cancelled");
+            return nullptr;
+        }
         if (llama_process(context, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) {
             release_generation(context, batch, sampler);
             throw_java(env, "llama.cpp decode failed");
@@ -187,6 +202,19 @@ Java_com_mana_os_core_JniManaLlamaCppRuntime_nativeGenerate(
 
     release_generation(context, batch, sampler);
     return env->NewStringUTF(output.c_str());
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_mana_os_core_JniManaLlamaCppRuntime_nativeCancelGeneration(
+    JNIEnv * env, jobject /* thiz */, jlong raw_handle, jlong request_id
+) {
+    auto * handle = reinterpret_cast<ModelHandle *>(static_cast<intptr_t>(raw_handle));
+    if (handle != nullptr && request_id > 0) {
+        handle->cancelled_request_id.store(
+            static_cast<uint64_t>(request_id),
+            std::memory_order_release
+        );
+    }
 }
 
 extern "C" JNIEXPORT void JNICALL

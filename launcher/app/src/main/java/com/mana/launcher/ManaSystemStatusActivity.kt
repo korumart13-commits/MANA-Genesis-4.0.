@@ -14,7 +14,9 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.mana.os.core.ManaEngineHealth
+import com.mana.os.core.ManaResourceSnapshot
 import java.io.File
+import java.util.Locale
 
 /**
  * Read-only diagnostics screen. It reports observed app-process state and never
@@ -75,6 +77,20 @@ class ManaSystemStatusActivity : Activity() {
         entries += "Супервизор ОС" to (health?.systemPhase?.name ?: "Нет данных")
         entries += "Последняя ошибка" to (health?.lastFailure ?: "Нет зарегистрированной ошибки")
         entries += "Локальная модель" to if (modelReady) "Загружена и готова" else "Не загружена / недоступна"
+        val resources: ManaResourceSnapshot? = runCatching { runtime?.readResourceSnapshot() }.getOrNull()
+        if (resources != null) {
+            entries += "Оперативная память" to "${formatBytes(resources.availableMemoryBytes)} свободно из ${formatBytes(resources.totalMemoryBytes)}"
+            entries += "CPU" to "${resources.cpuCoreCount} доступных логических ядер"
+            entries += "Батарея" to "${resources.batteryPercent}% · ${if (resources.isCharging) "заряжается" else "не заряжается"}"
+            entries += "Тепловой статус" to resources.thermalSeverity.name
+            entries += "Ускорители" to if (resources.supportedAccelerators.isEmpty()) {
+                "GPU/NPU не подтверждены; используется CPU"
+            } else {
+                resources.supportedAccelerators.joinToString()
+            }
+        } else {
+            entries += "Ресурсы устройства" to "Телеметрия пока недоступна"
+        }
         entries += "Зашифрованная память" to when {
             health == null -> "Не проверена: Engine недоступен"
             else -> "Хранилище открыто; элементов памяти: ${health.activeMemoryItems}"
@@ -126,6 +142,15 @@ class ManaSystemStatusActivity : Activity() {
             card.addView(text(name, 12, accent, true))
             card.addView(text(value, 14, primaryText, false).apply { setPadding(0, dp(4), 0, 0) })
             rows.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        }
+    }
+
+    private fun formatBytes(bytes: Long): String {
+        val mebibyte = 1024.0 * 1024.0
+        val gibibyte = mebibyte * 1024.0
+        return when {
+            bytes >= gibibyte -> String.format(Locale.ROOT, "%.2f ГиБ", bytes / gibibyte)
+            else -> String.format(Locale.ROOT, "%.0f МиБ", bytes / mebibyte)
         }
     }
 

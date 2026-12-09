@@ -48,6 +48,17 @@ class ManaIntegrationHubTest {
         )
         assertEquals("local.llama_cpp", router.choose(candidates, sensitive = true, cloudAllowed = true)?.connectorId)
         assertEquals("cloud.gpt", router.choose(candidates, sensitive = false, cloudAllowed = true)?.connectorId)
+        assertEquals(
+            "local.gemma",
+            router.choose(
+                listOf(
+                    ManaProviderCandidate("cloud.gpt", "chat", true, false, 0),
+                    ManaProviderCandidate("local.gemma", "chat", true, true, 10)
+                ),
+                sensitive = false,
+                cloudAllowed = false
+            )?.connectorId
+        )
     }
 
     @Test

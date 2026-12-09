@@ -19,6 +19,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Build
 import android.provider.Settings
+import android.provider.OpenableColumns
 import android.app.role.RoleManager
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -35,6 +36,7 @@ import android.text.InputType
 import android.net.Uri
 import java.io.File
 import java.io.FileOutputStream
+import java.io.FileInputStream
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.security.DigestInputStream
@@ -79,7 +81,7 @@ class MainActivity : Activity() {
     private var apps: List<ResolveInfo> = emptyList()
     private val voiceRequestCode = 4107
     private val modelRequestCode = 4108
-    private lateinit var localRuntime: LocalModelRuntime
+    private lateinit var localRuntime: LocalInferenceRuntime
     private lateinit var cloudGateway: ManaCloudGateway
     private lateinit var yandexProvider: ManaYandexAiStudioProvider
     private lateinit var vkConnector: ManaVkReadOnlyConnector
@@ -515,10 +517,10 @@ class MainActivity : Activity() {
         })
         card.addView(action("Настроить Yandex AI Studio и VK") { startActivity(Intent(this, ManaIntegrationSettingsActivity::class.java)) })
         card.addView(action("Устройства MANA • часы, наушники, автомобиль") { startActivity(Intent(this, ManaDevicesActivity::class.java)) })
-        card.addView(label("Локальный движок LiteRT-LM включён в APK. Для офлайн-ответов отдельно загрузи официальную модель Gemma 4 E2B (2,59 ГБ).", 12, accentSoft, true))
-        card.addView(action("Загрузить и подключить локальную модель Gemma 4 E2B (2,59 ГБ)") { downloadOfficialModel() })
+        card.addView(label("Локальные модели работают через сменные backend-адаптеры MANA: llama.cpp для GGUF и LiteRT-LM для совместимых .litertlm. Gemma — лишь один из вариантов модели.", 12, accentSoft, true))
+        card.addView(action("Загрузить опциональную модель Gemma 4 E2B (2,59 ГБ)") { downloadOfficialModel() })
         card.addView(action("Открыть Smart Receptionist") { showReceptionist() })
-        card.addView(label(if (localRuntime.isReady()) "Локальная модель активна: ${localRuntime.modelName()}" else "Движок готов; веса модели ещё не установлены. Подключи Gemma 4 E2B через Wi-Fi.", 12, muted, false))
+        card.addView(label(if (localRuntime.isReady()) "Локальная модель активна: ${localRuntime.modelName()}" else "Движок готов; выбери локальную GGUF или LiteRT-LM модель.", 12, muted, false))
         val p = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(19) }
         content.addView(card, p)
 
@@ -654,9 +656,9 @@ class MainActivity : Activity() {
         overlay.addView(label("MANA • локальный интеллект", 13, textColor, true).apply {
             setPadding(0, dp(12), 0, dp(5))
         })
-        modelStatus = label(if (localRuntime.isReady()) "Модель: ${localRuntime.modelName()}" else "Модель не выбрана • импортируй .litertlm", 11, muted, false)
+        modelStatus = label(if (localRuntime.isReady()) "Модель: ${localRuntime.modelName()}" else "Модель не выбрана • импортируй .gguf или .litertlm", 11, muted, false)
         overlay.addView(modelStatus)
-        overlay.addView(action("Выбрать локальную модель (.litertlm)") { chooseModelFile() }.apply {
+        overlay.addView(action("Выбрать локальную модель (.gguf / .litertlm)") { chooseModelFile() }.apply {
             setPadding(0, dp(10), 0, dp(10))
         })
         overlay.addView(action("Каталог Gemma 4 E2B • около 2,58 ГБ") {
@@ -1079,19 +1081,53 @@ class MainActivity : Activity() {
     }
 
     private fun importModel(uri: Uri) {
-        showMessage("Импортирую файл модели…")
-        Thread {
+        val displayName = queryDisplayName(uri)
+        val extension = displayName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        if (extension !in setOf("gguf", "litertlm")) {
+            showMessage("Поддерживаются только модели .gguf и .litertlm.")
+            return
+        }
+
+        val warning = if (extension == "gguf") {
+            "Импортируй GGUF-модель, лицензию которой ты проверил. Файл останется локально на телефоне. MANA проверит сигнатуру GGUF и SHA-256, а загрузку и запуск выполнит собственный MANA Engine через llama.cpp."
+        } else {
+            "Для .litertlm сейчас разрешена официальная сборка Gemma 4 E2B с проверкой опубликованной SHA-256."
+        }
+        AlertDialog.Builder(this)
+            .setTitle(if (extension == "gguf") "Импорт локальной GGUF-модели" else "Импорт LiteRT-LM модели")
+            .setMessage(warning)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Продолжить") { _, _ -> copyAndLoadModel(uri, extension) }
+            .show()
+    }
+
+    private fun queryDisplayName(uri: Uri): String {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (index >= 0) cursor.getString(index)?.takeIf { it.isNotBlank() }?.let { return it }
+            }
+        }
+        return uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.contains('.') } ?: "model.gguf"
+    }
+
+    private fun copyAndLoadModel(uri: Uri, extension: String) {
+        showMessage("Импортирую локальную модель…")
+        Thread({
             try {
                 val directory = File(filesDir, "mana-models").apply { mkdirs() }
-                val target = File(directory, "selected-model.litertlm")
+                val targetName = if (extension == "gguf") "selected-model.gguf" else "selected-model.litertlm"
+                val target = File(directory, targetName)
                 val temp = File.createTempFile("mana-model-", ".part", directory)
+                val freeBytes = directory.usableSpace
+                require(freeBytes > 512L * 1024L * 1024L) {
+                    "Оставь не менее 512 МБ свободного места для временного файла и ресурсов системы."
+                }
                 try {
-                    val freeBytes = directory.usableSpace
-                    require(freeBytes > 256L * 1024L * 1024L) { "Недостаточно свободного места: оставь не менее 256 МБ резерва." }
                     val digest = MessageDigest.getInstance("SHA-256")
                     var copied = 0L
                     contentResolver.openInputStream(uri).use { raw ->
-                        requireNotNull(raw) { "Не удалось открыть файл." }
+                        requireNotNull(raw) { "Не удалось открыть выбранный файл." }
                         DigestInputStream(BufferedInputStream(raw), digest).use { input ->
                             FileOutputStream(temp).use { fileOutput ->
                                 BufferedOutputStream(fileOutput).use { output ->
@@ -1100,8 +1136,12 @@ class MainActivity : Activity() {
                                         val read = input.read(buffer)
                                         if (read < 0) break
                                         copied += read
-                                        require(copied <= 16L * 1024L * 1024L * 1024L) { "Файл модели превышает безопасный лимит импорта 16 ГБ." }
-                                        require(copied + 256L * 1024L * 1024L <= freeBytes) { "Недостаточно места для безопасного импорта модели." }
+                                        require(copied <= 16L * 1024L * 1024L * 1024L) {
+                                            "Файл модели превышает лимит импорта 16 ГБ."
+                                        }
+                                        require(copied + 512L * 1024L * 1024L <= freeBytes) {
+                                            "Недостаточно места для безопасного импорта модели."
+                                        }
                                         output.write(buffer, 0, read)
                                     }
                                     output.flush()
@@ -1112,32 +1152,72 @@ class MainActivity : Activity() {
                     }
                     require(copied > 0L) { "Файл модели пуст." }
                     val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
-                    require(hash == OFFICIAL_GEMMA_4_E2B_SHA256) {
-                        "Контрольная сумма не совпадает с официальной Gemma 4 E2B. Файл не установлен."
+
+                    if (extension == "litertlm") {
+                        require(hash == OFFICIAL_GEMMA_4_E2B_SHA256) {
+                            "SHA-256 не совпадает с опубликованной Gemma 4 E2B. Файл не установлен."
+                        }
+                    } else {
+                        verifyGgufFile(temp)
                     }
-                    Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-                    File(directory, "selected-model.sha256").writeText("$hash  selected-model.litertlm\n")
+
+                    try {
+                        Files.move(
+                            temp.toPath(), target.toPath(),
+                            StandardCopyOption.REPLACE_EXISTING,
+                            StandardCopyOption.ATOMIC_MOVE
+                        )
+                    } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                        Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                    }
+
+                    File(directory, "selected-model.meta").writeText(
+                        "file=$targetName\nformat=$extension\nbytes=$copied\nsha256=$hash\n"
+                    )
+                    File(directory, "selected-model.active").writeText(targetName)
                 } finally {
                     if (temp.exists()) temp.delete()
                 }
+
                 runOnUiThread {
-                    modelStatus?.text = "Загружаю ${target.name}…"
+                    modelStatus?.text = "Подключаю ${target.name}…"
                     localRuntime.load(target) { result ->
                         runOnUiThread {
                             result.onSuccess { name ->
-                                modelStatus?.text = "Локальная модель готова: $name"
-                                chatOutput?.text = "MANA подключена к локальному движку LiteRT-LM. Можешь написать сообщение."
-                                showMessage("Локальная модель загружена.")
+                                modelStatus?.text = "Локальная модель активна: $name"
+                                chatOutput?.text = "Модель подключена к собственному MANA Engine. Обработка выполняется локально."
+                                showMessage("Локальная модель загружена и проверена.")
                             }.onFailure { error ->
-                                modelStatus?.text = "Ошибка загрузки модели"
-                                chatOutput?.text = error.message ?: "Не удалось загрузить модель."
-                                showMessage("Не удалось запустить модель: ${error.message}")
+                                modelStatus?.text = "Модель не запустилась: ${error.message}"
+                                chatOutput?.text = error.message ?: "Не удалось запустить локальную модель."
+                                showMessage("Ошибка запуска модели: ${error.message}")
                             }
                         }
                     }
                 }
-            } catch (error: Exception) { runOnUiThread { showMessage("Ошибка импорта: ${error.message}") } }
-        }.start()
+            } catch (error: Exception) {
+                runOnUiThread { showMessage("Ошибка импорта модели: ${error.message}") }
+            }
+        }, "MANA-Model-Import").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun verifyGgufFile(file: File) {
+        require(file.length() >= 4L) { "GGUF-файл слишком мал." }
+        val magic = ByteArray(4)
+        FileInputStream(file).use { input ->
+            var offset = 0
+            while (offset < magic.size) {
+                val read = input.read(magic, offset, magic.size - offset)
+                require(read > 0) { "Не удалось прочитать заголовок GGUF." }
+                offset += read
+            }
+        }
+        require(magic.contentEquals(byteArrayOf(71, 71, 85, 70))) {
+            "Сигнатура GGUF не обнаружена. Выбранный файл не установлен."
+        }
     }
 
     private fun showYandexSettings() {
@@ -1354,6 +1434,8 @@ class MainActivity : Activity() {
         Thread {
             try {
                 val file = catalog.verifiedSavedModel() ?: catalog.verifyCompletedDownload() ?: return@Thread
+                val modelDirectory = File(filesDir, "mana-models").apply { mkdirs() }
+                File(modelDirectory, "selected-model.active").writeText(file.name)
                 localRuntime.load(file) { result ->
                     runOnUiThread {
                         result.onSuccess { name ->

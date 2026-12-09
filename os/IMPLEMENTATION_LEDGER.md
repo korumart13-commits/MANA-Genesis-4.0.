@@ -46,6 +46,20 @@ This is the authoritative completion ledger. A module catalog entry, UI placehol
 | Recovery / updater | Designed only | No verified device recovery image, signed OTA, rollback test or stock restore package. |
 | AOSP / kernel / ROM | Blocked | No complete AOSP product build for exact RMX5566RU/RE645F. An official C85 5G (different MediaTek variant) source candidate was audited and rejected: it is MediaTek 5.15.180, while RMX5566RU diagnostics identify the standard C85 4G with Qualcomm SM6225/bengal/qcom and kernel 5.15.197. Exact matching Qualcomm source, DTS/DTBO, vendor modules, VINTF, AVB signing and recovery path remain unverified. No bootable MANA OS image exists. See [device kernel source audit](DEVICE_KERNEL_SOURCE_AUDIT_2026-11-25.md). |
 
+| MANA Engine goal execution planner | Implemented in feature branch; CI pending | Model-independent typed execution plans with registered-capability validation, dependency ordering, bounded action budget, per-action Hydra authorization, owner-approval gate and per-step result reporting. This is the first execution-core increment, not a complete autonomous engine. |
+
+| MANA Engine resource governor | Implemented in feature branch; CI pending | Host-supplied memory, thermal, battery, CPU and accelerator telemetry drives a bounded model/context/output/thread budget; stale telemetry, critical heat, low-battery background tasks and memory overflow fail closed. Wired into the MANA Engine runtime. |
+
+| MANA llama.cpp resource-budget integration | Implemented in feature branch; CI pending | Model manifest supplies KV-cache estimate; adapter consults live resource governor before each local inference, caps context/output, adjusts CPU threads, falls back from unavailable accelerators, denies inference during critical thermal/memory conditions and reloads the model when effective context/thread settings change. |
+
+| MANA local model task planner | Implemented in feature branch; CI pending | Default goal path prompts the configured model locally, requests schema-bounded JSON, rejects remote/non-local responses, validates registered capabilities and action count, and injects caller identity/data sensitivity from trusted runtime state rather than model output. |
+
+| Local model backend neutrality | Implemented in feature branch; CI pending | Provider routing now identifies all connectors in the local namespace rather than hard-coding `local.llama_cpp`; cloud-disabled and sensitive requests can use any enabled, owner-authorized local model adapter, with fallback between local backends. |
+
+| Android live resource telemetry | Implemented in feature branch; CI pending | Reads ActivityManager memory, BatteryManager battery/charging, PowerManager thermal state and available CPU cores. Unknown/older thermal telemetry is treated conservatively; no GPU/NPU is claimed without a tested adapter. Exposed through MANA runtime and diagnostics UI. |
+| Unified GGUF + LiteRT local runtime | Implemented in feature branch; CI pending | CompositeLocalInferenceRuntime selects `.gguf` → MANA llama.cpp JNI or `.litertlm` → existing LiteRT-LM; switches only after unloading the previous backend and restores the owner-selected model after service restart. |
+| GGUF model import | Implemented in feature branch; CI pending | Owner-initiated SAF import verifies GGUF magic, size/reserve and SHA-256; persists the active model choice and metadata locally. LiteRT-LM import remains pinned to the published Gemma artifact hash. |
+| ARM64 native packaging | Implemented in feature branch; CI pending | Android app Gradle config invokes the pinned CMake build for `arm64-v8a`, packages `libmana_llama_jni.so`, and uses the JNI runtime in the same process as the MANA Engine. |
 ## Required completion gates
 
 ### 1. Exact device and operating system
@@ -85,3 +99,50 @@ This is the authoritative completion ledger. A module catalog entry, UI placehol
 ## Completion rule
 
 A requirement is marked complete only after its implementation is integrated into the MANA OS product, automated tests pass, and device-dependent behavior is verified on the target hardware. A source file, model preview, adapter test, Gradle compile, Minecraft pack artifact or module descriptor alone does not satisfy that rule.
+
+## MANA Engine goal execution core — feature branch
+
+- Added `ManaEngineExecutionCore` and typed planning/action/report contracts under `os/core`.
+- The planner receives only registered Hydra capability IDs; unregistered tool requests are rejected before execution.
+- Plans are limited to 64 actions, dependencies are topologically ordered, missing/cyclic dependencies are rejected, and failed/denied prerequisites skip dependent actions.
+- Every action is still authorized by `ManaSecurityService` through Hydra. High-impact steps can require a fresh owner approval; the default approval port denies.
+- Added tests for dependency order, unknown tools/dependencies, denied owner approval, Hydra grants, denied dependency handling, cycles, owner identity, sensitivity, high-impact action defaults and runtime integration.
+- The planner contract is model-independent and asynchronous: a local model or Hermes-compatible planner can propose a typed plan without blocking the host thread, but neither gains execution authority.
+- `ManaEngineRuntime.executeGoal` now routes a ready Engine through this planner and Hydra executor. A host-supplied principal is preserved; plans cannot impersonate another principal or downgrade request sensitivity.
+- Hydra tool metadata can require owner approval. EXECUTE, DELETE, SHARE and NETWORK actions require fresh approval by default; host tools can also mark other high-impact actions.
+- Android UI/Binder wiring to an actual model-backed planner is still pending. CI must complete before calling this latest increment verified.
+
+## MANA Engine resource governor — feature branch
+
+- Added a device-neutral resource governor with explicit model weight residency, per-token cache estimates, context/output limits, CPU thread budgets, accelerator declarations, thermal severity, battery mode and snapshot freshness.
+- The Android/OEM adapter must supply a fresh snapshot and advertise only tested accelerators; the core never assumes GPU/NPU availability from a chipset name. Unsupported or thermally unavailable accelerators fall back to CPU.
+- Critical thermal states and insufficient memory deny inference; background inference is paused under low battery or severe thermal load. Interactive work can continue with a reduced budget where policy permits.
+- ManaEngineRuntime.evaluateResources exposes the configured governor only after Engine startup. ManaLlamaCppConnector can also consume a model-specific resource profile, re-evaluate the live budget per request, load the GGUF runtime with the chosen context/thread budget, cap output tokens, and reload the model if the budget changes.
+- Tests cover budget sizing, memory pressure, loaded-model accounting, stale telemetry, battery, thermal limits, CPU fallback, overflow, runtime wiring and enforcement in the llama.cpp adapter.
+- This is resource budgeting, not overclocking or an assertion that an unverified NPU/GPU runtime exists.
+
+## MANA local model task planner — feature branch
+
+- Added a Gson-backed strict JSON planner adapter to the project-owned MANA Engine.
+- The default ManaEngineRuntime.executeGoal(request) path now uses this planner with allowCloud=false; it rejects a result that is not explicitly marked local.
+- The model can propose only typed action IDs, registered tool IDs, bounded input strings and dependencies. It cannot provide caller identity, change request sensitivity, declare arbitrary shell/code execution, or invent capabilities.
+- The adapter checks schema version, exact root fields, action field names, action count, tool registration, JSON types, dependency limits and prompt/response sizes before returning a plan.
+- The plan is still independently revalidated and executed by MANA Engine through Shogun/Hydra; model output never directly invokes a tool.
+- Dedicated tests cover local-only routing, trusted identity/sensitivity, unknown capabilities, malformed/expanded schemas, prompt limits and action limits.
+
+## Local model backend neutrality — feature branch
+
+- The provider router now classifies local model adapters by the reserved local connector namespace instead of hard-coding llama.cpp as the only local option.
+- Sensitive and cloud-disabled requests can use any enabled local model adapter that is authorized and explicitly supports the requested sensitivity.
+- When a local provider fails, the reasoning adapter can fall back to another authorized local model. It never uses a cloud provider for a request with allowCloud=false.
+- This keeps model weights such as Gemma, Qwen or another compatible model as interchangeable local options; none of them is the MANA Engine.
+
+## Android local inference integration — feature branch
+
+- The Android composition root supplies live memory, battery, charging, CPU-core and thermal telemetry through ManaAndroidResourceSnapshotProvider. Unknown thermal telemetry is conservatively classified; only CPU is advertised until an accelerator backend is actually tested.
+- MANA's local inference API now supports a composite backend: GGUF is loaded through the project-owned ManaLlamaCppConnector and JNI llama.cpp runtime; existing `.litertlm` weights remain an optional LiteRT-LM backend. Only one model backend remains loaded at a time.
+- Owner-initiated model import accepts GGUF after magic/header verification and records SHA-256 metadata locally. `.litertlm` imports continue to require the exact verified Gemma artifact hash. The active model choice is restored when the engine service restarts.
+- GGUF native model loading is performed before the runtime reports ready. ResourceGovernor applies a memory/context/output/thread budget before inference and re-evaluates it on each request.
+- JNI cancellation uses per-request IDs so a late cancellation cannot cancel a later request. The native decoder bounds output to the context remaining after prompt tokenization.
+- The Android status screen now shows live memory, CPU, battery, thermal state and explicitly marks unverified GPU/NPU accelerators as unavailable.
+- Android CMake packaging and the updated JNI request/cancellation ABI are under CI. No target-phone runtime measurement or final RMX5566RU OTA is claimed until tests and on-device validation complete.

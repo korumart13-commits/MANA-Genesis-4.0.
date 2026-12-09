@@ -9,6 +9,7 @@ import kotlin.coroutines.startCoroutine
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -36,7 +37,9 @@ class ManaEngineRuntimeTest {
     private data class Fixture(
         val engine: ManaEngineRuntime,
         val memory: ManaMemoryService,
-        val worldStore: WorldStore
+        val worldStore: WorldStore,
+        val security: ManaSecurityService,
+        val hydra: ManaHydraRegistry
     )
 
     private fun <T> runSuspend(block: suspend () -> T): T {
@@ -48,7 +51,10 @@ class ManaEngineRuntimeTest {
         return result?.getOrThrow() ?: error("Suspending test operation did not complete synchronously")
     }
 
-    private fun fixture(reasoner: FakeReasoner): Fixture {
+    private fun fixture(
+        reasoner: ManaReasoningPort,
+        resourceGovernor: ManaEngineResourceGovernor? = null
+    ): Fixture {
         val system = ManaSystemCore(DeviceFacts("RMX5566RU", "bengal", 36, "5.15.197", "arm64-v8a"))
         system.register(object : ManaSystemModule {
             override val id = "engine.memory"
@@ -58,12 +64,18 @@ class ManaEngineRuntimeTest {
         val worldStore = WorldStore()
         val world = ManaMicroworldService(worldStore)
         val security = ManaSecurityService()
-        val shogun = ManaShogun(ManaHydraRegistry(security))
+        val hydra = ManaHydraRegistry(security)
+        val shogun = ManaShogun(hydra)
         val engine = ManaEngineRuntime(
-            system, reasoner, memory, world, shogun,
-            Clock.fixed(Instant.parse("2026-11-26T20:00:00Z"), ZoneOffset.UTC)
+            system = system,
+            reasoning = reasoner,
+            memory = memory,
+            microworld = world,
+            shogun = shogun,
+            clock = Clock.fixed(Instant.parse("2026-11-26T20:00:00Z"), ZoneOffset.UTC),
+            resourceGovernor = resourceGovernor
         )
-        return Fixture(engine, memory, worldStore)
+        return Fixture(engine, memory, worldStore, security, hydra)
     }
 
     @Test fun startsSystemAndExposesReadyHealth() {
@@ -132,6 +144,129 @@ class ManaEngineRuntimeTest {
         }
         assertFalse(reasoner.lastRequest!!.allowCloud)
         assertTrue(reasoner.lastRequest!!.sensitive)
+    }
+
+
+
+
+    @Test fun executeGoalDefaultsToMANAOwnedLocalModelPlanner() {
+        var captured: ManaReasoningRequest? = null
+        val reasoner = object : ManaReasoningPort {
+            override suspend fun respond(request: ManaReasoningRequest): ManaReasoningResult {
+                captured = request
+                return ManaReasoningResult(
+                    """{"schemaVersion":1,"actions":[{"id":"step.read","toolId":"microworld.read","input":"today","dependsOn":[],"requestApproval":false}]}""",
+                    "local-test",
+                    true
+                )
+            }
+        }
+        val fixture = fixture(reasoner)
+        val granted = SecurityCapability("owner", "microworld", SecurityAction.READ)
+        fixture.security.grant(SecurityGrant(granted))
+        var executed = false
+        fixture.hydra.register(object : ManaHydraTool {
+            override val id = "microworld.read"
+            override val capability = granted.copy(principal = "template")
+            override fun execute(input: String): String {
+                executed = true
+                return "read:$input"
+            }
+        })
+        fixture.engine.start()
+
+        val report = runSuspend {
+            fixture.engine.executeGoal(
+                ManaTaskPlanningRequest(
+                    id = "local-model-goal",
+                    objective = "Read the local status",
+                    principal = "owner"
+                )
+            )
+        }
+
+        assertTrue(report.completed)
+        assertTrue(executed)
+        assertNotNull(captured)
+        assertFalse(captured!!.allowCloud)
+        assertEquals("read:today", report.actionResults.single().result?.output)
+    }
+
+    @Test fun resourceGovernorIsExposedOnlyAfterEngineStartup() {
+        val fixedNow = Instant.parse("2026-11-26T20:00:00Z")
+        val governor = ManaEngineResourceGovernor(
+            snapshotProvider = ManaResourceSnapshotProvider {
+                ManaResourceSnapshot(
+                    totalMemoryBytes = 8L * 1024L * 1024L * 1024L,
+                    availableMemoryBytes = 6L * 1024L * 1024L * 1024L,
+                    cpuCoreCount = 8,
+                    batteryPercent = 80,
+                    isCharging = true,
+                    thermalSeverity = ManaThermalSeverity.NONE,
+                    supportedAccelerators = setOf("adreno"),
+                    capturedAt = fixedNow
+                )
+            },
+            clock = Clock.fixed(fixedNow, ZoneOffset.UTC)
+        )
+        val fixture = fixture(FakeReasoner(), governor)
+        val demand = ManaInferenceDemand(
+            modelWeightsBytes = 1L * 1024L * 1024L * 1024L,
+            modelAlreadyLoaded = false,
+            bytesPerCachedToken = 128L * 1024L,
+            requestedContextTokens = 2_048,
+            requestedOutputTokens = 256,
+            requestedAccelerator = "adreno"
+        )
+
+        assertFailsWith<IllegalStateException> {
+            fixture.engine.evaluateResources(demand)
+        }
+        fixture.engine.start()
+        val budget = fixture.engine.evaluateResources(demand)
+
+        assertTrue(budget.allowed)
+        assertEquals(2_048, budget.contextTokens)
+        assertEquals("adreno", budget.accelerator)
+    }
+
+    @Test fun executeGoalUsesMANAPlannerAndHydraAfterEngineStartup() {
+        val fixture = fixture(FakeReasoner())
+        val grantedCapability = SecurityCapability("owner", "microworld", SecurityAction.WRITE)
+        fixture.security.grant(SecurityGrant(grantedCapability))
+        var executions = 0
+        fixture.hydra.register(object : ManaHydraTool {
+            override val id = "microworld.observe"
+            override val capability = grantedCapability.copy(principal = "template")
+            override fun execute(input: String): String {
+                executions += 1
+                return "saved:$input"
+            }
+        })
+        fixture.engine.start()
+
+        val request = ManaTaskPlanningRequest(
+            id = "runtime-goal",
+            objective = "Record a local observation",
+            principal = "owner"
+        )
+        val report = runSuspend {
+            fixture.engine.executeGoal(
+                request,
+                ManaTaskPlanner { task, available ->
+                    assertEquals(listOf("microworld.observe"), available)
+                    ManaExecutionPlan(
+                        task.id,
+                        task.objective,
+                        listOf(ManaPlannedAction("step.observe", "microworld.observe", "owner", "signal"))
+                    )
+                }
+            )
+        }
+
+        assertTrue(report.completed)
+        assertEquals(1, executions)
+        assertEquals("saved:signal", report.actionResults.single().result?.output)
     }
 
     @Test fun stopsSystemAndPersistsMicroworldPause() {

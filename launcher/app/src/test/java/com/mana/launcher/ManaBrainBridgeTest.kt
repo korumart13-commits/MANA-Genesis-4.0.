@@ -49,6 +49,9 @@ class ManaBrainBridgeTest {
                 callback(Result.failure(UnsupportedOperationException()))
                 return LocalInferenceCancellation().also { it.cancel() }
             }
+            override fun unload(callback: (Result<Unit>) -> Unit) {
+                callback(Result.success(Unit))
+            }
             override fun shutdown() = Unit
         }
         val bridge = ManaBrainBridge(runtime, emptyList())

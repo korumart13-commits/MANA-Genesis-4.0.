@@ -14,7 +14,7 @@ object ManaEngineProcessOwner {
     private val lock = Any()
     @Volatile private var engine: ManaEngineAndroidRuntime? = null
     @Volatile private var brain: ManaBrainBridge? = null
-    @Volatile private var inference: LocalModelRuntime? = null
+    @Volatile private var inference: LocalInferenceRuntime? = null
     @Volatile private var memory: ManaMemoryService? = null
     @Volatile private var cloud: ManaCloudGateway? = null
     @Volatile private var yandex: ManaYandexAiStudioProvider? = null
@@ -24,7 +24,7 @@ object ManaEngineProcessOwner {
 
     fun prepare(
         brainBridge: ManaBrainBridge,
-        localInference: LocalModelRuntime,
+        localInference: LocalInferenceRuntime,
         memoryService: ManaMemoryService
     ) {
         synchronized(lock) {
@@ -83,8 +83,23 @@ object ManaEngineProcessOwner {
         Thread({
             try {
                 val catalog = ManaModelCatalog(app)
-                val model = catalog.verifiedSavedModel()
-                    ?: java.io.File(app.filesDir, "mana-models/selected-model.litertlm")
+                val modelDirectory = java.io.File(app.filesDir, "mana-models").canonicalFile
+                val selectedName = java.io.File(modelDirectory, "selected-model.active")
+                    .takeIf { it.isFile && it.canRead() }
+                    ?.readText()
+                    ?.trim()
+                    ?.takeIf { it.matches(Regex("[A-Za-z0-9._-]{1,128}")) }
+                val explicitlySelected = selectedName?.let { name ->
+                    java.io.File(modelDirectory, name).canonicalFile.takeIf {
+                        it.parentFile == modelDirectory && it.isFile && it.canRead() &&
+                            (it.extension.equals("gguf", true) || it.extension.equals("litertlm", true))
+                    }
+                }
+                val model = explicitlySelected
+                    ?: catalog.verifiedSavedModel()
+                    ?: java.io.File(modelDirectory, "selected-model.litertlm")
+                        .takeIf { it.isFile && it.canRead() }
+                    ?: java.io.File(modelDirectory, "selected-model.gguf")
                         .takeIf { it.isFile && it.canRead() }
                 if (model == null) {
                     synchronized(lock) { modelLoadRequested = false }
@@ -108,7 +123,14 @@ object ManaEngineProcessOwner {
         synchronized(lock) {
             if (brain != null && inference != null && memory != null) return
             val app = context.applicationContext
-            val local = LocalModelRuntime(java.io.File(app.cacheDir, "mana-litert-cache"))
+            val local = CompositeLocalInferenceRuntime(
+                liteRt = LocalModelRuntime(java.io.File(app.cacheDir, "mana-litert-cache")),
+                llamaCpp = LlamaCppLocalInferenceRuntime(
+                    resourceGovernor = com.mana.os.core.ManaEngineResourceGovernor(
+                        ManaAndroidResourceSnapshotProvider(app)
+                    )
+                )
+            )
             val cloudGateway = ManaCloudGateway(app, keyProvider)
             val yandexProvider = ManaYandexAiStudioProvider(app)
             val brainBridge = ManaBrainBridge(local, listOf(cloudGateway, yandexProvider))
@@ -180,7 +202,7 @@ object ManaEngineProcessOwner {
     fun isInstalled(): Boolean = engine != null
     fun engineRuntime(): ManaEngineAndroidRuntime? = engine
     fun brainBridge(): ManaBrainBridge? = brain
-    fun localModelRuntime(): LocalModelRuntime? = inference
+    fun localModelRuntime(): LocalInferenceRuntime? = inference
     fun memoryService(): ManaMemoryService? = memory
     fun cloudGateway(): ManaCloudGateway? = cloud
     fun yandexProvider(): ManaYandexAiStudioProvider? = yandex

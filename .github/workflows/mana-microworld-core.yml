@@ -11,6 +11,10 @@ on:
       - '.github/workflows/mana-microworld-core.yml'
   workflow_dispatch:
 
+concurrency:
+  group: mana-microworld-core-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -27,5 +31,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.14.3'
-      - name: Build and test Microworld core
-        run: gradle --no-daemon -p os/core clean test
+      - name: Test Microworld-specific persistence and lifecycle contracts
+        run: >-
+          gradle --no-daemon -p os/core test
+          --tests '*ManaMicroworldServiceTest'
+          --tests '*ManaMicroworldPersistenceTest'

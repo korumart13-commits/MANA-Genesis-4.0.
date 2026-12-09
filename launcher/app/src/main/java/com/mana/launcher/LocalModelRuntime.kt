@@ -214,6 +214,25 @@ class LocalModelRuntime(
         }
     }
 
+    override fun unload(callback: (Result<Unit>) -> Unit) {
+        if (closed.get()) {
+            runCatching { callback(Result.success(Unit)) }
+            return
+        }
+        try {
+            executor.execute {
+                try {
+                    closeLoaded()
+                    runCatching { callback(Result.success(Unit)) }
+                } catch (error: Exception) {
+                    runCatching { callback(Result.failure(error)) }
+                }
+            }
+        } catch (rejected: RejectedExecutionException) {
+            runCatching { callback(Result.failure(rejected)) }
+        }
+    }
+
     override fun shutdown() {
         if (closed.compareAndSet(false, true)) {
             try {

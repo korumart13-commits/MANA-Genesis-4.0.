@@ -3,7 +3,7 @@ package com.mana.os.core
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 
-enum class DataSensitivity { PUBLIC, PERSONAL, SENSITIVE, SECRET }
+enum class DataSensitivity(val level: Int) { PUBLIC(0), PERSONAL(1), SENSITIVE(2), SECRET(3) }
 enum class SecurityAction { READ, WRITE, EXECUTE, SHARE, DELETE, NETWORK }
 enum class SecurityEffect { ALLOW, DENY }
 

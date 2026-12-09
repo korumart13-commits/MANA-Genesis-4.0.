@@ -70,7 +70,8 @@ class ManaEngineRuntime(
     private val shogun: ManaShogun,
     private val clock: java.time.Clock = java.time.Clock.systemUTC(),
     private val maxMemoryItems: Int = 8,
-    private val maxMemoryChars: Int = 6_000
+    private val maxMemoryChars: Int = 6_000,
+    private val resourceGovernor: ManaEngineResourceGovernor? = null
 ) {
     @Volatile private var engineState: ManaEngineState = ManaEngineState.NEW
     @Volatile private var lastFailure: String? = null
@@ -124,6 +125,60 @@ class ManaEngineRuntime(
     fun executeTask(task: ShogunTask): ShogunTaskReport {
         check(engineState == ManaEngineState.READY) { "MANA Engine is not ready" }
         return shogun.execute(task)
+    }
+
+    /** Evaluate local inference demand using the device snapshot supplied by the platform adapter. */
+    fun evaluateResources(demand: ManaInferenceDemand): ManaInferenceBudget {
+        check(engineState == ManaEngineState.READY) { "MANA Engine is not ready" }
+        val governor = requireNotNull(resourceGovernor) {
+            "MANA resource telemetry is not configured for this runtime."
+        }
+        return governor.evaluate(demand)
+    }
+
+    /** Read actual platform telemetry for status screens and diagnostics. */
+    fun readResourceSnapshot(): ManaResourceSnapshot {
+        check(engineState == ManaEngineState.READY) { "MANA Engine is not ready" }
+        val governor = requireNotNull(resourceGovernor) {
+            "MANA resource telemetry is not configured for this runtime."
+        }
+        return governor.snapshot()
+    }
+
+    /**
+     * Plans and executes a user goal through MANA-owned typed actions.
+     * The planner can select only registered Hydra capabilities; each step is
+     * independently authorized and owner-confirmation flags default to deny.
+     */
+    suspend fun executeGoal(
+        request: ManaTaskPlanningRequest,
+        planner: ManaTaskPlanner,
+        approvalPort: ManaActionApprovalPort = ManaDenyAllActionApprovals
+    ): ManaExecutionReport {
+        check(engineState == ManaEngineState.READY) { "MANA Engine is not ready" }
+        return ManaEngineExecutionCore(
+            shogun = shogun,
+            planner = planner,
+            approvalPort = approvalPort,
+            clock = clock
+        ).execute(request)
+    }
+
+    /**
+     * Default goal path: use MANA's own local-model planner. Cloud responses are
+     * rejected by ManaLocalModelTaskPlanner even if a configured provider misroutes.
+     */
+    suspend fun executeGoal(
+        request: ManaTaskPlanningRequest,
+        approvalPort: ManaActionApprovalPort = ManaDenyAllActionApprovals
+    ): ManaExecutionReport {
+        check(engineState == ManaEngineState.READY) { "MANA Engine is not ready" }
+        return ManaEngineExecutionCore(
+            shogun = shogun,
+            planner = ManaLocalModelTaskPlanner(reasoning),
+            approvalPort = approvalPort,
+            clock = clock
+        ).execute(request)
     }
 
     @Synchronized

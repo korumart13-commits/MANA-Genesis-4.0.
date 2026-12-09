@@ -43,7 +43,7 @@ class ManaConnectorReasoningAdapter(
                 candidate.capability == chatCapability &&
                 chatCapability in connector.capabilities &&
                 (!request.sensitive || (
-                    candidate.connectorId == localConnectorId &&
+                    candidate.isLocal &&
                         connector.supportsSensitiveData &&
                         candidate.supportsSensitiveData
                 ))
@@ -63,12 +63,20 @@ class ManaConnectorReasoningAdapter(
             invoke(selected, request)
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (cloudFailure: Exception) {
-            if (selected.connectorId == localConnectorId) throw cloudFailure
-            val local = eligible.firstOrNull { it.connectorId == localConnectorId }
-                ?.takeIf { !request.sensitive || it.supportsSensitiveData }
-                ?: throw cloudFailure
-            invoke(local, request)
+        } catch (primaryFailure: Exception) {
+            val fallback = eligible.asSequence()
+                .filter { it.isLocal }
+                .filter { it.connectorId != selected.connectorId }
+                .filter { !request.sensitive || it.supportsSensitiveData }
+                .sortedWith(
+                    compareBy<ManaProviderCandidate> { it.connectorId != localConnectorId }
+                        .thenBy { it.estimatedCostMicros }
+                        .thenByDescending { it.priority }
+                        .thenBy { it.connectorId }
+                )
+                .firstOrNull()
+                ?: throw primaryFailure
+            invoke(fallback, request)
         }
     }
 
@@ -93,7 +101,7 @@ class ManaConnectorReasoningAdapter(
         return ManaReasoningResult(
             text = response,
             provider = candidate.connectorId,
-            local = candidate.connectorId == localConnectorId
+            local = candidate.isLocal
         )
     }
 }

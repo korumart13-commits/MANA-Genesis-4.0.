@@ -13,12 +13,25 @@ android {
         versionCode = 4
         versionName = "4.0.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // RMX5566RU is arm64-v8a; ship the native MANA llama.cpp backend for this target.
+        ndk { abiFilters += listOf("arm64-v8a") }
+        externalNativeBuild {
+            cmake {
+                cppFlags += listOf("-std=c++17")
+            }
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { buildConfig = true; compose = true; aidl = true }
+    externalNativeBuild {
+        cmake {
+            path = file("../../os/native/llama-jni/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
     sourceSets {
         getByName("main") {
             aidl.srcDir("../../system/mana/interfaces/src")
