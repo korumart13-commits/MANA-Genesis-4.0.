@@ -77,7 +77,7 @@ class CompositeLocalInferenceRuntimeRaceTest {
         // The second operation must not unload a backend while its native load is pending.
         assertTrue(llama.events.isEmpty())
         lite.finishLoad()
-        assertEquals(listOf("unload"), lite.events)
+        assertEquals(listOf("load", "unload"), lite.events)
         assertEquals(listOf("load"), llama.events)
         assertEquals("LiteRT-LM", liteResults.single().getOrThrow())
 
@@ -116,7 +116,7 @@ class CompositeLocalInferenceRuntimeRaceTest {
         runtime.load(File("gemma.litertlm"), loadResults::add)
         runtime.unload(unloadResults::add)
 
-        assertTrue(lite.events.isEmpty())
+        assertEquals(listOf("load"), lite.events)
         assertTrue(llama.events.isEmpty())
 
         lite.finishLoad()
