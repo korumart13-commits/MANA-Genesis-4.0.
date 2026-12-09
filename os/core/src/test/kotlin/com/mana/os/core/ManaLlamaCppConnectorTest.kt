@@ -6,6 +6,7 @@ import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 class ManaLlamaCppConnectorTest {
     private class FakeRuntime : ManaLlamaCppRuntime {
