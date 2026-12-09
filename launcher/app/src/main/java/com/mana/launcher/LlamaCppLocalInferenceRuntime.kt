@@ -29,6 +29,9 @@ class LlamaCppLocalInferenceRuntime(
             contextTokens = DEFAULT_CONTEXT_TOKENS,
             outputTokens = DEFAULT_OUTPUT_TOKENS
         )
+    },
+    private val nativeRuntimeFactory: () -> com.mana.os.core.ManaLlamaCppRuntime = {
+        JniManaLlamaCppRuntime()
     }
 ) : LocalInferenceRuntime {
     private val executor = Executors.newSingleThreadExecutor { task ->
@@ -74,7 +77,7 @@ class LlamaCppLocalInferenceRuntime(
                     verifyGgufHeader(file)
                     candidate = ManaLlamaCppConnector(
                         modelFile = file,
-                        runtime = JniManaLlamaCppRuntime(),
+                        runtime = nativeRuntimeFactory(),
                         resourceGovernor = resourceGovernor,
                         resourceProfile = profileProvider(file)
                     )
