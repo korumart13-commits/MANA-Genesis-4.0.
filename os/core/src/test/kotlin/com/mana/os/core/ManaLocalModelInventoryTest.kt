@@ -62,6 +62,30 @@ class ManaLocalModelInventoryTest {
     }
 
     @Test
+    fun selectedVerifiedCatalogModelCanBePreferredByFilename() {
+        val root = createTempDirectory("mana-model-selected-catalog").toFile()
+        val catalogDir = createTempDirectory("mana-model-selected-catalog-external").toFile()
+        try {
+            val previous = File(root, "previous.gguf").apply { writeText("previous") }
+            val verified = File(catalogDir, "gemma-4-E2B-it.litertlm").apply { writeText("verified") }
+
+            val result = ManaLocalModelInventory().candidates(
+                modelDirectory = root,
+                selectedFileName = verified.name,
+                verifiedCatalogModel = verified
+            )
+
+            assertEquals(
+                listOf(verified.canonicalFile, previous.canonicalFile),
+                result
+            )
+        } finally {
+            root.deleteRecursively()
+            catalogDir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun selectedModelMarkerIsBoundedAndAcceptsOnlyPlainFileNames() {
         val root = createTempDirectory("mana-model-marker").toFile()
         try {
