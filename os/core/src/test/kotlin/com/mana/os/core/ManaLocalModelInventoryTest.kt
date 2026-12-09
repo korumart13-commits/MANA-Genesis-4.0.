@@ -100,6 +100,21 @@ class ManaLocalModelInventoryTest {
     }
 
     @Test
+    fun caseCollidingModelNamesHaveStableTieBreakOrder() {
+        val root = createTempDirectory("mana-model-case-order").toFile()
+        try {
+            File(root, "alpha.gguf").writeText("lower")
+            File(root, "Alpha.gguf").writeText("upper")
+
+            val result = ManaLocalModelInventory().candidates(root, null, null)
+
+            assertEquals(listOf("Alpha.gguf", "alpha.gguf"), result.map { it.name })
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun rejectsSymlinkedModelThatResolvesOutsidePrivateDirectory() {
         val root = createTempDirectory("mana-model-root").toFile()
         val outside = createTempDirectory("mana-model-outside").toFile()
