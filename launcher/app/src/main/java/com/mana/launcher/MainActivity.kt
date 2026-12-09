@@ -1174,7 +1174,10 @@ class MainActivity : Activity() {
                     File(directory, "selected-model.meta").writeText(
                         "file=$targetName\nformat=$extension\nbytes=$copied\nsha256=$hash\n"
                     )
-                    File(directory, "selected-model.active").writeText(targetName)
+                    com.mana.os.core.ManaLocalModelInventory().writeSelectedFileName(
+                        File(directory, "selected-model.active"),
+                        targetName
+                    )
                 } finally {
                     if (temp.exists()) temp.delete()
                 }
