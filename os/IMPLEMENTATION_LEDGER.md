@@ -146,3 +146,14 @@ A requirement is marked complete only after its implementation is integrated int
 - JNI cancellation uses per-request IDs so a late cancellation cannot cancel a later request. The native decoder bounds output to the context remaining after prompt tokenization.
 - The Android status screen now shows live memory, CPU, battery, thermal state and explicitly marks unverified GPU/NPU accelerators as unavailable.
 - Android CMake packaging and the updated JNI request/cancellation ABI are under CI. No target-phone runtime measurement or final RMX5566RU OTA is claimed until tests and on-device validation complete.
+
+
+## MANA autonomous evolution supervisor — stacked feature branch
+
+- Added a project-owned evolution lifecycle that separates model-generated proposals from device-specific patch/build/slot operations.
+- The pipeline can create a patch, build it, verify it, stage it into an inactive slot, activate it, and perform a post-activation health check.
+- Low-risk Engine changes may auto-activate only after a non-empty successful verification report. App-code and system-image changes require an explicit approval adapter.
+- Failed verification never reaches staging. Failed activation or post-activation health checks trigger rollback, and rollback failure is reported distinctly rather than presented as success.
+- The core does not execute generated shell text or assume Android OTA privileges. A platform adapter must implement real isolated builds, A/B staging, signature verification, health checks and rollback.
+- Five JVM tests cover low-risk evolution, system-image approval, failed verification, health-check rollback and rollback failure.
+- This is the lifecycle/control-plane foundation; it is not yet a working self-modifying ROM builder or a verified RMX5566RU OTA installer.
