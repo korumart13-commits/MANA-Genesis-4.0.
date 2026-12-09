@@ -36,10 +36,14 @@ internal object ManaEngineRecoveryScheduler {
         policy.restore(savedAttempts, savedFailureAt)
         val now = System.currentTimeMillis()
         val decision = policy.recordFailure(now)
-        prefs.edit()
+        val persisted = prefs.edit()
             .putInt(ATTEMPTS, decision.attempt)
             .putLong(LAST_FAILURE, now)
-            .apply()
+            .commit()
+        if (!persisted) {
+            Log.e("MANA-Recovery", "Retry state could not be persisted; refusing to schedule an untracked retry.", cause)
+            return
+        }
 
         if (decision.exhausted) {
             WorkManager.getInstance(app).cancelUniqueWork(WORK)
