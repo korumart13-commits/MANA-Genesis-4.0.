@@ -22,7 +22,6 @@ internal object ManaEngineRecoveryScheduler {
     private const val WORK = "mana.engine.recovery.restart"
     private const val ATTEMPTS = "attempts"
     private const val LAST_FAILURE = "last_failure_ms"
-    private const val STABLE_WINDOW_MS = 60_000L
 
     fun scheduleRetry(context: Context, cause: Throwable) {
         val app = context.applicationContext
@@ -31,10 +30,11 @@ internal object ManaEngineRecoveryScheduler {
         val savedAttempts = prefs.getInt(ATTEMPTS, 0).coerceIn(0, 5)
         val savedFailureAt = prefs.getLong(LAST_FAILURE, -1L).takeIf { it >= 0L }
         policy.restore(savedAttempts, savedFailureAt)
-        val decision = policy.recordFailure(System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        val decision = policy.recordFailure(now)
         prefs.edit()
             .putInt(ATTEMPTS, decision.attempt)
-            .putLong(LAST_FAILURE, System.currentTimeMillis())
+            .putLong(LAST_FAILURE, now)
             .apply()
 
         if (decision.exhausted) {
