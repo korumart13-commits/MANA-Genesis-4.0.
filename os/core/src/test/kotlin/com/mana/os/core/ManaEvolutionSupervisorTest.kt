@@ -10,6 +10,7 @@ class ManaEvolutionSupervisorTest {
         var buildOk: Boolean = true,
         var verifyOk: Boolean = true,
         var activateOk: Boolean = true,
+        var activateThrows: Boolean = false,
         var healthOk: Boolean = true,
         var rollbackOk: Boolean = true,
         var rollbackThrows: Boolean = false
@@ -34,6 +35,7 @@ class ManaEvolutionSupervisorTest {
         }
         override fun activate(slotId: String): Boolean {
             events += "activate"
+            if (activateThrows) error("activation adapter failed after switching")
             return activateOk
         }
         override fun healthCheck(): Boolean {
@@ -106,6 +108,7 @@ class ManaEvolutionSupervisorTest {
         assertFalse(platform.events.contains("stage"))
         assertFalse(platform.events.contains("activate"))
     }
+
     @Test
     fun rollbackExceptionIsReportedAsRollbackFailed() {
         val platform = FakePlatform(activateOk = false, rollbackThrows = true)
@@ -126,4 +129,23 @@ class ManaEvolutionSupervisorTest {
         assertTrue(platform.events.contains("rollback"))
     }
 
+    @Test
+    fun activationExceptionAttemptsRollbackBecauseSlotMayHavePartiallySwitched() {
+        val platform = FakePlatform(activateThrows = true)
+        val supervisor = ManaEvolutionSupervisor(platform, ManaEvolutionApprovalPort { true })
+        val result = supervisor.evolve(proposal(ManaEvolutionImpact.APP_CODE))
+
+        assertEquals(ManaEvolutionState.ROLLED_BACK, result.state)
+        assertTrue(platform.events.contains("rollback"))
+    }
+
+    @Test
+    fun activationExceptionWithRollbackFailureIsReportedAccurately() {
+        val platform = FakePlatform(activateThrows = true, rollbackThrows = true)
+        val supervisor = ManaEvolutionSupervisor(platform, ManaEvolutionApprovalPort { true })
+        val result = supervisor.evolve(proposal(ManaEvolutionImpact.APP_CODE))
+
+        assertEquals(ManaEvolutionState.ROLLBACK_FAILED, result.state)
+        assertTrue(platform.events.contains("rollback"))
+    }
 }
