@@ -27,6 +27,28 @@ class ManaPersonalServicesTest {
         directory.deleteRecursively()
     }
 
+    @Test fun diaryRejectsReservedInternalDomainTags() {
+        val directory = java.nio.file.Files.createTempDirectory("mana-diary-domain-tags").toFile()
+        val key = diaryKey()
+        val provider = ManaSecretKeyProvider { key }
+        val file = File(directory, "shared.bin")
+        val diaryStore = EncryptedFileManaDiaryStore(file, provider, "mana.diary.domain-tags.test")
+        val diary = ManaDiaryService(diaryStore)
+        val memory = ManaMemoryService(EncryptedFileManaMemoryStore(diaryStore))
+        val memoryItem = memory.remember("private", "memory-only content")
+
+        assertFailsWith<IllegalArgumentException> {
+            diary.create("Spoof", "must not enter memory", setOf("mana:memory"))
+        }
+        val diaryEntry = diary.create("Normal", "ordinary diary content", setOf("personal"))
+        assertFailsWith<IllegalArgumentException> {
+            diary.update(diaryEntry.id, "Spoof", "must not enter memory", setOf("mana:memory"))
+        }
+        assertEquals(listOf(memoryItem.id), memory.recall().map { it.id })
+        assertEquals(listOf(diaryEntry.id), diary.search("").map { it.id })
+        directory.deleteRecursively()
+    }
+
     @Test fun encryptedDiaryRecoversLastAuthenticatedSnapshotAfterCorruption() {
         val directory = java.nio.file.Files.createTempDirectory("mana-diary-recovery").toFile()
         val file = File(directory, "diary.bin")
