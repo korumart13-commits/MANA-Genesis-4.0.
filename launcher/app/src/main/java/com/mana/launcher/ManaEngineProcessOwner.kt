@@ -88,10 +88,14 @@ object ManaEngineProcessOwner {
         fun isCurrentLoad(): Boolean = synchronized(lock) {
             inference === local && modelLoadGeneration == generation && modelLoadRequested
         }
-        fun finishCurrentLoad(): Boolean = synchronized(lock) {
+        fun finishCurrentLoad(onCommit: (() -> Unit)? = null): Boolean = synchronized(lock) {
             if (inference !== local || modelLoadGeneration != generation || !modelLoadRequested) {
                 false
             } else {
+                // Commit the selected filename while the generation is still protected.
+                // A concurrent shutdown/restart cannot let a stale callback overwrite it.
+                runCatching { onCommit?.invoke() }
+                    .onFailure { android.util.Log.w("MANA-Model", "Could not persist selected local model marker.", it) }
                 modelLoadRequested = false
                 true
             }
@@ -128,20 +132,24 @@ object ManaEngineProcessOwner {
                         return
                     }
                     val candidate = orderedCandidates[index]
-                    local.load(candidate) { result ->
-                        if (!isCurrentLoad()) return@load
-                        result.fold(
-                            onSuccess = { loaded ->
-                                if (!finishCurrentLoad()) return@fold
-                                // Persist only the filename, never an arbitrary external path.
-                                runCatching {
-                                    java.io.File(modelDirectory, "selected-model.active")
-                                        .writeText(candidate.name)
-                                }
-                                callback?.invoke(Result.success(loaded))
-                            },
-                            onFailure = { error ->
-                                if (isCurrentLoad()) {
+                    val settled = java.util.concurrent.atomic.AtomicBoolean(false)
+                    try {
+                        local.load(candidate) modelCallback@{ result ->
+                            // Some native adapters may report completion more than once.
+                            // Accept only the first terminal result for this candidate.
+                            if (!settled.compareAndSet(false, true) || !isCurrentLoad()) {
+                                return@modelCallback
+                            }
+                            result.fold(
+                                onSuccess = { loaded ->
+                                    val committed = finishCurrentLoad {
+                                        // Persist only the filename, never an arbitrary external path.
+                                        java.io.File(modelDirectory, "selected-model.active")
+                                            .writeText(candidate.name)
+                                    }
+                                    if (committed) callback?.invoke(Result.success(loaded))
+                                },
+                                onFailure = { error ->
                                     android.util.Log.w(
                                         "MANA-Model",
                                         "Local model failed to initialize; trying the next installed backend: ${candidate.name}",
@@ -149,8 +157,17 @@ object ManaEngineProcessOwner {
                                     )
                                     tryCandidate(index + 1, failures + error)
                                 }
-                            }
-                        )
+                            )
+                        }
+                    } catch (error: Exception) {
+                        if (settled.compareAndSet(false, true) && isCurrentLoad()) {
+                            android.util.Log.w(
+                                "MANA-Model",
+                                "Local model backend threw while starting candidate: ${candidate.name}",
+                                error
+                            )
+                            tryCandidate(index + 1, failures + error)
+                        }
                     }
                 }
                 tryCandidate(0, emptyList())
