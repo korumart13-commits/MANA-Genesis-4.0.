@@ -101,8 +101,15 @@ Java_com_mana_os_core_JniManaLlamaCppRuntime_nativeGenerate(
     const int32_t token_count = -llama_tokenize(
         vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()), nullptr, 0, true, true
     );
-    if (token_count <= 0 || token_count + max_tokens > handle->context_size) {
-        throw_java(env, "Prompt and output exceed the configured llama.cpp context");
+    if (token_count <= 0 || token_count >= handle->context_size) {
+        throw_java(env, "Prompt exceeds the configured llama.cpp context");
+        return nullptr;
+    }
+    // Preserve the model's context limit while reducing output length for long prompts.
+    const int32_t available_output = handle->context_size - token_count;
+    const int32_t generation_limit = std::min(max_tokens, available_output);
+    if (generation_limit < 1) {
+        throw_java(env, "No context capacity remains for generated output");
         return nullptr;
     }
 
@@ -152,7 +159,7 @@ Java_com_mana_os_core_JniManaLlamaCppRuntime_nativeGenerate(
     }
 
     std::string output;
-    for (int32_t generated = 0; generated < max_tokens; ++generated) {
+    for (int32_t generated = 0; generated < generation_limit; ++generated) {
         if (handle->cancelled_request_id.load(std::memory_order_acquire) ==
             static_cast<uint64_t>(request_id)) {
             release_generation(context, batch, sampler);
