@@ -11,6 +11,7 @@ class CompositeLocalInferenceRuntimeRaceTest {
         var ready = false
         var pendingLoad: ((Result<String>) -> Unit)? = null
         val events = mutableListOf<String>()
+        var cancellationCalls = 0
 
         override fun isReady(): Boolean = ready
         override fun modelName(): String? = if (ready) label else null
@@ -31,7 +32,9 @@ class CompositeLocalInferenceRuntimeRaceTest {
             prompt: String,
             onChunk: (String) -> Unit,
             callback: (Result<Unit>) -> Unit
-        ): LocalInferenceCancellation = LocalInferenceCancellation()
+        ): LocalInferenceCancellation = LocalInferenceCancellation().apply {
+            attach { cancellationCalls += 1 }
+        }
 
         override fun unload(callback: (Result<Unit>) -> Unit) {
             events += "unload"
@@ -108,6 +111,21 @@ class CompositeLocalInferenceRuntimeRaceTest {
         assertEquals(listOf("unload"), llama.events)
         assertFalse(runtime.isReady())
         assertTrue(unloadResults.single().isSuccess)
+    }
+
+    @Test
+    fun switchingOrUnloadingCancelsActiveInferenceExactlyOnce() {
+        val lite = DeferredRuntime("LiteRT-LM")
+        val llama = DeferredRuntime("llama.cpp")
+        val runtime = CompositeLocalInferenceRuntime(lite, llama)
+
+        runtime.load(File("gemma.litertlm")) {}
+        lite.finishLoad()
+        runtime.generate("long request", {}, {})
+        runtime.unload { assertTrue(it.isSuccess) }
+
+        assertEquals(1, lite.cancellationCalls)
+        assertFalse(runtime.isReady())
     }
 
 }
