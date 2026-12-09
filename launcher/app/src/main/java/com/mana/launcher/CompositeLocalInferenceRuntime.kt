@@ -139,8 +139,10 @@ class CompositeLocalInferenceRuntime(
                     return@unloadOwnedThen
                 }
                 synchronized(operationLock) { ownedBackends.add(target) }
+                val loadSettled = AtomicBoolean(false)
                 try {
-                    target.load(modelFile) { result ->
+                    target.load(modelFile) loadCallback@{ result ->
+                        if (!loadSettled.compareAndSet(false, true)) return@loadCallback
                         if (closed.get()) {
                             active.set(null)
                             // A native load may complete after shutdown was requested.
