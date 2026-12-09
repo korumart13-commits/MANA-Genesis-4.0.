@@ -8,6 +8,18 @@ import java.util.concurrent.atomic.AtomicReference
 class LocalInferenceCancellation {
     private val cancelled = AtomicBoolean(false)
     private val cancelAction = AtomicReference<(() -> Unit)?>(null)
+    private val cancelObserver = AtomicReference<(() -> Unit)?>(null)
+
+    internal fun onCancel(action: () -> Unit) {
+        if (cancelled.get()) {
+            runCatching(action)
+            return
+        }
+        cancelObserver.set(action)
+        if (cancelled.get() && cancelObserver.compareAndSet(action, null)) {
+            runCatching(action)
+        }
+    }
 
     internal fun attach(action: () -> Unit) {
         if (cancelled.get()) {
@@ -25,6 +37,7 @@ class LocalInferenceCancellation {
     fun cancel() {
         if (cancelled.compareAndSet(false, true)) {
             cancelAction.getAndSet(null)?.let { runCatching(it) }
+            cancelObserver.getAndSet(null)?.let { runCatching(it) }
         }
     }
 
