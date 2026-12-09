@@ -46,7 +46,7 @@ class CompositeLocalInferenceRuntimeRaceTest {
     }
 
     @Test
-    fun staleLoadCompletionCannotReplaceNewerBackendSelection() {
+    fun overlappingLoadsWaitForNativeCompletionAndUnloadBeforeSwitching() {
         val lite = DeferredRuntime("LiteRT-LM")
         val llama = DeferredRuntime("llama.cpp")
         val runtime = CompositeLocalInferenceRuntime(lite, llama)
@@ -56,16 +56,17 @@ class CompositeLocalInferenceRuntimeRaceTest {
         runtime.load(File("gemma.litertlm"), liteResults::add)
         runtime.load(File("qwen.gguf"), llamaResults::add)
 
-        // Complete the older load after the newer operation has already started.
+        // The second operation must not unload a backend while its native load is pending.
+        assertTrue(llama.events.isEmpty())
         lite.finishLoad()
-        assertFalse(runtime.isReady())
-        assertEquals(null, runtime.modelName())
+        assertEquals(listOf("unload"), lite.events)
+        assertEquals(listOf("load"), llama.events)
+        assertEquals("LiteRT-LM", liteResults.single().getOrThrow())
 
         llama.finishLoad()
         assertTrue(runtime.isReady())
         assertEquals("llama.cpp", runtime.modelName())
-        assertEquals(1, liteResults.size)
-        assertTrue(liteResults.single().isFailure)
+        assertFalse(lite.ready)
         assertEquals("llama.cpp", llamaResults.single().getOrThrow())
     }
 
@@ -80,6 +81,7 @@ class CompositeLocalInferenceRuntimeRaceTest {
         runtime.shutdown()
         lite.finishLoad()
 
+        assertFalse(lite.ready)
         assertFalse(runtime.isReady())
         assertEquals(null, runtime.modelName())
         assertEquals(1, results.size)
