@@ -83,8 +83,23 @@ object ManaEngineProcessOwner {
         Thread({
             try {
                 val catalog = ManaModelCatalog(app)
-                val model = catalog.verifiedSavedModel()
-                    ?: java.io.File(app.filesDir, "mana-models/selected-model.litertlm")
+                val modelDirectory = java.io.File(app.filesDir, "mana-models").canonicalFile
+                val selectedName = java.io.File(modelDirectory, "selected-model.active")
+                    .takeIf { it.isFile && it.canRead() }
+                    ?.readText()
+                    ?.trim()
+                    ?.takeIf { it.matches(Regex("[A-Za-z0-9._-]{1,128}")) }
+                val explicitlySelected = selectedName?.let { name ->
+                    java.io.File(modelDirectory, name).canonicalFile.takeIf {
+                        it.parentFile == modelDirectory && it.isFile && it.canRead() &&
+                            (it.extension.equals("gguf", true) || it.extension.equals("litertlm", true))
+                    }
+                }
+                val model = explicitlySelected
+                    ?: catalog.verifiedSavedModel()
+                    ?: java.io.File(modelDirectory, "selected-model.litertlm")
+                        .takeIf { it.isFile && it.canRead() }
+                    ?: java.io.File(modelDirectory, "selected-model.gguf")
                         .takeIf { it.isFile && it.canRead() }
                 if (model == null) {
                     synchronized(lock) { modelLoadRequested = false }
