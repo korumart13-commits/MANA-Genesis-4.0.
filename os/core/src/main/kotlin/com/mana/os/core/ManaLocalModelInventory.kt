@@ -36,9 +36,11 @@ class ManaLocalModelInventory {
             ?.asSequence()
             ?.filter { it.isFile && it.extension.lowercase() in SUPPORTED_EXTENSIONS }
             ?.sortedBy { it.name.lowercase() }
+            ?.take(MAX_FALLBACK_MODELS)
             ?.forEach { add(it) }
 
-        return result.values.toList()
+        // Bound startup retries even when the owner has imported a very large model folder.
+        return result.values.take(MAX_CANDIDATES).toList()
     }
 
     /** Read a selected-model marker with a strict 128-byte bound and filename-only syntax. */
@@ -60,6 +62,8 @@ class ManaLocalModelInventory {
 
     companion object {
         private const val MAX_MARKER_BYTES = 128
+        private const val MAX_FALLBACK_MODELS = 16
+        private const val MAX_CANDIDATES = 18
         private val SUPPORTED_EXTENSIONS = setOf("gguf", "litertlm")
     }
 }
