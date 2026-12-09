@@ -100,6 +100,29 @@ class ManaLocalModelInventoryTest {
     }
 
     @Test
+    fun invalidSymlinksDoNotConsumeFallbackInventoryLimit() {
+        val root = createTempDirectory("mana-model-symlink-limit").toFile()
+        val outside = createTempDirectory("mana-model-symlink-outside").toFile()
+        try {
+            repeat(20) { index ->
+                val target = File(outside, "external-%02d.gguf".format(index)).apply { writeText("external") }
+                java.nio.file.Files.createSymbolicLink(
+                    File(root, "a-link-%02d.gguf".format(index)).toPath(),
+                    target.toPath()
+                )
+            }
+            val valid = File(root, "z-valid.gguf").apply { writeText("valid local model") }
+
+            val result = ManaLocalModelInventory().candidates(root, null, null)
+
+            assertEquals(listOf(valid.canonicalFile), result)
+        } finally {
+            root.deleteRecursively()
+            outside.deleteRecursively()
+        }
+    }
+
+    @Test
     fun caseCollidingModelNamesHaveStableTieBreakOrder() {
         val root = createTempDirectory("mana-model-case-order").toFile()
         try {
