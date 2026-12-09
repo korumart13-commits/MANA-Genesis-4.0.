@@ -186,25 +186,32 @@ class CompositeLocalInferenceRuntime(
         onChunk: (String) -> Unit,
         callback: (Result<Unit>) -> Unit
     ): LocalInferenceCancellation {
-        val selected: LocalInferenceRuntime
         val cancellation = LocalInferenceCancellation()
-        synchronized(operationLock) {
-            if (closed.get()) {
-                runCatching { callback(Result.failure(IllegalStateException("MANA local inference is shut down."))) }
-                cancellation.cancel()
-                return cancellation
+        var rejection: String? = null
+        val selected = synchronized(operationLock) {
+            when {
+                closed.get() -> {
+                    rejection = "MANA local inference is shut down."
+                    null
+                }
+                operationRunning || operations.isNotEmpty() -> {
+                    rejection = "Local model is changing; retry inference when the switch completes."
+                    null
+                }
+                else -> active.get()?.takeIf { it.isReady() }?.also {
+                    activeGenerations.add(cancellation)
+                } ?: run {
+                    rejection = "No verified local model is loaded."
+                    null
+                }
             }
-            if (operationRunning || operations.isNotEmpty()) {
-                runCatching { callback(Result.failure(IllegalStateException("Local model is changing; retry inference when the switch completes."))) }
-                cancellation.cancel()
-                return cancellation
+        }
+        if (selected == null) {
+            runCatching {
+                callback(Result.failure(IllegalStateException(rejection ?: "Local inference is unavailable.")))
             }
-            selected = active.get()?.takeIf { it.isReady() } ?: run {
-                runCatching { callback(Result.failure(IllegalStateException("No verified local model is loaded."))) }
-                cancellation.cancel()
-                return cancellation
-            }
-            activeGenerations.add(cancellation)
+            cancellation.cancel()
+            return cancellation
         }
 
         val completed = AtomicBoolean(false)
