@@ -51,7 +51,8 @@ class ManaEngineService : Service() {
             android.util.Log.i("MANA-Recovery", "Engine remained healthy; retry budget reset.")
         } else {
             val error = IllegalStateException("MANA Engine did not reach READY during its startup health window")
-            ManaEngineRecoveryScheduler.scheduleRetry(this, error)
+            runCatching { ManaEngineRecoveryScheduler.scheduleRetry(this, error) }
+                .onFailure { recoveryError -> android.util.Log.e("MANA-Recovery", "Unable to persist Engine recovery request", recoveryError) }
             stopSelf()
         }
     }
