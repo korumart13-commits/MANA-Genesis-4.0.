@@ -85,10 +85,8 @@ object ManaEngineProcessOwner {
                 val catalog = ManaModelCatalog(app)
                 val modelDirectory = java.io.File(app.filesDir, "mana-models").canonicalFile
                 modelDirectory.mkdirs()
-                val selectedName = java.io.File(modelDirectory, "selected-model.active")
-                    .takeIf { it.isFile && it.canRead() }
-                    ?.readText()
-                    ?.trim()
+                val selectedName = com.mana.os.core.ManaLocalModelInventory()
+                    .readSelectedFileName(java.io.File(modelDirectory, "selected-model.active"))
                 val orderedCandidates = com.mana.os.core.ManaLocalModelInventory().candidates(
                     modelDirectory = modelDirectory,
                     selectedFileName = selectedName,
