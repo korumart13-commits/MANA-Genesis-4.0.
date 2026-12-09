@@ -525,6 +525,9 @@ data class ManaUpdateIdea(val id: String, val description: String, val stage: Ma
 interface ManaFutureUpdateStore {
     fun readAll(): List<ManaUpdateIdea>
     fun writeAll(ideas: List<ManaUpdateIdea>)
+    fun updateAll(transform: (List<ManaUpdateIdea>) -> List<ManaUpdateIdea>) {
+        synchronized(this) { writeAll(transform(readAll())) }
+    }
 }
 
 /** Stores future-update ideas in a dedicated encrypted diary-format file. */
@@ -537,58 +540,73 @@ class EncryptedFileManaFutureUpdateStore(private val backing: ManaDiaryStore) : 
             ManaUpdateIdea(entry.id, entry.body, ManaUpdateStage.valueOf(stageName), entry.updatedAt)
         }
 
-    override fun writeAll(ideas: List<ManaUpdateIdea>) {
-        val updateEntries = ideas.map { idea ->
-            ManaDiaryEntry(
-                id = idea.id,
-                title = "MANA Future Update",
-                body = idea.description,
-                tags = setOf("mana.future-update", "stage:${idea.stage.name}"),
-                createdAt = idea.updatedAt,
-                updatedAt = idea.updatedAt
-            )
-        }
+    override fun writeAll(ideas: List<ManaUpdateIdea>) = updateAll { ideas }
+
+    override fun updateAll(transform: (List<ManaUpdateIdea>) -> List<ManaUpdateIdea>) {
         backing.updateAll { current ->
+            val ideas = current.filter { "mana.future-update" in it.tags }.map { entry ->
+                val stageName = entry.tags.firstOrNull { it.startsWith("stage:") }?.removePrefix("stage:")
+                    ?: ManaUpdateStage.IDEA.name
+                ManaUpdateIdea(entry.id, entry.body, ManaUpdateStage.valueOf(stageName), entry.updatedAt)
+            }
+            val updateEntries = transform(ideas).map { idea ->
+                ManaDiaryEntry(
+                    id = idea.id,
+                    title = "MANA Future Update",
+                    body = idea.description,
+                    tags = setOf("mana.future-update", "stage:${idea.stage.name}"),
+                    createdAt = idea.updatedAt,
+                    updatedAt = idea.updatedAt
+                )
+            }
             current.filterNot { "mana.future-update" in it.tags } + updateEntries
         }
     }
 }
 
 class ManaFutureUpdateService(private val store: ManaFutureUpdateStore? = null) {
-    private val ideas = linkedMapOf<String, ManaUpdateIdea>()
-
-    init { store?.readAll()?.forEach { ideas[it.id] = it } }
-
-    private fun persist() { store?.writeAll(ideas.values.toList()) }
+    private val localIdeas = linkedMapOf<String, ManaUpdateIdea>()
 
     @Synchronized fun capture(description: String, now: Instant = Instant.now()): ManaUpdateIdea {
         require(description.isNotBlank())
-        return ManaUpdateIdea(java.util.UUID.randomUUID().toString(), description, ManaUpdateStage.IDEA, now)
-            .also { ideas[it.id] = it; persist() }
+        val idea = ManaUpdateIdea(java.util.UUID.randomUUID().toString(), description, ManaUpdateStage.IDEA, now)
+        if (store == null) localIdeas[idea.id] = idea else store.updateAll { it + idea }
+        return idea
     }
 
     @Synchronized fun advance(id: String, target: ManaUpdateStage, ownerApproved: Boolean = false, now: Instant = Instant.now()): ManaUpdateIdea {
-        val idea = ideas[id] ?: error("Update idea not found")
-        val allowed = when (idea.stage) {
-            ManaUpdateStage.IDEA -> target == ManaUpdateStage.PLANNED || target == ManaUpdateStage.REJECTED
-            ManaUpdateStage.PLANNED -> target == ManaUpdateStage.BUILDING || target == ManaUpdateStage.REJECTED
-            ManaUpdateStage.BUILDING -> target == ManaUpdateStage.TESTED || target == ManaUpdateStage.REJECTED
-            ManaUpdateStage.TESTED -> target == ManaUpdateStage.OWNER_APPROVED || target == ManaUpdateStage.REJECTED
-            ManaUpdateStage.OWNER_APPROVED -> target == ManaUpdateStage.INSTALLED || target == ManaUpdateStage.REJECTED
-            ManaUpdateStage.INSTALLED, ManaUpdateStage.REJECTED -> false
+        var updated: ManaUpdateIdea? = null
+        fun transition(ideas: List<ManaUpdateIdea>): List<ManaUpdateIdea> {
+            val idea = ideas.firstOrNull { it.id == id } ?: error("Update idea not found")
+            val allowed = when (idea.stage) {
+                ManaUpdateStage.IDEA -> target == ManaUpdateStage.PLANNED || target == ManaUpdateStage.REJECTED
+                ManaUpdateStage.PLANNED -> target == ManaUpdateStage.BUILDING || target == ManaUpdateStage.REJECTED
+                ManaUpdateStage.BUILDING -> target == ManaUpdateStage.TESTED || target == ManaUpdateStage.REJECTED
+                ManaUpdateStage.TESTED -> target == ManaUpdateStage.OWNER_APPROVED || target == ManaUpdateStage.REJECTED
+                ManaUpdateStage.OWNER_APPROVED -> target == ManaUpdateStage.INSTALLED || target == ManaUpdateStage.REJECTED
+                ManaUpdateStage.INSTALLED, ManaUpdateStage.REJECTED -> false
+            }
+            require(allowed) { "Invalid update lifecycle transition: ${idea.stage} -> $target" }
+            if (target == ManaUpdateStage.OWNER_APPROVED || target == ManaUpdateStage.INSTALLED || target == ManaUpdateStage.REJECTED) {
+                require(ownerApproved) { "Explicit owner approval is required for this transition" }
+            }
+            updated = idea.copy(stage = target, updatedAt = now)
+            return ideas.map { if (it.id == id) updated!! else it }
         }
-        require(allowed) { "Invalid update lifecycle transition: ${idea.stage} -> $target" }
-        if (target == ManaUpdateStage.OWNER_APPROVED || target == ManaUpdateStage.INSTALLED || target == ManaUpdateStage.REJECTED) {
-            require(ownerApproved) { "Explicit owner approval is required for this transition" }
-        }
-        return idea.copy(stage = target, updatedAt = now).also { ideas[id] = it; persist() }
+        if (store == null) localIdeas.values.toList().let { localIdeas.clear(); transition(it).forEach { item -> localIdeas[item.id] = item } }
+        else store.updateAll(::transition)
+        return updated ?: error("Update transition did not produce a result")
     }
 
     @Synchronized fun delete(id: String, ownerApproved: Boolean = false) {
         require(ownerApproved) { "Explicit owner approval is required to delete an update idea" }
-        require(ideas.remove(id) != null) { "Update idea not found" }
-        persist()
+        if (store == null) require(localIdeas.remove(id) != null) { "Update idea not found" }
+        else {
+            var removed = false
+            store.updateAll { current -> current.filterNot { it.id == id }.also { removed = it.size != current.size } }
+            require(removed) { "Update idea not found" }
+        }
     }
 
-    @Synchronized fun list(): List<ManaUpdateIdea> = ideas.values.toList()
+    @Synchronized fun list(): List<ManaUpdateIdea> = store?.readAll() ?: localIdeas.values.toList()
 }
