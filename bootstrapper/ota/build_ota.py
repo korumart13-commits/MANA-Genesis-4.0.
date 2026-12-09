@@ -168,7 +168,12 @@ def inspect_target_files(
         raise OtaBuildError(f"target-files input is not a valid ZIP: {error}") from error
 
 
-def _run(command: Sequence[str], *, input_data: Optional[bytes] = None) -> subprocess.CompletedProcess:
+def _run(
+    command: Sequence[str],
+    *,
+    input_data: Optional[bytes] = None,
+    timeout_seconds: int = 3600,
+) -> subprocess.CompletedProcess:
     try:
         result = subprocess.run(
             list(command),
@@ -176,7 +181,7 @@ def _run(command: Sequence[str], *, input_data: Optional[bytes] = None) -> subpr
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             check=False,
-            timeout=300,
+            timeout=timeout_seconds,
         )
     except (OSError, subprocess.TimeoutExpired) as error:
         raise OtaBuildError(f"could not run {command[0]}: {error}") from error
@@ -281,8 +286,8 @@ def inspect_ota_output(path: Path) -> Dict[str, object]:
         raise OtaBuildError(f"generated OTA is not a valid ZIP: {error}") from error
 
 
-def write_report(output: Path, report: Dict[str, object]) -> Path:
-    report_path = output.with_suffix(output.suffix + ".report.json")
+def write_report(report_path: Path, report: Dict[str, object]) -> Path:
+    report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return report_path
 
@@ -392,7 +397,7 @@ def build(args: argparse.Namespace) -> Dict[str, object]:
         **ota_info,
     }
     report["signing"]["device_trust_acceptance"] = "UNVERIFIED"
-    report_path = write_report(output, report)
+    report_path = write_report(output.with_suffix(output.suffix + ".report.json"), report)
     report["report_path"] = str(report_path)
     return report
 
