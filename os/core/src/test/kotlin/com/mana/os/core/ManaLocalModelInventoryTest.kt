@@ -38,6 +38,30 @@ class ManaLocalModelInventoryTest {
     }
 
     @Test
+    fun selectedModelMarkerIsAtomicallyWrittenAndRejectsUnsafeNames() {
+        val root = createTempDirectory("mana-model-marker-write").toFile()
+        try {
+            val marker = File(root, "selected-model.active")
+            val inventory = ManaLocalModelInventory()
+
+            inventory.writeSelectedFileName(marker, "gemma-4-E2B-it.litertlm")
+            assertEquals("gemma-4-E2B-it.litertlm", inventory.readSelectedFileName(marker))
+
+            try {
+                inventory.writeSelectedFileName(marker, "../outside.gguf")
+                throw AssertionError("Unsafe model marker name must be rejected.")
+            } catch (_: IllegalArgumentException) {
+                // Expected: the prior valid marker must remain intact.
+            }
+
+            assertEquals("gemma-4-E2B-it.litertlm", inventory.readSelectedFileName(marker))
+            assertTrue(!File(root, "selected-model.active.tmp").exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun selectedModelMarkerIsBoundedAndAcceptsOnlyPlainFileNames() {
         val root = createTempDirectory("mana-model-marker").toFile()
         try {
