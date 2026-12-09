@@ -44,6 +44,54 @@ class ManaConnectorReasoningAdapterTest {
     }
 
     @Test
+    fun localProviderWinsWhenCloudIsAllowedButNotExplicitlySelected() = runBlocking {
+        val registry = ManaConnectorRegistry()
+        var cloudCalls = 0
+        registry.register(FakeConnector(descriptor("cloud.gpt")) { cloudCalls++; "cloud-answer" })
+        registry.register(FakeConnector(descriptor("local.llama_cpp", sensitive = true)) { "local-answer" })
+        registry.setEnabled("cloud.gpt", true)
+        registry.setEnabled("local.llama_cpp", true)
+        registry.authorize(ManaConnectorGrant("cloud.gpt", setOf("chat.respond")))
+        registry.authorize(ManaConnectorGrant("local.llama_cpp", setOf("chat.respond")))
+        val adapter = ManaConnectorReasoningAdapter(
+            registry,
+            ManaProviderCatalog {
+                listOf(candidate("cloud.gpt", cost = 0), candidate("local.llama_cpp", sensitive = true, cost = 10))
+            }
+        )
+
+        val result = adapter.respond(ManaReasoningRequest("offline by default", true, false, null))
+
+        assertEquals("local-answer", result.text)
+        assertEquals("local.llama_cpp", result.provider)
+        assertTrue(result.local)
+        assertEquals(0, cloudCalls)
+    }
+
+    @Test
+    fun explicitlyPreferredCloudProviderCanBeUsedWhenOwnerAllowsIt() = runBlocking {
+        val registry = ManaConnectorRegistry()
+        registry.register(FakeConnector(descriptor("cloud.gpt")) { "cloud-answer" })
+        registry.register(FakeConnector(descriptor("local.llama_cpp", sensitive = true)) { "local-answer" })
+        registry.setEnabled("cloud.gpt", true)
+        registry.setEnabled("local.llama_cpp", true)
+        registry.authorize(ManaConnectorGrant("cloud.gpt", setOf("chat.respond")))
+        registry.authorize(ManaConnectorGrant("local.llama_cpp", setOf("chat.respond")))
+        val adapter = ManaConnectorReasoningAdapter(
+            registry,
+            ManaProviderCatalog {
+                listOf(candidate("cloud.gpt", cost = 0), candidate("local.llama_cpp", sensitive = true, cost = 10))
+            }
+        )
+
+        val result = adapter.respond(ManaReasoningRequest("use optional cloud", true, false, "cloud.gpt"))
+
+        assertEquals("cloud-answer", result.text)
+        assertEquals("cloud.gpt", result.provider)
+        assertFalse(result.local)
+    }
+
+    @Test
     fun sensitiveRequestCannotSelectCloudEvenIfCatalogOffersIt() = runBlocking {
         val registry = ManaConnectorRegistry()
         var cloudCalls = 0
