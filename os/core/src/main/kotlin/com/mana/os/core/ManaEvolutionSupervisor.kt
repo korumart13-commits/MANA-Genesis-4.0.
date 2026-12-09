@@ -80,7 +80,7 @@ class ManaEvolutionSupervisor(
     fun evolve(proposal: ManaEvolutionProposal): ManaEvolutionResult {
         var artifact: ManaEvolutionArtifact? = null
         var slot: String? = null
-        var activated = false
+        var activationAttempted = false
         try {
             artifact = platform.createPatch(proposal)
             artifact = platform.build(artifact)
@@ -105,6 +105,8 @@ class ManaEvolutionSupervisor(
 
             slot = platform.stage(artifact)
             require(slot.isNotBlank()) { "Platform returned an empty staged slot identifier." }
+            // Mark before calling the adapter: activation may partially switch the slot and then throw.
+            activationAttempted = true
             if (!platform.activate(slot)) {
                 val restored = runCatching { platform.rollback(slot) }.getOrDefault(false)
                 return ManaEvolutionResult(
@@ -113,7 +115,6 @@ class ManaEvolutionSupervisor(
                     artifact, slot, "Activation failed."
                 )
             }
-            activated = true
             if (!platform.healthCheck()) {
                 val restored = runCatching { platform.rollback(slot) }.getOrDefault(false)
                 return ManaEvolutionResult(
@@ -124,12 +125,12 @@ class ManaEvolutionSupervisor(
             }
             return ManaEvolutionResult(proposal.id, ManaEvolutionState.HEALTHY, artifact, slot)
         } catch (failure: Exception) {
-            if (activated && slot != null) {
+            if (activationAttempted && slot != null) {
                 val restored = runCatching { platform.rollback(slot) }.getOrDefault(false)
                 return ManaEvolutionResult(
                     proposal.id,
                     if (restored) ManaEvolutionState.ROLLED_BACK else ManaEvolutionState.ROLLBACK_FAILED,
-                    artifact, slot, failure.message ?: "Evolution failed after activation."
+                    artifact, slot, failure.message ?: "Evolution failed during activation or health check."
                 )
             }
             return ManaEvolutionResult(
