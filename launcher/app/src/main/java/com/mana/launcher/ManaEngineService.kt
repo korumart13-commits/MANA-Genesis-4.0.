@@ -1,5 +1,7 @@
 package com.mana.launcher
 
+import com.mana.os.core.ManaInferenceDemand
+import com.mana.os.core.ManaInferenceBudget
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -21,6 +23,10 @@ class ManaEngineService : Service() {
         fun isReady(): Boolean = ManaEngineProcessOwner.isRunning()
         fun localModelRuntime(): LocalModelRuntime = checkNotNull(ManaEngineProcessOwner.localModelRuntime())
         fun memoryService(): com.mana.os.core.ManaMemoryService? = ManaEngineProcessOwner.memoryService()
+        fun evaluateResources(demand: ManaInferenceDemand): ManaInferenceBudget =
+            checkNotNull(ManaEngineProcessOwner.engineRuntime()) {
+                "MANA Engine is not initialized"
+            }.evaluateResources(demand)
         fun cloudGateway(): ManaCloudGateway = checkNotNull(ManaEngineProcessOwner.cloudGateway())
         fun yandexProvider(): ManaYandexAiStudioProvider = checkNotNull(ManaEngineProcessOwner.yandexProvider())
         suspend fun think(
