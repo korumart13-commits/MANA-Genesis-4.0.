@@ -21,7 +21,7 @@ class ManaEngineService : Service() {
     inner class LocalBinder : Binder() {
         fun isInitialized(): Boolean = ManaEngineProcessOwner.isPrepared() && ManaEngineProcessOwner.isInstalled()
         fun isReady(): Boolean = ManaEngineProcessOwner.isRunning()
-        fun localModelRuntime(): LocalModelRuntime = checkNotNull(ManaEngineProcessOwner.localModelRuntime())
+        fun localModelRuntime(): LocalInferenceRuntime = checkNotNull(ManaEngineProcessOwner.localModelRuntime())
         fun memoryService(): com.mana.os.core.ManaMemoryService? = ManaEngineProcessOwner.memoryService()
         fun evaluateResources(demand: ManaInferenceDemand): ManaInferenceBudget =
             checkNotNull(ManaEngineProcessOwner.engineRuntime()) {
