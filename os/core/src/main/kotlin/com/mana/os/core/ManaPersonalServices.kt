@@ -28,6 +28,11 @@ data class ManaDiaryEntry(
 interface ManaDiaryStore {
     fun readAll(): List<ManaDiaryEntry>
     fun writeAll(entries: List<ManaDiaryEntry>)
+
+    /** Atomically applies a read-modify-write transaction to the complete backing store. */
+    fun updateAll(transform: (List<ManaDiaryEntry>) -> List<ManaDiaryEntry>) {
+        synchronized(this) { writeAll(transform(readAll())) }
+    }
 }
 
 fun interface ManaSecretKeyProvider {
@@ -43,7 +48,8 @@ class EncryptedFileManaDiaryStore(
     private val keys: ManaSecretKeyProvider,
     private val keyAlias: String = KEY_ALIAS
 ) : ManaDiaryStore {
-    private val lock = Any()
+    // All instances targeting the same canonical file share one process-wide lock.
+    private val lock: Any = fileLocks.computeIfAbsent(file.canonicalPath) { Any() }
     private val random = SecureRandom()
     private val magic = byteArrayOf(0x4d, 0x41, 0x4e, 0x41, 0x44, 0x31)
 
@@ -91,6 +97,10 @@ class EncryptedFileManaDiaryStore(
                 ManaDiaryEntry(id, title, body, tags, created, updated)
             }.also { require(input.available() == 0) { "Unexpected trailing diary data" } }
         }
+    }
+
+    override fun updateAll(transform: (List<ManaDiaryEntry>) -> List<ManaDiaryEntry>) = synchronized(lock) {
+        writeAll(transform(readAll()))
     }
 
     override fun writeAll(entries: List<ManaDiaryEntry>) = synchronized(lock) {
@@ -163,6 +173,7 @@ class EncryptedFileManaDiaryStore(
         }
     }
     companion object {
+        private val fileLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
         private const val KEY_ALIAS = "mana.diary.v1"
         private const val MAX_ENTRIES = 1000
         private const val MAX_TAGS = 32
@@ -221,7 +232,10 @@ class ManaDiaryService(private val store: ManaDiaryStore) {
         persist()
     }
 
-    private fun persist() = store.writeAll(entries.values.toList())
+    private fun persist() = store.updateAll { current ->
+        current.filter { entry -> entry.tags.none { it.startsWith("mana:") || it.startsWith("mana.") } } +
+            entries.values
+    }
 }
 
 data class ManaMemoryItem(
@@ -261,7 +275,6 @@ class EncryptedFileManaMemoryStore(private val diaryStore: ManaDiaryStore) : Man
     override fun writeAll(items: List<ManaMemoryItem>) {
         // The diary-format backing store may be shared by multiple encrypted domains.
         // Replace only memory records; preserve diary and other domain entries.
-        val unrelatedEntries = diaryStore.readAll().filterNot { "mana:memory" in it.tags }
         val memoryEntries = items.map { item ->
             ManaDiaryEntry(
                 id = item.id,
@@ -277,7 +290,9 @@ class EncryptedFileManaMemoryStore(private val diaryStore: ManaDiaryStore) : Man
                 updatedAt = item.createdAt
             )
         }
-        diaryStore.writeAll(unrelatedEntries + memoryEntries)
+        diaryStore.updateAll { current ->
+            current.filterNot { "mana:memory" in it.tags } + memoryEntries
+        }
     }
 }
 
@@ -347,7 +362,7 @@ class EncryptedFileManaLifeTaskStore(private val diaryStore: ManaDiaryStore) : M
     }
 
     override fun writeAll(tasks: List<ManaLifeTask>) {
-        diaryStore.writeAll(tasks.map { task ->
+        val taskEntries = tasks.map { task ->
             ManaDiaryEntry(
                 id = task.id,
                 title = "MANA Life Task",
@@ -361,7 +376,10 @@ class EncryptedFileManaLifeTaskStore(private val diaryStore: ManaDiaryStore) : M
                 createdAt = Instant.now(),
                 updatedAt = Instant.now()
             )
-        })
+        }
+        diaryStore.updateAll { current ->
+            current.filterNot { "mana:life-task" in it.tags } + taskEntries
+        }
     }
 }
 
@@ -463,7 +481,7 @@ class EncryptedFileManaFutureUpdateStore(private val backing: ManaDiaryStore) : 
         }
 
     override fun writeAll(ideas: List<ManaUpdateIdea>) {
-        backing.writeAll(ideas.map { idea ->
+        val updateEntries = ideas.map { idea ->
             ManaDiaryEntry(
                 id = idea.id,
                 title = "MANA Future Update",
@@ -472,7 +490,10 @@ class EncryptedFileManaFutureUpdateStore(private val backing: ManaDiaryStore) : 
                 createdAt = idea.updatedAt,
                 updatedAt = idea.updatedAt
             )
-        })
+        }
+        backing.updateAll { current ->
+            current.filterNot { "mana.future-update" in it.tags } + updateEntries
+        }
     }
 }
 
