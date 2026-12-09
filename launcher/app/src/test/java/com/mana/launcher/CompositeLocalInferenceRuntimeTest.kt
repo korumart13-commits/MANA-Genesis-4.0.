@@ -12,6 +12,7 @@ class CompositeLocalInferenceRuntimeTest {
         private val events: MutableList<String>
     ) : LocalInferenceRuntime {
         private var ready = false
+        var unloadFailuresRemaining = 0
         override fun isReady(): Boolean = ready
         override fun modelName(): String? = if (ready) label else null
 
@@ -34,8 +35,13 @@ class CompositeLocalInferenceRuntimeTest {
 
         override fun unload(callback: (Result<Unit>) -> Unit) {
             events += "unload:$label"
-            ready = false
-            callback(Result.success(Unit))
+            if (unloadFailuresRemaining > 0) {
+                unloadFailuresRemaining -= 1
+                callback(Result.failure(IllegalStateException("native unload failed: $label")))
+            } else {
+                ready = false
+                callback(Result.success(Unit))
+            }
         }
 
         override fun shutdown() {
@@ -117,4 +123,31 @@ class CompositeLocalInferenceRuntimeTest {
 
         assertEquals(listOf("shutdown:LiteRT-LM", "shutdown:llama.cpp"), events)
     }
+    @Test
+    fun failedBackendUnloadIsRetriedBeforeSwitchingToAnotherBackend() {
+        val events = mutableListOf<String>()
+        val lite = FakeRuntime("LiteRT-LM", events).apply { unloadFailuresRemaining = 1 }
+        val llama = FakeRuntime("llama.cpp", events)
+        val runtime = CompositeLocalInferenceRuntime(lite, llama)
+
+        runtime.load(File("gemma.litertlm")) { assertTrue(it.isSuccess) }
+        runtime.load(File("qwen.gguf")) { assertTrue(it.isFailure) }
+        assertTrue(lite.isReady())
+        assertFalse(runtime.isReady())
+
+        runtime.load(File("qwen.gguf")) { assertTrue(it.isSuccess) }
+        assertFalse(lite.isReady())
+        assertTrue(runtime.isReady())
+        assertEquals("llama.cpp", runtime.modelName())
+        assertEquals(
+            listOf(
+                "load:LiteRT-LM",
+                "unload:LiteRT-LM",
+                "unload:LiteRT-LM",
+                "load:llama.cpp"
+            ),
+            events
+        )
+    }
+
 }
