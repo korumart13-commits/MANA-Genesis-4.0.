@@ -84,31 +84,86 @@ object ManaEngineProcessOwner {
             try {
                 val catalog = ManaModelCatalog(app)
                 val modelDirectory = java.io.File(app.filesDir, "mana-models").canonicalFile
+                modelDirectory.mkdirs()
+                val candidates = linkedMapOf<String, java.io.File>()
+
+                fun addCandidate(file: java.io.File?) {
+                    if (file == null || !file.isFile || !file.canRead() || file.length() <= 0L) return
+                    val canonical = runCatching { file.canonicalFile }.getOrNull() ?: return
+                    val extension = canonical.extension.lowercase()
+                    if (extension !in setOf("gguf", "litertlm")) return
+                    // Imported models must remain inside MANA's private model directory.
+                    // The separately verified official catalog artifact is admitted below.
+                    val isPrivateModel = canonical.parentFile == modelDirectory
+                    val isVerifiedCatalogModel = runCatching {
+                        catalog.verifiedSavedModel()?.canonicalFile == canonical
+                    }.getOrDefault(false)
+                    if (isPrivateModel || isVerifiedCatalogModel) {
+                        candidates.putIfAbsent(canonical.path, canonical)
+                    }
+                }
+
                 val selectedName = java.io.File(modelDirectory, "selected-model.active")
                     .takeIf { it.isFile && it.canRead() }
                     ?.readText()
                     ?.trim()
                     ?.takeIf { it.matches(Regex("[A-Za-z0-9._-]{1,128}")) }
-                val explicitlySelected = selectedName?.let { name ->
-                    java.io.File(modelDirectory, name).canonicalFile.takeIf {
-                        it.parentFile == modelDirectory && it.isFile && it.canRead() &&
-                            (it.extension.equals("gguf", true) || it.extension.equals("litertlm", true))
-                    }
+                selectedName?.let { name ->
+                    addCandidate(java.io.File(modelDirectory, name))
                 }
-                val model = explicitlySelected
-                    ?: catalog.verifiedSavedModel()
-                    ?: java.io.File(modelDirectory, "selected-model.litertlm")
-                        .takeIf { it.isFile && it.canRead() }
-                    ?: java.io.File(modelDirectory, "selected-model.gguf")
-                        .takeIf { it.isFile && it.canRead() }
-                if (model == null) {
+                addCandidate(runCatching { catalog.verifiedSavedModel() }.getOrNull())
+
+                // Keep all valid locally imported models as fallback candidates. The active
+                // marker wins; remaining models are tried deterministically by filename.
+                modelDirectory.listFiles()
+                    ?.asSequence()
+                    ?.filter { it.isFile && it.extension.lowercase() in setOf("gguf", "litertlm") }
+                    ?.sortedBy { it.name.lowercase() }
+                    ?.forEach(::addCandidate)
+
+                val orderedCandidates = candidates.values.toList()
+                if (orderedCandidates.isEmpty()) {
                     synchronized(lock) { modelLoadRequested = false }
+                    callback?.invoke(Result.failure(
+                        IllegalStateException("Нет установленной локальной модели. Импортируй GGUF/LiteRT-LM или установи проверенную модель.")
+                    ))
                     return@Thread
                 }
-                local.load(model) { result ->
-                    synchronized(lock) { modelLoadRequested = false }
-                    callback?.invoke(result)
+
+                fun tryCandidate(index: Int, failures: List<Throwable>) {
+                    if (index >= orderedCandidates.size) {
+                        synchronized(lock) { modelLoadRequested = false }
+                        val failure = IllegalStateException(
+                            "Все доступные локальные модели MANA завершили проверку загрузки с ошибкой."
+                        )
+                        failures.forEach(failure::addSuppressed)
+                        callback?.invoke(Result.failure(failure))
+                        return
+                    }
+                    val candidate = orderedCandidates[index]
+                    local.load(candidate) { result ->
+                        result.fold(
+                            onSuccess = { loaded ->
+                                synchronized(lock) { modelLoadRequested = false }
+                                // Persist only the filename, never an arbitrary external path.
+                                runCatching {
+                                    java.io.File(modelDirectory, "selected-model.active")
+                                        .writeText(candidate.name)
+                                }
+                                callback?.invoke(Result.success(loaded))
+                            },
+                            onFailure = { error ->
+                                android.util.Log.w(
+                                    "MANA-Model",
+                                    "Local model failed to initialize; trying the next installed backend: ${candidate.name}",
+                                    error
+                                )
+                                tryCandidate(index + 1, failures + error)
+                            }
+                        )
+                    }
                 }
+                tryCandidate(0, emptyList())
             } catch (error: Exception) {
                 synchronized(lock) { modelLoadRequested = false }
                 callback?.invoke(Result.failure(error))
