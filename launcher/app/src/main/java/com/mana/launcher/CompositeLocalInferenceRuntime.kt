@@ -326,13 +326,13 @@ class CompositeLocalInferenceRuntime(
         if (closed.compareAndSet(false, true)) {
             active.set(null)
             cancelActiveGenerations()
-            val shutdownNow = synchronized(operationLock) {
-                val rejected = operations.toList()
+            val (rejected, shutdownNow) = synchronized(operationLock) {
+                val queued = operations.toList()
                 operations.clear()
                 ownedBackends.clear()
-                rejected.forEach { runCatching { it.reject() } }
-                generationStarts == 0
+                queued to (generationStarts == 0)
             }
+            rejected.forEach { runCatching { it.reject() } }
             if (shutdownNow) shutdownBackendsOnce()
         }
     }
