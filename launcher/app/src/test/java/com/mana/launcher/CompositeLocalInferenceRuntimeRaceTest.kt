@@ -128,4 +128,24 @@ class CompositeLocalInferenceRuntimeRaceTest {
         assertFalse(runtime.isReady())
     }
 
+    @Test
+    fun duplicateNativeLoadCallbackCannotCompleteOrChangeSelectionTwice() {
+        val lite = DeferredRuntime("LiteRT-LM")
+        val llama = DeferredRuntime("llama.cpp")
+        val runtime = CompositeLocalInferenceRuntime(lite, llama)
+        val results = mutableListOf<Result<String>>()
+
+        runtime.load(File("gemma.litertlm"), results::add)
+        val nativeCallback = checkNotNull(lite.pendingLoad)
+        lite.pendingLoad = null
+        lite.ready = true
+        nativeCallback(Result.success("LiteRT-LM"))
+        nativeCallback(Result.failure(IllegalStateException("duplicate callback")))
+
+        assertEquals(1, results.size)
+        assertTrue(results.single().isSuccess)
+        assertTrue(runtime.isReady())
+        assertEquals("LiteRT-LM", runtime.modelName())
+    }
+
 }
