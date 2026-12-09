@@ -337,6 +337,40 @@ class ManaPersonalServicesTest {
         directory.deleteRecursively()
     }
 
+    @Test fun independentPersistentServicesMergeLifeFutureAndKnowledgeMutations() {
+        val directory = java.nio.file.Files.createTempDirectory("mana-domain-services").toFile()
+        val key = diaryKey()
+        val provider = ManaSecretKeyProvider { key }
+        val file = File(directory, "shared.bin")
+        fun backing() = EncryptedFileManaDiaryStore(file, provider, "mana.domain.services.test")
+
+        val lifeA = ManaLifeManagerService(EncryptedFileManaLifeTaskStore(backing()))
+        val lifeB = ManaLifeManagerService(EncryptedFileManaLifeTaskStore(backing()))
+        val taskA = lifeA.add("Task A")
+        val taskB = lifeB.add("Task B")
+        assertEquals(setOf(taskA.id, taskB.id), lifeA.list(includeCompleted = true).map { it.id }.toSet())
+        lifeB.complete(taskA.id, approvedByUser = true)
+        assertTrue(lifeA.list(includeCompleted = true).first { it.id == taskA.id }.completed)
+
+        val updatesA = ManaFutureUpdateService(EncryptedFileManaFutureUpdateStore(backing()))
+        val updatesB = ManaFutureUpdateService(EncryptedFileManaFutureUpdateStore(backing()))
+        val ideaA = updatesA.capture("Idea A")
+        val ideaB = updatesB.capture("Idea B")
+        updatesB.advance(ideaA.id, ManaUpdateStage.PLANNED)
+        assertEquals(ManaUpdateStage.PLANNED, updatesA.list().first { it.id == ideaA.id }.stage)
+        assertEquals(setOf(ideaA.id, ideaB.id), updatesA.list().map { it.id }.toSet())
+
+        val knowledgeA = ManaAdaptiveKnowledgeService(EncryptedFileManaAdaptiveKnowledgeStore(backing()))
+        val knowledgeB = ManaAdaptiveKnowledgeService(EncryptedFileManaAdaptiveKnowledgeStore(backing()))
+        val itemA = knowledgeA.save("A", "https://example.org/a", "Knowledge A", ownerApproved = true)
+        val itemB = knowledgeB.save("B", "https://example.org/b", "Knowledge B", ownerApproved = true)
+        assertEquals(setOf(itemA.id, itemB.id), knowledgeA.list().map { it.id }.toSet())
+        knowledgeB.forget(itemA.id, ownerApproved = true)
+        assertEquals(listOf(itemB.id), knowledgeA.list().map { it.id })
+
+        directory.deleteRecursively()
+    }
+
     @Test fun adaptiveKnowledgeIsEncryptedOwnerApprovedAndSourceBound() {
         val directory = java.nio.file.Files.createTempDirectory("mana-knowledge").toFile()
         val key = diaryKey()
