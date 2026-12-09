@@ -1,6 +1,8 @@
 package com.mana.launcher
 
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -12,6 +14,9 @@ class CompositeLocalInferenceRuntimeRaceTest {
         var pendingLoad: ((Result<String>) -> Unit)? = null
         val events = mutableListOf<String>()
         var cancellationCalls = 0
+        var blockGenerateStart = false
+        val generateEntered = CountDownLatch(1)
+        val allowGenerateReturn = CountDownLatch(1)
 
         override fun isReady(): Boolean = ready
         override fun modelName(): String? = if (ready) label else null
@@ -32,8 +37,14 @@ class CompositeLocalInferenceRuntimeRaceTest {
             prompt: String,
             onChunk: (String) -> Unit,
             callback: (Result<Unit>) -> Unit
-        ): LocalInferenceCancellation = LocalInferenceCancellation().apply {
-            attach { cancellationCalls += 1 }
+        ): LocalInferenceCancellation {
+            if (blockGenerateStart) {
+                generateEntered.countDown()
+                check(allowGenerateReturn.await(5, TimeUnit.SECONDS))
+            }
+            return LocalInferenceCancellation().apply {
+                attach { cancellationCalls += 1 }
+            }
         }
 
         override fun unload(callback: (Result<Unit>) -> Unit) {
@@ -162,6 +173,33 @@ class CompositeLocalInferenceRuntimeRaceTest {
         assertEquals(1, lite.cancellationCalls)
         assertEquals(listOf("load", "unload"), lite.events)
         assertEquals(listOf("load"), llama.events)
+    }
+
+    @Test
+    fun unloadWaitsUntilGenerationReturnsItsNativeCancellationHandle() {
+        val lite = DeferredRuntime("LiteRT-LM").apply { blockGenerateStart = true }
+        val llama = DeferredRuntime("llama.cpp")
+        val runtime = CompositeLocalInferenceRuntime(lite, llama)
+        runtime.load(File("gemma.litertlm")) {}
+        lite.finishLoad()
+
+        val generationThread = Thread {
+            runtime.generate("request", {}, {})
+        }
+        generationThread.start()
+        assertTrue(lite.generateEntered.await(5, TimeUnit.SECONDS))
+
+        val unloadResults = mutableListOf<Result<Unit>>()
+        runtime.unload(unloadResults::add)
+        assertEquals(listOf("load"), lite.events)
+
+        lite.allowGenerateReturn.countDown()
+        generationThread.join(5_000)
+
+        assertFalse(generationThread.isAlive)
+        assertEquals(1, lite.cancellationCalls)
+        assertEquals(listOf("load", "unload"), lite.events)
+        assertTrue(unloadResults.single().isSuccess)
     }
 
 }
