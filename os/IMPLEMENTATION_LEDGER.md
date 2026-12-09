@@ -166,3 +166,13 @@ A requirement is marked complete only after its implementation is integrated int
 - Metadata is descriptive only: registering or cataloguing a capability does not grant Android permissions, Binder access, or a MANA security grant.
 - Added JVM tests for explicit metadata, omission of undescribed tools, deterministic ordering and empty catalog behavior.
 - Android adapters still need to register concrete capabilities with accurate Android permission/service requirements; no device access is claimed by this core-only increment.
+
+
+## Local-first operating principle — MANA Engine
+
+- MANA's own local inference is the default route even when optional cloud connectors are configured and authorized.
+- Cloud providers are considered only when the caller explicitly selects a provider, or when no eligible local model is available and the request explicitly permits cloud use.
+- Sensitive requests remain local-only. The local task planner continues to reject any response marked as remote.
+- The router can operate with only registered local connectors; internet connectivity, API keys, IP addresses and external agent services are not prerequisites for the local reasoning path.
+- Added tests proving local wins over a cheaper cloud provider by default, cloud is used only when explicitly selected, and the router can be constrained to local candidates.
+- Optional connectors remain extensions for specific integrations, not the MANA Engine, not the default brain, and not a dependency for booting or operating the local core.
