@@ -132,6 +132,8 @@ class EncryptedFileManaDiaryStore(
 
     override fun writeAll(entries: List<ManaDiaryEntry>) = withExclusiveFileLock {
         require(entries.size <= MAX_ENTRIES) { "Diary entry limit exceeded" }
+        require(entries.all { it.id.isNotBlank() }) { "Diary entry IDs cannot be blank" }
+        require(entries.map { it.id }.toSet().size == entries.size) { "Diary entry IDs must be unique" }
         val clearBytes = ByteArrayOutputStream().use { bytes ->
             DataOutputStream(bytes).use { output ->
                 output.writeInt(entries.size)
