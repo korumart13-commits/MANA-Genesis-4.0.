@@ -83,14 +83,14 @@ class EncryptedFileManaDiaryStore(
     private val previousFile: File get() = File(file.parentFile, file.name + ".previous")
 
     override fun readAll(): List<ManaDiaryEntry> = withExclusiveFileLock {
-        if (!file.isFile && !previousFile.isFile) return@synchronized emptyList()
+        if (!file.isFile && !previousFile.isFile) return@withExclusiveFileLock emptyList()
         val primaryFailure = runCatching { decode(file) }.exceptionOrNull()
-        if (primaryFailure == null) return@synchronized decode(file)
+        if (primaryFailure == null) return@withExclusiveFileLock decode(file)
         val recovered = runCatching { decode(previousFile) }
         if (recovered.isSuccess) {
             // Keep the damaged primary untouched. The caller can continue from the
             // last authenticated snapshot while diagnostics/recovery preserve evidence.
-            return@synchronized recovered.getOrThrow()
+            return@withExclusiveFileLock recovered.getOrThrow()
         }
         throw IllegalStateException(
             "Neither the current encrypted diary nor its previous checkpoint can be opened.",
