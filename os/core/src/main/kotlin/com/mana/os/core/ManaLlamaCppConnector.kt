@@ -109,6 +109,8 @@ class ManaLlamaCppConnector(
     private var loadedContextSize: Int? = null
     private var loadedThreads: Int? = null
     private val requestIds = java.util.concurrent.atomic.AtomicLong(0L)
+    private val cancellationLock = Any()
+    private var cancellationRequestedBeforeStart = false
     @Volatile private var activeRequestId: Long = 0L
 
     init {
@@ -150,14 +152,22 @@ class ManaLlamaCppConnector(
                 val requestId = requestIds.incrementAndGet().also {
                     check(it > 0L) { "llama.cpp request identifier overflowed" }
                 }
-                activeRequestId = requestId
+                synchronized(cancellationLock) {
+                    activeRequestId = requestId
+                    if (cancellationRequestedBeforeStart) {
+                        runtime.cancelGeneration(handle, requestId)
+                        cancellationRequestedBeforeStart = false
+                    }
+                }
                 try {
                     runtime.generate(handle, parsed.prompt, effectiveMaxTokens, temperature, requestId)
                         .also { output ->
                             require(output.isNotBlank()) { "llama.cpp returned an empty response" }
                         }
                 } finally {
-                    activeRequestId = 0L
+                    synchronized(cancellationLock) {
+                        if (activeRequestId == requestId) activeRequestId = 0L
+                    }
                 }
             }
         }
@@ -215,9 +225,14 @@ class ManaLlamaCppConnector(
     /** Request cancellation of the currently running native decode loop, if one exists. */
     fun cancelCurrent() {
         val handle = modelHandle ?: return
-        val requestId = activeRequestId
-        if (requestId > 0L) {
-            runCatching { runtime.cancelGeneration(handle, requestId) }
+        synchronized(cancellationLock) {
+            val requestId = activeRequestId
+            if (requestId > 0L) {
+                runCatching { runtime.cancelGeneration(handle, requestId) }
+            } else {
+                // Covers cancellation in the small gap before nativeGenerate is entered.
+                cancellationRequestedBeforeStart = true
+            }
         }
     }
 
