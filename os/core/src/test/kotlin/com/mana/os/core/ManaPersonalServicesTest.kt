@@ -51,7 +51,8 @@ class ManaPersonalServicesTest {
 
     @Test fun diaryDeletionRequiresExplicitOwnerApproval() {
         val file = File(java.nio.file.Files.createTempDirectory("mana-diary-delete").toFile(), "diary.bin")
-        val service = ManaDiaryService(EncryptedFileManaDiaryStore(file, ManaSecretKeyProvider { diaryKey() }))
+        val key = diaryKey()
+        val service = ManaDiaryService(EncryptedFileManaDiaryStore(file, ManaSecretKeyProvider { key }))
         val entry = service.create("Entry", "Body")
         assertFailsWith<IllegalArgumentException> { service.delete(entry.id, approvedByUser = false) }
         service.delete(entry.id, approvedByUser = true)
