@@ -185,7 +185,10 @@ class EncryptedFileManaDiaryStore(
 
 class ManaDiaryService(private val store: ManaDiaryStore) {
     private val lock = Any()
-    private val entries = store.readAll().associateByTo(linkedMapOf()) { it.id }
+    // Domain-specific MANA records are owned by their own services, not by Diary.
+    private val entries = store.readAll()
+        .filter { entry -> entry.tags.none { it.startsWith("mana:") || it.startsWith("mana.") } }
+        .associateByTo(linkedMapOf()) { it.id }
 
     fun create(title: String, body: String, tags: Set<String> = emptySet(), now: Instant = Instant.now()): ManaDiaryEntry =
         synchronized(lock) {
