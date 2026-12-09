@@ -46,10 +46,27 @@ class EncryptedFileManaDiaryStore(
     private val random = SecureRandom()
     private val magic = byteArrayOf(0x4d, 0x41, 0x4e, 0x41, 0x44, 0x31)
 
+    private val previousFile: File get() = File(file.parentFile, file.name + ".previous")
+
     override fun readAll(): List<ManaDiaryEntry> = synchronized(lock) {
-        if (!file.isFile) return@synchronized emptyList()
-        require(file.length() <= MAX_FILE_BYTES) { "Diary file exceeds the safe size limit" }
-        val payload = file.readBytes()
+        if (!file.isFile && !previousFile.isFile) return@synchronized emptyList()
+        val primaryFailure = runCatching { decode(file) }.exceptionOrNull()
+        if (primaryFailure == null) return@synchronized decode(file)
+        val recovered = runCatching { decode(previousFile) }
+        if (recovered.isSuccess) {
+            // Keep the damaged primary untouched. The caller can continue from the
+            // last authenticated snapshot while diagnostics/recovery preserve evidence.
+            return@synchronized recovered.getOrThrow()
+        }
+        throw IllegalStateException(
+            "Neither the current encrypted diary nor its previous checkpoint can be opened.",
+            primaryFailure
+        ).also { recovered.exceptionOrNull()?.let(it::addSuppressed) }
+    }
+
+    private fun decode(source: File): List<ManaDiaryEntry> {
+        require(source.isFile && source.length() <= MAX_FILE_BYTES) { "Diary file is missing or exceeds the safe size limit" }
+        val payload = source.readBytes()
         require(payload.size > magic.size + 12 + 16) { "Diary file is truncated" }
         require(payload.copyOfRange(0, magic.size).contentEquals(magic)) { "Unknown diary file format" }
         val nonce = payload.copyOfRange(magic.size, magic.size + 12)
@@ -58,7 +75,7 @@ class EncryptedFileManaDiaryStore(
         cipher.init(Cipher.DECRYPT_MODE, keys.getOrCreate(keyAlias), GCMParameterSpec(128, nonce))
         cipher.updateAAD(magic)
         val clear = cipher.doFinal(encrypted)
-        DataInputStream(ByteArrayInputStream(clear)).use { input ->
+        return DataInputStream(ByteArrayInputStream(clear)).use { input ->
             val count = input.readInt()
             require(count in 0..MAX_ENTRIES) { "Diary entry count is invalid" }
             List(count) {
@@ -104,6 +121,24 @@ class EncryptedFileManaDiaryStore(
         val encrypted = cipher.doFinal(clearBytes)
         val parent = file.absoluteFile.parentFile ?: error("Diary path has no parent")
         require(parent.exists() || parent.mkdirs()) { "Cannot create diary directory" }
+
+        // Refresh the previous snapshot only when the current one authenticates.
+        // A corrupt current file must never overwrite a known-good recovery copy.
+        if (runCatching { decode(file) }.isSuccess) {
+            val backupTemp = File.createTempFile("mana-diary-backup-", ".part", parent)
+            try {
+                FileInputStream(file).use { input ->
+                    FileOutputStream(backupTemp).use { output ->
+                        input.copyTo(output)
+                        output.fd.sync()
+                    }
+                }
+                moveAtomically(backupTemp, previousFile)
+            } finally {
+                if (backupTemp.exists()) backupTemp.delete()
+            }
+        }
+
         val temp = File.createTempFile("mana-diary-", ".part", parent)
         try {
             FileOutputStream(temp).use { output ->
@@ -112,17 +147,20 @@ class EncryptedFileManaDiaryStore(
                 output.write(encrypted)
                 output.fd.sync()
             }
-            try {
-                Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
-                Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            }
+            moveAtomically(temp, file)
         } finally {
             if (temp.exists()) temp.delete()
         }
         Unit
     }
 
+    private fun moveAtomically(source: File, target: File) {
+        try {
+            Files.move(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+            Files.move(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
     companion object {
         private const val KEY_ALIAS = "mana.diary.v1"
         private const val MAX_ENTRIES = 1000
