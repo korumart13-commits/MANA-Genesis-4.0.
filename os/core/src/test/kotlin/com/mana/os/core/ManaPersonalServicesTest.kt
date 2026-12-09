@@ -27,6 +27,28 @@ class ManaPersonalServicesTest {
         directory.deleteRecursively()
     }
 
+    @Test fun encryptedDiaryRecoversLastAuthenticatedSnapshotAfterCorruption() {
+        val directory = java.nio.file.Files.createTempDirectory("mana-diary-recovery").toFile()
+        val file = File(directory, "diary.bin")
+        val key = diaryKey()
+        val provider = ManaSecretKeyProvider { key }
+        val store = EncryptedFileManaDiaryStore(file, provider, "mana.diary.recovery.test")
+        val first = ManaDiaryService(store)
+        val preserved = first.create("Checkpoint one", "Known-good entry")
+        first.create("Checkpoint two", "Newer entry")
+        val damaged = file.readBytes()
+        damaged[damaged.lastIndex] = (damaged.last().toInt() xor 0x01).toByte()
+        file.writeBytes(damaged)
+
+        val recovered = ManaDiaryService(
+            EncryptedFileManaDiaryStore(file, provider, "mana.diary.recovery.test")
+        )
+        assertEquals(preserved.id, recovered.search("Known-good").single().id)
+        assertTrue(recovered.search("Newer entry").isEmpty())
+        assertTrue(File(directory, "diary.bin.previous").isFile)
+        directory.deleteRecursively()
+    }
+
     @Test fun diaryDeletionRequiresExplicitOwnerApproval() {
         val file = File(java.nio.file.Files.createTempDirectory("mana-diary-delete").toFile(), "diary.bin")
         val service = ManaDiaryService(EncryptedFileManaDiaryStore(file, ManaSecretKeyProvider { diaryKey() }))
