@@ -14,7 +14,7 @@ object ManaEngineProcessOwner {
     private val lock = Any()
     @Volatile private var engine: ManaEngineAndroidRuntime? = null
     @Volatile private var brain: ManaBrainBridge? = null
-    @Volatile private var inference: LocalModelRuntime? = null
+    @Volatile private var inference: LocalInferenceRuntime? = null
     @Volatile private var memory: ManaMemoryService? = null
     @Volatile private var cloud: ManaCloudGateway? = null
     @Volatile private var yandex: ManaYandexAiStudioProvider? = null
@@ -24,7 +24,7 @@ object ManaEngineProcessOwner {
 
     fun prepare(
         brainBridge: ManaBrainBridge,
-        localInference: LocalModelRuntime,
+        localInference: LocalInferenceRuntime,
         memoryService: ManaMemoryService
     ) {
         synchronized(lock) {
@@ -108,7 +108,14 @@ object ManaEngineProcessOwner {
         synchronized(lock) {
             if (brain != null && inference != null && memory != null) return
             val app = context.applicationContext
-            val local = LocalModelRuntime(java.io.File(app.cacheDir, "mana-litert-cache"))
+            val local = CompositeLocalInferenceRuntime(
+                liteRt = LocalModelRuntime(java.io.File(app.cacheDir, "mana-litert-cache")),
+                llamaCpp = LlamaCppLocalInferenceRuntime(
+                    resourceGovernor = com.mana.os.core.ManaEngineResourceGovernor(
+                        ManaAndroidResourceSnapshotProvider(app)
+                    )
+                )
+            )
             val cloudGateway = ManaCloudGateway(app, keyProvider)
             val yandexProvider = ManaYandexAiStudioProvider(app)
             val brainBridge = ManaBrainBridge(local, listOf(cloudGateway, yandexProvider))
@@ -180,7 +187,7 @@ object ManaEngineProcessOwner {
     fun isInstalled(): Boolean = engine != null
     fun engineRuntime(): ManaEngineAndroidRuntime? = engine
     fun brainBridge(): ManaBrainBridge? = brain
-    fun localModelRuntime(): LocalModelRuntime? = inference
+    fun localModelRuntime(): LocalInferenceRuntime? = inference
     fun memoryService(): ManaMemoryService? = memory
     fun cloudGateway(): ManaCloudGateway? = cloud
     fun yandexProvider(): ManaYandexAiStudioProvider? = yandex
