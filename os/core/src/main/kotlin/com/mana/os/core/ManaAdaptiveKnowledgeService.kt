@@ -30,7 +30,7 @@ class EncryptedFileManaAdaptiveKnowledgeStore(private val backing: ManaDiaryStor
 
     override fun writeAll(items: List<ManaKnowledgeItem>) {
         require(items.size <= MAX_ITEMS) { "Adaptive knowledge item limit exceeded." }
-        backing.writeAll(items.map { item ->
+        val knowledgeEntries = items.map { item ->
             ManaDiaryEntry(
                 id = item.id,
                 title = item.title,
@@ -39,7 +39,10 @@ class EncryptedFileManaAdaptiveKnowledgeStore(private val backing: ManaDiaryStor
                 createdAt = item.savedAt,
                 updatedAt = item.savedAt
             )
-        })
+        }
+        backing.updateAll { current ->
+            current.filterNot { "mana.adaptive-knowledge" in it.tags } + knowledgeEntries
+        }
     }
 
     companion object { private const val MAX_ITEMS = 5000 }
