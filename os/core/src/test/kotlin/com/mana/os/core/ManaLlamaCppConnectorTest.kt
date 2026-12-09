@@ -65,7 +65,7 @@ class ManaLlamaCppConnectorTest {
 
     @Test
     fun loadsGgufOnceAndUsesLocalRuntime() = runBlocking {
-        val model = File.createTempFile("mana-test-", ".gguf")
+        val model = File.createTempFile("mana-test-", ".gguf").apply { writeBytes(ByteArray(1024)) }
         val runtime = FakeRuntime()
         try {
             val connector = ManaLlamaCppConnector(model, runtime)
@@ -266,9 +266,13 @@ class ManaLlamaCppConnectorTest {
             assertTrue("Cancellation was not sent to native runtime",
                 runtime.generationCancelled.await(5, TimeUnit.SECONDS))
             assertEquals(listOf(activeId), runtime.cancelledRequestIds)
-            assertFailsWith<CancellationException> {
+            var cancellationObserved = false
+            try {
                 withTimeout(5_000) { result.await() }
+            } catch (_: CancellationException) {
+                cancellationObserved = true
             }
+            assertTrue("Inference should complete with a cancellation exception", cancellationObserved)
         } finally {
             connector.close()
             model.delete()
