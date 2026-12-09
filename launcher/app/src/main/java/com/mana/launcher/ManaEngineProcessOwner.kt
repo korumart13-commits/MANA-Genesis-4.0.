@@ -111,12 +111,21 @@ object ManaEngineProcessOwner {
                 val catalog = ManaModelCatalog(app)
                 val modelDirectory = java.io.File(app.filesDir, "mana-models").canonicalFile
                 modelDirectory.mkdirs()
-                val selectedName = com.mana.os.core.ManaLocalModelInventory()
-                    .readSelectedFileName(java.io.File(modelDirectory, "selected-model.active"))
-                val orderedCandidates = com.mana.os.core.ManaLocalModelInventory().candidates(
+                val inventory = com.mana.os.core.ManaLocalModelInventory()
+                // Recover a completed DownloadManager item here, at the service-owned
+                // Engine boundary. Activity onResume may run before its Binder/UI is ready.
+                val newlyDownloadedModel = runCatching {
+                    catalog.completedPendingDownload()
+                }.getOrNull()
+                val verifiedCatalogModel = newlyDownloadedModel ?: runCatching {
+                    catalog.verifiedSavedModel() ?: catalog.verifyCompletedDownload()
+                }.getOrNull()
+                val selectedName = newlyDownloadedModel?.name
+                    ?: inventory.readSelectedFileName(java.io.File(modelDirectory, "selected-model.active"))
+                val orderedCandidates = inventory.candidates(
                     modelDirectory = modelDirectory,
                     selectedFileName = selectedName,
-                    verifiedCatalogModel = runCatching { catalog.verifiedSavedModel() }.getOrNull()
+                    verifiedCatalogModel = verifiedCatalogModel
                 )
                 if (orderedCandidates.isEmpty()) {
                     if (finishCurrentLoad()) notifyLoadResult(Result.failure(
