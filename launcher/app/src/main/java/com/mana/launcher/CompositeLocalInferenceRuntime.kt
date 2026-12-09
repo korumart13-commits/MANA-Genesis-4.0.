@@ -197,29 +197,27 @@ class CompositeLocalInferenceRuntime(
                 return@enqueue
             }
             backends.forEach { backend ->
-                try {
-                    backend.unload { result ->
-                        if (result.isSuccess) {
-                            synchronized(operationLock) { ownedBackends.remove(backend) }
-                        } else {
-                            failures.compareAndSet(null, result.exceptionOrNull()
-                                ?: IllegalStateException("Local backend unload failed."))
-                            synchronized(operationLock) { ownedBackends.add(backend) }
-                        }
-                        if (remaining.decrementAndGet() == 0) {
-                            val failure = failures.get()
-                            if (failure == null) complete(Result.success(Unit))
-                            else complete(Result.failure(failure))
-                            finish()
-                        }
+                val backendCompleted = AtomicBoolean(false)
+                fun settle(result: Result<Unit>) {
+                    if (!backendCompleted.compareAndSet(false, true)) return
+                    if (result.isSuccess) {
+                        synchronized(operationLock) { ownedBackends.remove(backend) }
+                    } else {
+                        failures.compareAndSet(null, result.exceptionOrNull()
+                            ?: IllegalStateException("Local backend unload failed."))
+                        synchronized(operationLock) { ownedBackends.add(backend) }
                     }
-                } catch (error: Exception) {
-                    failures.compareAndSet(null, error)
-                    synchronized(operationLock) { ownedBackends.add(backend) }
                     if (remaining.decrementAndGet() == 0) {
-                        complete(Result.failure(failures.get()!!))
+                        val failure = failures.get()
+                        if (failure == null) complete(Result.success(Unit))
+                        else complete(Result.failure(failure))
                         finish()
                     }
+                }
+                try {
+                    backend.unload(::settle)
+                } catch (error: Exception) {
+                    settle(Result.failure(error))
                 }
             }
         }, reject = {
