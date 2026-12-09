@@ -242,13 +242,19 @@ class ManaDiaryService(private val store: ManaDiaryStore) {
 
     fun update(id: String, title: String, body: String, tags: Set<String>, now: Instant = Instant.now()): ManaDiaryEntry =
         synchronized(lock) {
-            refreshFromStore()
-            val previous = entries[id] ?: error("Diary entry not found")
             require(title.isNotBlank() && body.isNotBlank())
             requireUserDiaryTags(tags)
-            val updated = previous.copy(title = title, body = body, tags = tags, updatedAt = now)
-            persist(upsert = updated)
-            updated
+            var updated: ManaDiaryEntry? = null
+            store.updateAll { current ->
+                val diaryEntries = current.filter(::isDiaryEntry)
+                val previous = diaryEntries.firstOrNull { it.id == id }
+                    ?: error("Diary entry not found")
+                updated = previous.copy(title = title, body = body, tags = tags, updatedAt = now)
+                current.filterNot(::isDiaryEntry) +
+                    diaryEntries.filterNot { it.id == id } + requireNotNull(updated)
+            }
+            refreshFromStore()
+            requireNotNull(updated)
         }
 
     fun search(query: String): List<ManaDiaryEntry> = synchronized(lock) {
@@ -275,9 +281,11 @@ class ManaDiaryService(private val store: ManaDiaryStore) {
 
     fun delete(id: String, approvedByUser: Boolean) = synchronized(lock) {
         require(approvedByUser) { "Explicit owner approval is required to delete a diary entry" }
+        store.updateAll { current ->
+            require(current.any { isDiaryEntry(it) && it.id == id }) { "Diary entry not found" }
+            current.filterNot { isDiaryEntry(it) && it.id == id }
+        }
         refreshFromStore()
-        require(entries.containsKey(id)) { "Diary entry not found" }
-        persist(deleteId = id)
     }
 
     /** Apply only this diary mutation, never a stale snapshot of the whole diary domain. */
