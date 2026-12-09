@@ -66,6 +66,33 @@ class ManaPersonalServicesTest {
         directory.deleteRecursively()
     }
 
+    @Test fun memoryUpdatesPreserveDiaryEntriesInSharedEncryptedStore() {
+        val directory = java.nio.file.Files.createTempDirectory("mana-shared-memory-diary").toFile()
+        val key = diaryKey()
+        val provider = ManaSecretKeyProvider { key }
+        val file = File(directory, "shared.bin")
+        val backing = EncryptedFileManaDiaryStore(file, provider, "mana.shared.test")
+        val diary = ManaDiaryService(backing)
+        val diaryEntry = diary.create("Important diary note", "Keep this entry across memory writes")
+        val memory = ManaMemoryService(EncryptedFileManaMemoryStore(backing))
+
+        val remembered = memory.remember("preference", "offline-first")
+        memory.remember("project", "MANA Engine")
+        memory.forget(remembered.id, approvedByUser = true)
+
+        val reloadedDiary = ManaDiaryService(
+            EncryptedFileManaDiaryStore(file, provider, "mana.shared.test")
+        )
+        val reloadedMemory = ManaMemoryService(
+            EncryptedFileManaMemoryStore(
+                EncryptedFileManaDiaryStore(file, provider, "mana.shared.test")
+            )
+        )
+        assertEquals(diaryEntry.id, reloadedDiary.search("Important diary note").single().id)
+        assertEquals("MANA Engine", reloadedMemory.recall("project").single().content)
+        directory.deleteRecursively()
+    }
+
     @Test fun memoryIsEncryptedPersistentAndOwnerControlled() {
         val directory = java.nio.file.Files.createTempDirectory("mana-memory").toFile()
         val key = diaryKey()
