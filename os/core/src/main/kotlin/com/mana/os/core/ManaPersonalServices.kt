@@ -575,9 +575,7 @@ class ManaFutureUpdateService(private val store: ManaFutureUpdateStore? = null) 
     }
 
     @Synchronized fun advance(id: String, target: ManaUpdateStage, ownerApproved: Boolean = false, now: Instant = Instant.now()): ManaUpdateIdea {
-        var updated: ManaUpdateIdea? = null
-        fun transition(ideas: List<ManaUpdateIdea>): List<ManaUpdateIdea> {
-            val idea = ideas.firstOrNull { it.id == id } ?: error("Update idea not found")
+        fun transition(idea: ManaUpdateIdea): ManaUpdateIdea {
             val allowed = when (idea.stage) {
                 ManaUpdateStage.IDEA -> target == ManaUpdateStage.PLANNED || target == ManaUpdateStage.REJECTED
                 ManaUpdateStage.PLANNED -> target == ManaUpdateStage.BUILDING || target == ManaUpdateStage.REJECTED
@@ -590,12 +588,22 @@ class ManaFutureUpdateService(private val store: ManaFutureUpdateStore? = null) 
             if (target == ManaUpdateStage.OWNER_APPROVED || target == ManaUpdateStage.INSTALLED || target == ManaUpdateStage.REJECTED) {
                 require(ownerApproved) { "Explicit owner approval is required for this transition" }
             }
-            updated = idea.copy(stage = target, updatedAt = now)
-            return ideas.map { if (it.id == id) updated!! else it }
+            return idea.copy(stage = target, updatedAt = now)
         }
-        if (store == null) localIdeas.values.toList().let { localIdeas.clear(); transition(it).forEach { item -> localIdeas[item.id] = item } }
-        else store.updateAll(::transition)
-        return updated ?: error("Update transition did not produce a result")
+
+        if (store == null) {
+            val current = localIdeas[id] ?: error("Update idea not found")
+            return transition(current).also { localIdeas[id] = it }
+        }
+
+        var result: ManaUpdateIdea? = null
+        store.updateAll { current ->
+            val idea = current.firstOrNull { it.id == id } ?: error("Update idea not found")
+            val next = transition(idea)
+            result = next
+            current.map { if (it.id == id) next else it }
+        }
+        return result ?: error("Update transition did not produce a result")
     }
 
     @Synchronized fun delete(id: String, ownerApproved: Boolean = false) {
