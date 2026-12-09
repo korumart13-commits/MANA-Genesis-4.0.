@@ -1,40 +1,110 @@
 package com.mana.launcher
 
 import java.io.File
+import java.util.ArrayDeque
+import java.util.Collections
+import java.util.IdentityHashMap
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 /**
  * One local inference contract over multiple replaceable model backends.
  *
- * Only one model backend stays loaded at a time. Switching between GGUF/llama.cpp and
- * LiteRT-LM first unloads the old model and waits for native cleanup before loading the new one.
+ * Composite operations are serialized until their asynchronous native callbacks settle.
+ * A backend remains owned until unload succeeds, including after a partially failed load.
  */
 class CompositeLocalInferenceRuntime(
     private val liteRt: LocalInferenceRuntime,
     private val llamaCpp: LocalInferenceRuntime
 ) : LocalInferenceRuntime {
     private val active = AtomicReference<LocalInferenceRuntime?>(null)
-    private val loading = AtomicReference<LocalInferenceRuntime?>(null)
     private val closed = AtomicBoolean(false)
-    private val operationGeneration = AtomicLong(0L)
+    private val operationLock = Any()
+    private val operations = ArrayDeque<QueuedOperation>()
+    private var operationRunning = false
+    private val ownedBackends = Collections.newSetFromMap(
+        IdentityHashMap<LocalInferenceRuntime, Boolean>()
+    )
+
+    private data class QueuedOperation(
+        val start: ((() -> Unit) -> Unit),
+        val reject: () -> Unit
+    )
 
     override fun isReady(): Boolean = active.get()?.isReady() == true
 
     override fun modelName(): String? = active.get()?.modelName()
+
+    private fun enqueue(start: ((() -> Unit) -> Unit), reject: () -> Unit) {
+        val accepted = synchronized(operationLock) {
+            if (closed.get()) false
+            else {
+                operations.addLast(QueuedOperation(start, reject))
+                true
+            }
+        }
+        if (!accepted) {
+            reject()
+            return
+        }
+        runNext()
+    }
+
+    private fun runNext() {
+        val operation = synchronized(operationLock) {
+            if (operationRunning || operations.isEmpty()) return
+            operationRunning = true
+            operations.removeFirst()
+        }
+        val finished = AtomicBoolean(false)
+        val finish = {
+            if (finished.compareAndSet(false, true)) {
+                synchronized(operationLock) { operationRunning = false }
+                runNext()
+            }
+        }
+        try {
+            operation.start(finish)
+        } catch (error: Exception) {
+            operation.reject()
+            finish()
+        }
+    }
+
+    private fun unloadOwnedThen(
+        target: LocalInferenceRuntime?,
+        callback: (Result<Unit>) -> Unit
+    ) {
+        val pending = synchronized(operationLock) { ownedBackends.filter { it !== target } }
+        fun unloadAt(index: Int) {
+            if (index >= pending.size) {
+                callback(Result.success(Unit))
+                return
+            }
+            val backend = pending[index]
+            try {
+                backend.unload { result ->
+                    if (result.isSuccess) {
+                        synchronized(operationLock) { ownedBackends.remove(backend) }
+                        unloadAt(index + 1)
+                    } else {
+                        callback(Result.failure(result.exceptionOrNull()
+                            ?: IllegalStateException("Local backend unload failed.")))
+                    }
+                }
+            } catch (error: Exception) {
+                callback(Result.failure(error))
+            }
+        }
+        unloadAt(0)
+    }
 
     override fun load(modelFile: File, callback: (Result<String>) -> Unit) {
         val completed = AtomicBoolean(false)
         fun complete(result: Result<String>) {
             if (completed.compareAndSet(false, true)) runCatching { callback(result) }
         }
-
-        if (closed.get()) {
-            complete(Result.failure(IllegalStateException("MANA local inference is shut down.")))
-            return
-        }
-
         val target = when (modelFile.extension.lowercase()) {
             "gguf" -> llamaCpp
             "litertlm" -> liteRt
@@ -46,62 +116,49 @@ class CompositeLocalInferenceRuntime(
             }
         }
 
-        val generation = operationGeneration.incrementAndGet()
-        val previous = active.getAndSet(null) ?: loading.get()
-        fun isCurrent(): Boolean = !closed.get() && operationGeneration.get() == generation
-
-        fun loadSelected() {
-            if (!isCurrent()) {
-                complete(Result.failure(IllegalStateException("Local model load was superseded.")))
-                return
+        enqueue(start = { finish ->
+            if (closed.get()) {
+                complete(Result.failure(IllegalStateException("MANA local inference is shut down.")))
+                finish()
+                return@enqueue
             }
-            loading.set(target)
-            try {
-                target.load(modelFile) backendCallback@{ result ->
-                    if (!isCurrent()) {
-                        // Keep loading set: the next operation must unload this backend
-                        // after its serialized native load has completed.
-                        complete(Result.failure(IllegalStateException("Local model load was superseded.")))
-                        return@backendCallback
-                    }
-                    if (result.isSuccess) {
-                        active.set(target)
-                        loading.compareAndSet(target, null)
-                    } else {
-                        loading.compareAndSet(target, null)
-                    }
-                    complete(result)
+            active.set(null)
+            unloadOwnedThen(target = null) { cleanup ->
+                if (cleanup.isFailure) {
+                    complete(Result.failure(cleanup.exceptionOrNull()
+                        ?: IllegalStateException("Could not release the previous local model.")))
+                    finish()
+                    return@unloadOwnedThen
                 }
-            } catch (error: Exception) {
-                loading.compareAndSet(target, null)
-                complete(Result.failure(error))
-            }
-        }
-
-        if (previous != null && previous !== target) {
-            // Retain ownership until unload is confirmed. If native cleanup fails,
-            // a later switch retries it instead of silently abandoning a loaded backend.
-            loading.set(previous)
-            try {
-                previous.unload { result ->
-                    if (!isCurrent()) {
-                        complete(Result.failure(IllegalStateException("Local model load was superseded.")))
-                    } else {
-                        result.fold(
-                            onSuccess = {
-                                loading.compareAndSet(previous, null)
-                                loadSelected()
-                            },
-                            onFailure = { error -> complete(Result.failure(error)) }
-                        )
-                    }
+                if (closed.get()) {
+                    complete(Result.failure(IllegalStateException("MANA local inference is shut down.")))
+                    finish()
+                    return@unloadOwnedThen
                 }
-            } catch (error: Exception) {
-                complete(Result.failure(error))
+                synchronized(operationLock) { ownedBackends.add(target) }
+                try {
+                    target.load(modelFile) { result ->
+                        if (closed.get()) {
+                            active.set(null)
+                            complete(Result.failure(IllegalStateException("MANA local inference is shut down.")))
+                        } else if (result.isSuccess) {
+                            active.set(target)
+                            complete(result)
+                        } else {
+                            active.set(null)
+                            complete(result)
+                        }
+                        finish()
+                    }
+                } catch (error: Exception) {
+                    active.set(null)
+                    complete(Result.failure(error))
+                    finish()
+                }
             }
-        } else {
-            loadSelected()
-        }
+        }, reject = {
+            complete(Result.failure(IllegalStateException("MANA local inference is shut down.")))
+        })
     }
 
     override fun generate(
@@ -122,37 +179,63 @@ class CompositeLocalInferenceRuntime(
     }
 
     override fun unload(callback: (Result<Unit>) -> Unit) {
-        operationGeneration.incrementAndGet()
-        active.set(null)
-        loading.set(null)
         val completed = AtomicBoolean(false)
         fun complete(result: Result<Unit>) {
             if (completed.compareAndSet(false, true)) runCatching { callback(result) }
         }
-        try {
-            liteRt.unload { first ->
+        enqueue(start = { finish ->
+            active.set(null)
+            val backends = listOf(liteRt, llamaCpp).distinctBy { System.identityHashCode(it) }
+            val failures = AtomicReference<Throwable?>(null)
+            val remaining = AtomicInteger(backends.size)
+            if (backends.isEmpty()) {
+                complete(Result.success(Unit))
+                finish()
+                return@enqueue
+            }
+            backends.forEach { backend ->
                 try {
-                    llamaCpp.unload { second ->
-                        val failure = first.exceptionOrNull() ?: second.exceptionOrNull()
-                        if (failure == null) complete(Result.success(Unit))
-                        else complete(Result.failure(failure))
+                    backend.unload { result ->
+                        if (result.isSuccess) {
+                            synchronized(operationLock) { ownedBackends.remove(backend) }
+                        } else {
+                            failures.compareAndSet(null, result.exceptionOrNull()
+                                ?: IllegalStateException("Local backend unload failed."))
+                            synchronized(operationLock) { ownedBackends.add(backend) }
+                        }
+                        if (remaining.decrementAndGet() == 0) {
+                            val failure = failures.get()
+                            if (failure == null) complete(Result.success(Unit))
+                            else complete(Result.failure(failure))
+                            finish()
+                        }
                     }
                 } catch (error: Exception) {
-                    complete(Result.failure(first.exceptionOrNull() ?: error))
+                    failures.compareAndSet(null, error)
+                    synchronized(operationLock) { ownedBackends.add(backend) }
+                    if (remaining.decrementAndGet() == 0) {
+                        complete(Result.failure(failures.get()!!))
+                        finish()
+                    }
                 }
             }
-        } catch (error: Exception) {
-            complete(Result.failure(error))
-        }
+        }, reject = {
+            complete(Result.failure(IllegalStateException("MANA local inference is shut down.")))
+        })
     }
 
     override fun shutdown() {
         if (closed.compareAndSet(false, true)) {
-            operationGeneration.incrementAndGet()
             active.set(null)
-            loading.set(null)
-            liteRt.shutdown()
-            llamaCpp.shutdown()
+            val rejected = synchronized(operationLock) {
+                val queued = operations.toList()
+                operations.clear()
+                ownedBackends.clear()
+                queued
+            }
+            rejected.forEach { runCatching { it.reject() } }
+            runCatching { liteRt.shutdown() }
+            runCatching { llamaCpp.shutdown() }
         }
     }
 }
