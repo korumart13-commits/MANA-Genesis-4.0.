@@ -188,12 +188,12 @@ def _run(command: Sequence[str], *, input_data: Optional[bytes] = None) -> subpr
 
 def verify_signing_pair(package_key: Path, package_cert: Path, repository_root: Path) -> str:
     if not package_key.is_file() or not package_cert.is_file():
-        raise OtaBuildError("both package private key (.pk8) and certificate (.x509.pem) are required")
+        raise OtaBuildError("release key pair is incomplete")
 
     key_resolved = package_key.resolve(strict=True)
     root_resolved = repository_root.resolve(strict=True)
     if key_resolved == root_resolved or root_resolved in key_resolved.parents:
-        raise OtaBuildError("private OTA key must be stored outside the Git working tree")
+        raise OtaBuildError("private release keys must be stored outside the Git working tree")
 
     key_mode = stat.S_IMODE(package_key.stat().st_mode)
     if key_mode & 0o077:
@@ -201,19 +201,18 @@ def verify_signing_pair(package_key: Path, package_cert: Path, repository_root: 
             f"private key permissions are too broad ({oct(key_mode)}); set mode 600"
         )
 
-    with tempfile.TemporaryDirectory(prefix="mana-ota-key-check-") as temp_dir:
-        key_public = _run([
-            "openssl", "pkey", "-inform", "DER", "-in", str(package_key),
-            "-pubout", "-outform", "DER"
-        ]).stdout
-        cert_public_pem = _run([
-            "openssl", "x509", "-in", str(package_cert), "-pubkey", "-noout"
-        ]).stdout
-        cert_public = _run([
-            "openssl", "pkey", "-pubin", "-outform", "DER"
-        ], input_data=cert_public_pem).stdout
-        if key_public != cert_public:
-            raise OtaBuildError("package private key does not match the supplied X.509 certificate")
+    key_public = _run([
+        "openssl", "pkey", "-inform", "DER", "-in", str(package_key),
+        "-pubout", "-outform", "DER"
+    ]).stdout
+    cert_public_pem = _run([
+        "openssl", "x509", "-in", str(package_cert), "-pubkey", "-noout"
+    ]).stdout
+    cert_public = _run([
+        "openssl", "pkey", "-pubin", "-outform", "DER"
+    ], input_data=cert_public_pem).stdout
+    if key_public != cert_public:
+        raise OtaBuildError(f"private key does not match certificate: {package_key.name}")
 
     _run(["openssl", "x509", "-in", str(package_cert), "-checkend", "0", "-noout"])
     fingerprint = _run([
@@ -221,6 +220,24 @@ def verify_signing_pair(package_key: Path, package_cert: Path, repository_root: 
     ]).stdout.decode("ascii", errors="replace").strip()
     return fingerprint
 
+
+def verify_release_keys(keys_dir: Path, repository_root: Path) -> Dict[str, Dict[str, str]]:
+    required = ("releasekey", "platform", "shared", "media", "networkstack")
+    if not keys_dir.is_dir():
+        raise OtaBuildError(f"release key directory not found: {keys_dir}")
+    result: Dict[str, Dict[str, str]] = {}
+    for name in required:
+        key = keys_dir / f"{name}.pk8"
+        cert = keys_dir / f"{name}.x509.pem"
+        fingerprint = verify_signing_pair(key, cert, repository_root)
+        result[name] = {
+            "private_key": str(key.resolve()),
+            "private_key_permissions": oct(stat.S_IMODE(key.stat().st_mode)),
+            "certificate": str(cert.resolve()),
+            "certificate_sha256_fingerprint": fingerprint,
+            "key_pair_match": "VERIFIED",
+        }
+    return result
 
 def find_ota_tool(aosp_dir: Path) -> List[str]:
     tool = aosp_dir / "build/make/tools/releasetools/ota_from_target_files"
@@ -270,12 +287,20 @@ def write_report(output: Path, report: Dict[str, object]) -> Path:
     return report_path
 
 
+def find_release_tool(aosp_dir: Path, name: str) -> List[str]:
+    tool = aosp_dir / "build/make/tools/releasetools" / name
+    if not tool.is_file():
+        raise OtaBuildError(f"{name} was not found: {tool}")
+    if os.access(tool, os.X_OK):
+        return [str(tool)]
+    return [sys.executable, str(tool)]
+
+
 def build(args: argparse.Namespace) -> Dict[str, object]:
     repository_root = Path(__file__).resolve().parents[2]
     aosp_dir = Path(args.aosp_dir).expanduser().resolve(strict=True)
     target_files = Path(args.target_files).expanduser().resolve(strict=True)
-    package_key = Path(args.package_key).expanduser().resolve(strict=True)
-    package_cert = Path(args.package_cert).expanduser().resolve(strict=True)
+    release_keys_dir = Path(args.release_keys_dir).expanduser().resolve(strict=True)
     output_dir = Path(args.output_dir).expanduser().resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -286,7 +311,7 @@ def build(args: argparse.Namespace) -> Dict[str, object]:
         expected_fingerprint=args.expected_fingerprint,
         required_images=args.required_images,
     )
-    certificate_fingerprint = verify_signing_pair(package_key, package_cert, repository_root)
+    release_keys = verify_release_keys(release_keys_dir, repository_root)
 
     report: Dict[str, object] = {
         "schema": "mana.signed-ota-build.v1",
@@ -307,11 +332,9 @@ def build(args: argparse.Namespace) -> Dict[str, object]:
             "avb_enabled": info.avb_enabled,
         },
         "signing": {
-            "certificate_sha256_fingerprint": certificate_fingerprint,
-            "private_key_path": str(package_key),
-            "private_key_in_repository": False,
-            "private_key_permissions": oct(stat.S_IMODE(package_key.stat().st_mode)),
-            "key_pair_match": "VERIFIED",
+            "release_keys": release_keys,
+            "application_and_platform_keys_replaced": False,
+            "ota_package_key": "releasekey",
             "device_trust_acceptance": "UNVERIFIED",
         },
         "installation": {
@@ -326,6 +349,7 @@ def build(args: argparse.Namespace) -> Dict[str, object]:
         "MANA-OTA-" + re.sub(r"[^A-Za-z0-9._-]", "_", args.expected_device) + ".zip"
     )
     output = output.expanduser().resolve()
+    output.parent.mkdir(parents=True, exist_ok=True)
     if output.exists():
         raise OtaBuildError(f"refusing to overwrite an existing OTA artifact: {output}")
 
@@ -336,23 +360,41 @@ def build(args: argparse.Namespace) -> Dict[str, object]:
         report["report_path"] = str(report_path)
         return report
 
-    ota_tool = find_ota_tool(aosp_dir)
-    command = ota_tool + ["-k", str(package_key), str(target_files), str(output)]
-    _run(command)
-    ota_info = inspect_ota_output(output)
+    sign_tool = find_release_tool(aosp_dir, "sign_target_files_apks")
+    ota_tool = find_release_tool(aosp_dir, "ota_from_target_files")
+    with tempfile.TemporaryDirectory(prefix="mana-signed-target-files-", dir=output_dir) as temp_dir:
+        signed_target_files = Path(temp_dir) / "signed-target_files.zip"
+        sign_command = sign_tool + [
+            "-o",
+            "--default_key_mappings",
+            str(release_keys_dir),
+            str(target_files),
+            str(signed_target_files),
+        ]
+        _run(sign_command)
+        if not signed_target_files.is_file() or signed_target_files.stat().st_size == 0:
+            raise OtaBuildError("sign_target_files_apks did not produce signed target-files")
 
+        ota_command = ota_tool + [
+            "-k", str(release_keys_dir / "releasekey.pk8"),
+            str(signed_target_files),
+            str(output),
+        ]
+        _run(ota_command)
+
+    ota_info = inspect_ota_output(output)
     report["status"] = "OTA_BUILT_SIGNATURE_ENTRY_PRESENT"
+    report["signing"]["application_and_platform_keys_replaced"] = True
     report["ota_output"] = {
         "path": str(output),
         "bytes": output.stat().st_size,
         "sha256": sha256_file(output),
         **ota_info,
     }
-    report["installation"]["device_trust_acceptance"] = "UNVERIFIED"
+    report["signing"]["device_trust_acceptance"] = "UNVERIFIED"
     report_path = write_report(output, report)
     report["report_path"] = str(report_path)
     return report
-
 
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
@@ -360,8 +402,11 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     )
     parser.add_argument("--aosp-dir", required=True, help="Synced Android source tree containing build/make/releasetools")
     parser.add_argument("--target-files", required=True, help="target-files.zip produced by the exact target build")
-    parser.add_argument("--package-key", required=True, help="Android OTA signing private key (.pk8), stored outside Git")
-    parser.add_argument("--package-cert", required=True, help="Matching OTA certificate (.x509.pem)")
+    parser.add_argument(
+        "--release-keys-dir",
+        required=True,
+        help="Directory holding releasekey/platform/shared/media/networkstack .pk8 and .x509.pem pairs, outside Git"
+    )
     parser.add_argument("--expected-product", required=True, help="Exact product_name from target-files META/misc_info.txt")
     parser.add_argument("--expected-device", required=True, help="Exact ro.product.device identity expected in target-files")
     parser.add_argument("--expected-fingerprint", required=True, help="Exact ro.build.fingerprint expected in target-files")
