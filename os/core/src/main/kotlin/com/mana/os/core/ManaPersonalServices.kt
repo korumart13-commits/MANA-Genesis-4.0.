@@ -381,6 +381,9 @@ data class ManaLifeTask(
 interface ManaLifeTaskStore {
     fun readAll(): List<ManaLifeTask>
     fun writeAll(tasks: List<ManaLifeTask>)
+    fun updateAll(transform: (List<ManaLifeTask>) -> List<ManaLifeTask>) {
+        synchronized(this) { writeAll(transform(readAll())) }
+    }
 }
 
 /** Reuses the encrypted diary file format with a separate file/key alias per data domain. */
@@ -397,49 +400,67 @@ class EncryptedFileManaLifeTaskStore(private val diaryStore: ManaDiaryStore) : M
         )
     }
 
-    override fun writeAll(tasks: List<ManaLifeTask>) {
-        val taskEntries = tasks.map { task ->
-            ManaDiaryEntry(
-                id = task.id,
-                title = "MANA Life Task",
-                body = task.title,
-                tags = setOf(
-                    "mana:life-task",
-                    "completed:${task.completed}",
-                    "confirm:${task.requiresConfirmation}",
-                    "due:${task.dueAt?.toEpochMilli() ?: "none"}"
-                ),
-                createdAt = Instant.now(),
-                updatedAt = Instant.now()
-            )
-        }
+    override fun writeAll(tasks: List<ManaLifeTask>) = updateAll { tasks }
+
+    override fun updateAll(transform: (List<ManaLifeTask>) -> List<ManaLifeTask>) {
         diaryStore.updateAll { current ->
+            val tasks = current.filter { "mana:life-task" in it.tags }.map { entry ->
+                val due = entry.tags.firstOrNull { it.startsWith("due:") }?.removePrefix("due:")?.toLongOrNull()
+                ManaLifeTask(entry.id, entry.body, due?.let(Instant::ofEpochMilli),
+                    "completed:true" in entry.tags, "confirm:true" in entry.tags)
+            }
+            val taskEntries = transform(tasks).map { task ->
+                val timestamp = Instant.now()
+                ManaDiaryEntry(
+                    id = task.id,
+                    title = "MANA Life Task",
+                    body = task.title,
+                    tags = setOf(
+                        "mana:life-task",
+                        "completed:${task.completed}",
+                        "confirm:${task.requiresConfirmation}",
+                        "due:${task.dueAt?.toEpochMilli() ?: "none"}"
+                    ),
+                    createdAt = timestamp,
+                    updatedAt = timestamp
+                )
+            }
             current.filterNot { "mana:life-task" in it.tags } + taskEntries
         }
     }
 }
 
 class ManaLifeManagerService(private val store: ManaLifeTaskStore? = null) {
-    private val tasks = store?.readAll()?.associateByTo(linkedMapOf()) { it.id } ?: linkedMapOf()
+    private val localTasks = linkedMapOf<String, ManaLifeTask>()
 
     @Synchronized fun add(title: String, dueAt: Instant? = null, requiresConfirmation: Boolean = false): ManaLifeTask {
         require(title.isNotBlank())
         val task = ManaLifeTask(java.util.UUID.randomUUID().toString(), title, dueAt, requiresConfirmation = requiresConfirmation)
-        tasks[task.id] = task
-        persist()
+        if (store == null) localTasks[task.id] = task else store.updateAll { it + task }
         return task
     }
 
     @Synchronized fun complete(id: String, approvedByUser: Boolean): ManaLifeTask {
-        val task = tasks[id] ?: error("Task not found")
-        if (task.requiresConfirmation) require(approvedByUser) { "Owner confirmation is required for this task" }
-        return task.copy(completed = true).also { tasks[id] = it; persist() }
+        var result: ManaLifeTask? = null
+        if (store == null) {
+            val task = localTasks[id] ?: error("Task not found")
+            if (task.requiresConfirmation) require(approvedByUser) { "Owner confirmation is required for this task" }
+            result = task.copy(completed = true)
+            localTasks[id] = result!!
+        } else {
+            store.updateAll { current ->
+                val task = current.firstOrNull { it.id == id } ?: error("Task not found")
+                if (task.requiresConfirmation) require(approvedByUser) { "Owner confirmation is required for this task" }
+                result = task.copy(completed = true)
+                current.map { if (it.id == id) result!! else it }
+            }
+        }
+        return result!!
     }
 
     @Synchronized fun list(includeCompleted: Boolean = false): List<ManaLifeTask> =
-        tasks.values.filter { includeCompleted || !it.completed }.sortedBy { it.dueAt ?: Instant.MAX }
-
-    private fun persist() { store?.writeAll(tasks.values.toList()) }
+        (store?.readAll() ?: localTasks.values.toList())
+            .filter { includeCompleted || !it.completed }.sortedBy { it.dueAt ?: Instant.MAX }
 }
 
 data class ManaReceptionistSettings(
