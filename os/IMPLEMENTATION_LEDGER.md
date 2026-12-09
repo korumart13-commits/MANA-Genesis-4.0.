@@ -157,3 +157,12 @@ A requirement is marked complete only after its implementation is integrated int
 - The core does not execute generated shell text or assume Android OTA privileges. A platform adapter must implement real isolated builds, A/B staging, signature verification, health checks and rollback.
 - Five JVM tests cover low-risk evolution, system-image approval, failed verification, health-check rollback and rollback failure.
 - This is the lifecycle/control-plane foundation; it is not yet a working self-modifying ROM builder or a verified RMX5566RU OTA installer.
+
+
+## MANA capability catalog — stacked feature branch
+
+- Added a typed capability description contract for Hydra tools: domain, summary, risk class, platform requirements and offline availability.
+- Added a catalog projection sourced only from tools actually registered in Hydra. Undescribed tools are omitted rather than guessed, and output is sorted deterministically.
+- Metadata is descriptive only: registering or cataloguing a capability does not grant Android permissions, Binder access, or a MANA security grant.
+- Added JVM tests for explicit metadata, omission of undescribed tools, deterministic ordering and empty catalog behavior.
+- Android adapters still need to register concrete capabilities with accurate Android permission/service requirements; no device access is claimed by this core-only increment.
