@@ -23,6 +23,8 @@ class CompositeLocalInferenceRuntime(
     private val operationLock = Any()
     private val operations = ArrayDeque<QueuedOperation>()
     private var operationRunning = false
+    /** Number of generate() calls that have not yet returned their native cancellation handle. */
+    private var generationStarts = 0
     private val ownedBackends = Collections.newSetFromMap(
         IdentityHashMap<LocalInferenceRuntime, Boolean>()
     )
@@ -64,7 +66,7 @@ class CompositeLocalInferenceRuntime(
 
     private fun runNext() {
         val operation = synchronized(operationLock) {
-            if (operationRunning || operations.isEmpty()) return
+            if (operationRunning || generationStarts > 0 || operations.isEmpty()) return
             operationRunning = true
             operations.removeFirst()
         }
@@ -200,6 +202,7 @@ class CompositeLocalInferenceRuntime(
                 }
                 else -> active.get()?.takeIf { it.isReady() }?.also {
                     activeGenerations.add(cancellation)
+                    generationStarts += 1
                 } ?: run {
                     rejection = "No verified local model is loaded."
                     null
@@ -216,12 +219,30 @@ class CompositeLocalInferenceRuntime(
 
         val completed = AtomicBoolean(false)
         val backendAttached = AtomicBoolean(false)
+        val startSettled = AtomicBoolean(false)
+        fun finishGenerationStart() {
+            if (startSettled.compareAndSet(false, true)) {
+                synchronized(operationLock) {
+                    generationStarts = (generationStarts - 1).coerceAtLeast(0)
+                }
+                runNext()
+            }
+        }
         fun releaseGenerationWhenSettled() {
             if (completed.get() && backendAttached.get()) {
                 synchronized(operationLock) { activeGenerations.remove(cancellation) }
             }
         }
         try {
+            if (cancellation.isCancelled()) {
+                if (completed.compareAndSet(false, true)) {
+                    runCatching { callback(Result.failure(IllegalStateException("Inference was cancelled before native startup."))) }
+                }
+                backendAttached.set(true)
+                releaseGenerationWhenSettled()
+                finishGenerationStart()
+                return cancellation
+            }
             val backendCancellation = selected.generate(
                 prompt,
                 onChunk = { chunk -> if (!cancellation.isCancelled()) runCatching { onChunk(chunk) } },
@@ -235,12 +256,14 @@ class CompositeLocalInferenceRuntime(
             cancellation.attach(backendCancellation::cancel)
             backendAttached.set(true)
             releaseGenerationWhenSettled()
+            finishGenerationStart()
         } catch (error: Exception) {
             backendAttached.set(true)
             if (completed.compareAndSet(false, true)) {
                 runCatching { callback(Result.failure(error)) }
             }
             releaseGenerationWhenSettled()
+            finishGenerationStart()
         }
         return cancellation
     }
