@@ -57,12 +57,12 @@ class CompositeLocalInferenceRuntime(
             }
             loading.set(target)
             try {
-                target.load(modelFile) { result ->
+                target.load(modelFile) backendCallback@{ result ->
                     if (!isCurrent()) {
                         // Keep loading set: the next operation must unload this backend
                         // after its serialized native load has completed.
                         complete(Result.failure(IllegalStateException("Local model load was superseded.")))
-                        return@load
+                        return@backendCallback
                     }
                     if (result.isSuccess) {
                         active.set(target)
