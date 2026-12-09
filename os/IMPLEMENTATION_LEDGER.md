@@ -176,3 +176,13 @@ A requirement is marked complete only after its implementation is integrated int
 - The router can operate with only registered local connectors; internet connectivity, API keys, IP addresses and external agent services are not prerequisites for the local reasoning path.
 - Added tests proving local wins over a cheaper cloud provider by default, cloud is used only when explicitly selected, and the router can be constrained to local candidates.
 - Optional connectors remain extensions for specific integrations, not the MANA Engine, not the default brain, and not a dependency for booting or operating the local core.
+
+
+## Offline local-model inventory and startup failover
+
+- Added a deterministic model inventory for the app-private `files/mana-models` directory. It accepts GGUF and LiteRT-LM files, prioritizes the owner's selected model, then a publisher-verified catalog artifact, then sorted local fallbacks.
+- Rejects empty files, unsupported extensions, path traversal and unverified files outside the private model directory.
+- Engine startup now tries installed local candidates in order. If a model fails to initialize, it attempts the next installed local model without requiring network access or cloud credentials.
+- On successful load, the active marker stores only the model filename in private storage.
+- Added JVM tests for selection order, deterministic fallback, empty files, unsupported formats and path validation.
+- This inventory does not download models automatically or imply that a model is present; a usable model must first be installed/imported locally.
