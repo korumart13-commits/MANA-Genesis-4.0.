@@ -38,6 +38,27 @@ class ManaLocalModelInventoryTest {
     }
 
     @Test
+    fun selectedModelMarkerIsBoundedAndAcceptsOnlyPlainFileNames() {
+        val root = createTempDirectory("mana-model-marker").toFile()
+        try {
+            val valid = File(root, "selected-model.active")
+            valid.writeText("local-model.gguf")
+            assertEquals("local-model.gguf", ManaLocalModelInventory().readSelectedFileName(valid))
+
+            valid.writeText("../outside.gguf")
+            assertEquals(null, ManaLocalModelInventory().readSelectedFileName(valid))
+
+            valid.writeText("x".repeat(129))
+            assertEquals(null, ManaLocalModelInventory().readSelectedFileName(valid))
+
+            valid.writeBytes(byteArrayOf(0xFF.toByte()))
+            assertEquals(null, ManaLocalModelInventory().readSelectedFileName(valid))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun rejectsTraversalEmptyFilesAndUnverifiedExternalModels() {
         val root = createTempDirectory("mana-model-inventory").toFile()
         val outside = createTempDirectory("mana-outside-model").toFile()
