@@ -8,8 +8,14 @@ import java.io.File
  */
 interface ManaLlamaCppRuntime {
     fun loadModel(modelPath: String, contextSize: Int, threads: Int): Long
-    fun generate(modelHandle: Long, prompt: String, maxTokens: Int, temperature: Float): String
-    fun cancelGeneration(modelHandle: Long) {}
+    fun generate(
+        modelHandle: Long,
+        prompt: String,
+        maxTokens: Int,
+        temperature: Float,
+        requestId: Long
+    ): String
+    fun cancelGeneration(modelHandle: Long, requestId: Long) {}
     fun releaseModel(modelHandle: Long)
 }
 
@@ -20,18 +26,24 @@ interface ManaLlamaCppRuntime {
 class JniManaLlamaCppRuntime : ManaLlamaCppRuntime {
     private external fun nativeLoadModel(modelPath: String, contextSize: Int, threads: Int): Long
     private external fun nativeGenerate(
-        modelHandle: Long, prompt: String, maxTokens: Int, temperature: Float
+        modelHandle: Long, prompt: String, maxTokens: Int, temperature: Float, requestId: Long
     ): String
-    private external fun nativeCancelGeneration(modelHandle: Long)
+    private external fun nativeCancelGeneration(modelHandle: Long, requestId: Long)
     private external fun nativeReleaseModel(modelHandle: Long)
 
     override fun loadModel(modelPath: String, contextSize: Int, threads: Int): Long =
         nativeLoadModel(modelPath, contextSize, threads)
 
-    override fun generate(modelHandle: Long, prompt: String, maxTokens: Int, temperature: Float): String =
-        nativeGenerate(modelHandle, prompt, maxTokens, temperature)
+    override fun generate(
+        modelHandle: Long,
+        prompt: String,
+        maxTokens: Int,
+        temperature: Float,
+        requestId: Long
+    ): String = nativeGenerate(modelHandle, prompt, maxTokens, temperature, requestId)
 
-    override fun cancelGeneration(modelHandle: Long) = nativeCancelGeneration(modelHandle)
+    override fun cancelGeneration(modelHandle: Long, requestId: Long) =
+        nativeCancelGeneration(modelHandle, requestId)
 
     override fun releaseModel(modelHandle: Long) = nativeReleaseModel(modelHandle)
 
@@ -96,6 +108,8 @@ class ManaLlamaCppConnector(
     @Volatile private var modelHandle: Long? = null
     private var loadedContextSize: Int? = null
     private var loadedThreads: Int? = null
+    private val requestIds = java.util.concurrent.atomic.AtomicLong(0L)
+    @Volatile private var activeRequestId: Long = 0L
 
     init {
         require(contextSize in 256..32_768)
@@ -133,8 +147,18 @@ class ManaLlamaCppConnector(
                 val budget = evaluateBudget(file)
                 val handle = ensureModelLoaded(file, budget)
                 val effectiveMaxTokens = budget?.outputTokens ?: maxTokens
-                runtime.generate(handle, parsed.prompt, effectiveMaxTokens, temperature)
-                    .also { output -> require(output.isNotBlank()) { "llama.cpp returned an empty response" } }
+                val requestId = requestIds.incrementAndGet().also {
+                    check(it > 0L) { "llama.cpp request identifier overflowed" }
+                }
+                activeRequestId = requestId
+                try {
+                    runtime.generate(handle, parsed.prompt, effectiveMaxTokens, temperature, requestId)
+                        .also { output ->
+                            require(output.isNotBlank()) { "llama.cpp returned an empty response" }
+                        }
+                } finally {
+                    activeRequestId = 0L
+                }
             }
         }
     }
@@ -190,7 +214,11 @@ class ManaLlamaCppConnector(
 
     /** Request cancellation of the currently running native decode loop, if one exists. */
     fun cancelCurrent() {
-        modelHandle?.let { handle -> runCatching { runtime.cancelGeneration(handle) } }
+        val handle = modelHandle ?: return
+        val requestId = activeRequestId
+        if (requestId > 0L) {
+            runCatching { runtime.cancelGeneration(handle, requestId) }
+        }
     }
 
     override fun close() {
