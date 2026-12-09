@@ -14,6 +14,8 @@ class CompositeLocalInferenceRuntimeRaceTest {
         var pendingLoad: ((Result<String>) -> Unit)? = null
         val events = mutableListOf<String>()
         var cancellationCalls = 0
+        var pendingGenerationCallback: ((Result<Unit>) -> Unit)? = null
+        var pendingChunk: ((String) -> Unit)? = null
         var blockGenerateStart = false
         val generateEntered = CountDownLatch(1)
         val allowGenerateReturn = CountDownLatch(1)
@@ -38,6 +40,8 @@ class CompositeLocalInferenceRuntimeRaceTest {
             onChunk: (String) -> Unit,
             callback: (Result<Unit>) -> Unit
         ): LocalInferenceCancellation {
+            pendingGenerationCallback = callback
+            pendingChunk = onChunk
             if (blockGenerateStart) {
                 generateEntered.countDown()
                 check(allowGenerateReturn.await(5, TimeUnit.SECONDS))
@@ -226,6 +230,28 @@ class CompositeLocalInferenceRuntimeRaceTest {
         assertEquals(1, lite.cancellationCalls)
         assertEquals(listOf("load", "shutdown"), lite.events)
         assertFalse(runtime.isReady())
+    }
+
+    @Test
+    fun cancellationCompletesRequestAndIgnoresLateNativeSuccess() {
+        val lite = DeferredRuntime("LiteRT-LM")
+        val llama = DeferredRuntime("llama.cpp")
+        val runtime = CompositeLocalInferenceRuntime(lite, llama)
+        runtime.load(File("gemma.litertlm")) {}
+        lite.finishLoad()
+
+        val results = mutableListOf<Result<Unit>>()
+        val chunks = mutableListOf<String>()
+        runtime.generate("request", chunks::add, results::add)
+        runtime.unload { assertTrue(it.isSuccess) }
+
+        assertEquals(1, results.size)
+        assertTrue(results.single().isFailure)
+        lite.pendingChunk?.invoke("stale chunk")
+        lite.pendingGenerationCallback?.invoke(Result.success(Unit))
+
+        assertEquals(1, results.size)
+        assertTrue(chunks.isEmpty())
     }
 
 }
