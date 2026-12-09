@@ -58,4 +58,28 @@ class ManaServiceResiliencePolicyTest {
         assertEquals(1_200L, policy.recordFailure(1).delayMs)
     }
 
+
+    @Test fun restoredRetryStateContinuesTheSameBoundedBudget() {
+        val firstProcess = ManaServiceResiliencePolicy(maxAttempts = 3, jitter = { 0L })
+        assertEquals(1, firstProcess.recordFailure(1_000L).attempt)
+        assertEquals(2, firstProcess.recordFailure(2_000L).attempt)
+        val saved = firstProcess.snapshot()
+        val afterProcessRestart = ManaServiceResiliencePolicy(maxAttempts = 3, jitter = { 0L })
+        afterProcessRestart.restore(saved.first, saved.second)
+        assertEquals(3, afterProcessRestart.recordFailure(3_000L).attempt)
+        assertTrue(afterProcessRestart.recordFailure(4_000L).exhausted)
+    }
+
+    @Test fun restoredRetryBudgetExpiresAfterFailureWindow() {
+        val policy = ManaServiceResiliencePolicy(
+            maxAttempts = 1,
+            failureWindowMs = 100L,
+            stableWindowMs = 50L,
+            jitter = { 0L }
+        )
+        policy.restore(1, 0L)
+        assertFalse(policy.recordFailure(101L).exhausted)
+        assertEquals(1, policy.attempts())
+    }
+
 }
