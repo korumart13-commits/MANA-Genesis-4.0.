@@ -368,7 +368,7 @@ class MainActivity : Activity() {
         if (avatarEnabled && (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this))) {
             startFloatingAvatarService()
         }
-        activateCompletedModelDownload()
+        activateCompletedModelDownload(onlyPendingDownload = true)
     }
 
     private fun loadApps() {
@@ -1429,11 +1429,15 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun activateCompletedModelDownload() {
+    private fun activateCompletedModelDownload(onlyPendingDownload: Boolean = false) {
         val catalog = modelCatalog ?: return
         Thread {
             try {
-                val file = catalog.verifiedSavedModel() ?: catalog.verifyCompletedDownload() ?: return@Thread
+                val file = if (onlyPendingDownload) {
+                    catalog.completedPendingDownload()
+                } else {
+                    catalog.verifiedSavedModel() ?: catalog.verifyCompletedDownload()
+                } ?: return@Thread
                 val modelDirectory = File(filesDir, "mana-models").apply { mkdirs() }
                 com.mana.os.core.ManaLocalModelInventory().writeSelectedFileName(
                     File(modelDirectory, "selected-model.active"),
