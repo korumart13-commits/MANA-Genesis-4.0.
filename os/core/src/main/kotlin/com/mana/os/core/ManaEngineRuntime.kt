@@ -136,6 +136,15 @@ class ManaEngineRuntime(
         return governor.evaluate(demand)
     }
 
+    /** Read actual platform telemetry for status screens and diagnostics. */
+    fun readResourceSnapshot(): ManaResourceSnapshot {
+        check(engineState == ManaEngineState.READY) { "MANA Engine is not ready" }
+        val governor = requireNotNull(resourceGovernor) {
+            "MANA resource telemetry is not configured for this runtime."
+        }
+        return governor.snapshot()
+    }
+
     /**
      * Plans and executes a user goal through MANA-owned typed actions.
      * The planner can select only registered Hydra capabilities; each step is
