@@ -7,6 +7,7 @@ import java.util.IdentityHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.CancellationException
 
 /**
  * One local inference contract over multiple replaceable model backends.
@@ -234,6 +235,12 @@ class CompositeLocalInferenceRuntime(
             if (completed.get() && backendAttached.get()) {
                 synchronized(operationLock) { activeGenerations.remove(cancellation) }
             }
+        }
+        cancellation.onCancel {
+            if (completed.compareAndSet(false, true)) {
+                runCatching { callback(Result.failure(CancellationException("Local inference was cancelled."))) }
+            }
+            releaseGenerationWhenSettled()
         }
         try {
             if (cancellation.isCancelled()) {
