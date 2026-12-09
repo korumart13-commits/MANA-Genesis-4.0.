@@ -140,6 +140,9 @@ class CompositeLocalInferenceRuntime(
                     target.load(modelFile) { result ->
                         if (closed.get()) {
                             active.set(null)
+                            // A native load may complete after shutdown was requested.
+                            // Shut that backend down again so late allocation is not retained.
+                            runCatching { target.shutdown() }
                             complete(Result.failure(IllegalStateException("MANA local inference is shut down.")))
                         } else if (result.isSuccess) {
                             active.set(target)
