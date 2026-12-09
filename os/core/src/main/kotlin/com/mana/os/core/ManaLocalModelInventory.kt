@@ -47,6 +47,44 @@ class ManaLocalModelInventory {
         return result.values.take(MAX_CANDIDATES).toList()
     }
 
+    /**
+     * Atomically persist a plain model filename. A process interruption cannot expose
+     * a partially written selection marker to the next Engine startup.
+     */
+    fun writeSelectedFileName(markerFile: File, fileName: String) {
+        require(fileName.matches(Regex("[A-Za-z0-9._-]{1,128}"))) {
+            "Selected model marker must contain a plain filename"
+        }
+        val parent = markerFile.absoluteFile.parentFile
+            ?: throw IllegalArgumentException("Selected model marker must have a parent directory.")
+        if (!parent.exists() && !parent.mkdirs()) {
+            throw IllegalStateException("Could not create selected model marker directory.")
+        }
+        val temporary = File(parent, markerFile.name + ".tmp")
+        try {
+            java.io.FileOutputStream(temporary).use { output ->
+                output.write(fileName.toByteArray(Charsets.US_ASCII))
+                output.fd.sync()
+            }
+            try {
+                java.nio.file.Files.move(
+                    temporary.toPath(),
+                    markerFile.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                )
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                java.nio.file.Files.move(
+                    temporary.toPath(),
+                    markerFile.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                )
+            }
+        } finally {
+            runCatching { temporary.delete() }
+        }
+    }
+
     /** Read a selected-model marker with a strict 128-byte bound and filename-only syntax. */
     fun readSelectedFileName(markerFile: File): String? {
         if (!markerFile.isFile || !markerFile.canRead()) return null
