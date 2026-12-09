@@ -517,10 +517,10 @@ class MainActivity : Activity() {
         })
         card.addView(action("Настроить Yandex AI Studio и VK") { startActivity(Intent(this, ManaIntegrationSettingsActivity::class.java)) })
         card.addView(action("Устройства MANA • часы, наушники, автомобиль") { startActivity(Intent(this, ManaDevicesActivity::class.java)) })
-        card.addView(label("Локальные модели работают через сменные backend-адаптеры MANA: llama.cpp для GGUF и LiteRT-LM для совместимых .litertlm. Gemma — лишь один из вариантов модели.", 12, accentSoft, true))
-        card.addView(action("Загрузить опциональную модель Gemma 4 E2B (2,59 ГБ)") { downloadOfficialModel() })
+        card.addView(label("Основной локальный профиль MANA — Gemma 4 E2B IT через LiteRT-LM с проверкой SHA-256; GGUF/llama.cpp доступен как дополнительный backend.", 12, accentSoft, true))
+        card.addView(action("Установить основную локальную модель Gemma 4 E2B (2,59 ГБ)") { downloadOfficialModel() })
         card.addView(action("Открыть Smart Receptionist") { showReceptionist() })
-        card.addView(label(if (localRuntime.isReady()) "Локальная модель активна: ${localRuntime.modelName()}" else "Движок готов; выбери локальную GGUF или LiteRT-LM модель.", 12, muted, false))
+        card.addView(label(if (localRuntime.isReady()) "Локальная модель активна: ${localRuntime.modelName()}" else "Основная модель Gemma не установлена; GGUF доступен как альтернативный локальный backend.", 12, muted, false))
         val p = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(19) }
         content.addView(card, p)
 
@@ -656,15 +656,15 @@ class MainActivity : Activity() {
         overlay.addView(label("MANA • локальный интеллект", 13, textColor, true).apply {
             setPadding(0, dp(12), 0, dp(5))
         })
-        modelStatus = label(if (localRuntime.isReady()) "Модель: ${localRuntime.modelName()}" else "Модель не выбрана • импортируй .gguf или .litertlm", 11, muted, false)
+        modelStatus = label(if (localRuntime.isReady()) "Модель: ${localRuntime.modelName()}" else "Gemma не установлена • импортируй LiteRT-LM или выбери GGUF как альтернативу", 11, muted, false)
         overlay.addView(modelStatus)
-        overlay.addView(action("Выбрать локальную модель (.gguf / .litertlm)") { chooseModelFile() }.apply {
+        overlay.addView(action("Выбрать локальную модель (.litertlm / .gguf)") { chooseModelFile() }.apply {
             setPadding(0, dp(10), 0, dp(10))
         })
         overlay.addView(action("Каталог Gemma 4 E2B • около 2,58 ГБ") {
             AlertDialog.Builder(this)
                 .setTitle("Локальная модель MANA")
-                .setMessage("Gemma 4 E2B IT — кандидат для проверки на этом телефоне. Загрузка около 2,58 ГБ. Производительность на RMX5566RU ещё не измерена. Открыть официальный репозиторий модели?")
+                .setMessage("Gemma 4 E2B IT — основной локальный профиль MANA через LiteRT-LM. Загрузка около 2,58 ГБ; производительность на RMX5566RU ещё не измерена. Открыть официальный источник модели?")
                 .setNegativeButton("Не сейчас", null)
                 .setPositiveButton("Открыть источник") { _, _ ->
                     startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm")))
@@ -1435,7 +1435,10 @@ class MainActivity : Activity() {
             try {
                 val file = catalog.verifiedSavedModel() ?: catalog.verifyCompletedDownload() ?: return@Thread
                 val modelDirectory = File(filesDir, "mana-models").apply { mkdirs() }
-                File(modelDirectory, "selected-model.active").writeText(file.name)
+                com.mana.os.core.ManaLocalModelInventory().writeSelectedFileName(
+                    File(modelDirectory, "selected-model.active"),
+                    file.name
+                )
                 localRuntime.load(file) { result ->
                     runOnUiThread {
                         result.onSuccess { name ->
