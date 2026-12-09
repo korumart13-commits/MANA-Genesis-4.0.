@@ -15,16 +15,28 @@ class ManaLlamaCppConnectorTest {
         var lastContextSize: Int? = null
         var lastThreads: Int? = null
         var lastMaxTokens: Int? = null
+        var lastRequestId: Long? = null
+        val cancelledRequestIds = mutableListOf<Long>()
         override fun loadModel(modelPath: String, contextSize: Int, threads: Int): Long {
             loads++
             lastContextSize = contextSize
             lastThreads = threads
             return 42L + loads
         }
-        override fun generate(modelHandle: Long, prompt: String, maxTokens: Int, temperature: Float): String {
+        override fun generate(
+            modelHandle: Long,
+            prompt: String,
+            maxTokens: Int,
+            temperature: Float,
+            requestId: Long
+        ): String {
             lastPrompt = prompt
             lastMaxTokens = maxTokens
+            lastRequestId = requestId
             return "local response"
+        }
+        override fun cancelGeneration(modelHandle: Long, requestId: Long) {
+            cancelledRequestIds += requestId
         }
         override fun releaseModel(modelHandle: Long) { releases++ }
     }
@@ -194,6 +206,47 @@ class ManaLlamaCppConnectorTest {
             assertFailsWith<IllegalArgumentException> {
                 ManaLlamaCppConnector(model, FakeRuntime(), resourceGovernor = governor)
             }
+        } finally {
+            model.delete()
+        }
+    }
+
+
+    @Test
+    fun prepareLoadsNativeModelBeforeRuntimeReportsReady() = runBlocking {
+        val model = File.createTempFile("mana-prepare-", ".gguf")
+        model.writeBytes(ByteArray(1024))
+        val runtime = FakeRuntime()
+        try {
+            val connector = ManaLlamaCppConnector(model, runtime)
+            assertEquals(null, connector.prepare())
+            assertEquals(1, runtime.loads)
+            assertEquals("local response", connector.execute("chat.respond", envelope("hello")))
+            assertEquals(1, runtime.loads)
+            connector.close()
+            assertEquals(1, runtime.releases)
+        } finally {
+            model.delete()
+        }
+    }
+
+    @Test
+    fun cancellationTargetsOnlyTheActiveRequestId() = runBlocking {
+        val model = File.createTempFile("mana-cancel-", ".gguf")
+        model.writeBytes(ByteArray(1024))
+        val runtime = FakeRuntime()
+        try {
+            val connector = ManaLlamaCppConnector(model, runtime)
+            connector.execute("chat.respond", envelope("first"))
+            val activeId = requireNotNull(runtime.lastRequestId)
+
+            connector.cancelCurrent()
+
+            assertEquals(listOf(activeId), runtime.cancelledRequestIds)
+            connector.execute("chat.respond", envelope("second"))
+            val nextId = requireNotNull(runtime.lastRequestId)
+            assertTrue(nextId > activeId)
+            connector.close()
         } finally {
             model.delete()
         }
