@@ -14,6 +14,7 @@ struct ModelHandle {
     llama_model * model = nullptr;
     int32_t context_size = 0;
     int32_t threads = 0;
+    std::atomic<bool> cancel_requested{false};
 };
 
 std::once_flag backend_once;
@@ -89,6 +90,7 @@ Java_com_mana_os_core_JniManaLlamaCppRuntime_nativeGenerate(
         return nullptr;
     }
 
+    handle->cancel_requested.store(false, std::memory_order_release);
     const std::string prompt = from_java(env, prompt_value);
     if (prompt.empty() || max_tokens < 1 || max_tokens > 8192 ||
         temperature < 0.0f || temperature > 2.0f) {
@@ -152,6 +154,12 @@ Java_com_mana_os_core_JniManaLlamaCppRuntime_nativeGenerate(
 
     std::string output;
     for (int32_t generated = 0; generated < max_tokens; ++generated) {
+        if (handle->cancel_requested.load(std::memory_order_acquire)) {
+            release_generation(context, batch, sampler);
+            jclass cancelled = env->FindClass("java/util/concurrent/CancellationException");
+            if (cancelled != nullptr) env->ThrowNew(cancelled, "MANA local inference was cancelled");
+            return nullptr;
+        }
         if (llama_process(context, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) {
             release_generation(context, batch, sampler);
             throw_java(env, "llama.cpp decode failed");
@@ -187,6 +195,16 @@ Java_com_mana_os_core_JniManaLlamaCppRuntime_nativeGenerate(
 
     release_generation(context, batch, sampler);
     return env->NewStringUTF(output.c_str());
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_mana_os_core_JniManaLlamaCppRuntime_nativeCancelGeneration(
+    JNIEnv * env, jobject /* thiz */, jlong raw_handle
+) {
+    auto * handle = reinterpret_cast<ModelHandle *>(static_cast<intptr_t>(raw_handle));
+    if (handle != nullptr) {
+        handle->cancel_requested.store(true, std::memory_order_release);
+    }
 }
 
 extern "C" JNIEXPORT void JNICALL
