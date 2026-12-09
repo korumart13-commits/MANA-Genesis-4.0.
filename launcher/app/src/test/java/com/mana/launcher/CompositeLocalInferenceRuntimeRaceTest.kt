@@ -114,7 +114,7 @@ class CompositeLocalInferenceRuntimeRaceTest {
     }
 
     @Test
-    fun switchingOrUnloadingCancelsActiveInferenceExactlyOnce() {
+    fun unloadingCancelsActiveInferenceExactlyOnce() {
         val lite = DeferredRuntime("LiteRT-LM")
         val llama = DeferredRuntime("llama.cpp")
         val runtime = CompositeLocalInferenceRuntime(lite, llama)
@@ -146,6 +146,22 @@ class CompositeLocalInferenceRuntimeRaceTest {
         assertTrue(results.single().isSuccess)
         assertTrue(runtime.isReady())
         assertEquals("LiteRT-LM", runtime.modelName())
+    }
+
+    @Test
+    fun switchingBackendCancelsActiveInferenceBeforeUnloadingOldModel() {
+        val lite = DeferredRuntime("LiteRT-LM")
+        val llama = DeferredRuntime("llama.cpp")
+        val runtime = CompositeLocalInferenceRuntime(lite, llama)
+
+        runtime.load(File("gemma.litertlm")) {}
+        lite.finishLoad()
+        runtime.generate("long request", {}, {})
+        runtime.load(File("qwen.gguf")) {}
+
+        assertEquals(1, lite.cancellationCalls)
+        assertEquals(listOf("load", "unload"), lite.events)
+        assertEquals(listOf("load"), llama.events)
     }
 
 }
