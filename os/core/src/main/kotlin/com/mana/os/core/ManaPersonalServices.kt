@@ -50,12 +50,39 @@ class EncryptedFileManaDiaryStore(
 ) : ManaDiaryStore {
     // All instances targeting the same canonical file share one process-wide lock.
     private val lock: Any = fileLocks.computeIfAbsent(file.canonicalPath) { Any() }
+    private val lockFile: File get() = File(file.parentFile, file.name + ".lock")
+    private val lockDepth = ThreadLocal.withInitial { 0 }
     private val random = SecureRandom()
+
+    /**
+     * Serializes access across both service instances in this process and other
+     * processes sharing the same app-private file. Thread-local depth keeps the
+     * read/modify/write helpers re-entrant while the JVM monitor remains held.
+     */
+    private fun <T> withExclusiveFileLock(block: () -> T): T = synchronized(lock) {
+        if (lockDepth.get() > 0) return@synchronized block()
+        val parent = file.absoluteFile.parentFile ?: error("Diary path has no parent")
+        require(parent.exists() || parent.mkdirs()) { "Cannot create diary directory" }
+        java.nio.channels.FileChannel.open(
+            lockFile.toPath(),
+            java.nio.file.StandardOpenOption.CREATE,
+            java.nio.file.StandardOpenOption.WRITE
+        ).use { channel ->
+            channel.lock().use {
+                lockDepth.set(1)
+                try {
+                    block()
+                } finally {
+                    lockDepth.remove()
+                }
+            }
+        }
+    }
     private val magic = byteArrayOf(0x4d, 0x41, 0x4e, 0x41, 0x44, 0x31)
 
     private val previousFile: File get() = File(file.parentFile, file.name + ".previous")
 
-    override fun readAll(): List<ManaDiaryEntry> = synchronized(lock) {
+    override fun readAll(): List<ManaDiaryEntry> = withExclusiveFileLock {
         if (!file.isFile && !previousFile.isFile) return@synchronized emptyList()
         val primaryFailure = runCatching { decode(file) }.exceptionOrNull()
         if (primaryFailure == null) return@synchronized decode(file)
@@ -99,11 +126,11 @@ class EncryptedFileManaDiaryStore(
         }
     }
 
-    override fun updateAll(transform: (List<ManaDiaryEntry>) -> List<ManaDiaryEntry>) = synchronized(lock) {
+    override fun updateAll(transform: (List<ManaDiaryEntry>) -> List<ManaDiaryEntry>) = withExclusiveFileLock {
         writeAll(transform(readAll()))
     }
 
-    override fun writeAll(entries: List<ManaDiaryEntry>) = synchronized(lock) {
+    override fun writeAll(entries: List<ManaDiaryEntry>) = withExclusiveFileLock {
         require(entries.size <= MAX_ENTRIES) { "Diary entry limit exceeded" }
         val clearBytes = ByteArrayOutputStream().use { bytes ->
             DataOutputStream(bytes).use { output ->
