@@ -186,3 +186,13 @@ A requirement is marked complete only after its implementation is integrated int
 - On successful load, the active marker stores only the model filename in private storage.
 - Added JVM tests for selection order, deterministic fallback, empty files, unsupported formats and path validation.
 - This inventory does not download models automatically or imply that a model is present; a usable model must first be installed/imported locally.
+
+
+## Encrypted local-data recovery checkpoint
+
+- The encrypted diary-format store maintains an adjacent previous snapshot, refreshed atomically only after the current file authenticates successfully.
+- Reads fall back to the last authenticated snapshot when the current encrypted file is truncated, modified or fails AES-GCM/schema validation. The damaged primary is not overwritten during recovery.
+- A corrupt primary never replaces a known-good previous snapshot during a subsequent write; once a new valid primary is written, the backup can be refreshed on the next successful update.
+- Memory, diary and other domains sharing this encrypted file format inherit the same recovery behavior.
+- Added a corruption test that tampers with the newest encrypted snapshot and verifies recovery of the previous authenticated state.
+- This is single-generation local recovery, not a substitute for an off-device backup or a guarantee against loss of both copies.
