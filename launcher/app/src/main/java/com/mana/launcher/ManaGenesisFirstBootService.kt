@@ -77,10 +77,8 @@ class ManaGenesisFirstBootService(context: Context) {
         if (localModels.any { it.extension.equals("litertlm", ignoreCase = true) }) {
             capabilities += "local_litertlm_model_available"
         }
-        val selectedName = File(modelDirectory, "selected-model.active")
-            .takeIf { it.isFile && it.canRead() }
-            ?.readText()
-            ?.trim()
+        val selectedName = com.mana.os.core.ManaLocalModelInventory()
+            .readSelectedFileName(File(modelDirectory, "selected-model.active"))
         if (selectedName != null && localModels.any { it.name == selectedName }) {
             capabilities += "selected_local_model_available"
         }
