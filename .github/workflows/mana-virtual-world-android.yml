@@ -36,10 +36,22 @@ jobs:
           include-templates: true
       - name: Import and validate project
         working-directory: game/mana-xz-world
-        run: godot --headless --editor --path . --import --quit
+        run: |
+          set -o pipefail
+          godot --headless --editor --path . --import --quit 2>&1 | tee godot-import.log
+          if grep -Eq "SCRIPT ERROR: Parse Error|Failed to load script" godot-import.log; then
+            echo "Godot script parser reported an error during import."
+            exit 1
+          fi
       - name: Run game scene smoke test
         working-directory: game/mana-xz-world
-        run: godot --headless --path . --quit-after 30
+        run: |
+          set -o pipefail
+          godot --headless --path . --quit-after 30 2>&1 | tee godot-smoke.log
+          if grep -Eq "SCRIPT ERROR: Parse Error|Failed to load script" godot-smoke.log; then
+            echo "Godot script parser reported an error during scene startup."
+            exit 1
+          fi
       - name: Create temporary Android debug signing key
         working-directory: game/mana-xz-world
         run: |
