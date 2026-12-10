@@ -10,8 +10,8 @@ android {
         applicationId = "com.mana.launcher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "4.0.3"
+        versionCode = 5
+        versionName = "4.0.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // RMX5566RU is arm64-v8a; ship the native MANA llama.cpp backend for this target.
         ndk { abiFilters += listOf("arm64-v8a") }
