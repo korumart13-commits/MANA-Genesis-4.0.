@@ -40,6 +40,15 @@ class ManaEngineService : Service() {
                 "MANA Engine is not initialized"
             }.capabilityCatalog()
 
+        fun registerCapability(
+            tool: com.mana.os.core.ManaHydraTool,
+            grant: com.mana.os.core.SecurityGrant
+        ) {
+            checkNotNull(ManaEngineProcessOwner.engineRuntime()) {
+                "MANA Engine is not initialized"
+            }.registerCapability(tool, grant)
+        }
+
         fun executeRegisteredTask(
             taskId: String,
             objective: String,
