@@ -366,6 +366,49 @@ jobs:
           Device-specific kernel, device tree, vendor blobs, VINTF, AVB signing,
           recovery and stock-restore validation remain release blockers.
           EOF
+      - name: Package installable ManaOS APK and source bundle
+        run: |
+          set -euo pipefail
+          mkdir -p release/ManaOS-installer
+          cp launcher/app/build/outputs/apk/debug/ManaOS.apk release/ManaOS-installer/ManaOS.apk
+          cp release/MANA-Genesis-4.0-source.zip release/ManaOS-installer/ManaOS-source.zip
+          cp release/BUILD_SCOPE.txt release/ManaOS-installer/BUILD_SCOPE.txt
+          cat > release/ManaOS-installer/README-FIRST-RU.txt <<'EOF'
+          ManaOS — установочный пакет приложения
+          
+          Содержимое:
+          - ManaOS.apk — устанавливаемое Android-приложение ManaOS (debug-сборка).
+          - ManaOS-source.zip — исходный проект MANA Genesis 4.0 на момент сборки.
+          - BUILD_SCOPE.txt — точные границы этой сборки.
+          - SHA256SUMS.txt — контрольные суммы файлов.
+          
+          Установка:
+          1. Распакуй архив в память телефона.
+          2. Открой ManaOS.apk и подтверди установку в системном установщике Android.
+          3. Запусти ManaOS. Разрешения запрашиваются по мере использования соответствующих функций.
+          4. Для локального ИИ открой установку Gemma 4 E2B, ознакомься с условиями модели и подтверди загрузку.
+          5. Загружай модель по Wi-Fi; требуется около 2,59 ГБ для файла и дополнительное свободное место.
+          
+          Важно:
+          - Это приложение и оболочка MANA, не прошивка, не OTA и не замена Realme UI.
+          - Работа на RMX5566RU ещё должна быть проверена непосредственно на телефоне.
+          - Эта сборка подписана временным CI debug-ключом. Для обновлений поверх неё потребуется
+            сохранить и повторно использовать тот же ключ; не удаляй приложение, если в нём уже
+            появились важные данные, пока не подготовлен стабильный ключ обновления.
+          - Пока Gemma не загружена и не проверена, локальный чат может сообщать об отсутствии модели.
+          EOF
+          (cd release/ManaOS-installer && sha256sum ManaOS.apk ManaOS-source.zip BUILD_SCOPE.txt README-FIRST-RU.txt > SHA256SUMS.txt)
+          (cd release/ManaOS-installer && zip -q ../ManaOS-INSTALLER-PACKAGE.zip ManaOS.apk ManaOS-source.zip BUILD_SCOPE.txt README-FIRST-RU.txt SHA256SUMS.txt)
+          sha256sum release/ManaOS-INSTALLER-PACKAGE.zip > release/ManaOS-INSTALLER-PACKAGE.zip.sha256
+      - name: Upload installable ManaOS package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ManaOS-installable-package
+          path: |
+            release/ManaOS-INSTALLER-PACKAGE.zip
+            release/ManaOS-INSTALLER-PACKAGE.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
       - name: Upload source project bundle
         uses: actions/upload-artifact@v4
         with:
