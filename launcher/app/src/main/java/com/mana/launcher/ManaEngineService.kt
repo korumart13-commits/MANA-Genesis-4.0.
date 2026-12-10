@@ -37,7 +37,6 @@ class ManaEngineService : Service() {
 
         suspend fun executeGoal(
             objective: String,
-            trustedPrincipal: String,
             constraints: List<String> = emptyList(),
             sensitivity: com.mana.os.core.DataSensitivity =
                 com.mana.os.core.DataSensitivity.PERSONAL
@@ -46,7 +45,7 @@ class ManaEngineService : Service() {
                 "MANA Engine is not initialized"
             }.executeGoal(
                 objective = objective,
-                trustedPrincipal = trustedPrincipal,
+                trustedPrincipal = "mana.engine",
                 constraints = constraints,
                 sensitivity = sensitivity
             )
