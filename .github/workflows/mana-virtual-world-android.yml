@@ -89,11 +89,12 @@ jobs:
             image = Image.open("mana-world-start.png").convert("RGB")
             stat = ImageStat.Stat(image)
             mean = sum(stat.mean) / 3
-            colors = image.getcolors(image.width * image.height) or []
-            non_dark = sum(count for count, rgb in colors if max(rgb) > 24)
+            pixels = list(image.resize((64, 64)).getdata())
+            colors = len(set(pixels))
+            non_dark = sum(1 for rgb in image.getdata() if max(rgb) > 24)
             ratio = non_dark / (image.width * image.height)
-            print(f"emulator screenshot: mean={mean:.1f}, non_dark={ratio:.1%}, colors={len(colors)}")
-            if ratio < 0.05 or len(colors) < 32:
+            print(f"emulator screenshot: mean={mean:.1f}, non_dark={ratio:.1%}, colors={colors}")
+            if ratio < 0.05 or colors < 32:
                 raise SystemExit("Game launch screenshot looks blank/black")
             PY
       - uses: actions/upload-artifact@v4
