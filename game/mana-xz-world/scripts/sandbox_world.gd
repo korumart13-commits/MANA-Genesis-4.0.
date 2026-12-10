@@ -20,6 +20,7 @@ var world_rng := RandomNumberGenerator.new()
 var noise := FastNoiseLite.new()
 
 func _ready() -> void:
+    _configure_input()
     world_rng.randomize()
     noise.seed = world_rng.randi()
     noise.frequency = 0.018
@@ -240,10 +241,10 @@ func _make_mana() -> void:
 
 func _move_player(delta: float) -> void:
     var direction := Vector3.ZERO
-    direction.z += float(held["forward"]) * -1.0
-    direction.z += float(held["back"])
-    direction.x += float(held["right"])
-    direction.x += float(held["left"]) * -1.0
+    direction.z += -1.0 if held["forward"] else 0.0
+    direction.z += 1.0 if held["back"] else 0.0
+    direction.x += 1.0 if held["right"] else 0.0
+    direction.x += -1.0 if held["left"] else 0.0
     direction += Vector3(Input.get_action_strength("move_right") - Input.get_action_strength("move_left"), 0, Input.get_action_strength("move_back") - Input.get_action_strength("move_forward"))
     direction = direction.normalized()
     var basis := camera.global_transform.basis
@@ -275,8 +276,8 @@ func _move_mana(delta: float) -> void:
         mana_target = player.position + Vector3(world_rng.randf_range(-4, 4), 0, world_rng.randf_range(-4, 4))
     mana.position = mana.position.move_toward(mana_target, delta * 1.3)
     mana.position.y = _terrain_height(mana.position.x, mana.position.z)
-    if mana.has_node("AnimationPlayer"):
-        var ap := mana.get_node("AnimationPlayer") as AnimationPlayer
+    var ap := mana.find_child("AnimationPlayer", true, false) as AnimationPlayer
+    if ap:
         if ap and ap.has_animation("Walk") and mana.position.distance_to(mana_target) > 0.5:
             if ap.current_animation != "Walk": ap.play("Walk")
         elif ap and ap.has_animation("Idle") and ap.current_animation != "Idle":
@@ -370,7 +371,20 @@ func _refresh_hud() -> void:
 func _say(text: String) -> void:
     if message_label:
         message_label.text = text
-        get_tree().create_timer(2.4).timeout.connect(func(): if is_instance_valid(message_label): message_label.text = "")
+        get_tree().create_timer(2.4).timeout.connect(_clear_message)
+
+func _clear_message() -> void:
+    if is_instance_valid(message_label):
+        message_label.text = ""
+
+func _configure_input() -> void:
+    var bindings := {"move_forward": KEY_W, "move_back": KEY_S, "move_left": KEY_A, "move_right": KEY_D}
+    for action in bindings:
+        if not InputMap.has_action(action):
+            InputMap.add_action(action)
+        var key := InputEventKey.new()
+        key.physical_keycode = bindings[action]
+        InputMap.action_add_event(action, key)
 
 func _save_world() -> void:
     var cfg := ConfigFile.new()
