@@ -260,6 +260,7 @@ jobs:
           test -n "$APKANALYZER"
           DEBUG_APK="app/build/outputs/apk/debug/app-debug.apk"
           test -f "$DEBUG_APK"
+          cp "$DEBUG_APK" "app/build/outputs/apk/debug/ManaOS.apk"
           for CANDIDATE in "$APK" "$DEBUG_APK"; do
             test "$("$APKANALYZER" manifest application-id "$CANDIDATE")" = "com.mana.launcher"
             MANIFEST="$("$APKANALYZER" manifest print "$CANDIDATE")"
@@ -280,27 +281,27 @@ jobs:
           set -euo pipefail
           mkdir -p release/offline
           git archive --format=zip --output=release/offline/MANA-Genesis-4.0-source-project.zip HEAD
-          MODEL="release/offline/MANA-Martynova-AI-Gemma4-E2B.litertlm"
+          MODEL="release/offline/ManaOS-Gemma4-E2B.litertlm"
           URL="https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/21c646194210256750db12cfa1e4fdf22bd3ddf1/gemma-4-E2B-it.litertlm"
           curl --fail --location --retry 5 --retry-all-errors --connect-timeout 30 --max-time 3600 "$URL" --output "$MODEL"
           echo "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c  $MODEL" | sha256sum --check -
           test "$(stat -c '%s' "$MODEL")" -gt 2500000000
           test "$(stat -c '%s' "$MODEL")" -lt 3000000000
-          cp launcher/app/build/outputs/apk/debug/app-debug.apk release/offline/MANA-Martynova-Genesis-4.0.apk
+          cp launcher/app/build/outputs/apk/debug/app-debug.apk release/offline/ManaOS.apk
           cat > release/offline/README-FIRST-RU.txt <<'EOF'
-          MANA Martynova — полный установочный комплект
+          ManaOS — полный установочный комплект
           
           Содержимое единого архива:
-          - MANA-Martynova-Genesis-4.0.apk — устанавливаемый APK приложения MANA.
-          - MANA-Martynova-AI-Gemma4-E2B.litertlm — локальная модель ИИ Gemma 4 E2B (это файл модели, не APK).
+          - ManaOS.apk — устанавливаемый APK приложения MANA.
+          - ManaOS-Gemma4-E2B.litertlm — локальная модель ИИ Gemma 4 E2B (это файл модели, не APK).
           - MANA-Genesis-4.0-source-project.zip — полный отслеживаемый исходный проект, модули,
             системные интерфейсы, задачи, документация и GitHub Actions на момент сборки.
           
           Установка:
           1. Распакуйте этот архив в память телефона.
-          2. Установите MANA-Martynova-Genesis-4.0.apk (название приложения на телефоне: MANA Martynova).
+          2. Установите ManaOS.apk (название приложения на телефоне: ManaOS).
           3. Откройте MANA, предоставьте необходимые разрешения.
-          4. В разделе локальной модели выберите импорт файла .litertlm и укажите MANA-Martynova-AI-Gemma4-E2B.litertlm.
+          4. В разделе локальной модели выберите импорт файла .litertlm и укажите ManaOS-Gemma4-E2B.litertlm.
           5. Дождитесь проверки SHA-256 и загрузки модели в LiteRT-LM.
           
           Модель не встроена внутрь APK: она поставляется рядом в этом едином архиве,
@@ -314,9 +315,9 @@ jobs:
           
           Это APK + локальная модель + исходный проект, не прошивка и не OTA-образ RMX5566RU.
           EOF
-          (cd release/offline && sha256sum MANA-Martynova-Genesis-4.0.apk MANA-Martynova-AI-Gemma4-E2B.litertlm MANA-Genesis-4.0-source-project.zip > SHA256SUMS.txt)
-          (cd release/offline && zip -0 -q ../MANA-Martynova-FULL-PACKAGE.zip MANA-Martynova-Genesis-4.0.apk MANA-Martynova-AI-Gemma4-E2B.litertlm MANA-Genesis-4.0-source-project.zip README-FIRST-RU.txt SHA256SUMS.txt)
-          sha256sum release/MANA-Martynova-FULL-PACKAGE.zip > release/MANA-Martynova-FULL-PACKAGE.zip.sha256
+          (cd release/offline && sha256sum ManaOS.apk ManaOS-Gemma4-E2B.litertlm MANA-Genesis-4.0-source-project.zip > SHA256SUMS.txt)
+          (cd release/offline && zip -0 -q ../ManaOS-FULL-PACKAGE.zip ManaOS.apk ManaOS-Gemma4-E2B.litertlm MANA-Genesis-4.0-source-project.zip README-FIRST-RU.txt SHA256SUMS.txt)
+          sha256sum release/ManaOS-FULL-PACKAGE.zip > release/ManaOS-FULL-PACKAGE.zip.sha256
       - name: Verify primary Gemma local inference on Pixel 6 / Android 16
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_model_smoke }}
         uses: reactivecircus/android-emulator-runner@v2
@@ -343,10 +344,10 @@ jobs:
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_model_smoke }}
         uses: actions/upload-artifact@v4
         with:
-          name: MANA-Martynova-FULL-PACKAGE-APK-AND-AI
+          name: ManaOS-FULL-PACKAGE-APK-AND-AI
           path: |
-            release/MANA-Martynova-FULL-PACKAGE.zip
-            release/MANA-Martynova-FULL-PACKAGE.zip.sha256
+            release/ManaOS-FULL-PACKAGE.zip
+            release/ManaOS-FULL-PACKAGE.zip.sha256
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
@@ -377,7 +378,7 @@ jobs:
       - name: Upload unsigned release APK for AOSP platform signing
         uses: actions/upload-artifact@v4
         with:
-          name: MANA-Android-release-unsigned-for-AOSP-platform-signing
+          name: ManaOS-release-unsigned-for-AOSP-platform-signing
           path: |
             launcher/app/build/outputs/apk/release/app-release-unsigned.apk
             launcher/app/build/outputs/apk/release/SHA256SUMS.txt
@@ -386,7 +387,7 @@ jobs:
       - name: Upload Android debug prototype separately
         uses: actions/upload-artifact@v4
         with:
-          name: MANA-Android-debug-prototype-NOT-ROM
+          name: ManaOS-installable-debug-prototype-NOT-ROM
           path: launcher/app/build/outputs/apk/debug/*.apk
           if-no-files-found: warn
           retention-days: 14
