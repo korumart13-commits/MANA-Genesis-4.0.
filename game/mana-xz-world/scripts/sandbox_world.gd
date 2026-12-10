@@ -826,6 +826,7 @@ func _update_network_players(delta: float) -> void:
 func _receive_player_state(peer_id: int, position: Vector3, yaw: float) -> void:
     if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != peer_id:
         return
+    _apply_player_state(peer_id, position, yaw)
     rpc("_apply_player_state", peer_id, position, yaw)
 
 
