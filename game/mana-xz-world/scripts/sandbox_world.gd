@@ -28,6 +28,8 @@ var mana_marker: ColorRect
 var held := {"forward": false, "back": false, "left": false, "right": false}
 var inventory := {"wood": 0, "stone": 0, "crystal": 0}
 var resource_nodes: Array[Node3D] = []
+var wildlife: Array[Node3D] = []
+var wildlife_targets: Dictionary = {}
 var house_nodes: Array[Node3D] = []
 var creative := false
 var day_time := 0.32
@@ -64,6 +66,7 @@ func _ready() -> void:
     _make_water_bodies()
     _make_grass()
     _make_forests()
+    _make_wildlife()
     _make_village()
     _make_resources()
     _set_startup_status("Подготавливаем персонажей…")
@@ -111,6 +114,7 @@ func _process(delta: float) -> void:
         _follow_camera(delta)
         _think_mana(delta)
         _move_mana(delta)
+        _update_wildlife(delta)
     _refresh_hud()
 
 func _notification(what: int) -> void:
@@ -580,6 +584,110 @@ func _make_rock(at: Vector3, crystal: bool = false) -> void:
     rock.set_meta("kind", "crystal" if crystal else "stone")
     rock.set_meta("amount", 2)
 
+
+func _make_wildlife() -> void:
+    # Small autonomous wildlife population makes the home region feel inhabited.
+    var rng := RandomNumberGenerator.new()
+    rng.seed = world_seed ^ 0x57494C44
+    for i in range(12):
+        var animal := Node3D.new()
+        animal.name = "Wildlife_%02d" % i
+        var is_rabbit := i >= 7
+        var body := MeshInstance3D.new()
+        var body_mesh := SphereMesh.new()
+        body_mesh.radius = 0.48 if not is_rabbit else 0.28
+        body_mesh.height = 0.82 if not is_rabbit else 0.5
+        body.mesh = body_mesh
+        body.scale = Vector3(1.0, 0.85, 1.45)
+        body.position.y = 0.72 if not is_rabbit else 0.34
+        body.material_override = _material(Color("#8b674b") if not is_rabbit else Color("#b5a18a"))
+        animal.add_child(body)
+        var head := MeshInstance3D.new()
+        var head_mesh := SphereMesh.new()
+        head_mesh.radius = 0.24 if not is_rabbit else 0.16
+        head_mesh.height = 0.42 if not is_rabbit else 0.28
+        head.mesh = head_mesh
+        head.position = Vector3(0, 1.12 if not is_rabbit else 0.58, -0.48)
+        head.material_override = _material(Color("#a77d5c") if not is_rabbit else Color("#cbb89f"))
+        animal.add_child(head)
+        if is_rabbit:
+            for side in [-1.0, 1.0]:
+                var ear := MeshInstance3D.new()
+                var ear_mesh := CapsuleMesh.new()
+                ear_mesh.radius = 0.055
+                ear_mesh.height = 0.42
+                ear.mesh = ear_mesh
+                ear.position = Vector3(side * 0.11, 0.91, -0.48)
+                ear.rotation.z = side * 0.18
+                ear.material_override = _material(Color("#b5a18a"))
+                animal.add_child(ear)
+        var x := rng.randf_range(-72.0, 72.0)
+        var z := rng.randf_range(-72.0, 72.0)
+        if Vector2(x, z).length() < 18.0:
+            x += 26.0
+        animal.position = Vector3(x, _terrain_height(x, z), z)
+        add_child(animal)
+        wildlife.append(animal)
+        wildlife_targets[animal.get_instance_id()] = animal.position + Vector3(rng.randf_range(-18, 18), 0, rng.randf_range(-18, 18))
+
+
+func _update_wildlife(delta: float) -> void:
+    for animal in wildlife:
+        if not is_instance_valid(animal):
+            continue
+        var key := animal.get_instance_id()
+        var target: Vector3 = wildlife_targets.get(key, animal.position)
+        if animal.global_position.distance_to(target) < 1.2:
+            var rng := RandomNumberGenerator.new()
+            rng.seed = int(Time.get_ticks_msec()) ^ int(key)
+            target = animal.global_position + Vector3(rng.randf_range(-22, 22), 0, rng.randf_range(-22, 22))
+            target.x = clampf(target.x, -WORLD_SIZE * 0.46, WORLD_SIZE * 0.46)
+            target.z = clampf(target.z, -WORLD_SIZE * 0.46, WORLD_SIZE * 0.46)
+            wildlife_targets[key] = target
+        var direction := target - animal.global_position
+        direction.y = 0.0
+        if direction.length() > 0.2:
+            animal.global_position = animal.global_position.move_toward(Vector3(target.x, _terrain_height(target.x, target.z), target.z), delta * 1.1)
+            animal.rotation.y = lerp_angle(animal.rotation.y, atan2(direction.x, direction.z), delta * 2.5)
+        animal.position.y = _terrain_height(animal.position.x, animal.position.z)
+
+
+func _show_cheat_console() -> void:
+    var dialog := AcceptDialog.new()
+    dialog.title = "Коды мира"
+    dialog.dialog_text = "Введи код MANA. Коды меняют только сохранение этой игры."
+    dialog.min_size = Vector2i(420, 180)
+    var input := LineEdit.new()
+    input.placeholder_text = "Например: MANA_FREEBUILD"
+    input.custom_minimum_size = Vector2(360, 42)
+    dialog.add_child(input)
+    dialog.confirmed.connect(func():
+        var code := input.text.strip_edges().to_upper()
+        match code:
+            "MANA_FREEBUILD":
+                creative = true
+                _say("Творческий режим открыт")
+            "MANA_RESOURCES":
+                inventory["wood"] = int(inventory["wood"]) + 100
+                inventory["stone"] = int(inventory["stone"]) + 100
+                inventory["crystal"] = int(inventory["crystal"]) + 50
+                _say("Набор ресурсов добавлен")
+            "MANA_ENERGY":
+                mana_energy = 100.0
+                _say("Энергия MANA восстановлена")
+            "MANA_HOME":
+                player.global_position = Vector3(0, _terrain_height(0, 0) + 1.0, 10)
+                _say("Возвращение домой")
+            "MANA_WORLD":
+                _say("Мир: 190 км · чанки создаются при исследовании")
+            _:
+                _say("Неизвестный код")
+        _save_world()
+    )
+    add_child(dialog)
+    dialog.popup_centered()
+
+
 func _make_resources() -> void:
     for i in range(RESOURCE_COUNT):
         var x := world_rng.randf_range(-WORLD_SIZE * 0.46, WORLD_SIZE * 0.46)
@@ -730,6 +838,11 @@ func _think_mana(delta: float) -> void:
     if mana_decision_timer > 0.0:
         return
     mana_decision_timer = 2.5
+    if mana_goal == "rest" and mana_energy < 75.0:
+        mana_target = mana.global_position
+        return
+    if mana_energy >= 75.0 and mana_goal == "rest":
+        mana_goal = "explore"
     if mana_energy < 18.0:
         mana_goal = "rest"
         var home := Vector3.ZERO
@@ -781,7 +894,7 @@ func _move_mana(delta: float) -> void:
         if direction.length() > 0.05:
             mana.rotation.y = lerp_angle(mana.rotation.y, atan2(direction.x, direction.z), delta * 3.0)
     else:
-        _mana_arrived()
+        _mana_arrived(delta)
     mana.position.y = _terrain_height(mana.position.x, mana.position.z)
     var ap := mana.find_child("AnimationPlayer", true, false) as AnimationPlayer
     if ap:
@@ -789,7 +902,7 @@ func _move_mana(delta: float) -> void:
         if ap.has_animation(clip) and ap.current_animation != clip:
             ap.play(clip)
 
-func _mana_arrived() -> void:
+func _mana_arrived(delta: float) -> void:
     if mana_goal == "gather":
         var found: Node3D
         for node in resource_nodes:
@@ -824,7 +937,7 @@ func _mana_arrived() -> void:
         _save_world()
         _say("MANA самостоятельно построила дом")
     elif mana_goal == "rest":
-        mana_energy = minf(100.0, mana_energy + 0.8)
+        mana_energy = minf(100.0, mana_energy + delta * 8.0)
         mana_mood = "relaxed"
         if mana_energy > 75.0:
             mana_goal = "explore"
@@ -907,6 +1020,7 @@ func _make_hud() -> void:
     _action_button(layer, "Найти MANA", Vector2(-190, -228), _find_mana)
     _action_button(layer, "Сохранить", Vector2(-190, -286), _save_world)
     _action_button(layer, "Наблюдение", Vector2(-190, -344), _toggle_observation)
+    _action_button(layer, "Читы", Vector2(-190, -402), _show_cheat_console)
     _make_minimap(layer)
 
 func _make_button(layer: CanvasLayer, caption: String, offset: Vector2, key: String) -> void:
