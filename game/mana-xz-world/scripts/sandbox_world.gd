@@ -352,6 +352,9 @@ func _update_world_streaming(force: bool = false) -> void:
         if not wanted.has(key):
             var old_chunk: Node = streamed_chunks[key]
             if is_instance_valid(old_chunk):
+                for resource in resource_nodes.duplicate():
+                    if is_instance_valid(resource) and old_chunk.is_ancestor_of(resource):
+                        resource_nodes.erase(resource)
                 old_chunk.queue_free()
             streamed_chunks.erase(key)
 
@@ -447,6 +450,48 @@ func _create_world_chunk(key: Vector2i) -> void:
     crowns.multimesh = crown_multi
     crowns.material_override = _material(Color("#315b42"))
     chunk.add_child(crowns)
+
+    # Collectible resource kit in every explored tile: timber, stone and rare crystal.
+    for resource_index in range(4):
+        var rx := rng.randf_range(origin_x - 76.0, origin_x + 76.0)
+        var rz := rng.randf_range(origin_z - 76.0, origin_z + 76.0)
+        var rp := Vector3(rx, _terrain_height(rx, rz), rz)
+        var resource_node := Node3D.new()
+        resource_node.name = "ChunkResource_%d" % resource_index
+        resource_node.position = rp
+        var kind := "wood" if resource_index < 2 else ("crystal" if resource_index == 3 and rng.randf() < 0.22 else "stone")
+        if kind == "wood":
+            var trunk := MeshInstance3D.new()
+            var trunk_shape := CylinderMesh.new()
+            trunk_shape.top_radius = 0.16
+            trunk_shape.bottom_radius = 0.23
+            trunk_shape.height = 2.0
+            trunk.mesh = trunk_shape
+            trunk.position.y = 1.0
+            trunk.material_override = _material(Color("#59432e"))
+            resource_node.add_child(trunk)
+            var crown := MeshInstance3D.new()
+            var crown_shape := SphereMesh.new()
+            crown_shape.radius = 1.0
+            crown.mesh = crown_shape
+            crown.position.y = 2.2
+            crown.material_override = _material(Color("#315b42"))
+            resource_node.add_child(crown)
+        else:
+            var ore := MeshInstance3D.new()
+            var ore_shape := SphereMesh.new()
+            ore_shape.radius = 0.65
+            ore_shape.height = 0.9
+            ore.mesh = ore_shape
+            ore.position.y = 0.35
+            ore.material_override = _material(Color("#4b8da5") if kind == "crystal" else Color("#777d83"))
+            resource_node.add_child(ore)
+        resource_node.set_meta("kind", kind)
+        resource_node.set_meta("amount", 3 if kind == "wood" else 2)
+        resource_node.set_meta("resource_id", 1000000 + abs(key.x * 73856093 ^ key.y * 19349663) * 10 + resource_index)
+        chunk.add_child(resource_node)
+        resource_nodes.append(resource_node)
+
     add_child(chunk)
     streamed_chunks[key] = chunk
 
@@ -650,6 +695,28 @@ func _update_wildlife(delta: float) -> void:
             animal.global_position = animal.global_position.move_toward(Vector3(target.x, _terrain_height(target.x, target.z), target.z), delta * 1.1)
             animal.rotation.y = lerp_angle(animal.rotation.y, atan2(direction.x, direction.z), delta * 2.5)
         animal.position.y = _terrain_height(animal.position.x, animal.position.z)
+
+
+
+func _show_mana_diary() -> void:
+    var dialog := AcceptDialog.new()
+    dialog.title = "Личный дневник MANA"
+    var lines := PackedStringArray()
+    lines.append("Имя: %s" % character_name)
+    lines.append("Настроение: %s" % mana_mood)
+    lines.append("Сейчас: %s" % _mana_goal_text())
+    lines.append("Энергия: %d%% · Общение: %d%%" % [int(mana_energy), int(mana_social)])
+    lines.append("Собрано ею — дерево %d, камень %d, кристалл %d" % [mana_inventory["wood"], mana_inventory["stone"], mana_inventory["crystal"]])
+    lines.append("")
+    lines.append("Последние воспоминания:")
+    for memory in mana_memory:
+        lines.append("• " + str(memory))
+    if mana_memory.is_empty():
+        lines.append("Пока тихо. MANA только начинает свою историю.")
+    dialog.dialog_text = "\n".join(lines)
+    dialog.min_size = Vector2i(460, 420)
+    add_child(dialog)
+    dialog.popup_centered()
 
 
 func _show_cheat_console() -> void:
@@ -1021,6 +1088,7 @@ func _make_hud() -> void:
     _action_button(layer, "Сохранить", Vector2(-190, -286), _save_world)
     _action_button(layer, "Наблюдение", Vector2(-190, -344), _toggle_observation)
     _action_button(layer, "Читы", Vector2(-190, -402), _show_cheat_console)
+    _action_button(layer, "Дневник MANA", Vector2(-190, -460), _show_mana_diary)
     _make_minimap(layer)
 
 func _make_button(layer: CanvasLayer, caption: String, offset: Vector2, key: String) -> void:
@@ -1067,8 +1135,8 @@ func _make_minimap(layer: CanvasLayer) -> void:
     map_panel.add_child(mana_marker)
 
 func _map_position(world_position: Vector3) -> Vector2:
-    var half := WORLD_SIZE * 0.5
-    return Vector2(clampf((world_position.x + half) / WORLD_SIZE * 160.0 + 10.0, 6.0, 166.0), clampf((world_position.z + half) / WORLD_SIZE * 160.0 + 10.0, 20.0, 166.0))
+    var half := WORLD_EXTENT * 0.5
+    return Vector2(clampf((world_position.x + half) / WORLD_EXTENT * 160.0 + 10.0, 6.0, 166.0), clampf((world_position.z + half) / WORLD_EXTENT * 160.0 + 10.0, 20.0, 166.0))
 
 func _toggle_observation() -> void:
     observation_mode = not observation_mode
