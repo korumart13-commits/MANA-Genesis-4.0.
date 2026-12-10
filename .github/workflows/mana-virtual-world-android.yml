@@ -68,6 +68,41 @@ jobs:
           unzip -t game/mana-xz-world/build/MANA-Virtual-World-debug.apk
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs game/mana-xz-world/build/MANA-Virtual-World-debug.apk
           "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging game/mana-xz-world/build/MANA-Virtual-World-debug.apk | grep -E "^(package:|sdkVersion:|targetSdkVersion:)"
+      - name: Install and launch game in Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4
+          script: |
+            adb install -r game/mana-xz-world/build/MANA-Virtual-World-debug.apk
+            adb shell am force-stop com.mana.virtualworld
+            adb shell monkey -p com.mana.virtualworld 1
+            sleep 25
+            adb shell screencap -p /sdcard/mana-world-start.png
+            adb pull /sdcard/mana-world-start.png mana-world-start.png
+            python3 - <<'PY'
+            from PIL import Image, ImageStat
+            image = Image.open("mana-world-start.png").convert("RGB")
+            stat = ImageStat.Stat(image)
+            mean = sum(stat.mean) / 3
+            colors = image.getcolors(image.width * image.height) or []
+            non_dark = sum(count for count, rgb in colors if max(rgb) > 24)
+            ratio = non_dark / (image.width * image.height)
+            print(f"emulator screenshot: mean={mean:.1f}, non_dark={ratio:.1%}, colors={len(colors)}")
+            if ratio < 0.05 or len(colors) < 32:
+                raise SystemExit("Game launch screenshot looks blank/black")
+            PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: MANA-World-Android-Emulator-Screenshot
+          path: mana-world-start.png
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: MANA-Virtual-World-Android-APK
