@@ -127,6 +127,42 @@ object ManaEngineProcessOwner {
                     selectedFileName = selectedName,
                     verifiedCatalogModel = verifiedCatalogModel
                 )
+                val resourceGovernor = com.mana.os.core.ManaEngineResourceGovernor(
+                    ManaAndroidResourceSnapshotProvider(app)
+                )
+                val memoryAdmittedCandidates = orderedCandidates.filter { candidate ->
+                    val budget = runCatching {
+                        resourceGovernor.evaluate(
+                            com.mana.os.core.ManaInferenceDemand(
+                                modelWeightsBytes = candidate.length(),
+                                modelAlreadyLoaded = false,
+                                // Conservative admission estimate; the backend still reports
+                                // real load/OOM failures and may use a smaller context profile.
+                                bytesPerCachedToken = 64L * 1024L,
+                                requestedContextTokens = 256,
+                                requestedOutputTokens = 64,
+                                priority = com.mana.os.core.ManaTaskPriority.USER_INTERACTIVE
+                            )
+                        )
+                    }.getOrElse { error ->
+                        android.util.Log.w("MANA-Model", "Could not evaluate memory budget for ${candidate.name}", error)
+                        null
+                    }
+                    val admitted = budget?.allowed == true
+                    if (!admitted) {
+                        android.util.Log.w(
+                            "MANA-Model",
+                            "Skipping ${candidate.name}: model exceeds the current safe memory/thermal budget. ${budget?.reason ?: "Resource telemetry unavailable."}"
+                        )
+                    }
+                    admitted
+                }
+                if (orderedCandidates.isNotEmpty() && memoryAdmittedCandidates.isEmpty()) {
+                    if (finishCurrentLoad()) notifyLoadResult(Result.failure(
+                        IllegalStateException("Нет локальной модели, которая помещается в текущий безопасный бюджет памяти/температуры устройства.")
+                    ))
+                    return@Thread
+                }
                 if (orderedCandidates.isEmpty()) {
                     if (finishCurrentLoad()) notifyLoadResult(Result.failure(
                         IllegalStateException("Нет установленной локальной модели. Импортируй GGUF/LiteRT-LM или установи проверенную модель.")
@@ -136,7 +172,7 @@ object ManaEngineProcessOwner {
 
                 fun tryCandidate(index: Int, failures: List<Throwable>) {
                     if (!isCurrentLoad()) return
-                    if (index >= orderedCandidates.size) {
+                    if (index >= memoryAdmittedCandidates.size) {
                         val failure = IllegalStateException(
                             "Все доступные локальные модели MANA завершили проверку загрузки с ошибкой."
                         )
@@ -144,7 +180,7 @@ object ManaEngineProcessOwner {
                         if (finishCurrentLoad()) notifyLoadResult(Result.failure(failure))
                         return
                     }
-                    val candidate = orderedCandidates[index]
+                    val candidate = memoryAdmittedCandidates[index]
                     val settled = java.util.concurrent.atomic.AtomicBoolean(false)
                     try {
                         local.load(candidate) modelCallback@{ result ->

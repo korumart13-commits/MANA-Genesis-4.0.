@@ -30,6 +30,48 @@ class ManaEngineService : Service() {
                 "MANA Engine is not initialized"
             }.evaluateResources(demand)
         fun cloudGateway(): ManaCloudGateway = checkNotNull(ManaEngineProcessOwner.cloudGateway())
+        fun availableCapabilities(): List<String> =
+            checkNotNull(ManaEngineProcessOwner.engineRuntime()) {
+                "MANA Engine is not initialized"
+            }.availableCapabilities()
+
+        fun capabilityCatalog(): com.mana.os.core.ManaCapabilityCatalogSnapshot =
+            checkNotNull(ManaEngineProcessOwner.engineRuntime()) {
+                "MANA Engine is not initialized"
+            }.capabilityCatalog()
+
+        fun registerCapability(
+            tool: com.mana.os.core.ManaHydraTool,
+            grant: com.mana.os.core.SecurityGrant
+        ) {
+            checkNotNull(ManaEngineProcessOwner.engineRuntime()) {
+                "MANA Engine is not initialized"
+            }.registerCapability(tool, grant)
+        }
+
+        fun executeRegisteredTask(
+            taskId: String,
+            objective: String,
+            actions: List<Pair<String, String>>
+        ): com.mana.os.core.ShogunTaskReport =
+            checkNotNull(ManaEngineProcessOwner.engineRuntime()) {
+                "MANA Engine is not initialized"
+            }.executeRegisteredTask(taskId, objective, actions)
+
+        suspend fun executeGoal(
+            objective: String,
+            constraints: List<String> = emptyList(),
+            sensitivity: com.mana.os.core.DataSensitivity =
+                com.mana.os.core.DataSensitivity.PERSONAL
+        ): com.mana.os.core.ManaExecutionReport =
+            checkNotNull(ManaEngineProcessOwner.engineRuntime()) {
+                "MANA Engine is not initialized"
+            }.executeGoal(
+                objective = objective,
+                trustedPrincipal = "mana.engine",
+                constraints = constraints,
+                sensitivity = sensitivity
+            )
         fun yandexProvider(): ManaYandexAiStudioProvider = checkNotNull(ManaEngineProcessOwner.yandexProvider())
         suspend fun think(
             text: String,

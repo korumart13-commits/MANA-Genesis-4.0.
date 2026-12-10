@@ -2,6 +2,7 @@ name: MANA Android UI — source verification
 
 on:
   push:
+    branches: [main]
     paths:
       - 'system/mana/apps/**'
       - 'system/mana/mana_product.mk'
@@ -46,6 +47,24 @@ jobs:
           missing = [name for name in expected if name not in product]
           assert not missing, f'Missing MANA product packages: {missing}'
           print('All four intended MANA product modules are declared; legacy duplicate assistant is excluded.')
+          PY
+      - name: Validate MANA Settings and Control Center behavior
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          settings = Path("system/mana/apps/ManaSettings/src/com/mana/settings/ManaSettingsActivity.java").read_text()
+          center = Path("system/mana/apps/ManaControlCenter/src/com/mana/controlcenter/ManaControlCenterActivity.java").read_text()
+          tile = Path("system/mana/apps/ManaControlCenter/src/com/mana/controlcenter/ManaControlCenterTileService.java").read_text()
+          for action in ("ACTION_WIFI_SETTINGS", "ACTION_BLUETOOTH_SETTINGS", "ACTION_DISPLAY_SETTINGS", "ACTION_PRIVACY_SETTINGS", "ACTION_SECURITY_SETTINGS"):
+              assert action in settings, action
+          assert "ACTION_SETTINGS" in settings and "openGeneralSettings" in settings
+          assert "ActivityManager.MemoryInfo" in center and "BatteryManager" in center and "StatFs" in center
+          assert "refreshMetrics()" in center
+          assert "не завершает фоновые приложения" in center
+          assert "BIND_QUICK_SETTINGS_TILE" in Path("system/mana/apps/ManaControlCenter/AndroidManifest.xml").read_text()
+          assert "startActivityAndCollapse(intent)" in tile
+          assert "ProcessBuilder" not in center and "Runtime.getRuntime" not in center
+          print("Validated safe Android settings navigation, public device metrics and MANA Quick Settings tile.")
           PY
       - name: Validate manifests and permission surface
         run: |
