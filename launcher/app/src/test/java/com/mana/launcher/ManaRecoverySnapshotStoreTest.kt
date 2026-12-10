@@ -83,7 +83,7 @@ class ManaRecoverySnapshotStoreTest {
             val data = File(root, "files/mana").apply { mkdirs() }
             File(data, "memory.bin").writeText("encrypted")
             File(data, "transient.part").writeText("partial")
-            File(data, "recovery/old.bin").apply { parentFile.mkdirs(); writeText("preserved-separately") }
+            File(data, "recovery/old.bin").apply { parentFile?.mkdirs(); writeText("preserved-separately") }
             val recovery = File(root, "files/mana-recovery")
             val store = ManaRecoverySnapshotStore(data, recovery) { 1_800_000_000_201L }
 
