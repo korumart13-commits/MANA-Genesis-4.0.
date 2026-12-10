@@ -57,7 +57,7 @@ class ManaContactIntelligenceActivity : Activity() {
             setTextColor(primaryText)
             setHintTextColor(mutedText)
             textSize = 15f
-            singleLine = true
+            isSingleLine = true
             setPadding(dp(12), dp(8), dp(12), dp(8))
             setBackgroundColor(panelColor)
         }
