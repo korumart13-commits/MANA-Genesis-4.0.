@@ -21,6 +21,8 @@ var mana_goal := "explore"
 var mana_mood := "curious"
 var mana_social := 50.0
 var mana_decision_timer := 0.0
+var mana_last_animation := ""
+var mana_interaction_cooldown := 0.0
 var observation_mode := false
 var map_panel: Control
 var player_marker: ColorRect
@@ -116,6 +118,7 @@ func _process(delta: float) -> void:
         _follow_camera(delta)
         _think_mana(delta)
         _move_mana(delta)
+        mana_interaction_cooldown = maxf(0.0, mana_interaction_cooldown - delta)
         _update_wildlife(delta)
         _update_network_players(delta)
     _refresh_hud()
@@ -1120,8 +1123,17 @@ func _move_mana(delta: float) -> void:
     var ap := mana.find_child("AnimationPlayer", true, false) as AnimationPlayer
     if ap:
         var clip := "Walk" if distance > 1.15 else "Idle"
-        if ap.has_animation(clip) and ap.current_animation != clip:
+        if distance <= 1.15:
+            match mana_goal:
+                "companion": clip = "Wave"
+                "build": clip = "Thinking"
+                "rest": clip = "Sit"
+                _:
+                    if mana_mood == "happy" or mana_mood == "friendly": clip = "Happy"
+                    elif mana_mood == "curious" or mana_mood == "inspired": clip = "Thinking"
+        if ap.has_animation(clip) and mana_last_animation != clip:
             ap.play(clip)
+            mana_last_animation = clip
 
 func _mana_arrived(delta: float) -> void:
     if mana_goal == "gather":
