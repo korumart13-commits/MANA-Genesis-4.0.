@@ -453,6 +453,7 @@ func _mana_arrived() -> void:
             found.queue_free()
             mana_energy = maxf(0.0, mana_energy - 3.0)
             mana_decision_timer = 0.0
+            _save_world()
     elif mana_goal == "build":
         var at := mana.global_position + Vector3(3.5, 0, 0)
         at.y = _terrain_height(at.x, at.z)
@@ -460,9 +461,11 @@ func _mana_arrived() -> void:
         mana_inventory["wood"] = int(mana_inventory["wood"]) - 5
         mana_inventory["stone"] = int(mana_inventory["stone"]) - 2
         mana_memory.append("built:home")
+        if mana_memory.size() > 32: mana_memory.pop_front()
         mana_goal = "rest"
         mana_energy = 42.0
         mana_decision_timer = 2.5
+        _save_world()
         _say("MANA самостоятельно построила дом")
     elif mana_goal == "rest":
         mana_energy = minf(100.0, mana_energy + 0.8)
@@ -677,5 +680,9 @@ func _load_world() -> void:
     var saved_target: Variant = cfg.get_value("mana", "target", mana_target)
     if saved_target is Vector3: mana_target = saved_target
     var positions: Array = cfg.get_value("world", "houses", [])
-    for p in positions:
-        if p is Vector3: _make_house(p, false)
+    if not positions.is_empty():
+        for existing_house in house_nodes:
+            if is_instance_valid(existing_house): existing_house.queue_free()
+        house_nodes.clear()
+        for p in positions:
+            if p is Vector3: _make_house(p, false)
