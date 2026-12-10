@@ -50,3 +50,5 @@ The six Android and Godot glTF variants now carry 49 animated joint nodes, 49 se
 ## Android build pipeline
 
 The ARM64 Android debug package is exported by the repository GitHub Actions workflow `MANA Virtual World Android APK`. The pipeline validates the Godot project import, exports the Android preset and checks the APK archive before publishing the build artifact. A successful export is not a substitute for on-device gameplay and LAN testing.
+
+CI note: Android SDK package names are configured as comma-separated identifiers for setup-android.
