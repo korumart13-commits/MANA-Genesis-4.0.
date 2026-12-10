@@ -940,10 +940,11 @@ class MainActivity : Activity() {
                 android.app.TimePickerDialog(this, { _, hour, minute ->
                     chosen.set(java.util.Calendar.HOUR_OF_DAY, hour)
                     chosen.set(java.util.Calendar.MINUTE, minute)
-                    selectedDueAt = java.time.Instant.ofEpochMilli(chosen.timeInMillis)
+                    val dueInstant = java.time.Instant.ofEpochMilli(chosen.timeInMillis)
+                    selectedDueAt = dueInstant
                     dueSummary.text = "Срок: " + java.text.DateFormat.getDateTimeInstance(
                         java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT
-                    ).format(java.util.Date.from(selectedDueAt))
+                    ).format(java.util.Date.from(dueInstant))
                 }, current.get(java.util.Calendar.HOUR_OF_DAY), current.get(java.util.Calendar.MINUTE), true).show()
             }, current.get(java.util.Calendar.YEAR), current.get(java.util.Calendar.MONTH), current.get(java.util.Calendar.DAY_OF_MONTH)).show()
         }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(5) })
