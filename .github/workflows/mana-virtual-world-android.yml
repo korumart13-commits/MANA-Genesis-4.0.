@@ -13,6 +13,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: mana-world-android-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   export-android:
     runs-on: ubuntu-latest
