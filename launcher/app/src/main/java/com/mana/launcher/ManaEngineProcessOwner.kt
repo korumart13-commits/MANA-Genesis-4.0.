@@ -115,16 +115,14 @@ object ManaEngineProcessOwner {
             }
 
             try {
-                val catalog = ManaModelCatalog(app)
-                val model = catalog.verifiedSavedModel()
-                    ?: java.io.File(app.filesDir, "mana-models/selected-model.litertlm")
-                        .takeIf { it.isFile && it.canRead() }
+                val model = java.io.File(app.filesDir, "mana-models/selected-model.litertlm")
+                    .takeIf { it.isFile && it.canRead() && it.length() > 0L }
 
                 if (model == null) {
                     complete(
                         Result.failure(
                             IllegalStateException(
-                                "Локальная модель ещё не установлена. Для первого запуска необходимо подтвердить условия Gemma и загрузить модель."
+                                "Локальная модель ещё не установлена. Для локальной работы выбери совместимый файл модели в настройках MANA."
                             )
                         )
                     )
@@ -193,9 +191,9 @@ object ManaEngineProcessOwner {
         }
     }
 
-    fun isPrepared(): Boolean = synchronized(lock) {
-        brain != null && inference != null && memory != null
-    }
+    // These references are volatile, so a lock-free readiness read avoids blocking
+    // the UI thread while the background service owns the initialization lock.
+    fun isPrepared(): Boolean = brain != null && inference != null && memory != null
     fun isInstalled(): Boolean = engine != null
     fun engineRuntime(): ManaEngineAndroidRuntime? = engine
     fun brainBridge(): ManaBrainBridge? = brain

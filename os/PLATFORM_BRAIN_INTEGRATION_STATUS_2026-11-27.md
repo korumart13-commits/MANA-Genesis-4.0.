@@ -76,7 +76,7 @@ The staging workflow is a preparation tool only. It does not create an AOSP chec
 
 ## Local model integrity module — 2026-11-27
 
-Implemented a dedicated `ModelArtifactIntegrity` verifier for the Gemma 4 E2B model catalog. It requires the exact published file length, recomputes SHA-256 from the complete file on every validation, and restricts the canonical file path to the app-specific download directory. The old size/mtime cache was removed because metadata equality is not cryptographic integrity evidence. Unit tests cover the trusted file, same-length content replacement with restored mtime, and a file outside the allowed directory. This is source-level implementation pending the current Gradle CI run and does not establish model performance on RMX5566RU.
+Implemented a dedicated `ModelArtifactIntegrity` verifier for the совместимая локальная модель model catalog. It requires the exact published file length, recomputes SHA-256 from the complete file on every validation, and restricts the canonical file path to the app-specific download directory. The old size/mtime cache was removed because metadata equality is not cryptographic integrity evidence. Unit tests cover the trusted file, same-length content replacement with restored mtime, and a file outside the allowed directory. This is source-level implementation pending the current Gradle CI run and does not establish model performance on RMX5566RU.
 
 ## Release build investigation — 2026-11-27
 

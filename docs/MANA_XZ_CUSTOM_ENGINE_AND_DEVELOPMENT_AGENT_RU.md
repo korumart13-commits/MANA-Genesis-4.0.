@@ -30,7 +30,7 @@
 - **llama.cpp / GGUF**: основной кандидат для CPU-first ARM64 профиля; окончательный выбор только после benchmark на RMX5566.
   - https://github.com/ggml-org/llama.cpp
   - https://github.com/ggml-org/llama.cpp/blob/master/docs/android.md
-- **LiteRT-LM**: отдельный backend для совместимых .litertlm моделей/Gemma; не удалять существующие интеграции до сравнения.
+- **LiteRT-LM**: отдельный backend для совместимых .litertlm моделей/локальная модель; не удалять существующие интеграции до сравнения.
   - https://github.com/google-ai-edge/LiteRT-LM
   - https://developers.google.com/edge/litert-lm/android
 - **Model Router**: локальная модель по умолчанию; облачные GPT, Claude, Gemini, Grok — опциональные адаптеры с ключами владельца и явным разрешением на передачу данных.
@@ -55,7 +55,7 @@
 1. Инвентаризировать все существующие inference implementations и владельцев lifecycle; устранить дублирование, не удаляя работающие пути до тестов.
 2. Зафиксировать единый InferenceBackend контракт и сохранить обратную совместимость MANA Brain.
 3. Реализовать backend adapters для llama.cpp и LiteRT-LM.
-4. Собрать одинаковый benchmark harness и измерить GGUF-кандидат и Gemma/LiteRT-LM на реальном RMX5566: cold start, first-token latency, tokens/sec, peak RAM/PSS, температуру, батарею, устойчивость контекста и OOM recovery.
+4. Собрать одинаковый benchmark harness и измерить GGUF-кандидат и локальная модель/LiteRT-LM на реальном RMX5566: cold start, first-token latency, tokens/sec, peak RAM/PSS, температуру, батарею, устойчивость контекста и OOM recovery.
 5. Выбрать backend/model по измерениям, а не предположениям.
 6. Реализовать Resource Governor, memory/knowledge, tool registry и consent gate.
 7. Добавлять исторические модули по одному с честным статусом и тестами.

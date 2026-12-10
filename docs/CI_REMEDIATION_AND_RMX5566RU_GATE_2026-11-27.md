@@ -11,20 +11,16 @@ Repository: https://github.com/korumart13-commits/MANA-Genesis-4.0.
 - Commit: 2b5f24c9831aec5939394e73a4a50394ccf26208
 - Final result: failure.
 - Confirmed successful steps: MANA Brain/source validations, Android launcher compilation and unit tests, and `:app:assembleRelease`.
-- Failure: the Gemma download step returned HTTP 404 after retries. No artifacts were published by this run.
+- Failure: the локальная модель download step returned HTTP 404 after retries. No artifacts were published by this run.
 
 ### Root cause and correction
 The workflow referenced a filename that does not exist in the official Hugging Face repository. The official file is:
-`gemma-4-E2B-it.litertlm`
 
 Official source:
-https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/blob/main/gemma-4-E2B-it.litertlm
 
 The workflow was corrected to download:
-https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm
 
 The official file page reports size 2.59 GB and SHA-256:
-`181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c`
 
 ### APK dialer-removal verification
 The current source manifest was inspected at blob SHA `d277313cb27557e242dc421381e6a59d0116072d`. It contains no matches for:
@@ -47,7 +43,7 @@ The workflow was strengthened so that both the debug APK and unsigned release AP
 
 Important packaging distinction:
 - The standalone release artifact is `app-release-unsigned.apk`, intended for AOSP platform signing; it is not directly installable as-is.
-- The full offline bundle is configured to contain the debug-signed installable APK, the Gemma model, source archive, Russian README and checksums.
+- The full offline bundle is configured to contain the debug-signed installable APK, the локальная модель model, source archive, Russian README and checksums.
 - The bundle is not a ROM or OTA image.
 
 ## RMX5566RU target identity
@@ -79,7 +75,7 @@ Do not confuse this with realme C85 5G / RMX5253 / MediaTek Dimensity 6300. Do n
 
 ## Safe next steps
 
-1. Let launcher run 1012 execute against the corrected official Gemma URL.
+1. Let launcher run 1012 execute against the corrected official локальная модель URL.
 2. Confirm APK manifest checks pass for both APK variants.
 3. Confirm model download size and SHA-256 before packaging.
 4. Confirm the full offline artifact and separate APK artifacts are published; record artifact IDs and hashes.

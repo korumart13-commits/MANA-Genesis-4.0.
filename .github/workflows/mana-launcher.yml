@@ -2,6 +2,8 @@ name: MANA Launcher — Gradle source verification
 
 on:
   push:
+    branches-ignore:
+      - 'chatgpt/**'
     paths:
       - 'launcher/**'
       - 'system/mana/**'
@@ -16,9 +18,11 @@ on:
       - 'tools/validate_mana_installer_contract.py'
       - 'tools/validate_mana_game_pack.py'
       - 'game/mana-xz-world/**'
+      - 'tools/ci/mana-emulator-smoke.sh'
       - 'tools/stage_mana_aosp_prebuilt.sh'
       - 'tools/test_stage_mana_aosp_prebuilt.sh'
       - 'tools/verify_mana_platform_signature.sh'
+      - 'tools/ci/mana-emulator-smoke.sh'
   pull_request:
     paths:
       - 'launcher/**'
@@ -30,14 +34,17 @@ on:
       - 'os/core/**'
       - '.github/workflows/mana-launcher.yml'
       - '.github/workflows/mana-emulator-smoke.yml'
+      - 'tools/validate_mana_gltf.py'
+      - 'tools/validate_mana_game_pack.py'
       - 'tools/validate_mana_installer_contract.py'
+      - 'game/mana-xz-world/**'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: mana-launcher-${{ github.ref }}
+  group: mana-launcher-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 
@@ -46,6 +53,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Reject vendor-specific model references in MANA app and release docs
+        run: |
+          model_pattern="g""e""m""m""a|litert-community/g""e""m""m""a"
+          if grep -RniE "$model_pattern" --exclude-dir=.git .; then
+            echo "Vendor-specific model references must not be present in MANA XZ." >&2
+            exit 1
+          fi
+          test ! -e launcher/app/src/main/java/com/mana/launcher/ManaModelCatalog.kt
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -71,13 +86,14 @@ jobs:
           service = Path("launcher/app/src/main/java/com/mana/launcher/ManaEngineService.kt").read_text()
           bridge = Path("launcher/app/src/main/java/com/mana/launcher/ManaEngineBridgeService.kt").read_text()
           owner = Path("launcher/app/src/main/java/com/mana/launcher/ManaEngineProcessOwner.kt").read_text()
-          catalog = Path("launcher/app/src/main/java/com/mana/launcher/ManaModelCatalog.kt").read_text()
           manifest = Path("launcher/app/src/main/AndroidManifest.xml").read_text()
           assert "ManaEngineProcessOwner.acquire(this, ManaAndroidKeyProvider())" in service
           assert "ManaEngineProcessOwner.release()" in service
           assert "IManaEngineBackend.Stub()" in bridge
-          assert "ManaEngineProcessOwner.acquire(this, ManaAndroidKeyProvider())" in bridge
+          assert "ManaEngineProcessOwner.acquire(this@ManaEngineBridgeService, ManaAndroidKeyProvider())" in bridge
           assert "ManaEngineProcessOwner.release()" in bridge
+          assert "work.launch" in bridge
+          assert "Dispatchers.IO" in bridge
           assert "checkCallingPermission(BIND_PERMISSION)" in bridge
           assert "allowPersonalMemoryToCloud = request.allowPersonalMemoryToCloud" in bridge
           assert 'android:permission="com.mana.permission.BIND_BRAIN"' in manifest
@@ -86,15 +102,11 @@ jobs:
           assert "fun release()" in owner
           assert "if (serviceOwners == 0) shutdownResourcesLocked()" in owner
           assert "fun ensureSavedModelLoaded(" in owner
-          assert "ManaEngineProcessOwner.ensureSavedModelLoaded(this)" in bridge
+          assert "ManaEngineProcessOwner.ensureSavedModelLoaded(this@ManaEngineBridgeService)" in bridge
           assert "MANA-Model-Bootstrap" in owner
           assert "modelLoadCallbacks" in owner
           assert "Локальная модель ещё не установлена" in owner
           assert "pendingCallbacks.forEach" in owner
-          assert "fun acknowledgeGemmaLicense()" in catalog
-          assert "Выбрать Gemma из комплекта" in activity
-          assert "catalog.acknowledgeGemmaLicense()" in activity
-          assert "copied == ManaModelCatalog.MODEL_SIZE" in activity
           assert "initializeFromService(" not in activity
           assert "initializeDependenciesFromService(" not in activity
           assert "LocalModelRuntime(" not in activity
@@ -121,7 +133,8 @@ jobs:
           assert "val brainBridge = ManaBrainBridge(local, listOf(cloudGateway, yandexProvider))" in owner
           assert "ManaMemoryService(" in owner
           assert "MANA Engine dependencies are already prepared" in owner
-          assert "fun isPrepared(): Boolean = synchronized(lock)" in owner
+          assert "fun isPrepared(): Boolean = brain != null && inference != null && memory != null" in owner
+          assert "lock-free readiness read" in owner
           print("Validated service-owned Brain, inference and encrypted memory creation plus Binder-only Activity access.")
           PY
       - name: Validate platform MANA Brain Binder contract
@@ -218,6 +231,28 @@ jobs:
           done
       - name: Validate MANA XZ game companion package
         run: python3 tools/validate_mana_game_pack.py
+      - name: Import and parse Godot companion project headlessly
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT_ARCHIVE="Godot_v4.3-stable_linux.x86_64.zip"
+          curl --fail --location --retry 4 --retry-all-errors --connect-timeout 30 \
+            "https://github.com/godotengine/godot/releases/download/4.3-stable/$GODOT_ARCHIVE" \
+            --output "$RUNNER_TEMP/$GODOT_ARCHIVE"
+          mkdir -p "$RUNNER_TEMP/godot"
+          unzip -q "$RUNNER_TEMP/$GODOT_ARCHIVE" -d "$RUNNER_TEMP/godot"
+          GODOT_BIN="$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64"
+          test -s "$GODOT_BIN"
+          chmod +x "$GODOT_BIN"
+          PROJECT="$GITHUB_WORKSPACE/game/mana-xz-world"
+          "$GODOT_BIN" --headless --path "$PROJECT" --import
+          LOG="$RUNNER_TEMP/mana-godot-headless.log"
+          "$GODOT_BIN" --headless --editor --path "$PROJECT" --quit 2>&1 | tee "$LOG"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$LOG"; then
+            echo "Godot companion project reported a script parse or load error." >&2
+            exit 1
+          fi
+          echo "PASS: Godot 4.3 imported the companion project and parsed editor-loaded scripts. The headless dummy renderer is not treated as a GPU rendering test."
       - name: Test canonical MANA Brain and OS core
         working-directory: launcher
         run: gradle --no-daemon :brain:test :core:test
@@ -251,97 +286,48 @@ jobs:
             fi
           done
           sha256sum "$APK" > app/build/outputs/apk/release/SHA256SUMS.txt
-      - name: Download and verify official Gemma 4 E2B LiteRT-LM weights
-        timeout-minutes: 60
+      - name: Assemble MANA XZ installer without bundled local model
         run: |
           set -euo pipefail
-          mkdir -p release/offline
+          mkdir -p release/offline/MANA-XZ/installer release/offline/MANA-XZ/source release/offline/MANA-XZ/docs
           PACKAGE="release/offline/MANA-XZ"
-          mkdir -p release/offline "$PACKAGE/installer" "$PACKAGE/models/Gemma" "$PACKAGE/source" "$PACKAGE/docs"
-          MODEL="release/offline/Gemma4-E2B.litertlm"
-          URL="https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/21c646194210256750db12cfa1e4fdf22bd3ddf1/gemma-4-E2B-it.litertlm"
-          curl --fail --location --retry 5 --retry-all-errors --connect-timeout 30 --max-time 3600 "$URL" --output "$MODEL"
-          echo "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c  $MODEL" | sha256sum --check -
-          cp "$MODEL" "$PACKAGE/models/Gemma/gemma-4-E2B-it.litertlm"
-          test "$(stat -c '%s' "$PACKAGE/models/Gemma/gemma-4-E2B-it.litertlm")" = "2588147712"
-          curl --fail --location --retry 5 --connect-timeout 30 --max-time 120 https://www.apache.org/licenses/LICENSE-2.0.txt --output "$PACKAGE/models/Gemma/LICENSE-APACHE-2.0.txt"
-          cat > "$PACKAGE/models/Gemma/NOTICE.txt" <<'NOTICE'
-          Gemma 4 E2B instruction-tuned model weights by Google DeepMind.
-          LiteRT-LM package published by litert-community.
-          Licensed under the Apache License, Version 2.0; see LICENSE-APACHE-2.0.txt.
-          This distribution is not endorsed by Google.
-          NOTICE
-          test "$(stat -c '%s' "$MODEL")" -gt 2500000000
-          test "$(stat -c '%s' "$MODEL")" -lt 3000000000
           cp launcher/app/build/outputs/apk/debug/app-debug.apk "$PACKAGE/installer/INSTALL_MANA_XZ.apk"
-          cat > "$PACKAGE/models/Gemma/MODEL_MANIFEST_RU.txt" <<'EOF'
-          Локальная модель MANA Genesis 4.0
-          Имя файла: gemma-4-E2B-it.litertlm
-          Размер: 2 588 147 712 байт (около 2,59 ГБ)
-          SHA-256: 181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c
-          Источник: https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm
-          Закреплённый файл: https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/21c646194210256750db12cfa1e4fdf22bd3ddf1/gemma-4-E2B-it.litertlm
-          Лицензия модели Gemma 4: Apache License 2.0; копия лицензии находится в LICENSE-APACHE-2.0.txt.
-          Полный файл модели включён в models/Gemma/gemma-4-E2B-it.litertlm внутри этого ZIP.
-          После явного согласия владелец выбирает этот файл в системном Android-пикере; MANA копирует его в закрытое хранилище, проверяет размер и SHA-256, затем подключает.
-          Альтернативно MANA может загрузить ту же закреплённую версию через Android Download Manager по Wi-Fi.
-          EOF
           git archive --format=zip --output="$PACKAGE/source/MANA-XZ-source-project.zip" HEAD
           cp launcher/LOCAL_MODEL_SETUP.md "$PACKAGE/docs/LOCAL_MODEL_SETUP_RU.md"
           cp docs/MANA_GENESIS_4_0_NON_NEGOTIABLE_REQUIREMENTS_AND_GAPS.md "$PACKAGE/docs/MASTER_REQUIREMENTS_RU.md"
           cat > "$PACKAGE/README-FIRST-RU.txt" <<'EOF'
-          MANA XZ — полный установочный комплект (MANA Genesis 4.0) для realme C85 4G / RMX5566
-
+          MANA XZ — установочный комплект MANA Genesis 4.0
+          
           СТРУКТУРА:
-          installer/INSTALL_MANA_XZ.apk — единое приложение MANA XZ со встроенным мастером установки.
-          models/Gemma/gemma-4-E2B-it.litertlm — полный файл Gemma 4 E2B (2,588,147,712 байт).
-          models/Gemma/MODEL_MANIFEST_RU.txt — источник, лицензия и SHA-256 модели.
-          models/Gemma/LICENSE-APACHE-2.0.txt и NOTICE.txt — лицензия и уведомление об авторстве Gemma 4.
+          installer/INSTALL_MANA_XZ.apk — Android-приложение MANA XZ.
           source/MANA-XZ-source-project.zip — исходный проект этой сборки.
-          docs/ — русская документация и обязательные требования проекта.
-          SHA256SUMS.txt — контрольные суммы, включая сам файл Gemma.
-
+          docs/ — документация и требования проекта.
+          SHA256SUMS.txt — контрольные суммы файлов комплекта.
+          
+          ВАЖНО:
+          Комплект не содержит локальную языковую модель и не скачивает её автоматически.
+          Облачные AI-провайдеры подключаются владельцем отдельно с собственными API-ключами
+          и подтверждением отправки каждого запроса. Без настроенного провайдера ответы AI
+          недоступны; установка приложения сама по себе не означает готовность Brain.
+          
           УСТАНОВКА:
-          1. Полностью распакуй ZIP на телефоне.
-          2. Открой installer/INSTALL_MANA_XZ.apk и подтверди штатную установку Android.
-          3. Запусти MANA и нажми главную кнопку «УСТАНОВИТЬ MANA XZ».
-          4. Ознакомься с Apache License 2.0 в папке models/Gemma. В системном окне выбора Android укажи
-             models/Gemma/gemma-4-E2B-it.litertlm из распакованной папки.
-          5. MANA скопирует модель в своё закрытое хранилище, проверит точный размер и SHA-256,
-             затем автоматически подключит её к локальному движку LiteRT-LM.
-          6. Если файл комплекта недоступен, выбери «Скачать по Wi-Fi» — загрузка возобновляется
-             через Android Download Manager, а проверка и подключение выполняются автоматически.
-
-          Это одна кнопка запуска установки внутри MANA. Системное окно выбора файла и
-          подтверждения Android остаётся под контролем Android; приложение не обходит защиту ОС.
-          РУЧНЫЕ КОМАНДЫ TERMUX И САМОСТОЯТЕЛЬНАЯ СБОРКА НЕ НУЖНЫ.
-
-          ВАЖНЫЕ УСЛОВИЯ:
-          - Для распаковки архива и импорта Gemma рекомендуется иметь около 8 ГБ свободного места
-            временно. После успешного импорта можно удалить ZIP и распакованную копию модели.
-          - INSTALL_MANA_XZ.apk — тестовая debug-сборка, подпись проверяется apksigner в CI. Для постоянных обновлений нужна отдельная стабильная release-подпись; тестовый сертификат CI может меняться между сборками. Android не установит APK с другим сертификатом поверх старой версии; может потребоваться удалить прежнюю тестовую версию, что удалит её локальные данные.
-          - APK не может самостоятельно подтвердить лицензию, выдать себе разрешения,
-            назначить себя системным ассистентом или обойти ограничения Android.
-          - Android может показать штатные запросы разрешений/ролей; их подтверждает владелец.
-          - Это APK-прототип/приложение, не прошивка MANA OS и не ROM для прошивки.
-          - Совместимость и производительность Gemma на физическом realme C85 4G / RMX5566
-            ещё должны быть подтверждены аппаратным тестом.
+          1. Распакуй ZIP на телефоне.
+          2. Установи installer/INSTALL_MANA_XZ.apk штатным установщиком Android.
+          3. Открой MANA XZ и выдай только необходимые разрешения.
+          
+          APK — тестовая debug-сборка. Для постоянных обновлений нужна стабильная release-подпись.
+          Это Android-приложение/прототип, не прошивка MANA OS и не ROM.
           EOF
           cat > "$PACKAGE/INSTALL_REPORT_TEMPLATE.txt" <<'EOF'
-          MANA Genesis 4.0 — отчёт установки
-          Устройство: realme C85 4G / RMX5566
-          Дата установки: __________________
-          Версия Android / API: __________________
-          Свободное место до загрузки: __________________
+          MANA XZ — отчёт установки
+          Устройство: realme RMX5566 / RE645F
           Установка APK: НЕ ПРОВЕРЕНО
-          Согласие с условиями Gemma: НЕ ПРОВЕРЕНО
-          Загрузка Gemma: НЕ ПРОВЕРЕНО
-          SHA-256 Gemma: НЕ ПРОВЕРЕНО
-          Запуск LiteRT-LM: НЕ ПРОВЕРЕНО
-          Локальная генерация без интернета: НЕ ПРОВЕРЕНО
+          Запуск на физическом устройстве: НЕ ПРОВЕРЕНО
+          Работа 3D-аватара на физическом устройстве: НЕ ПРОВЕРЕНО
+          Подключение AI-провайдера: НЕ ПРОВЕРЕНО
           Примечания / ошибки: __________________
           EOF
-          (cd "$PACKAGE" && sha256sum installer/INSTALL_MANA_XZ.apk models/Gemma/gemma-4-E2B-it.litertlm models/Gemma/LICENSE-APACHE-2.0.txt models/Gemma/NOTICE.txt models/Gemma/MODEL_MANIFEST_RU.txt source/MANA-XZ-source-project.zip docs/LOCAL_MODEL_SETUP_RU.md docs/MASTER_REQUIREMENTS_RU.md README-FIRST-RU.txt INSTALL_REPORT_TEMPLATE.txt > SHA256SUMS.txt)
+          (cd "$PACKAGE" && sha256sum installer/INSTALL_MANA_XZ.apk source/MANA-XZ-source-project.zip docs/LOCAL_MODEL_SETUP_RU.md docs/MASTER_REQUIREMENTS_RU.md README-FIRST-RU.txt INSTALL_REPORT_TEMPLATE.txt > SHA256SUMS.txt)
           (cd release/offline && zip -0 -q -r ../MANA-XZ-FULL-INSTALLER.zip MANA-XZ/)
           sha256sum release/MANA-XZ-FULL-INSTALLER.zip > release/MANA-XZ-FULL-INSTALLER.zip.sha256
 

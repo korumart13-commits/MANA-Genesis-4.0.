@@ -32,7 +32,7 @@ The repository README and device profile describe a locked bootloader and green 
 - For every change, include tests/commands run and exact results. If a test cannot run, say why; do not invent success.
 - Preserve existing APIs, features, package names, workflows, and user requirements unless a change is justified and documented.
 - Never commit API keys, tokens, credentials, personal data, signing keys, or proprietary blobs of unclear provenance.
-- Do not download or attach the multi-gigabyte model/archive to a Claude conversation. Use GitHub repository source, targeted file links, diffs, and CI logs. The Gemma model artifact can remain in GitHub Actions storage; reference its verified metadata/checksum rather than copying it.
+- Do not download or attach the multi-gigabyte model/archive to a Claude conversation. Use GitHub repository source, targeted file links, diffs, and CI logs. An optional local model artifact must remain separate from source and APK artifacts; reference verified metadata/checksum rather than copying model weights into conversations.
 - Put design reviews, findings, and proposed work in `ai-collaboration/inbox/` using the templates in that directory. Use a unique filename with date and topic. Do not overwrite another agent's review.
 - Label each statement as one of: VERIFIED (with path/line/CI link), INFERRED, PROPOSED, or UNKNOWN.
 - If ChatGPT has made a proposal, review it independently; do not assume it is correct. If you disagree, explain why and provide evidence.

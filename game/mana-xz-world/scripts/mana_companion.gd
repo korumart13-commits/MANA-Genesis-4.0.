@@ -16,6 +16,10 @@ const WAYPOINTS := [
     Vector3(4.0, 0.0, 0.1), Vector3(4.0, 0.0, 2.9),
     Vector3(0.7, 0.0, 2.4)
 ]
+const REQUIRED_ANIMATIONS := [
+    "Idle", "Speaking", "Happy", "Playful", "Listening", "Thinking",
+    "Wave", "Walk", "Run", "Nod", "Laugh", "Dance", "Sit", "Surprised"
+]
 @export var movement_speed: float = 1.05
 @export var mood_interval_seconds: float = 42.0
 var _model: Node3D
@@ -24,6 +28,11 @@ var _target := Vector3.ZERO
 var _moods := ["calm", "playful", "focused", "happy"]
 var _mood_index := 0
 var _life_timer: Timer
+var _external_animation := ""
+var _external_animation_persistent := false
+var _reaction_time_remaining := 0.0
+var _listening_active := false
+var _thinking_active := false
 
 func _ready() -> void:
     randomize()
@@ -45,7 +54,17 @@ func _process(delta: float) -> void:
         if direction.length() > 0.01:
             var desired_yaw := atan2(direction.x, direction.z)
             rotation.y = lerp_angle(rotation.y, desired_yaw, minf(delta * 4.0, 1.0))
-        _play_mood_animation("playful" if _moods[_mood_index] == "playful" else "calm")
+
+    if _reaction_time_remaining > 0.0:
+        _reaction_time_remaining = maxf(0.0, _reaction_time_remaining - delta)
+    if not _external_animation.is_empty():
+        if _external_animation_persistent or _reaction_time_remaining > 0.0:
+            _play_mood_animation(_external_animation)
+            return
+        _external_animation = ""
+
+    if distance > 0.12:
+        _play_mood_animation("walk")
     else:
         _play_mood_animation(_moods[_mood_index])
         if randf() < delta * 0.18:
@@ -77,16 +96,76 @@ func _load_outfit(asset_path: String) -> void:
         return
     add_child(_model)
     _animation_player = _model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+    if _animation_player == null:
+        push_error("MANA glTF is missing its AnimationPlayer: " + asset_path)
+    else:
+        for clip_name in REQUIRED_ANIMATIONS:
+            if not _animation_player.has_animation(clip_name):
+                push_error("MANA glTF animation is missing after import: " + clip_name + " in " + asset_path)
     outfit_changed.emit(asset_path)
-    _play_mood_animation(_moods[_mood_index])
+    if not _external_animation.is_empty() and (_external_animation_persistent or _reaction_time_remaining > 0.0):
+        _play_mood_animation(_external_animation)
+    else:
+        _play_mood_animation(_moods[_mood_index])
 
 func _play_mood_animation(mood: String) -> void:
     if _animation_player == null:
         return
     var preferred := "Idle"
-    if mood == "happy" and _animation_player.has_animation("Happy"):
-        preferred = "Happy"
-    elif mood == "playful" and _animation_player.has_animation("Playful"):
-        preferred = "Playful"
+    match mood:
+        "walk":
+            preferred = "Walk"
+        "run":
+            preferred = "Run"
+        "listening":
+            preferred = "Listening"
+        "thinking":
+            preferred = "Thinking"
+        "wave":
+            preferred = "Wave"
+        "happy":
+            preferred = "Happy"
+        "playful":
+            preferred = "Playful"
+        "laugh":
+            preferred = "Laugh"
+        "dance":
+            preferred = "Dance"
+        "sit":
+            preferred = "Sit"
+        "surprised":
+            preferred = "Surprised"
     if _animation_player.has_animation(preferred) and _animation_player.current_animation != preferred:
         _animation_player.play(preferred)
+
+## Public reaction hooks for a future native/game bridge.
+func react_to_user() -> void:
+    # Persistent conversation states take priority over a brief greeting reaction.
+    if _listening_active or _thinking_active:
+        return
+    _external_animation = "wave"
+    _external_animation_persistent = false
+    _reaction_time_remaining = 1.8
+    _play_mood_animation(_external_animation)
+
+func set_listening_state(active: bool) -> void:
+    _listening_active = active
+    _refresh_external_animation()
+
+func set_thinking_state(active: bool) -> void:
+    _thinking_active = active
+    _refresh_external_animation()
+
+func _refresh_external_animation() -> void:
+    if _thinking_active:
+        _external_animation = "thinking"
+        _external_animation_persistent = true
+        _reaction_time_remaining = 0.0
+    elif _listening_active:
+        _external_animation = "listening"
+        _external_animation_persistent = true
+        _reaction_time_remaining = 0.0
+    else:
+        _external_animation = ""
+        _external_animation_persistent = false
+        _reaction_time_remaining = 0.0

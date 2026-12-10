@@ -63,9 +63,6 @@ object ManaConstants {
     }
 
     object Models {
-        const val MODEL_GEMMA_4_E2B = "gemma-4-E2B-it"
-        const val GEMMA_4_E2B_FORMAT = "litertlm"
-        const val GEMMA_4_E2B_RELATIVE_PATH = "models/Gemma/gemma-4-E2B-it.litertlm"
         const val LLAMA_CPP_MODEL_FORMAT = "gguf"
         const val LLAMA_CPP_MODEL_DIRECTORY = "models/GGUF"
         const val MODEL_DOWNLOAD_REQUIRES_OWNER_CONSENT = true

@@ -1,14 +1,9 @@
 name: MANA Universal Android Compatibility Smoke Test
 
+# Retained as an opt-in compatibility matrix. The automatic PR/push matrix,
+# including instrumentation plus install/launch smoke checks, lives in
+# mana-emulator-smoke.yml to avoid duplicate API 29/33/36 emulator queues.
 on:
-  push:
-    paths:
-      - "launcher/**"
-      - ".github/workflows/mana-android-emulators.yml"
-  pull_request:
-    paths:
-      - "launcher/**"
-      - ".github/workflows/mana-android-emulators.yml"
   workflow_dispatch:
 
 permissions:

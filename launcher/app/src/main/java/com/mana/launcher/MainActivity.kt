@@ -1,14 +1,11 @@
 package com.mana.launcher
 
 import android.app.Activity
-import android.app.DownloadManager
 import android.Manifest
 import android.content.pm.PackageManager
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.content.IntentFilter
-import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.ServiceConnection
 import android.os.IBinder
@@ -86,7 +83,6 @@ class MainActivity : Activity() {
     private lateinit var cloudGateway: ManaCloudGateway
     private lateinit var yandexProvider: ManaYandexAiStudioProvider
     private lateinit var vkConnector: ManaVkReadOnlyConnector
-    private var modelCatalog: ManaModelCatalog? = null
     private var chatInput: EditText? = null
     private var chatOutput: TextView? = null
     private var modelStatus: TextView? = null
@@ -99,48 +95,23 @@ class MainActivity : Activity() {
     private var futureUpdateService: ManaFutureUpdateService? = null
     private var manaEngineBinder: ManaEngineService.LocalBinder? = null
     private var manaEngineBound = false
+    private val engineInitHandler by lazy { android.os.Handler(mainLooper) }
+    private var engineInitPoll: Runnable? = null
     private var reconnectController: ManaEngineReconnectController? = null
     private var activityResumed = false
     private var uiInitialized = false
     @Volatile private var setupStarted = false
     @Volatile private var setupRunning = false
     private var setupReport: ManaOneTapSetupCoordinator.Report? = null
-    @Volatile private var modelActivationInProgress = false
-    private val modelProgressHandler by lazy { android.os.Handler(mainLooper) }
-    private var modelProgressRunnable: Runnable? = null
-    private var modelDownloadReceiverRegistered = false
-    private val modelDownloadReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: android.content.Context?, intent: Intent?) {
-            if (intent?.action == DownloadManager.ACTION_DOWNLOAD_COMPLETE) {
-                activateCompletedModelDownload()
-            }
-        }
-    }
     private val manaEngineConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             val binder = service as? ManaEngineService.LocalBinder ?: return
-            if (!binder.isInitialized()) {
-                runCatching { unbindService(this) }
-                manaEngineBound = false
-                reconnectController?.onFailure()
-                showEngineUnavailableScreen("MANA Engine не смог запуститься. Доступна диагностика; ядро не будет имитировать готовность.")
-                return
-            }
-            reconnectController?.onConnected()
             manaEngineBinder = binder
-            localRuntime = binder.localModelRuntime()
-            cloudGateway = binder.cloudGateway()
-            yandexProvider = binder.yandexProvider()
-            memoryService = binder.memoryService()
-            initializeUiAfterEngineConnected()
-            modelStatus?.text = if (binder.isReady()) {
-                "MANA Engine подключён и готов."
-            } else {
-                "MANA Engine подключён; выполняется инициализация."
-            }
+            awaitEngineInitialization(binder)
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
+            cancelEngineInitializationWait()
             manaEngineBinder = null
             manaEngineBound = false
             runCatching { unbindService(this) }
@@ -149,6 +120,7 @@ class MainActivity : Activity() {
         }
 
         override fun onBindingDied(name: ComponentName?) {
+            cancelEngineInitializationWait()
             manaEngineBinder = null
             modelStatus?.text = "Соединение со службой MANA Engine завершилось."
             if (manaEngineBound) {
@@ -159,6 +131,7 @@ class MainActivity : Activity() {
         }
 
         override fun onNullBinding(name: ComponentName?) {
+            cancelEngineInitializationWait()
             manaEngineBinder = null
             modelStatus?.text = "Служба MANA Engine не предоставила Binder-интерфейс."
             if (manaEngineBound) {
@@ -180,6 +153,13 @@ class MainActivity : Activity() {
     private fun startFloatingAvatarService() {
         val intent = Intent(this, ManaFloatingAvatarService::class.java)
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+    }
+
+    private fun stopCurrentSpeechForUserInput() {
+        if (ManaAvatarState.isSpeaking) {
+            textToSpeech?.stop()
+            ManaAvatar3DView.isSpeaking = false
+        }
     }
 
     private fun refreshFloatingAvatarStyle() {
@@ -311,12 +291,8 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         activityResumed = false
+        cancelEngineInitializationWait()
         reconnectController?.cancel()
-        stopModelProgressUpdates()
-        if (modelDownloadReceiverRegistered) {
-            runCatching { unregisterReceiver(modelDownloadReceiver) }
-            modelDownloadReceiverRegistered = false
-        }
         super.onPause()
     }
 
@@ -337,6 +313,61 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun cancelEngineInitializationWait() {
+        engineInitPoll?.let(engineInitHandler::removeCallbacks)
+        engineInitPoll = null
+    }
+
+    private fun awaitEngineInitialization(binder: ManaEngineService.LocalBinder) {
+        if (!activityResumed || isFinishing) return
+        if (engineInitPoll != null) return
+        val startedAt = android.os.SystemClock.elapsedRealtime()
+        lateinit var poll: Runnable
+        poll = Runnable {
+            if (manaEngineBinder !== binder || !manaEngineBound || isFinishing) {
+                engineInitPoll = null
+                return@Runnable
+            }
+            when {
+                binder.isInitialized() -> {
+                    engineInitPoll = null
+                    reconnectController?.onConnected()
+                    localRuntime = binder.localModelRuntime()
+                    cloudGateway = binder.cloudGateway()
+                    yandexProvider = binder.yandexProvider()
+                    memoryService = binder.memoryService()
+                    initializeUiAfterEngineConnected()
+                    modelStatus?.text = if (binder.isReady()) {
+                        "MANA Engine подключён и готов."
+                    } else {
+                        "MANA Engine подключён; локальная модель подготавливается."
+                    }
+                }
+                binder.isInitializationComplete() -> {
+                    val detail = binder.initializationError() ?: "Android не подтвердил готовность движка."
+                    failEngineInitialization("MANA Engine не запустился: $detail")
+                }
+                android.os.SystemClock.elapsedRealtime() - startedAt >= ENGINE_INIT_TIMEOUT_MS -> {
+                    failEngineInitialization("MANA Engine не ответил за отведённое время. Можно безопасно повторить запуск.")
+                }
+                else -> engineInitHandler.postDelayed(poll, ENGINE_INIT_POLL_MS)
+            }
+        }
+        engineInitPoll = poll
+        engineInitHandler.post(poll)
+    }
+
+    private fun failEngineInitialization(message: String) {
+        cancelEngineInitializationWait()
+        manaEngineBinder = null
+        if (manaEngineBound) {
+            runCatching { unbindService(manaEngineConnection) }
+            manaEngineBound = false
+        }
+        showEngineUnavailableScreen(message)
+        reconnectController?.onFailure()
+    }
+
     private fun showEngineUnavailableScreen(message: String) {
         val fallback = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -352,7 +383,11 @@ class MainActivity : Activity() {
             setPadding(0, 0, 0, dp(18))
         })
         fallback.addView(action(if (setupRunning) "MANA XZ УСТАНАВЛИВАЕТСЯ…" else "ПОВТОРИТЬ ЗАПУСК MANA XZ") {
-            if (!setupRunning) attemptEngineConnection()
+            if (!setupRunning) {
+                val pendingBinder = manaEngineBinder
+                if (manaEngineBound && pendingBinder != null) awaitEngineInitialization(pendingBinder)
+                else attemptEngineConnection()
+            }
         }, LinearLayout.LayoutParams(-1, dp(56)))
         setContentView(fallback)
     }
@@ -361,7 +396,6 @@ class MainActivity : Activity() {
         if (uiInitialized) return
         uiInitialized = true
         contactIntelligence = ManaContactIntelligence(this)
-        modelCatalog = runCatching { ManaModelCatalog(this) }.getOrNull()
         diaryService = try { ManaDiaryService(EncryptedFileManaDiaryStore(File(filesDir, "mana/diary.bin"), ManaAndroidKeyProvider())) } catch (error: Exception) {
             showMessage("Дневник пока недоступен: ${error.message}")
             null
@@ -411,11 +445,6 @@ class MainActivity : Activity() {
                     modelStatus?.text = "Локальная модель готова: $name"
                 }.onFailure { error ->
                     modelStatus?.text = "Локальная модель ещё не готова: ${error.message}"
-                    if (modelCatalog?.verifiedSavedModel() == null) {
-                        // Offer the bundled, hash-verified model first; automatic Wi-Fi
-                        // download remains available as a fallback after owner confirmation.
-                        downloadOfficialModel()
-                    }
                 }
             }
         }
@@ -452,16 +481,14 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        registerModelDownloadReceiver()
-        startModelProgressUpdates()
         activityResumed = true
         val setupPreferences = getSharedPreferences("mana.one_tap_setup", MODE_PRIVATE)
         val incompleteSetup = setupPreferences.getBoolean("setup_started", false) &&
             !setupPreferences.getBoolean("setup_completed", false)
         if (incompleteSetup && !setupRunning) {
             startManaOneTapSetup()
-        } else if (setupStarted && manaEngineBound && manaEngineBinder?.isInitialized() == true) {
-            reconnectController?.onConnected()
+        } else if (setupStarted && manaEngineBound && manaEngineBinder != null) {
+            awaitEngineInitialization(manaEngineBinder!!)
         } else if (setupStarted && !manaEngineBound && manaEngineBinder == null) {
             attemptEngineConnection()
         }
@@ -472,7 +499,6 @@ class MainActivity : Activity() {
         if (avatarEnabled && (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this))) {
             startFloatingAvatarService()
         }
-        activateCompletedModelDownload()
     }
 
     private fun loadApps() {
@@ -540,7 +566,7 @@ class MainActivity : Activity() {
         avatarButton = AvatarView(this).apply {
             contentDescription = "Открыть аватар MANA"
             elevation = dp(14).toFloat()
-            setOnClickListener { toggleAvatarPanel() }
+            setOnClickListener { ManaAvatarState.onUserInteraction(); toggleAvatarPanel() }
             setOnTouchListener(AvatarDragListener())
         }
         rootFrame.addView(avatarButton, FrameLayout.LayoutParams(dp(66), dp(66), Gravity.END or Gravity.BOTTOM).apply {
@@ -766,6 +792,7 @@ class MainActivity : Activity() {
             avatarPanel = null
             return
         }
+        ManaAvatarState.onUserInteraction()
         val overlay = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(17), dp(18), dp(16))
@@ -780,6 +807,11 @@ class MainActivity : Activity() {
         }
         titleBlock.addView(label("MANA", 19, textColor, true))
         titleBlock.addView(label("Аватар • Genesis 4.0", 11, accentSoft, false))
+        titleBlock.addView(label("Нажми, чтобы открыть 3D", 10, muted, false))
+        titleBlock.isClickable = true
+        titleBlock.setOnClickListener {
+            startActivity(Intent(this, ManaAvatarPreviewActivity::class.java))
+        }
         top.addView(titleBlock, LinearLayout.LayoutParams(0, -2, 1f))
         top.addView(action("×") {
             avatarPanel?.let(rootFrame::removeView)
@@ -794,15 +826,6 @@ class MainActivity : Activity() {
         overlay.addView(modelStatus)
         overlay.addView(action("Выбрать локальную модель (.litertlm)") { chooseModelFile() }.apply {
             setPadding(0, dp(10), 0, dp(10))
-        })
-        overlay.addView(action("Каталог Gemma 4 E2B • около 2,58 ГБ") {
-            AlertDialog.Builder(this)
-                .setTitle("Локальная модель MANA")
-                .setMessage("Gemma 4 E2B IT — кандидат для проверки на этом телефоне. Загрузка около 2,58 ГБ. Производительность на RMX5566 ещё не измерена. Открыть официальный репозиторий модели?")
-                .setNegativeButton("Не сейчас", null)
-                .setPositiveButton("Открыть источник") { _, _ ->
-                    startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm")))
-                }.show()
         })
         chatOutput = TextView(this).apply {
             text = "Ответы будут генерироваться локально после загрузки модели."
@@ -819,6 +842,9 @@ class MainActivity : Activity() {
             textSize = 14f
             setPadding(dp(12), dp(5), dp(12), dp(5))
             background = rounded(panelRaised, 12)
+            setOnFocusChangeListener { _, hasFocus ->
+                if (hasFocus) ManaAvatarState.onUserInteraction()
+            }
         }
         overlay.addView(chatInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
         val controls = LinearLayout(this).apply {
@@ -1247,11 +1273,8 @@ class MainActivity : Activity() {
                             }
                         }
                     }
-                    require(copied == ManaModelCatalog.MODEL_SIZE) { "Размер Gemma не совпадает с официальным: ожидалось ${ManaModelCatalog.MODEL_SIZE} байт, получено $copied." }
+                    require(copied > 0L) { "Выбранный файл модели пуст." }
                     val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
-                    require(hash == OFFICIAL_GEMMA_4_E2B_SHA256) {
-                        "Контрольная сумма не совпадает с официальной Gemma 4 E2B. Файл не установлен."
-                    }
                     Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
                     File(directory, "selected-model.sha256").writeText("$hash  selected-model.litertlm\n")
                 } finally {
@@ -1262,12 +1285,10 @@ class MainActivity : Activity() {
                     localRuntime.load(target) { result ->
                         runOnUiThread {
                             result.onSuccess { name ->
-                                stopModelProgressUpdates()
                                 modelStatus?.text = "Локальная модель готова: $name"
                                 chatOutput?.text = "MANA подключена к локальному движку LiteRT-LM. Можешь написать сообщение."
                                 showMessage("Локальная модель загружена.")
                             }.onFailure { error ->
-                                stopModelProgressUpdates()
                                 modelStatus?.text = "Ошибка загрузки модели"
                                 chatOutput?.text = error.message ?: "Не удалось загрузить модель."
                                 showMessage("Не удалось запустить модель: ${error.message}")
@@ -1462,117 +1483,11 @@ class MainActivity : Activity() {
         return markers.any(value::contains)
     }
 
-    private fun downloadOfficialModel() {
-        val catalog = modelCatalog
-        if (catalog == null) { showMessage("Хранилище загрузок Android недоступно."); return }
-        val message = if (catalog.hasAcknowledgedGemmaLicense()) {
-            "Gemma 4 E2B уже включена в установочный ZIP и распространяется по Apache 2.0. Выбери её файл в распакованной папке MANA — приложение скопирует модель в защищённое хранилище, проверит точный размер и SHA-256, а затем подключит её. Если ZIP недоступен, можно скачать модель по Wi-Fi."
-        } else {
-            "Gemma 4 E2B занимает около 2,59 ГБ и уже включена в полный установочный ZIP. Перед импортом ознакомься с лицензией Apache 2.0, включённой в ZIP. После выбора файла MANA проверит точный размер и SHA-256. Нажатие одной из кнопок подтверждает, что ты ознакомился с лицензией. Если не хочешь импортировать файл из ZIP, MANA может загрузить его автоматически по Wi-Fi."
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Gemma 4 E2B · лицензия Apache 2.0")
-            .setMessage(message)
-            .setNegativeButton("Отмена", null)
-            .setNeutralButton("Скачать по Wi-Fi") { _, _ ->
-                catalog.acknowledgeGemmaLicense()
-                startGemmaDownload(catalog)
-            }
-            .setPositiveButton("Выбрать Gemma из комплекта") { _, _ ->
-                catalog.acknowledgeGemmaLicense()
-                chooseModelFile()
-            }
-            .show()
-    }
-
-    private fun startGemmaDownload(catalog: ManaModelCatalog) {
-        try {
-            val id = catalog.enqueueGemma4E2B(licenseAcknowledged = true)
-            if (id == -1L) {
-                activateCompletedModelDownload()
-                showMessage("Официальная модель проверена. Подключаю её к локальному движку…")
-            } else {
-                showMessage("Загрузка Gemma 4 E2B выполняется или возобновлена через Android Download Manager по Wi-Fi. Прогресс виден на экране MANA; после завершения MANA проверит SHA-256 и подключит модель автоматически.")
-                startModelProgressUpdates()
-                activateCompletedModelDownload()
-            }
-        } catch (error: Exception) {
-            showMessage("Не удалось начать загрузку: " + error.message)
-        }
-    }
-
-    private fun startModelProgressUpdates() {
-        if (modelProgressRunnable != null) return
-        val task = object : Runnable {
-            override fun run() {
-                val status = modelCatalog?.downloadProgressText()
-                if (status == null) {
-                    modelProgressRunnable = null
-                    return
-                }
-                modelStatus?.text = status
-                modelProgressHandler.postDelayed(this, 1000L)
-            }
-        }
-        modelProgressRunnable = task
-        modelProgressHandler.post(task)
-    }
-
-    private fun stopModelProgressUpdates() {
-        modelProgressRunnable?.let(modelProgressHandler::removeCallbacks)
-        modelProgressRunnable = null
-    }
-
-    private fun registerModelDownloadReceiver() {
-        if (modelDownloadReceiverRegistered) return
-        val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(modelDownloadReceiver, filter, android.content.Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("DEPRECATION")
-            registerReceiver(modelDownloadReceiver, filter)
-        }
-        modelDownloadReceiverRegistered = true
-    }
-
-    private fun activateCompletedModelDownload() {
-        val catalog = modelCatalog ?: return
-        synchronized(this) {
-            if (modelActivationInProgress) return
-            modelActivationInProgress = true
-        }
-        Thread {
-            var loadCallbackExpected = false
-            try {
-                val file = catalog.verifiedSavedModel() ?: catalog.verifyCompletedDownload()
-                if (file == null) {
-                    runOnUiThread { startModelProgressUpdates() }
-                } else {
-                    stopModelProgressUpdates()
-                    loadCallbackExpected = true
-                    localRuntime.load(file) { result ->
-                        synchronized(this) { modelActivationInProgress = false }
-                        runOnUiThread {
-                            result.onSuccess { name ->
-                                modelStatus?.text = "Официальная модель проверена и активна: " + name
-                                showMessage("Gemma 4 E2B прошла проверку SHA-256 и подключена к локальному MANA Brain.")
-                            }.onFailure { error ->
-                                modelStatus?.text = "Модель скачана, но не запустилась: " + error.message
-                                showMessage("LiteRT-LM не смог загрузить модель: " + error.message)
-                            }
-                        }
-                    }
-                }
-            } catch (error: Exception) {
-                runOnUiThread { showMessage("Проверка загрузки модели не пройдена: " + error.message) }
-            } finally {
-                if (!loadCallbackExpected) synchronized(this) { modelActivationInProgress = false }
-            }
-        }.start()
-    }
     private fun sendToLocalModel() {
         val prompt = chatInput?.text?.toString()?.trim().orEmpty()
         if (prompt.isBlank()) return
+        stopCurrentSpeechForUserInput()
+        ManaAvatarState.beginThinking()
         chatOutput?.text = "Ты: $prompt\n\nMANA думает…"
         val remembered = memoryService?.recall(prompt)?.take(4).orEmpty()
         val knowledge = adaptiveKnowledgeService?.search(prompt, 3).orEmpty()
@@ -1606,12 +1521,13 @@ class MainActivity : Activity() {
                         runOnUiThread {
                             chatOutput?.text = "Ты: $prompt\n\n${response.text}"
                             chatInput?.setText("")
+                            ManaAvatarState.responseReady()
                             speakResponse(response.text)
                         }
                     } catch (error: Exception) {
                         runOnUiThread {
                             ManaAvatar3DView.isSpeaking = false
-                            ManaAvatarState.isSpeaking = false
+                            ManaAvatarState.returnToIdle()
                             chatOutput?.append("\n\nОшибка MANA Engine: ${error.message}")
                         }
                     }
@@ -1619,6 +1535,7 @@ class MainActivity : Activity() {
                 return
             }
 
+            ManaAvatarState.returnToIdle()
             chatOutput?.append("\n\nСлужба MANA Engine ещё не готова. Повтори запрос через несколько секунд.")
         }
 
@@ -1638,6 +1555,7 @@ class MainActivity : Activity() {
                     submit(true, providers[which].first)
                 }
                 .setNegativeButton("Только локально") { _, _ -> submit(false) }
+                .setOnCancelListener { ManaAvatarState.returnToIdle() }
                 .show()
         } else if (mayUseCloud) {
             AlertDialog.Builder(this)
@@ -1645,6 +1563,7 @@ class MainActivity : Activity() {
                 .setMessage("Локальная модель сейчас недоступна. Отправить текст в ${providers.first().second}? Запрос может тарифицироваться. Без подтверждения данные не покинут телефон.")
                 .setNegativeButton("Только локально") { _, _ -> submit(false) }
                 .setPositiveButton("Разрешить этот запрос") { _, _ -> submit(true, providers.first().first) }
+                .setOnCancelListener { ManaAvatarState.returnToIdle() }
                 .show()
         } else {
             submit(false)
@@ -1678,21 +1597,41 @@ class MainActivity : Activity() {
                     languageResult != TextToSpeech.LANG_NOT_SUPPORTED
                 engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
-                        ManaAvatar3DView.isSpeaking = true
-                        ManaAvatarState.isSpeaking = true
+                        runOnUiThread {
+                            if (ManaAvatarState.isActiveUtterance(utteranceId)) {
+                                ManaAvatar3DView.isSpeaking = true
+                                ManaAvatarState.beginSpeaking()
+                            }
+                        }
                     }
                     override fun onDone(utteranceId: String?) {
-                        ManaAvatar3DView.isSpeaking = false
-                        ManaAvatarState.isSpeaking = false
+                        runOnUiThread {
+                            if (ManaAvatarState.finishUtterance(utteranceId, completedSuccessfully = true)) {
+                                ManaAvatar3DView.isSpeaking = false
+                            }
+                        }
                     }
                     @Deprecated("Deprecated in Android")
                     override fun onError(utteranceId: String?) {
-                        ManaAvatar3DView.isSpeaking = false
-                        ManaAvatarState.isSpeaking = false
+                        runOnUiThread {
+                            if (ManaAvatarState.finishUtterance(utteranceId, completedSuccessfully = false)) {
+                                ManaAvatar3DView.isSpeaking = false
+                            }
+                        }
                     }
                     override fun onError(utteranceId: String?, errorCode: Int) {
-                        ManaAvatar3DView.isSpeaking = false
-                        ManaAvatarState.isSpeaking = false
+                        runOnUiThread {
+                            if (ManaAvatarState.finishUtterance(utteranceId, completedSuccessfully = false)) {
+                                ManaAvatar3DView.isSpeaking = false
+                            }
+                        }
+                    }
+                    override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                        runOnUiThread {
+                            if (ManaAvatarState.finishUtterance(utteranceId, completedSuccessfully = false)) {
+                                ManaAvatar3DView.isSpeaking = false
+                            }
+                        }
                     }
                 })
             }
@@ -1746,11 +1685,19 @@ class MainActivity : Activity() {
 
     private fun speakResponse(text: String) {
         val clean = text.trim()
-        if (!voiceReady || clean.isEmpty()) return
+        if (clean.isEmpty()) return
+        if (!voiceReady) {
+            ManaAvatarState.responseReady()
+            return
+        }
+        val utteranceId = "mana-response-${System.nanoTime()}"
+        ManaAvatarState.beginUtterance(utteranceId)
         ManaAvatar3DView.isSpeaking = true
-        ManaAvatarState.isSpeaking = true
-        val result = textToSpeech?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "mana-response-${System.nanoTime()}")
-        if (result == TextToSpeech.ERROR) { ManaAvatar3DView.isSpeaking = false; ManaAvatarState.isSpeaking = false }
+        val result = textToSpeech?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+        if (result == null || result == TextToSpeech.ERROR) {
+            ManaAvatarState.finishUtterance(utteranceId, completedSuccessfully = false)
+            ManaAvatar3DView.isSpeaking = false
+        }
     }
 
     private fun startVoiceInput() {
@@ -1779,14 +1726,20 @@ class MainActivity : Activity() {
     }
 
     private fun startSystemVoiceInput() {
+        stopCurrentSpeechForUserInput()
+        ManaAvatarState.beginListening()
         try {
             startActivityForResult(voiceIntent(), voiceRequestCode)
         } catch (_: ActivityNotFoundException) {
+            voiceTarget = null
+            ManaAvatarState.returnToIdle()
             showMessage("На устройстве не найден сервис распознавания речи.")
         }
     }
 
     private fun startOnDeviceVoiceInput() {
+        stopCurrentSpeechForUserInput()
+        ManaAvatarState.beginListening()
         try {
             speechRecognizer?.destroy()
             val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
@@ -1798,7 +1751,11 @@ class MainActivity : Activity() {
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {}
                 override fun onError(error: Int) {
-                    runOnUiThread { showMessage("Офлайн-распознавание завершилось с ошибкой: $error") }
+                    runOnUiThread {
+                        voiceTarget = null
+                        ManaAvatarState.returnToIdle()
+                        showMessage("Офлайн-распознавание завершилось с ошибкой: $error")
+                    }
                     speechRecognizer?.destroy()
                     speechRecognizer = null
                 }
@@ -1807,10 +1764,14 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         val target = voiceTarget
                         voiceTarget = null
-                        if (!spoken.isNullOrBlank() && target != null) target.setText(spoken)
-                        else if (!spoken.isNullOrBlank()) {
+                        if (!spoken.isNullOrBlank() && target != null) {
+                            target.setText(spoken)
+                            ManaAvatarState.onUserInteraction()
+                        } else if (!spoken.isNullOrBlank()) {
                             chatInput?.setText(spoken)
                             sendToLocalModel()
+                        } else {
+                            ManaAvatarState.returnToIdle()
                         }
                     }
                     speechRecognizer?.destroy()
@@ -1823,6 +1784,8 @@ class MainActivity : Activity() {
         } catch (error: Exception) {
             speechRecognizer?.destroy()
             speechRecognizer = null
+            voiceTarget = null
+            ManaAvatarState.returnToIdle()
             showMessage("Не удалось запустить офлайн-распознавание: ${error.message}")
         }
     }
@@ -1831,7 +1794,11 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == audioPermissionRequestCode) {
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startVoiceInput()
-            else showMessage("Доступ к микрофону не предоставлен.")
+            else {
+                voiceTarget = null
+                ManaAvatarState.returnToIdle()
+                showMessage("Доступ к микрофону не предоставлен.")
+            }
         }
         if (requestCode == contactsPermissionRequestCode) {
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
@@ -1848,12 +1815,21 @@ class MainActivity : Activity() {
         if (requestCode == modelRequestCode && resultCode == RESULT_OK) {
             data?.data?.let(::importModel)
         }
-        if (requestCode == voiceRequestCode && resultCode == RESULT_OK) {
-            val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (requestCode == voiceRequestCode) {
+            val spoken = if (resultCode == RESULT_OK) {
+                data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            } else null
             val target = voiceTarget
             voiceTarget = null
-            if (!spoken.isNullOrBlank() && target != null) target.setText(spoken)
-            else if (!spoken.isNullOrBlank()) { chatInput?.setText(spoken); sendToLocalModel() }
+            if (!spoken.isNullOrBlank() && target != null) {
+                target.setText(spoken)
+                ManaAvatarState.onUserInteraction()
+            } else if (!spoken.isNullOrBlank()) {
+                chatInput?.setText(spoken)
+                sendToLocalModel()
+            } else {
+                ManaAvatarState.returnToIdle()
+            }
         }
         if (requestCode == assistantRoleRequestCode && Build.VERSION.SDK_INT >= 29) {
             val roleManager = getSystemService(RoleManager::class.java)
@@ -1866,6 +1842,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        cancelEngineInitializationWait()
         reconnectController?.cancel()
         if (manaEngineBound) {
             runCatching { unbindService(manaEngineConnection) }
@@ -1874,7 +1851,7 @@ class MainActivity : Activity() {
         // Local inference is owned exclusively by ManaEngineService.
         // Activity destruction must never shut down service-owned model resources.
         ManaAvatar3DView.isSpeaking = false
-        ManaAvatarState.isSpeaking = false
+        ManaAvatarState.returnToIdle()
         speechRecognizer?.destroy()
         speechRecognizer = null
         textToSpeech?.stop()
@@ -1991,8 +1968,8 @@ class MainActivity : Activity() {
     }
 
     companion object {
-        private const val OFFICIAL_GEMMA_4_E2B_SHA256 =
-            "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c"
+        private const val ENGINE_INIT_POLL_MS = 250L
+        private const val ENGINE_INIT_TIMEOUT_MS = 120_000L
         const val EXTRA_OPEN_AVATAR = "com.mana.launcher.OPEN_AVATAR_FROM_SYSTEM_ASSISTANT"
     }
 }

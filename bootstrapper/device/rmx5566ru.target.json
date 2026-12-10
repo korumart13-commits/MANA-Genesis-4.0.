@@ -39,7 +39,7 @@
     "model_router": "MANA Engine",
     "persistent_research_space": "Microworld",
     "optional_remote_worker": "Cloud Home",
-    "local_model_direction": ["Gemma LiteRT-LM", "llama.cpp"],
+    "local_model_direction": ["owner-selected compatible LiteRT-LM file", "llama.cpp"],
     "cloud_providers_optional": ["OpenAI GPT", "Google Gemini", "Anthropic Claude", "xAI Grok"],
     "integrations": ["Google APIs", "Yandex", "VK"],
     "user_experience": ["Russian voice", "persistent memory", "dark navy UI", "animated MANA avatar"]

@@ -87,7 +87,7 @@ This section overrides earlier plans only for the immediate release. The long-te
 
 ### Immediate deliverable
 - One installable MANA OS Design/Update APK, plus source/project archive and clear build/test report.
-- Current release excludes a separate AI app, Gemma or any LLM/model download, and kernel/device drivers or vendor firmware.
+- Current release excludes a separate AI app, локальная модель or any LLM/model download, and kernel/device drivers or vendor firmware.
 - Preserve a forward-compatible MANA System Bridge API v1 so a future `com.mana.genesis` / MANA Brain can become the central system agent without rebuilding the project from zero.
 - UI modules: MANA HOME, app-level MANA Shade, Lock Screen Preview, MANA Settings, system information cards, Device Audit and Firmware Readiness report.
 - Visual design combines iOS 13 clarity, Samsung One UI one-handed ergonomics, and familiar Android interaction patterns using the dark-blue MANA identity.
@@ -105,7 +105,7 @@ This section overrides earlier plans only for the immediate release. The long-te
 - A full ROM build requires a proper Linux/CI build environment and exact OEM/device sources; an ordinary APK cannot transform itself into a bootable firmware on the phone.
 
 ### Explicitly deferred from the immediate APK
-- MANA AI app/UI, Gemma/LLM model bundle and provider runtime.
+- MANA AI app/UI, локальная модель/LLM model bundle and provider runtime.
 - Drivers, kernel replacement, vendor blobs and firmware partition changes.
 - Actual replacement of protected System UI, notification shade or secure lock screen; app-level visual interfaces/previews are allowed until a real signed AOSP integration exists.
 - Built-in dialer/phone-number dialing/call UI remains prohibited in the MANA APK.
@@ -120,7 +120,7 @@ The earlier Section 12 described a temporary design/update APK scope that exclud
 - MANA Brain, the local MANA Engine, Shogun orchestration, Hydra capability heads, local memory, model runtime, self-development, Microworld, Cloud Home/Internet Presence, and all previously requested modules remain in the full product target.
 - The intended final product remains a complete MANA OS / AOSP-derived system for the exact RMX5566RU target, with an automated, signed, compatibility-checked OTA update and rollback path.
 - A portable APK may be used as a bootstrap/development milestone, but it is not the final product and must not replace the full ROM/OTA objective.
-- Local inference direction: llama.cpp ARM64 CPU-first is the primary target; LiteRT-LM remains an optional secondary runtime until measured parity and device tests justify a change. Gemma 4 E2B is one candidate model, not the only intelligence or a claim of device readiness.
+- Local inference direction: llama.cpp ARM64 CPU-first is the primary target; LiteRT-LM remains an optional secondary runtime until measured parity and device tests justify a change. совместимая локальная модель is one candidate model, not the only intelligence or a claim of device readiness.
 - Cloud providers remain optional connectors. The local Brain must work without paid subscriptions or API keys. The architecture may scale to 100 connectors over time; that is a capacity goal, not a current completion claim.
 - Cloud Home or an owner-controlled host is the optional path for permitted 24/7 work; the phone alone cannot guarantee continuous execution under Android/OEM power and lifecycle restrictions.
 - The full target includes the previously requested Diary, Smart Receptionist (playful; 10-second delay; summaries enabled; unknown-number handling enabled), Contact Intelligence, Life Manager, Yandex, VK, Google ecosystem integrations, game/Minecraft intelligence, connected devices, avatar and voice, security/Deadman, diagnostics, update/recovery and adaptive device discovery.
