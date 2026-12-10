@@ -123,6 +123,40 @@ class ManaEngineAndroidRuntime(
         // Feature modules can add their own typed tools through registerCapability().
         registerCapability(
             object : com.mana.os.core.ManaDescribedHydraTool {
+                override val id = "engine.health"
+                override val capability = com.mana.os.core.SecurityCapability(
+                    principal = INTERNAL_ENGINE_PRINCIPAL,
+                    resource = id,
+                    action = com.mana.os.core.SecurityAction.READ
+                )
+                override val descriptor = com.mana.os.core.ManaCapabilityDescriptor(
+                    id = id,
+                    domain = com.mana.os.core.ManaCapabilityDomain.DEVICE,
+                    summary = "Read MANA Engine state, supervisor phase, memory count and latest failure.",
+                    risk = com.mana.os.core.ManaCapabilityRisk.READ_ONLY
+                )
+                override fun execute(input: String): String {
+                    require(input.isBlank()) { "engine.health accepts no input." }
+                    val health = runtime.health()
+                    return listOf(
+                        "engine_state=${health.state.name}",
+                        "system_phase=${health.systemPhase.name}",
+                        "microworld_revision=${health.microworldRevision}",
+                        "active_memory_items=${health.activeMemoryItems}",
+                        "last_failure=${health.lastFailure ?: "none"}"
+                    ).joinToString("\n")
+                }
+            },
+            com.mana.os.core.SecurityGrant(
+                com.mana.os.core.SecurityCapability(
+                    principal = INTERNAL_ENGINE_PRINCIPAL,
+                    resource = "engine.health",
+                    action = com.mana.os.core.SecurityAction.READ
+                )
+            )
+        )
+        registerCapability(
+            object : com.mana.os.core.ManaDescribedHydraTool {
                 override val id = "memory.recall"
                 override val capability = com.mana.os.core.SecurityCapability(
                     principal = INTERNAL_ENGINE_PRINCIPAL,
