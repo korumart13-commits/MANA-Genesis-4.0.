@@ -27,9 +27,54 @@ class ManaPersonalServicesTest {
         directory.deleteRecursively()
     }
 
+    @Test fun diaryRejectsReservedInternalDomainTags() {
+        val directory = java.nio.file.Files.createTempDirectory("mana-diary-domain-tags").toFile()
+        val key = diaryKey()
+        val provider = ManaSecretKeyProvider { key }
+        val file = File(directory, "shared.bin")
+        val diaryStore = EncryptedFileManaDiaryStore(file, provider, "mana.diary.domain-tags.test")
+        val diary = ManaDiaryService(diaryStore)
+        val memory = ManaMemoryService(EncryptedFileManaMemoryStore(diaryStore))
+        val memoryItem = memory.remember("private", "memory-only content")
+
+        assertFailsWith<IllegalArgumentException> {
+            diary.create("Spoof", "must not enter memory", setOf("mana:memory"))
+        }
+        val diaryEntry = diary.create("Normal", "ordinary diary content", setOf("personal"))
+        assertFailsWith<IllegalArgumentException> {
+            diary.update(diaryEntry.id, "Spoof", "must not enter memory", setOf("mana:memory"))
+        }
+        assertEquals(listOf(memoryItem.id), memory.recall().map { it.id })
+        assertEquals(listOf(diaryEntry.id), diary.search("").map { it.id })
+        directory.deleteRecursively()
+    }
+
+    @Test fun encryptedDiaryRecoversLastAuthenticatedSnapshotAfterCorruption() {
+        val directory = java.nio.file.Files.createTempDirectory("mana-diary-recovery").toFile()
+        val file = File(directory, "diary.bin")
+        val key = diaryKey()
+        val provider = ManaSecretKeyProvider { key }
+        val store = EncryptedFileManaDiaryStore(file, provider, "mana.diary.recovery.test")
+        val first = ManaDiaryService(store)
+        val preserved = first.create("Checkpoint one", "Known-good entry")
+        first.create("Checkpoint two", "Newer entry")
+        val damaged = file.readBytes()
+        damaged[damaged.lastIndex] = (damaged.last().toInt() xor 0x01).toByte()
+        file.writeBytes(damaged)
+
+        val recovered = ManaDiaryService(
+            EncryptedFileManaDiaryStore(file, provider, "mana.diary.recovery.test")
+        )
+        assertEquals(preserved.id, recovered.search("Known-good").single().id)
+        assertTrue(recovered.search("Newer entry").isEmpty())
+        assertTrue(File(directory, "diary.bin.previous").isFile)
+        directory.deleteRecursively()
+    }
+
     @Test fun diaryDeletionRequiresExplicitOwnerApproval() {
         val file = File(java.nio.file.Files.createTempDirectory("mana-diary-delete").toFile(), "diary.bin")
-        val service = ManaDiaryService(EncryptedFileManaDiaryStore(file, ManaSecretKeyProvider { diaryKey() }))
+        val key = diaryKey()
+        val service = ManaDiaryService(EncryptedFileManaDiaryStore(file, ManaSecretKeyProvider { key }))
         val entry = service.create("Entry", "Body")
         assertFailsWith<IllegalArgumentException> { service.delete(entry.id, approvedByUser = false) }
         service.delete(entry.id, approvedByUser = true)
@@ -63,6 +108,56 @@ class ManaPersonalServicesTest {
         )
         assertTrue(service.recall("expired", now).isEmpty())
         assertEquals(expired.id, service.expiredCandidates(now).single().id)
+        directory.deleteRecursively()
+    }
+
+    @Test fun memoryUpdatesPreserveDiaryEntriesInSharedEncryptedStore() {
+        val directory = java.nio.file.Files.createTempDirectory("mana-shared-memory-diary").toFile()
+        val key = diaryKey()
+        val provider = ManaSecretKeyProvider { key }
+        val file = File(directory, "shared.bin")
+        val backing = EncryptedFileManaDiaryStore(file, provider, "mana.shared.test")
+        val diary = ManaDiaryService(backing)
+        val diaryEntry = diary.create("Important diary note", "Keep this entry across memory writes")
+        val memory = ManaMemoryService(EncryptedFileManaMemoryStore(backing))
+
+        val remembered = memory.remember("preference", "offline-first")
+        memory.remember("project", "MANA Engine")
+        memory.forget(remembered.id, approvedByUser = true)
+
+        val reloadedDiary = ManaDiaryService(
+            EncryptedFileManaDiaryStore(file, provider, "mana.shared.test")
+        )
+        val reloadedMemory = ManaMemoryService(
+            EncryptedFileManaMemoryStore(
+                EncryptedFileManaDiaryStore(file, provider, "mana.shared.test")
+            )
+        )
+        assertEquals(diaryEntry.id, reloadedDiary.search("Important diary note").single().id)
+        assertEquals("MANA Engine", reloadedMemory.recall("project").single().content)
+        directory.deleteRecursively()
+    }
+
+    @Test fun independentMemoryServicesMergeMutationsWithoutStaleCacheLoss() {
+        val directory = java.nio.file.Files.createTempDirectory("mana-memory-services").toFile()
+        val key = diaryKey()
+        val provider = ManaSecretKeyProvider { key }
+        val file = File(directory, "shared.bin")
+        fun service() = ManaMemoryService(
+            EncryptedFileManaMemoryStore(
+                EncryptedFileManaDiaryStore(file, provider, "mana.memory.services.test")
+            )
+        )
+        val first = service()
+        val second = service()
+
+        val firstItem = first.remember("first", "Written by first service")
+        val secondItem = second.remember("second", "Written by second service")
+
+        assertEquals(setOf(firstItem.id, secondItem.id), first.recall().map { it.id }.toSet())
+        second.forget(firstItem.id, approvedByUser = true)
+        assertEquals(listOf(secondItem.id), first.recall().map { it.id })
+
         directory.deleteRecursively()
     }
 
@@ -170,6 +265,134 @@ class ManaPersonalServicesTest {
         directory.deleteRecursively()
     }
 
+    @Test fun allEncryptedPersonalDomainsPreserveEachOtherInSharedStore() {
+        val directory = java.nio.file.Files.createTempDirectory("mana-all-domains").toFile()
+        val key = diaryKey()
+        val provider = ManaSecretKeyProvider { key }
+        val file = File(directory, "shared.bin")
+        fun backing() = EncryptedFileManaDiaryStore(file, provider, "mana.all.domains.test")
+
+        val diary = ManaDiaryService(backing())
+        val diaryEntry = diary.create("Diary", "Preserve diary")
+        val memory = ManaMemoryService(EncryptedFileManaMemoryStore(backing()))
+        val memoryEntry = memory.remember("note", "Preserve memory")
+        val life = ManaLifeManagerService(EncryptedFileManaLifeTaskStore(backing()))
+        val task = life.add("Preserve task")
+        val updates = ManaFutureUpdateService(EncryptedFileManaFutureUpdateStore(backing()))
+        val idea = updates.capture("Preserve future update")
+        val knowledge = ManaAdaptiveKnowledgeService(EncryptedFileManaAdaptiveKnowledgeStore(backing()))
+        val knowledgeItem = knowledge.save(
+            "Local-first", "https://example.org/local-first", "Preserve adaptive knowledge",
+            ownerApproved = true
+        )
+
+        val verifyStore = backing()
+        assertTrue(verifyStore.readAll().any { it.id == diaryEntry.id })
+        assertTrue(verifyStore.readAll().any { it.id == memoryEntry.id })
+        assertTrue(verifyStore.readAll().any { it.id == task.id })
+        assertTrue(verifyStore.readAll().any { it.id == idea.id })
+        assertTrue(verifyStore.readAll().any { it.id == knowledgeItem.id })
+        assertEquals(memoryEntry.id, EncryptedFileManaMemoryStore(backing()).readAll().single().id)
+        assertEquals(task.id, EncryptedFileManaLifeTaskStore(backing()).readAll().single().id)
+        assertEquals(idea.id, EncryptedFileManaFutureUpdateStore(backing()).readAll().single().id)
+        assertEquals(knowledgeItem.id, EncryptedFileManaAdaptiveKnowledgeStore(backing()).readAll().single().id)
+        directory.deleteRecursively()
+    }
+
+    @Test fun independentDiaryServicesMergeCreatesAndHideOtherDomains() {
+        val directory = java.nio.file.Files.createTempDirectory("mana-diary-services").toFile()
+        val key = diaryKey()
+        val provider = ManaSecretKeyProvider { key }
+        val file = File(directory, "shared.bin")
+        val firstStore = EncryptedFileManaDiaryStore(file, provider, "mana.diary.services.test")
+        val secondStore = EncryptedFileManaDiaryStore(file, provider, "mana.diary.services.test")
+        val first = ManaDiaryService(firstStore)
+        val second = ManaDiaryService(secondStore)
+
+        val firstEntry = first.create("First", "First diary entry")
+        val secondEntry = second.create("Second", "Second diary entry")
+        val memory = ManaMemoryService(EncryptedFileManaMemoryStore(firstStore))
+        val memoryEntry = memory.remember("note", "Private memory")
+
+        assertEquals(setOf(firstEntry.id, secondEntry.id), first.search("").map { it.id }.toSet())
+        assertEquals(setOf(firstEntry.id, secondEntry.id), second.search("").map { it.id }.toSet())
+        assertTrue(first.search("Private memory").isEmpty())
+        assertTrue(firstStore.readAll().any { it.id == memoryEntry.id })
+        directory.deleteRecursively()
+    }
+
+    @Test fun independentStoreInstancesSerializeAtomicUpdatesForTheSameFile() {
+        val directory = java.nio.file.Files.createTempDirectory("mana-shared-lock").toFile()
+        val key = diaryKey()
+        val provider = ManaSecretKeyProvider { key }
+        val file = File(directory, "shared.bin")
+        val first = EncryptedFileManaDiaryStore(file, provider, "mana.shared.lock.test")
+        val second = EncryptedFileManaDiaryStore(file, provider, "mana.shared.lock.test")
+        val now = Instant.parse("2026-12-10T00:00:00Z")
+        val entryA = ManaDiaryEntry("domain-a", "A", "A", setOf("mana:test-a"), now, now)
+        val entryB = ManaDiaryEntry("domain-b", "B", "B", setOf("mana:test-b"), now, now)
+        val start = java.util.concurrent.CountDownLatch(1)
+        val done = java.util.concurrent.CountDownLatch(2)
+        val failure = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
+        val writerA = Thread {
+            try {
+                start.await()
+                first.updateAll { it + entryA }
+            } catch (error: Throwable) {
+                failure.compareAndSet(null, error)
+            } finally { done.countDown() }
+        }
+        val writerB = Thread {
+            try {
+                start.await()
+                second.updateAll { it + entryB }
+            } catch (error: Throwable) {
+                failure.compareAndSet(null, error)
+            } finally { done.countDown() }
+        }
+        writerA.start()
+        writerB.start()
+        start.countDown()
+        done.await()
+        failure.get()?.let { throw it }
+        assertEquals(setOf("domain-a", "domain-b"), first.readAll().map { it.id }.toSet())
+        directory.deleteRecursively()
+    }
+
+    @Test fun independentPersistentServicesMergeLifeFutureAndKnowledgeMutations() {
+        val directory = java.nio.file.Files.createTempDirectory("mana-domain-services").toFile()
+        val key = diaryKey()
+        val provider = ManaSecretKeyProvider { key }
+        val file = File(directory, "shared.bin")
+        fun backing() = EncryptedFileManaDiaryStore(file, provider, "mana.domain.services.test")
+
+        val lifeA = ManaLifeManagerService(EncryptedFileManaLifeTaskStore(backing()))
+        val lifeB = ManaLifeManagerService(EncryptedFileManaLifeTaskStore(backing()))
+        val taskA = lifeA.add("Task A")
+        val taskB = lifeB.add("Task B")
+        assertEquals(setOf(taskA.id, taskB.id), lifeA.list(includeCompleted = true).map { it.id }.toSet())
+        lifeB.complete(taskA.id, approvedByUser = true)
+        assertTrue(lifeA.list(includeCompleted = true).first { it.id == taskA.id }.completed)
+
+        val updatesA = ManaFutureUpdateService(EncryptedFileManaFutureUpdateStore(backing()))
+        val updatesB = ManaFutureUpdateService(EncryptedFileManaFutureUpdateStore(backing()))
+        val ideaA = updatesA.capture("Idea A")
+        val ideaB = updatesB.capture("Idea B")
+        updatesB.advance(ideaA.id, ManaUpdateStage.PLANNED)
+        assertEquals(ManaUpdateStage.PLANNED, updatesA.list().first { it.id == ideaA.id }.stage)
+        assertEquals(setOf(ideaA.id, ideaB.id), updatesA.list().map { it.id }.toSet())
+
+        val knowledgeA = ManaAdaptiveKnowledgeService(EncryptedFileManaAdaptiveKnowledgeStore(backing()))
+        val knowledgeB = ManaAdaptiveKnowledgeService(EncryptedFileManaAdaptiveKnowledgeStore(backing()))
+        val itemA = knowledgeA.save("A", "https://example.org/a", "Knowledge A", ownerApproved = true)
+        val itemB = knowledgeB.save("B", "https://example.org/b", "Knowledge B", ownerApproved = true)
+        assertEquals(setOf(itemA.id, itemB.id), knowledgeA.list().map { it.id }.toSet())
+        knowledgeB.forget(itemA.id, ownerApproved = true)
+        assertEquals(listOf(itemB.id), knowledgeA.list().map { it.id })
+
+        directory.deleteRecursively()
+    }
+
     @Test fun adaptiveKnowledgeIsEncryptedOwnerApprovedAndSourceBound() {
         val directory = java.nio.file.Files.createTempDirectory("mana-knowledge").toFile()
         val key = diaryKey()
@@ -201,6 +424,47 @@ class ManaPersonalServicesTest {
         assertFailsWith<IllegalArgumentException> { reloaded.forget(item.id, ownerApproved = false) }
         reloaded.forget(item.id, ownerApproved = true)
         assertTrue(reloaded.list().isEmpty())
+        directory.deleteRecursively()
+    }
+
+
+    @Test fun diaryUpdateAndDeleteRecheckExistenceInsideAtomicTransaction() {
+        class MutableStore : ManaDiaryStore {
+            private var entries = emptyList<ManaDiaryEntry>()
+            override fun readAll() = entries.toList()
+            override fun writeAll(entries: List<ManaDiaryEntry>) { this.entries = entries.toList() }
+        }
+        val store = MutableStore()
+        val diary = ManaDiaryService(store)
+        val entry = diary.create("Original", "Body")
+        store.writeAll(emptyList()) // Simulate another service deleting after this instance loaded it.
+
+        assertFailsWith<IllegalStateException> {
+            diary.update(entry.id, "Resurrected", "Must not reappear", emptySet())
+        }
+        assertFailsWith<IllegalArgumentException> {
+            diary.delete(entry.id, approvedByUser = true)
+        }
+        assertTrue(store.readAll().isEmpty())
+    }
+
+
+    @Test fun encryptedDiaryRejectsDuplicateAndBlankEntryIdsBeforeWriting() {
+        val directory = java.nio.file.Files.createTempDirectory("mana-diary-identifiers").toFile()
+        val key = diaryKey()
+        val file = File(directory, "diary.bin")
+        val store = EncryptedFileManaDiaryStore(file, ManaSecretKeyProvider { key }, "mana.diary.ids.test")
+        val now = Instant.parse("2026-12-10T00:00:00Z")
+        fun entry(id: String, title: String) =
+            ManaDiaryEntry(id, title, "body", emptySet(), now, now)
+
+        assertFailsWith<IllegalArgumentException> {
+            store.writeAll(listOf(entry("same", "A"), entry("same", "B")))
+        }
+        assertFailsWith<IllegalArgumentException> {
+            store.writeAll(listOf(entry("", "Blank ID")))
+        }
+        assertTrue(store.readAll().isEmpty())
         directory.deleteRecursively()
     }
 

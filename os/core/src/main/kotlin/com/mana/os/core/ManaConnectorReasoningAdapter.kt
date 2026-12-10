@@ -39,7 +39,7 @@ class ManaConnectorReasoningAdapter(
 
         val eligible = catalog.candidates(chatCapability).filter { candidate ->
             val connector = registered[candidate.connectorId]
-            connector != null &&
+            candidate.available && connector != null &&
                 candidate.capability == chatCapability &&
                 chatCapability in connector.capabilities &&
                 (!request.sensitive || (

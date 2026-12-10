@@ -146,3 +146,69 @@ A requirement is marked complete only after its implementation is integrated int
 - JNI cancellation uses per-request IDs so a late cancellation cannot cancel a later request. The native decoder bounds output to the context remaining after prompt tokenization.
 - The Android status screen now shows live memory, CPU, battery, thermal state and explicitly marks unverified GPU/NPU accelerators as unavailable.
 - Android CMake packaging and the updated JNI request/cancellation ABI are under CI. No target-phone runtime measurement or final RMX5566RU OTA is claimed until tests and on-device validation complete.
+
+
+## MANA autonomous evolution supervisor — stacked feature branch
+
+- Added a project-owned evolution lifecycle that separates model-generated proposals from device-specific patch/build/slot operations.
+- The pipeline can create a patch, build it, verify it, stage it into an inactive slot, activate it, and perform a post-activation health check.
+- Low-risk Engine changes may auto-activate only after a non-empty successful verification report. App-code and system-image changes require an explicit approval adapter.
+- Failed verification never reaches staging. Failed activation or post-activation health checks trigger rollback, and rollback failure is reported distinctly rather than presented as success.
+- The core does not execute generated shell text or assume Android OTA privileges. A platform adapter must implement real isolated builds, A/B staging, signature verification, health checks and rollback.
+- Five JVM tests cover low-risk evolution, system-image approval, failed verification, health-check rollback and rollback failure.
+- This is the lifecycle/control-plane foundation; it is not yet a working self-modifying ROM builder or a verified RMX5566RU OTA installer.
+
+
+## MANA capability catalog — stacked feature branch
+
+- Added a typed capability description contract for Hydra tools: domain, summary, risk class, platform requirements and offline availability.
+- Added a catalog projection sourced only from tools actually registered in Hydra. Undescribed tools are omitted rather than guessed, and output is sorted deterministically.
+- Metadata is descriptive only: registering or cataloguing a capability does not grant Android permissions, Binder access, or a MANA security grant.
+- Added JVM tests for explicit metadata, omission of undescribed tools, deterministic ordering and empty catalog behavior.
+- Android adapters still need to register concrete capabilities with accurate Android permission/service requirements; no device access is claimed by this core-only increment.
+
+
+## Local-first operating principle — MANA Engine
+
+- MANA's own local inference is the default route even when optional cloud connectors are configured and authorized.
+- Cloud providers are considered only when the caller explicitly selects a provider, or when no eligible local model is available and the request explicitly permits cloud use.
+- Sensitive requests remain local-only. The local task planner continues to reject any response marked as remote.
+- The router can operate with only registered local connectors; internet connectivity, API keys, IP addresses and external agent services are not prerequisites for the local reasoning path.
+- Added tests proving local wins over a cheaper cloud provider by default, cloud is used only when explicitly selected, and the router can be constrained to local candidates.
+- Optional connectors remain extensions for specific integrations, not the MANA Engine, not the default brain, and not a dependency for booting or operating the local core.
+
+
+## Offline local-model inventory and startup failover
+
+- Added a deterministic model inventory for the app-private `files/mana-models` directory. It accepts GGUF and LiteRT-LM files, prioritizes the owner's selected model, then a publisher-verified catalog artifact, then sorted local fallbacks.
+- Rejects empty files, unsupported extensions, path traversal and unverified files outside the private model directory.
+- Engine startup now tries installed local candidates in order. If a model fails to initialize, it attempts the next installed local model without requiring network access or cloud credentials.
+- On successful load, the active marker stores only the model filename in private storage.
+- Added JVM tests for selection order, deterministic fallback, empty files, unsupported formats and path validation.
+- This inventory does not download models automatically or imply that a model is present; a usable model must first be installed/imported locally.
+
+
+## Encrypted local-data recovery checkpoint
+
+- The encrypted diary-format store maintains an adjacent previous snapshot, refreshed atomically only after the current file authenticates successfully.
+- Reads fall back to the last authenticated snapshot when the current encrypted file is truncated, modified or fails AES-GCM/schema validation. The damaged primary is not overwritten during recovery.
+- A corrupt primary never replaces a known-good previous snapshot during a subsequent write; once a new valid primary is written, the backup can be refreshed on the next successful update.
+- Memory, diary and other domains sharing this encrypted file format inherit the same recovery behavior.
+- Added a corruption test that tampers with the newest encrypted snapshot and verifies recovery of the previous authenticated state.
+- This is single-generation local recovery, not a substitute for an off-device backup or a guarantee against loss of both copies.
+
+
+## Persistent MANA Engine service recovery — feature branch
+
+- Added an Android WorkManager recovery worker for service initialization failures. Retry state is persisted in app-private preferences and survives ordinary process death/reboot scheduling.
+- Retries use the existing bounded exponential-backoff policy (five attempts, capped delay, jitter); a stable READY health window resets the budget. Exhaustion leaves MANA in a safe degraded state instead of looping forever.
+- The recovery worker posts an actionable notification rather than starting a foreground service from the background (restricted on Android 12+). Tapping opens the visible app, which uses its normal foreground-service startup path; it does not create a second Engine or execute model-generated commands.
+- The service schedules recovery after initialization exceptions and after failing its startup health window. Android force-stop, OEM battery policy and foreground-service eligibility can still defer or block recovery.
+- This is app-process resilience, not privileged system-daemon supervision or a verified device-level watchdog. Reboot/Android 16 behavior and WorkManager execution still require instrumentation and target-device tests.
+
+
+## Offline model capability inventory correction
+
+- First-boot inventory now detects all readable, non-empty local `.gguf` and `.litertlm` files in the private model directory rather than checking for one hard-coded LiteRT-LM filename.
+- It records format availability and confirms the selected-model marker only when it matches an installed local model.
+- Inventory remains offline and observational; it does not download, execute or silently select unverified files.

@@ -127,17 +127,26 @@ data class ManaProviderCandidate(
 
 /** Deterministic provider selection; sensitive requests never route to cloud by default. */
 class ManaProviderRouter {
+    /**
+     * Local inference is the default even when cloud use has been enabled.
+     * Cloud is selected only when no local candidate is available, or when the
+     * caller explicitly chooses a preferred cloud provider in the reasoning request.
+     */
     fun choose(
         candidates: List<ManaProviderCandidate>,
         sensitive: Boolean,
-        cloudAllowed: Boolean
+        cloudAllowed: Boolean,
+        preferLocal: Boolean = true
     ): ManaProviderCandidate? = candidates.asSequence()
         .filter { it.available }
         .filter { !sensitive || it.supportsSensitiveData }
         .filter { cloudAllowed || it.isLocal }
-        .sortedWith(compareBy<ManaProviderCandidate> { it.estimatedCostMicros }
-            .thenByDescending { it.priority }
-            .thenBy { it.connectorId })
+        .sortedWith(
+            compareBy<ManaProviderCandidate> { if (preferLocal) !it.isLocal else false }
+                .thenBy { it.estimatedCostMicros }
+                .thenByDescending { it.priority }
+                .thenBy { it.connectorId }
+        )
         .firstOrNull()
 }
 
