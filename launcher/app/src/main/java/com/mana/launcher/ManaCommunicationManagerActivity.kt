@@ -111,7 +111,7 @@ class ManaCommunicationManagerActivity : Activity() {
                 minLines = 4
                 gravity = Gravity.TOP or Gravity.START
             } else {
-                singleLine = true
+                isSingleLine = true
             }
         }
 
