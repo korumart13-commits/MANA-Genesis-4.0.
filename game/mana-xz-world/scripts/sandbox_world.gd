@@ -482,7 +482,7 @@ func _make_hud() -> void:
     add_child(layer)
     var panel := PanelContainer.new()
     panel.position = Vector2(16, 16)
-    panel.custom_minimum_size = Vector2(340, 88)
+    panel.custom_minimum_size = Vector2(360, 116)
     layer.add_child(panel)
     hud_label = Label.new()
     hud_label.add_theme_font_size_override("font_size", 17)
@@ -601,7 +601,16 @@ func _refresh_hud() -> void:
     if mana_marker and mana:
         mana_marker.position = _map_position(mana.global_position)
     if hud_label:
-        hud_label.text = "MANA VIRTUAL WORLD  |  " + ("CREATIVE" if creative else "SURVIVAL") + "\nДерево: %d   Камень: %d   Кристалл: %d   Дома: %d" % [inventory["wood"], inventory["stone"], inventory["crystal"], house_nodes.size()]
+        hud_label.text = "ИГРА  |  " + ("ТВОРЧЕСТВО" if creative else "ВЫЖИВАНИЕ") + "\nДерево: %d   Камень: %d   Кристалл: %d   Дома: %d" % [inventory["wood"], inventory["stone"], inventory["crystal"], house_nodes.size()] + "\nMANA: %s · %s · энергия %d%%" % [_mana_goal_text(), mana_mood, int(mana_energy)]
+
+func _mana_goal_text() -> String:
+    match mana_goal:
+        "gather": return "собирает ресурсы"
+        "build": return "строит дом"
+        "rest": return "отдыхает"
+        "companion": return "ищет общения"
+        "explore": return "исследует мир"
+        _: return "самостоятельно действует"
 
 func _say(text: String) -> void:
     if message_label:
