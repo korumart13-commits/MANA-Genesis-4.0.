@@ -29,6 +29,8 @@ var autosave_timer := 0.0
 var hud_label: Label
 var message_label: Label
 var world_rng := RandomNumberGenerator.new()
+var world_seed: int = 0
+var collected_resource_ids: Array[int] = []
 var noise := FastNoiseLite.new()
 var startup_label: Label
 
@@ -36,8 +38,14 @@ func _ready() -> void:
     _make_startup_overlay()
     _write_startup_log("BOOT: scene entered")
     _configure_input()
-    world_rng.randomize()
-    noise.seed = world_rng.randi()
+    var saved_config := ConfigFile.new()
+    if saved_config.load(SAVE_PATH) == OK:
+        world_seed = int(saved_config.get_value("world", "seed", 0))
+    if world_seed == 0:
+        world_rng.randomize()
+        world_seed = int(world_rng.randi())
+    world_rng.seed = world_seed
+    noise.seed = world_seed
     noise.frequency = 0.018
     _set_startup_status("Создаём мир…")
     _make_environment()
@@ -248,6 +256,8 @@ func _make_resources() -> void:
             _make_rock(p, i % 9 == 0)
         else:
             _make_tree(p)
+        if not resource_nodes.is_empty():
+            resource_nodes.back().set_meta("resource_id", i)
 
 func _make_house(at: Vector3, save_it: bool = true) -> void:
     var h := Node3D.new()
@@ -444,6 +454,9 @@ func _mana_arrived() -> void:
                 found = node
                 break
         if found:
+            var resource_id := int(found.get_meta("resource_id", -1))
+            if resource_id >= 0 and not collected_resource_ids.has(resource_id):
+                collected_resource_ids.append(resource_id)
             var kind: String = found.get_meta("kind", "stone")
             mana_inventory[kind] = int(mana_inventory.get(kind, 0)) + int(found.get_meta("amount", 1))
             mana_memory.append("resource:" + kind)
@@ -569,6 +582,9 @@ func _collect_nearby() -> void:
     if nearest == null:
         _say("Рядом нет ресурсов")
         return
+    var resource_id := int(nearest.get_meta("resource_id", -1))
+    if resource_id >= 0 and not collected_resource_ids.has(resource_id):
+        collected_resource_ids.append(resource_id)
     var kind: String = nearest.get_meta("kind", "stone")
     inventory[kind] = int(inventory.get(kind, 0)) + int(nearest.get_meta("amount", 1))
     resource_nodes.erase(nearest)
@@ -635,6 +651,8 @@ func _configure_input() -> void:
 
 func _save_world() -> void:
     var cfg := ConfigFile.new()
+    cfg.set_value("world", "seed", world_seed)
+    cfg.set_value("world", "collected_resources", collected_resource_ids)
     cfg.set_value("inventory", "items", inventory)
     var positions: Array[Vector3] = []
     for h in house_nodes:
@@ -659,6 +677,13 @@ func _save_world() -> void:
 func _load_world() -> void:
     var cfg := ConfigFile.new()
     if cfg.load(SAVE_PATH) != OK: return
+    world_seed = int(cfg.get_value("world", "seed", world_seed))
+    collected_resource_ids.assign(cfg.get_value("world", "collected_resources", []))
+    for node in resource_nodes.duplicate():
+        var resource_id := int(node.get_meta("resource_id", -1))
+        if collected_resource_ids.has(resource_id):
+            resource_nodes.erase(node)
+            node.queue_free()
     inventory = cfg.get_value("inventory", "items", inventory)
     creative = cfg.get_value("world", "creative", false)
     day_time = float(cfg.get_value("world", "day_time", day_time))
