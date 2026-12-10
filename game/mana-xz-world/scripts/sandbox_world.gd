@@ -1,6 +1,9 @@
 extends Node3D
 ## MANA Virtual World: compact mobile-first survival/creative sandbox.
 const AVATAR := "res://assets/characters/mana_avatar_genesis_casual.gltf"
+var avatar_style := "casual"
+var avatar_accessory := true
+var character_name := "MANA"
 const SAVE_PATH := "user://mana_virtual_world.cfg"
 const WORLD_SIZE := 180.0
 const RESOURCE_COUNT := 70
@@ -41,6 +44,9 @@ func _ready() -> void:
     var saved_config := ConfigFile.new()
     if saved_config.load(SAVE_PATH) == OK:
         world_seed = int(saved_config.get_value("world", "seed", 0))
+        avatar_style = str(saved_config.get_value("character", "style", "casual"))
+        avatar_accessory = bool(saved_config.get_value("character", "accessory", true))
+        character_name = str(saved_config.get_value("character", "name", "MANA"))
     if world_seed == 0:
         world_rng.randomize()
         world_seed = int(world_rng.randi())
@@ -61,6 +67,10 @@ func _ready() -> void:
     _make_hud()
     _load_world()
     _set_startup_status("Мир готов")
+    var character_config := ConfigFile.new()
+    var has_character_setup := character_config.load(SAVE_PATH) == OK and bool(character_config.get_value("character", "setup_done", false))
+    if not has_character_setup:
+        call_deferred("_show_character_setup")
     _write_startup_log("BOOT: world ready; resources=%d houses=%d mana=%s" % [resource_nodes.size(), house_nodes.size(), str(mana != null)])
     _say("Добро пожаловать в игру")
     get_tree().create_timer(3.0).timeout.connect(func():
@@ -471,7 +481,15 @@ func _make_player() -> void:
     camera.current = true
 
 func _make_mana() -> void:
-    var packed := load(AVATAR) as PackedScene
+    var avatar_path := AVATAR
+    match avatar_style:
+        "evening":
+            avatar_path = "res://assets/characters/mana_avatar_genesis_evening.gltf" if avatar_accessory else "res://assets/characters/mana_avatar_genesis_evening_no_accessory.gltf"
+        "genesis":
+            avatar_path = "res://assets/characters/mana_avatar_genesis.gltf" if avatar_accessory else "res://assets/characters/mana_avatar_genesis_no_accessory.gltf"
+        _:
+            avatar_path = "res://assets/characters/mana_avatar_genesis_casual.gltf" if avatar_accessory else "res://assets/characters/mana_avatar_genesis_casual_no_accessory.gltf"
+    var packed := load(avatar_path) as PackedScene
     if packed:
         mana = packed.instantiate() as Node3D
     else:
@@ -647,6 +665,53 @@ func _mana_arrived() -> void:
         mana_goal = "explore"
         mana_decision_timer = 3.0
 
+
+func _show_character_setup() -> void:
+    var dialog := AcceptDialog.new()
+    dialog.title = "Настройка персонажа"
+    dialog.dialog_text = "Выбери исходный образ MANA. Его можно будет изменить в настройках игры."
+    dialog.min_size = Vector2i(420, 260)
+    var content := VBoxContainer.new()
+    content.add_theme_constant_override("separation", 12)
+    dialog.add_child(content)
+    var style_label := Label.new()
+    style_label.text = "Стиль одежды"
+    content.add_child(style_label)
+    var style_picker := OptionButton.new()
+    style_picker.add_item("Повседневный", 0)
+    style_picker.set_item_metadata(0, "casual")
+    style_picker.add_item("Вечерний", 1)
+    style_picker.set_item_metadata(1, "evening")
+    style_picker.add_item("Genesis", 2)
+    style_picker.set_item_metadata(2, "genesis")
+    style_picker.select(0 if avatar_style == "casual" else (1 if avatar_style == "evening" else 2))
+    content.add_child(style_picker)
+    var accessory_toggle := CheckBox.new()
+    accessory_toggle.text = "Аксессуар"
+    accessory_toggle.button_pressed = avatar_accessory
+    content.add_child(accessory_toggle)
+    var name_label := Label.new()
+    name_label.text = "Имя персонажа"
+    content.add_child(name_label)
+    var name_input := LineEdit.new()
+    name_input.text = character_name
+    name_input.placeholder_text = "MANA"
+    content.add_child(name_input)
+    dialog.confirmed.connect(func():
+        avatar_style = str(style_picker.get_item_metadata(style_picker.selected))
+        avatar_accessory = accessory_toggle.button_pressed
+        character_name = name_input.text.strip_edges()
+        if character_name.is_empty():
+            character_name = "MANA"
+        if is_instance_valid(mana):
+            mana.queue_free()
+        _make_mana()
+        _save_world()
+        _say("Начальный образ сохранён")
+    )
+    add_child(dialog)
+    dialog.popup_centered()
+
 func _make_hud() -> void:
     var layer := CanvasLayer.new()
     add_child(layer)
@@ -806,6 +871,10 @@ func _configure_input() -> void:
 func _save_world() -> void:
     var cfg := ConfigFile.new()
     cfg.set_value("world", "seed", world_seed)
+    cfg.set_value("character", "style", avatar_style)
+    cfg.set_value("character", "accessory", avatar_accessory)
+    cfg.set_value("character", "name", character_name)
+    cfg.set_value("character", "setup_done", true)
     cfg.set_value("world", "collected_resources", collected_resource_ids)
     cfg.set_value("inventory", "items", inventory)
     var positions: Array[Vector3] = []
