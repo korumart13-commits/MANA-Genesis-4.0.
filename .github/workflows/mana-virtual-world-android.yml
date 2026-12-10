@@ -34,6 +34,9 @@ jobs:
       - name: Import and validate project
         working-directory: game/mana-xz-world
         run: godot --headless --editor --path . --import --quit
+      - name: Run game scene smoke test
+        working-directory: game/mana-xz-world
+        run: godot --headless --path . --quit-after 30
       - name: Install Android build template
         working-directory: game/mana-xz-world
         run: godot --headless --editor --path . --install-android-build-template --quit
