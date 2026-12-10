@@ -21,6 +21,9 @@ on:
       - 'tools/verify_mana_platform_signature.sh'
   pull_request:
     paths:
+      - 'README.md'
+      - 'MANA_K_CORE.md'
+      - 'docs/**'
       - 'launcher/**'
       - 'system/mana/**'
       - 'platform/**'
