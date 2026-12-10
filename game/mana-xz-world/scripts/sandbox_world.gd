@@ -23,6 +23,7 @@ var resource_nodes: Array[Node3D] = []
 var house_nodes: Array[Node3D] = []
 var creative := false
 var day_time := 0.32
+var autosave_timer := 0.0
 var hud_label: Label
 var message_label: Label
 var world_rng := RandomNumberGenerator.new()
@@ -45,6 +46,10 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
     day_time = fposmod(day_time + delta / 900.0, 1.0)
+    autosave_timer += delta
+    if autosave_timer >= 30.0:
+        autosave_timer = 0.0
+        _save_world()
     var sun := get_node_or_null("Sun") as DirectionalLight3D
     if sun:
         sun.rotation_degrees.x = -90.0 + day_time * 360.0
@@ -55,6 +60,10 @@ func _process(delta: float) -> void:
         _think_mana(delta)
         _move_mana(delta)
     _refresh_hud()
+
+func _notification(what: int) -> void:
+    if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
+        _save_world()
 
 func _make_environment() -> void:
     var env_node := WorldEnvironment.new()
@@ -479,6 +488,7 @@ func _craft_house() -> void:
     var at := player.position + Vector3(0, 0, -7)
     at.y = _terrain_height(at.x, at.z)
     _make_house(at)
+    _save_world()
     _say("Дом построен целиком")
 
 func _toggle_creative() -> void:
@@ -520,6 +530,11 @@ func _save_world() -> void:
         if is_instance_valid(h): positions.append(h.position)
     cfg.set_value("world", "houses", positions)
     cfg.set_value("world", "creative", creative)
+    cfg.set_value("world", "day_time", day_time)
+    if player != null:
+        cfg.set_value("player", "position", player.global_position)
+    if mana != null:
+        cfg.set_value("mana", "position", mana.global_position)
     cfg.set_value("mana", "energy", mana_energy)
     cfg.set_value("mana", "inventory", mana_inventory)
     cfg.set_value("mana", "memory", mana_memory)
@@ -531,6 +546,16 @@ func _load_world() -> void:
     if cfg.load(SAVE_PATH) != OK: return
     inventory = cfg.get_value("inventory", "items", inventory)
     creative = cfg.get_value("world", "creative", false)
+    day_time = float(cfg.get_value("world", "day_time", day_time))
+    if player != null:
+        var saved_player: Variant = cfg.get_value("player", "position", player.global_position)
+        if saved_player is Vector3:
+            player.global_position = saved_player
+    if mana != null:
+        var saved_mana: Variant = cfg.get_value("mana", "position", mana.global_position)
+        if saved_mana is Vector3:
+            mana.global_position = saved_mana
+            mana_target = saved_mana
     mana_energy = cfg.get_value("mana", "energy", mana_energy)
     mana_inventory = cfg.get_value("mana", "inventory", mana_inventory)
     mana_memory = cfg.get_value("mana", "memory", mana_memory)
