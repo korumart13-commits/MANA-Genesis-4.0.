@@ -8,6 +8,15 @@ var player: CharacterBody3D
 var camera: Camera3D
 var mana: Node3D
 var mana_target := Vector3.ZERO
+var mana_energy := 100.0
+var mana_inventory := {"wood": 0, "stone": 0, "crystal": 0}
+var mana_memory: Array[String] = []
+var mana_goal := "explore"
+var mana_decision_timer := 0.0
+var observation_mode := false
+var map_panel: Control
+var player_marker: ColorRect
+var mana_marker: ColorRect
 var held := {"forward": false, "back": false, "left": false, "right": false}
 var inventory := {"wood": 0, "stone": 0, "crystal": 0}
 var resource_nodes: Array[Node3D] = []
@@ -43,6 +52,7 @@ func _process(delta: float) -> void:
     if player:
         _move_player(delta)
         _follow_camera(delta)
+        _think_mana(delta)
         _move_mana(delta)
     _refresh_hud()
 
@@ -267,21 +277,104 @@ func _move_player(delta: float) -> void:
     player.position.z = clampf(player.position.z, -WORLD_SIZE * 0.48, WORLD_SIZE * 0.48)
 
 func _follow_camera(delta: float) -> void:
-    camera.position = camera.position.lerp(Vector3(0, 5.5, 9.0), minf(delta * 3.0, 1.0))
+    if observation_mode and mana:
+        var target_position := mana.global_position + Vector3(0, 7.0, 10.0)
+        camera.global_position = camera.global_position.lerp(target_position, minf(delta * 2.5, 1.0))
+        camera.look_at(mana.global_position + Vector3(0, 1.0, 0), Vector3.UP)
+    else:
+        camera.position = camera.position.lerp(Vector3(0, 5.5, 9.0), minf(delta * 3.0, 1.0))
+
+func _think_mana(delta: float) -> void:
+    if mana == null:
+        return
+    mana_energy = maxf(0.0, mana_energy - delta * 0.045)
+    mana_decision_timer -= delta
+    if mana_decision_timer > 0.0:
+        return
+    mana_decision_timer = 2.5
+    if mana_energy < 18.0:
+        mana_goal = "rest"
+        var home := Vector3.ZERO
+        var best := INF
+        for house in house_nodes:
+            if is_instance_valid(house):
+                var d := mana.global_position.distance_to(house.global_position)
+                if d < best:
+                    best = d
+                    home = house.global_position
+        mana_target = home
+        return
+    if int(mana_inventory["wood"]) >= 5 and int(mana_inventory["stone"]) >= 2:
+        mana_goal = "build"
+        mana_target = mana.global_position
+        return
+    mana_goal = "gather"
+    var nearest: Node3D
+    var nearest_distance := 28.0
+    for node in resource_nodes:
+        if is_instance_valid(node):
+            var d := mana.global_position.distance_to(node.global_position)
+            if d < nearest_distance:
+                nearest = node
+                nearest_distance = d
+    if nearest:
+        mana_target = nearest.global_position
+    else:
+        mana_goal = "explore"
+        mana_target = player.global_position + Vector3(world_rng.randf_range(-14, 14), 0, world_rng.randf_range(-14, 14))
 
 func _move_mana(delta: float) -> void:
     if mana == null:
         return
-    if mana.position.distance_to(mana_target) < 1.0 or world_rng.randf() < delta * 0.025:
-        mana_target = player.position + Vector3(world_rng.randf_range(-4, 4), 0, world_rng.randf_range(-4, 4))
-    mana.position = mana.position.move_toward(mana_target, delta * 1.3)
+    var distance := mana.global_position.distance_to(mana_target)
+    if distance > 1.15:
+        mana.global_position = mana.global_position.move_toward(mana_target, delta * (1.25 if mana_goal != "rest" else 1.0))
+        var direction := mana_target - mana.global_position
+        direction.y = 0.0
+        if direction.length() > 0.05:
+            mana.rotation.y = lerp_angle(mana.rotation.y, atan2(direction.x, direction.z), delta * 3.0)
+    else:
+        _mana_arrived()
     mana.position.y = _terrain_height(mana.position.x, mana.position.z)
     var ap := mana.find_child("AnimationPlayer", true, false) as AnimationPlayer
     if ap:
-        if ap and ap.has_animation("Walk") and mana.position.distance_to(mana_target) > 0.5:
-            if ap.current_animation != "Walk": ap.play("Walk")
-        elif ap and ap.has_animation("Idle") and ap.current_animation != "Idle":
-            ap.play("Idle")
+        var clip := "Walk" if distance > 1.15 else "Idle"
+        if ap.has_animation(clip) and ap.current_animation != clip:
+            ap.play(clip)
+
+func _mana_arrived() -> void:
+    if mana_goal == "gather":
+        var found: Node3D
+        for node in resource_nodes:
+            if is_instance_valid(node) and mana.global_position.distance_to(node.global_position) < 2.2:
+                found = node
+                break
+        if found:
+            var kind: String = found.get_meta("kind", "stone")
+            mana_inventory[kind] = int(mana_inventory.get(kind, 0)) + int(found.get_meta("amount", 1))
+            mana_memory.append("resource:" + kind)
+            if mana_memory.size() > 24:
+                mana_memory.pop_front()
+            resource_nodes.erase(found)
+            found.queue_free()
+            mana_energy = maxf(0.0, mana_energy - 3.0)
+            mana_decision_timer = 0.0
+    elif mana_goal == "build":
+        var at := mana.global_position + Vector3(3.5, 0, 0)
+        at.y = _terrain_height(at.x, at.z)
+        _make_house(at)
+        mana_inventory["wood"] = int(mana_inventory["wood"]) - 5
+        mana_inventory["stone"] = int(mana_inventory["stone"]) - 2
+        mana_memory.append("built:home")
+        mana_goal = "rest"
+        mana_energy = 42.0
+        mana_decision_timer = 2.5
+        _say("MANA самостоятельно построила дом")
+    elif mana_goal == "rest":
+        mana_energy = minf(100.0, mana_energy + 0.8)
+        if mana_energy > 75.0:
+            mana_goal = "explore"
+            mana_decision_timer = 0.0
 
 func _make_hud() -> void:
     var layer := CanvasLayer.new()
@@ -306,6 +399,8 @@ func _make_hud() -> void:
     _action_button(layer, "Режим", Vector2(-190, -54), _toggle_creative)
     _action_button(layer, "Найти MANA", Vector2(-190, -228), _find_mana)
     _action_button(layer, "Сохранить", Vector2(-190, -286), _save_world)
+    _action_button(layer, "Наблюдение", Vector2(-190, -344), _toggle_observation)
+    _make_minimap(layer)
 
 func _make_button(layer: CanvasLayer, caption: String, offset: Vector2, key: String) -> void:
     var b := Button.new()
@@ -323,6 +418,37 @@ func _action_button(layer: CanvasLayer, caption: String, offset: Vector2, action
     b.size = Vector2(172, 48)
     layer.add_child(b)
     b.pressed.connect(action)
+
+func _make_minimap(layer: CanvasLayer) -> void:
+    map_panel = Control.new()
+    map_panel.position = Vector2(1080, 18)
+    map_panel.size = Vector2(180, 180)
+    layer.add_child(map_panel)
+    var bg := ColorRect.new()
+    bg.color = Color(0.025, 0.07, 0.12, 0.86)
+    bg.size = Vector2(180, 180)
+    map_panel.add_child(bg)
+    var title := Label.new()
+    title.text = "МИР"
+    title.position = Vector2(8, 4)
+    title.add_theme_font_size_override("font_size", 13)
+    map_panel.add_child(title)
+    player_marker = ColorRect.new()
+    player_marker.color = Color("#54c8f5")
+    player_marker.size = Vector2(9, 9)
+    map_panel.add_child(player_marker)
+    mana_marker = ColorRect.new()
+    mana_marker.color = Color("#ff7db4")
+    mana_marker.size = Vector2(9, 9)
+    map_panel.add_child(mana_marker)
+
+func _map_position(world_position: Vector3) -> Vector2:
+    var half := WORLD_SIZE * 0.5
+    return Vector2(clampf((world_position.x + half) / WORLD_SIZE * 160.0 + 10.0, 6.0, 166.0), clampf((world_position.z + half) / WORLD_SIZE * 160.0 + 10.0, 20.0, 166.0))
+
+func _toggle_observation() -> void:
+    observation_mode = not observation_mode
+    _say("Камера наблюдения: MANA" if observation_mode else "Камера: игрок")
 
 func _collect_nearby() -> void:
     var nearest: Node3D
@@ -394,6 +520,9 @@ func _save_world() -> void:
         if is_instance_valid(h): positions.append(h.position)
     cfg.set_value("world", "houses", positions)
     cfg.set_value("world", "creative", creative)
+    cfg.set_value("mana", "energy", mana_energy)
+    cfg.set_value("mana", "inventory", mana_inventory)
+    cfg.set_value("mana", "memory", mana_memory)
     var err := cfg.save(SAVE_PATH)
     if err != OK: _say("Ошибка сохранения: %s" % err)
 
@@ -402,6 +531,9 @@ func _load_world() -> void:
     if cfg.load(SAVE_PATH) != OK: return
     inventory = cfg.get_value("inventory", "items", inventory)
     creative = cfg.get_value("world", "creative", false)
+    mana_energy = cfg.get_value("mana", "energy", mana_energy)
+    mana_inventory = cfg.get_value("mana", "inventory", mana_inventory)
+    mana_memory = cfg.get_value("mana", "memory", mana_memory)
     var positions: Array = cfg.get_value("world", "houses", [])
     for p in positions:
         if p is Vector3: _make_house(p, false)
