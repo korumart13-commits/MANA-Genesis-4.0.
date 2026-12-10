@@ -386,6 +386,24 @@ class ManaEngineExecutionCoreTest {
     }
 
     @Test
+    fun directExecutionMetadataAllowsOnlyStrictlyReadOnlyCapabilities() {
+        val f = fixture()
+        registerReadTool(f, toolId = "local.read")
+        f.hydra.register(object : ManaHydraTool {
+            override val id = "system.write"
+            override val capability = SecurityCapability("template", "system", SecurityAction.WRITE)
+            override val requiresOwnerApproval = true
+            override fun execute(input: String): String = "written"
+        })
+
+        assertTrue(f.hydra.isReadOnlyCapability("local.read"))
+        assertFalse(f.hydra.isReadOnlyCapability("system.write"))
+        assertFailsWith<IllegalStateException> {
+            f.hydra.isReadOnlyCapability("system.missing")
+        }
+    }
+
+    @Test
     fun plannerCannotChangeRequestIdentityOrObjective() {
         val f = fixture()
         registerReadTool(f)
