@@ -35,6 +35,11 @@ class ManaEngineService : Service() {
                 "MANA Engine is not initialized"
             }.availableCapabilities()
 
+        fun capabilityCatalog(): com.mana.os.core.ManaCapabilityCatalogSnapshot =
+            checkNotNull(ManaEngineProcessOwner.engineRuntime()) {
+                "MANA Engine is not initialized"
+            }.capabilityCatalog()
+
         fun executeRegisteredTask(
             taskId: String,
             objective: String,
