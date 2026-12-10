@@ -201,6 +201,22 @@ internal class ManaRecoverySnapshotStore(
                 }
                 total += bytes
                 require(total <= MAX_TOTAL_BYTES) { "Checkpoint exceeds the total data limit." }
+                val dataEntry = zip.getEntry("data/" + path) ?: error("Checkpoint file is missing: " + path)
+                val entryDigest = MessageDigest.getInstance("SHA-256")
+                var verifiedBytes = 0L
+                zip.getInputStream(dataEntry).use { input ->
+                    val buffer = ByteArray(BUFFER_SIZE)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        verifiedBytes += read
+                        require(verifiedBytes <= bytes) { "Checkpoint file expanded beyond its declared length: " + path }
+                        entryDigest.update(buffer, 0, read)
+                    }
+                }
+                require(verifiedBytes == bytes && hex(entryDigest.digest()) == sha) {
+                    "Checkpoint SHA-256 mismatch: " + path
+                }
                 expectedNames += "data/" + path
             }
             require(seen == expectedNames) { "Checkpoint contains unmanifested or missing files." }
@@ -255,8 +271,11 @@ internal class ManaRecoverySnapshotStore(
         require(root.isDirectory) { "MANA data path is not a directory." }
         val rootPath = root.canonicalFile.toPath()
         val output = mutableListOf<File>()
+        val visitedDirectories = mutableSetOf<String>()
         fun walk(directory: File) {
-            directory.listFiles().orEmpty().sortedBy { it.name }.forEach { child ->
+            val canonicalDirectory = directory.canonicalFile
+            if (!visitedDirectories.add(canonicalDirectory.path)) return
+            canonicalDirectory.listFiles().orEmpty().sortedBy { it.name }.forEach { child ->
                 val canonical = child.canonicalFile
                 require(canonical.toPath().startsWith(rootPath)) { "MANA data contains an out-of-sandbox path." }
                 val relative = rootPath.relativize(canonical.toPath()).toString().replace(File.separatorChar, '/')
