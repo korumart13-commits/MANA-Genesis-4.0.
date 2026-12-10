@@ -12,6 +12,8 @@ var mana_energy := 100.0
 var mana_inventory := {"wood": 0, "stone": 0, "crystal": 0}
 var mana_memory: Array[String] = []
 var mana_goal := "explore"
+var mana_mood := "curious"
+var mana_social := 50.0
 var mana_decision_timer := 0.0
 var observation_mode := false
 var map_panel: Control
@@ -389,7 +391,13 @@ func _think_mana(delta: float) -> void:
         return
     if int(mana_inventory["wood"]) >= 5 and int(mana_inventory["stone"]) >= 2:
         mana_goal = "build"
+        mana_mood = "inspired"
         mana_target = mana.global_position
+        return
+    if mana.global_position.distance_to(player.global_position) > 4.0 and mana.global_position.distance_to(player.global_position) < 18.0 and world_rng.randf() < 0.22:
+        mana_goal = "companion"
+        mana_target = player.global_position + Vector3(world_rng.randf_range(-2.5, 2.5), 0, world_rng.randf_range(-2.5, 2.5))
+        mana_mood = "friendly"
         return
     mana_goal = "gather"
     var nearest: Node3D
@@ -404,7 +412,10 @@ func _think_mana(delta: float) -> void:
         mana_target = nearest.global_position
     else:
         mana_goal = "explore"
-        mana_target = player.global_position + Vector3(world_rng.randf_range(-14, 14), 0, world_rng.randf_range(-14, 14))
+        mana_mood = "curious"
+        mana_target = mana.global_position + Vector3(world_rng.randf_range(-24, 24), 0, world_rng.randf_range(-24, 24))
+        mana_target.x = clampf(mana_target.x, -WORLD_SIZE * 0.44, WORLD_SIZE * 0.44)
+        mana_target.z = clampf(mana_target.z, -WORLD_SIZE * 0.44, WORLD_SIZE * 0.44)
 
 func _move_mana(delta: float) -> void:
     if mana == null:
@@ -455,9 +466,16 @@ func _mana_arrived() -> void:
         _say("MANA самостоятельно построила дом")
     elif mana_goal == "rest":
         mana_energy = minf(100.0, mana_energy + 0.8)
+        mana_mood = "relaxed"
         if mana_energy > 75.0:
             mana_goal = "explore"
             mana_decision_timer = 0.0
+    elif mana_goal == "companion":
+        mana_social = minf(100.0, mana_social + 8.0)
+        mana_memory.append("visited:player")
+        if mana_memory.size() > 32: mana_memory.pop_front()
+        mana_goal = "explore"
+        mana_decision_timer = 3.0
 
 func _make_hud() -> void:
     var layer := CanvasLayer.new()
@@ -619,6 +637,10 @@ func _save_world() -> void:
     cfg.set_value("mana", "energy", mana_energy)
     cfg.set_value("mana", "inventory", mana_inventory)
     cfg.set_value("mana", "memory", mana_memory)
+    cfg.set_value("mana", "goal", mana_goal)
+    cfg.set_value("mana", "mood", mana_mood)
+    cfg.set_value("mana", "social", mana_social)
+    cfg.set_value("mana", "target", mana_target)
     var err := cfg.save(SAVE_PATH)
     if err != OK: _say("Ошибка сохранения: %s" % err)
 
@@ -640,6 +662,11 @@ func _load_world() -> void:
     mana_energy = cfg.get_value("mana", "energy", mana_energy)
     mana_inventory = cfg.get_value("mana", "inventory", mana_inventory)
     mana_memory = cfg.get_value("mana", "memory", mana_memory)
+    mana_goal = cfg.get_value("mana", "goal", mana_goal)
+    mana_mood = cfg.get_value("mana", "mood", mana_mood)
+    mana_social = float(cfg.get_value("mana", "social", mana_social))
+    var saved_target: Variant = cfg.get_value("mana", "target", mana_target)
+    if saved_target is Vector3: mana_target = saved_target
     var positions: Array = cfg.get_value("world", "houses", [])
     for p in positions:
         if p is Vector3: _make_house(p, false)
