@@ -82,7 +82,9 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-boot-timeout: 900
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -cores 2
+          env:
+            ANDROID_I_WANT_MY_TCG: "yes"
           script: |
             adb install -r game/mana-xz-world/build/MANA-Virtual-World-debug.apk
             adb shell am force-stop com.mana.virtualworld
