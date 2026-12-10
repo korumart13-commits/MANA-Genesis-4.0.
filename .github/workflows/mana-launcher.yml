@@ -228,6 +228,9 @@ jobs:
           communication = (root / "java/com/mana/launcher/ManaCommunicationManagerActivity.kt").read_text()
           voice = (root / "java/com/mana/launcher/ManaVoiceSettingsActivity.kt").read_text()
           updates = (root / "java/com/mana/launcher/ManaFutureUpdatesActivity.kt").read_text()
+          settings = (root / "java/com/mana/settings/ManaSettingsActivity.java").read_text()
+          center = (root / "java/com/mana/controlcenter/ManaControlCenterActivity.java").read_text()
+          tile = (root / "java/com/mana/controlcenter/ManaControlCenterTileService.java").read_text()
           for name in ("ManaVoiceSettingsActivity", "ManaContactIntelligenceActivity", "ManaCommunicationManagerActivity"):
               assert f'android:name=".{name}"' in manifest, name
               assert f"{name}::class.java" in activity, name
@@ -244,7 +247,13 @@ jobs:
           assert "task.dueAt" in activity
           assert "filterInput" in updates and "stageProgress" in updates
           assert "Владелец отметил установленным вручную" in updates
-          print("Validated integrated local contacts, owner-mediated communications, Russian voice preferences, diary tags, task deadlines and update tracking.")
+          for name in ("com.mana.settings.ManaSettingsActivity", "com.mana.controlcenter.ManaControlCenterActivity"):
+              assert f'android:name="{name}"' in manifest and name.split(".")[-1] in activity
+          assert "ACTION_WIFI_SETTINGS" in settings and "openGeneralSettings" in settings
+          assert "ActivityManager.MemoryInfo" in center and "BatteryManager" in center and "StatFs" in center
+          assert "refreshMetrics()" in center and "не завершает фоновые приложения" in center
+          assert "BIND_QUICK_SETTINGS_TILE" in manifest and "startActivityAndCollapse(intent)" in tile
+          print("Validated contacts, communications, voice, diary, deadlines, updates, bundled Settings and Control Center.")
           PY
       - name: Test canonical MANA Brain and OS core
         working-directory: launcher
