@@ -52,6 +52,7 @@ func _ready() -> void:
     _make_terrain()
     _make_water_bodies()
     _make_grass()
+    _make_forests()
     _make_village()
     _make_resources()
     _set_startup_status("Подготавливаем персонажей…")
@@ -307,6 +308,51 @@ func _make_grass() -> void:
     grass_field.name = "GrassField"
     grass_field.multimesh = multi
     add_child(grass_field)
+
+
+func _make_forests() -> void:
+    # Two batched meshes keep hundreds of decorative trees inexpensive on mobile.
+    var trunk_mesh := CylinderMesh.new()
+    trunk_mesh.top_radius = 0.16
+    trunk_mesh.bottom_radius = 0.24
+    trunk_mesh.height = 2.4
+    var crown_mesh := SphereMesh.new()
+    crown_mesh.radius = 1.15
+    crown_mesh.height = 2.1
+    var trunk_multi := MultiMesh.new()
+    trunk_multi.transform_format = MultiMesh.TRANSFORM_3D
+    trunk_multi.mesh = trunk_mesh
+    var crown_multi := MultiMesh.new()
+    crown_multi.transform_format = MultiMesh.TRANSFORM_3D
+    crown_multi.mesh = crown_mesh
+    var rng := RandomNumberGenerator.new()
+    rng.seed = world_seed ^ 0x464F5245
+    var placements: Array[Vector3] = []
+    for i in range(260):
+        var x := rng.randf_range(-WORLD_SIZE * 0.44, WORLD_SIZE * 0.44)
+        var z := rng.randf_range(-WORLD_SIZE * 0.44, WORLD_SIZE * 0.44)
+        var river_x := sin(z * 0.035) * 13.0
+        if Vector2(x, z).length() < 34.0 or absf(x - river_x) < 7.0 or Vector2(x + 43.0, z + 28.0).length() < 20.0:
+            continue
+        placements.append(Vector3(x, _terrain_height(x, z), z))
+    trunk_multi.instance_count = placements.size()
+    crown_multi.instance_count = placements.size()
+    for i in range(placements.size()):
+        var p := placements[i]
+        var scale := rng.randf_range(0.75, 1.35)
+        var yaw := rng.randf_range(0.0, TAU)
+        trunk_multi.set_instance_transform(i, Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(scale, scale, scale)), p + Vector3(0, 1.2 * scale, 0)))
+        crown_multi.set_instance_transform(i, Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scale), p + Vector3(0, 2.65 * scale, 0)))
+    var trunks := MultiMeshInstance3D.new()
+    trunks.name = "ForestTrunks"
+    trunks.multimesh = trunk_multi
+    trunks.material_override = _material(Color("#59432e"))
+    add_child(trunks)
+    var crowns := MultiMeshInstance3D.new()
+    crowns.name = "ForestCanopies"
+    crowns.multimesh = crown_multi
+    crowns.material_override = _material(Color("#315b42"))
+    add_child(crowns)
 
 func _material(color: Color, roughness: float = 0.86) -> StandardMaterial3D:
     var m := StandardMaterial3D.new()
