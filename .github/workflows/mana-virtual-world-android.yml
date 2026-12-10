@@ -66,6 +66,8 @@ jobs:
           test -s game/mana-xz-world/build/MANA-Virtual-World-debug.apk
           file game/mana-xz-world/build/MANA-Virtual-World-debug.apk
           unzip -t game/mana-xz-world/build/MANA-Virtual-World-debug.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs game/mana-xz-world/build/MANA-Virtual-World-debug.apk
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging game/mana-xz-world/build/MANA-Virtual-World-debug.apk | grep -E "^(package:|sdkVersion:|targetSdkVersion:)"
       - uses: actions/upload-artifact@v4
         with:
           name: MANA-Virtual-World-Android-APK
