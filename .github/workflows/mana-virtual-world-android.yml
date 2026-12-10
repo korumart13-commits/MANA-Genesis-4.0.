@@ -60,6 +60,9 @@ jobs:
           ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
         run: |
           mkdir -p build
+          # Include x86_64 only so the CI emulator can install the same package;
+          # ARM64 remains enabled for the user's Android phone.
+          sed -i '/architectures\/arm64-v8a=true/a architectures/x86_64=true' export_presets.cfg
           godot --headless --path . --install-android-build-template --export-debug "Android" build/MANA-Virtual-World-debug.apk
       - name: Verify APK package
         run: |
@@ -82,6 +85,7 @@ jobs:
             adb shell am force-stop com.mana.virtualworld
             adb shell monkey -p com.mana.virtualworld 1
             sleep 25
+            adb logcat -d > android-logcat.txt
             adb shell screencap -p /sdcard/mana-world-start.png
             adb pull /sdcard/mana-world-start.png mana-world-start.png
             python3 - <<'PY'
@@ -102,6 +106,13 @@ jobs:
         with:
           name: MANA-World-Android-Emulator-Screenshot
           path: mana-world-start.png
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: MANA-World-Android-Logcat
+          path: android-logcat.txt
           if-no-files-found: ignore
           retention-days: 7
       - uses: actions/upload-artifact@v4
