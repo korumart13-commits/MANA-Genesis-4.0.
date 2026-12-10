@@ -50,6 +50,7 @@ func _ready() -> void:
     _set_startup_status("Создаём мир…")
     _make_environment()
     _make_terrain()
+    _make_grass()
     _make_village()
     _make_resources()
     _set_startup_status("Подготавливаем персонажей…")
@@ -137,6 +138,9 @@ func _make_environment() -> void:
     env.ambient_light_color = Color("#9bb6d2")
     env.ambient_light_energy = 0.55
     env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+    env.fog_enabled = true
+    env.fog_light_color = Color("#9cb8d0")
+    env.fog_density = 0.0018
     env_node.environment = env
     add_child(env_node)
     var sun := DirectionalLight3D.new()
@@ -165,12 +169,16 @@ func _make_terrain() -> void:
             var b := Vector3(x1, _terrain_height(x1, z0), z0)
             var c := Vector3(x0, _terrain_height(x0, z1), z1)
             var d := Vector3(x1, _terrain_height(x1, z1), z1)
-            st.set_uv(Vector2(0, 0)); st.add_vertex(a)
-            st.set_uv(Vector2(0, 1)); st.add_vertex(c)
-            st.set_uv(Vector2(1, 0)); st.add_vertex(b)
-            st.set_uv(Vector2(1, 0)); st.add_vertex(b)
-            st.set_uv(Vector2(0, 1)); st.add_vertex(c)
-            st.set_uv(Vector2(1, 1)); st.add_vertex(d)
+            var h := (a.y + b.y + c.y + d.y) * 0.25
+            var patch := noise.get_noise_2d(x0 * 2.3, z0 * 2.3)
+            var terrain_color := Color("#526b43").lerp(Color("#78845a"), clampf((h + 3.0) / 8.0, 0.0, 0.55))
+            terrain_color = terrain_color.lerp(Color("#394f38"), clampf((patch + 0.25) * 0.35, 0.0, 0.22))
+            st.set_color(terrain_color); st.set_uv(Vector2(0, 0)); st.add_vertex(a)
+            st.set_color(terrain_color); st.set_uv(Vector2(0, 1)); st.add_vertex(c)
+            st.set_color(terrain_color); st.set_uv(Vector2(1, 0)); st.add_vertex(b)
+            st.set_color(terrain_color); st.set_uv(Vector2(1, 0)); st.add_vertex(b)
+            st.set_color(terrain_color); st.set_uv(Vector2(0, 1)); st.add_vertex(c)
+            st.set_color(terrain_color); st.set_uv(Vector2(1, 1)); st.add_vertex(d)
     st.generate_normals()
     var mesh := st.commit()
     if mesh == null or mesh.get_surface_count() == 0:
@@ -188,7 +196,7 @@ func _make_terrain() -> void:
     var mat := StandardMaterial3D.new()
     mat.albedo_color = Color("#4d6852")
     mat.roughness = 1.0
-    mat.vertex_color_use_as_albedo = false
+    mat.vertex_color_use_as_albedo = true
     terrain.material_override = mat
     add_child(terrain)
     var body := StaticBody3D.new()
@@ -199,6 +207,36 @@ func _make_terrain() -> void:
     shape.position.y = -0.5
     body.add_child(shape)
     add_child(body)
+
+
+func _make_grass() -> void:
+    # Lightweight crossed grass cards: dense enough to read as a field, but mobile-friendly.
+    var blade := PlaneMesh.new()
+    blade.size = Vector2(0.22, 0.62)
+    var grass_material := StandardMaterial3D.new()
+    grass_material.albedo_color = Color("#78934d")
+    grass_material.roughness = 1.0
+    grass_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+    grass_material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+    blade.material = grass_material
+    var multi := MultiMesh.new()
+    multi.transform_format = MultiMesh.TRANSFORM_3D
+    multi.mesh = blade
+    multi.instance_count = 1800
+    var rng := RandomNumberGenerator.new()
+    rng.seed = world_seed ^ 0x4D414E41
+    for i in range(multi.instance_count):
+        var x := rng.randf_range(-WORLD_SIZE * 0.46, WORLD_SIZE * 0.46)
+        var z := rng.randf_range(-WORLD_SIZE * 0.46, WORLD_SIZE * 0.46)
+        if Vector2(x, z).length() < 28.0:
+            x += 34.0
+        var pos := Vector3(x, _terrain_height(x, z) + 0.28, z)
+        var transform := Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3.ONE * rng.randf_range(0.65, 1.35)), pos)
+        multi.set_instance_transform(i, transform)
+    var grass_field := MultiMeshInstance3D.new()
+    grass_field.name = "GrassField"
+    grass_field.multimesh = multi
+    add_child(grass_field)
 
 func _material(color: Color, roughness: float = 0.86) -> StandardMaterial3D:
     var m := StandardMaterial3D.new()
