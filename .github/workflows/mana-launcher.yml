@@ -400,6 +400,9 @@ jobs:
           (cd release/ManaOS-installer && sha256sum ManaOS.apk ManaOS-source.zip BUILD_SCOPE.txt README-FIRST-RU.txt > SHA256SUMS.txt)
           (cd release/ManaOS-installer && zip -q ../ManaOS-INSTALLER-PACKAGE.zip ManaOS.apk ManaOS-source.zip BUILD_SCOPE.txt README-FIRST-RU.txt SHA256SUMS.txt)
           sha256sum release/ManaOS-INSTALLER-PACKAGE.zip > release/ManaOS-INSTALLER-PACKAGE.zip.sha256
+          (cd release/ManaOS-installer && sha256sum --check SHA256SUMS.txt)
+          unzip -tq release/ManaOS-INSTALLER-PACKAGE.zip
+          sha256sum --check release/ManaOS-INSTALLER-PACKAGE.zip.sha256
       - name: Upload installable ManaOS package
         uses: actions/upload-artifact@v4
         with:
