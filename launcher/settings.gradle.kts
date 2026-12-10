@@ -6,6 +6,6 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "MANA-Launcher"
-include(":app", ":core", ":brain")
+include(":app", ":core", ":brain", ":firmware")
 project(":core").projectDir = file("../os/core")
 project(":brain").projectDir = file("../engine/mana-brain")
