@@ -56,3 +56,5 @@ CI note: Android SDK package names are configured as comma-separated identifiers
 CI setup-android package list uses the action's space-delimited format.
 
 Android CI installs the Godot Android Gradle build template before exporting the APK.
+
+CI template installation is non-interactive and exits after installing the Android Gradle template.
