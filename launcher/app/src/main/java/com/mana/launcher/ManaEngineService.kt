@@ -30,6 +30,26 @@ class ManaEngineService : Service() {
                 "MANA Engine is not initialized"
             }.evaluateResources(demand)
         fun cloudGateway(): ManaCloudGateway = checkNotNull(ManaEngineProcessOwner.cloudGateway())
+        fun availableCapabilities(): List<String> =
+            checkNotNull(ManaEngineProcessOwner.engineRuntime()) {
+                "MANA Engine is not initialized"
+            }.availableCapabilities()
+
+        suspend fun executeGoal(
+            objective: String,
+            trustedPrincipal: String,
+            constraints: List<String> = emptyList(),
+            sensitivity: com.mana.os.core.DataSensitivity =
+                com.mana.os.core.DataSensitivity.PERSONAL
+        ): com.mana.os.core.ManaExecutionReport =
+            checkNotNull(ManaEngineProcessOwner.engineRuntime()) {
+                "MANA Engine is not initialized"
+            }.executeGoal(
+                objective = objective,
+                trustedPrincipal = trustedPrincipal,
+                constraints = constraints,
+                sensitivity = sensitivity
+            )
         fun yandexProvider(): ManaYandexAiStudioProvider = checkNotNull(ManaEngineProcessOwner.yandexProvider())
         suspend fun think(
             text: String,
