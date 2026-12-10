@@ -947,10 +947,42 @@ func _make_house(at: Vector3, save_it: bool = true) -> void:
     var roof := _material(Color("#3c4658"))
     var floor := _material(Color("#654b38"))
     _add_box(h, Vector3(0, 1.25, 0), Vector3(5, 2.5, 4), wall)
-    _add_box(h, Vector3(0, 2.8, 0), Vector3(5.8, 0.35, 4.8), roof)
+    _add_box(h, Vector3(0, 2.72, 0), Vector3(5.8, 0.18, 4.8), roof)
+    var roof_left := MeshInstance3D.new()
+    var roof_left_mesh := BoxMesh.new()
+    roof_left_mesh.size = Vector3(3.1, 0.22, 4.9)
+    roof_left.mesh = roof_left_mesh
+    roof_left.position = Vector3(-1.35, 3.05, 0)
+    roof_left.rotation.z = deg_to_rad(-22.0)
+    roof_left.material_override = roof
+    h.add_child(roof_left)
+    var roof_right := MeshInstance3D.new()
+    var roof_right_mesh := BoxMesh.new()
+    roof_right_mesh.size = Vector3(3.1, 0.22, 4.9)
+    roof_right.mesh = roof_right_mesh
+    roof_right.position = Vector3(1.35, 3.05, 0)
+    roof_right.rotation.z = deg_to_rad(22.0)
+    roof_right.material_override = roof
+    h.add_child(roof_right)
     _add_box(h, Vector3(0, 0.08, 0), Vector3(5.2, 0.16, 4.2), floor)
     _add_box(h, Vector3(0, 1.0, 2.02), Vector3(1.1, 2.0, 0.12), _material(Color("#49382f")))
     _add_box(h, Vector3(-1.6, 1.65, -2.04), Vector3(1.2, 0.9, 0.08), _material(Color("#74a9c5"), 0.25))
+    _add_box(h, Vector3(1.6, 1.65, -2.04), Vector3(1.2, 0.9, 0.08), _material(Color("#74a9c5"), 0.25))
+    # Furnished interior: bed, blanket, pillow, desk, chair, sofa and warm lamps.
+    _add_box(h, Vector3(-1.25, 0.38, -0.75), Vector3(1.65, 0.45, 2.35), _material(Color("#4b526a")))
+    _add_box(h, Vector3(-1.25, 0.66, -1.35), Vector3(1.45, 0.16, 0.55), _material(Color("#e5d9c8")))
+    _add_box(h, Vector3(-1.25, 0.66, -0.35), Vector3(1.5, 0.16, 1.15), _material(Color("#416b8a")))
+    _add_box(h, Vector3(1.25, 0.9, -1.35), Vector3(1.25, 0.12, 0.75), _material(Color("#75553b")))
+    _add_box(h, Vector3(1.25, 0.46, -1.35), Vector3(0.12, 0.85, 0.12), _material(Color("#59432e")))
+    _add_box(h, Vector3(1.25, 0.46, -0.75), Vector3(0.12, 0.85, 0.12), _material(Color("#59432e")))
+    _add_box(h, Vector3(1.15, 0.45, 0.8), Vector3(1.8, 0.8, 0.75), _material(Color("#385c72")))
+    _add_box(h, Vector3(1.15, 0.9, 0.8), Vector3(1.8, 0.16, 0.75), _material(Color("#547d91")))
+    var lamp := OmniLight3D.new()
+    lamp.position = Vector3(0, 2.35, 0)
+    lamp.light_color = Color("#ffd9a1")
+    lamp.light_energy = 0.55
+    lamp.omni_range = 6.0
+    h.add_child(lamp)
     add_child(h)
     house_nodes.append(h)
     if save_it:
