@@ -244,6 +244,12 @@ class ManaEngineAndroidRuntime(
         tool: com.mana.os.core.ManaHydraTool,
         grant: com.mana.os.core.SecurityGrant
     ) {
+        require(tool.id !in hydra.registeredTools()) {
+            "A Hydra capability with this ID is already registered."
+        }
+        require(grant.capability.principal == tool.capability.principal) {
+            "Capability grant principal must match the tool's trusted principal."
+        }
         require(grant.capability.resource == tool.id) {
             "Capability grant resource must match the registered tool ID."
         }
