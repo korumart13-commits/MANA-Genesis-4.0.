@@ -45,3 +45,20 @@ Android TextToSpeech-движок; отдельный голосовой пак�
 ## Weighted skeleton status
 
 The six Android and Godot glTF variants now carry 49 animated joint nodes, 49 separate skinned-mesh nodes and 49 skin bindings. Each mesh part has normalized JOINTS_0/WEIGHTS_0 data rigidly bound to its matching joint. This establishes actual glTF skeletal skinning while preserving the existing 14 animation clips. It does not yet provide blended deformation across joints, inverse kinematics, facial blendshapes or phoneme-driven lip sync; these remain explicit release gates.
+
+
+## Android build pipeline
+
+The ARM64 Android debug package is exported by the repository GitHub Actions workflow `MANA Virtual World Android APK`. The pipeline validates the Godot project import, exports the Android preset and checks the APK archive before publishing the build artifact. A successful export is not a substitute for on-device gameplay and LAN testing.
+
+CI note: Android SDK package names are configured as comma-separated identifiers for setup-android.
+
+CI setup-android package list uses the action's space-delimited format.
+
+Android CI installs the Godot Android Gradle build template before exporting the APK.
+
+CI template installation is non-interactive and exits after installing the Android Gradle template.
+
+CI now runs a headless 30-frame gameplay smoke test before Android packaging.
+
+Android template installation now runs together with the Godot export operation.

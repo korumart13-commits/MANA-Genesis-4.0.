@@ -1,0 +1,672 @@
+extends Node3D
+## MANA Virtual World: compact mobile-first survival/creative sandbox.
+const AVATAR := "res://assets/characters/mana_avatar_genesis_casual.gltf"
+const SAVE_PATH := "user://mana_virtual_world.cfg"
+const WORLD_SIZE := 180.0
+const RESOURCE_COUNT := 70
+var player: CharacterBody3D
+var camera: Camera3D
+var mana: Node3D
+var mana_target := Vector3.ZERO
+var mana_energy := 100.0
+var mana_inventory := {"wood": 0, "stone": 0, "crystal": 0}
+var mana_memory: Array[String] = []
+var mana_goal := "explore"
+var mana_mood := "curious"
+var mana_social := 50.0
+var mana_decision_timer := 0.0
+var observation_mode := false
+var map_panel: Control
+var player_marker: ColorRect
+var mana_marker: ColorRect
+var held := {"forward": false, "back": false, "left": false, "right": false}
+var inventory := {"wood": 0, "stone": 0, "crystal": 0}
+var resource_nodes: Array[Node3D] = []
+var house_nodes: Array[Node3D] = []
+var creative := false
+var day_time := 0.32
+var autosave_timer := 0.0
+var hud_label: Label
+var message_label: Label
+var world_rng := RandomNumberGenerator.new()
+var noise := FastNoiseLite.new()
+var startup_label: Label
+
+func _ready() -> void:
+    _make_startup_overlay()
+    _write_startup_log("BOOT: scene entered")
+    _configure_input()
+    world_rng.randomize()
+    noise.seed = world_rng.randi()
+    noise.frequency = 0.018
+    _set_startup_status("Создаём мир…")
+    _make_environment()
+    _make_terrain()
+    _make_village()
+    _make_resources()
+    _set_startup_status("Подготавливаем персонажей…")
+    _make_player()
+    _make_mana()
+    _make_hud()
+    _load_world()
+    _set_startup_status("Мир готов")
+    _write_startup_log("BOOT: world ready; resources=%d houses=%d mana=%s" % [resource_nodes.size(), house_nodes.size(), str(mana != null)])
+    _say("Добро пожаловать в игру")
+    get_tree().create_timer(3.0).timeout.connect(func():
+        if is_instance_valid(startup_label): startup_label.get_parent().queue_free()
+    )
+
+func _unhandled_input(event: InputEvent) -> void:
+    var viewport_width := get_viewport().get_visible_rect().size.x
+    if event is InputEventScreenDrag and event.position.x > viewport_width * 0.35:
+        player.rotation.y -= event.relative.x * 0.004
+        camera.rotation_degrees.x = clampf(camera.rotation_degrees.x - event.relative.y * 0.12, -65.0, 5.0)
+    elif event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+        player.rotation.y -= event.relative.x * 0.004
+        camera.rotation_degrees.x = clampf(camera.rotation_degrees.x - event.relative.y * 0.12, -65.0, 5.0)
+
+func _process(delta: float) -> void:
+    day_time = fposmod(day_time + delta / 900.0, 1.0)
+    autosave_timer += delta
+    if autosave_timer >= 30.0:
+        autosave_timer = 0.0
+        _save_world()
+    var sun := get_node_or_null("Sun") as DirectionalLight3D
+    if sun:
+        sun.rotation_degrees.x = -90.0 + day_time * 360.0
+        sun.light_energy = 0.18 + maxf(0.0, sin(day_time * TAU)) * 0.9
+    if player:
+        _move_player(delta)
+        _follow_camera(delta)
+        _think_mana(delta)
+        _move_mana(delta)
+    _refresh_hud()
+
+func _notification(what: int) -> void:
+    if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
+        _save_world()
+
+func _make_startup_overlay() -> void:
+    var layer := CanvasLayer.new()
+    layer.name = "StartupFallback"
+    add_child(layer)
+    var panel := PanelContainer.new()
+    panel.position = Vector2(18, 18)
+    panel.custom_minimum_size = Vector2(280, 54)
+    layer.add_child(panel)
+    startup_label = Label.new()
+    startup_label.text = "Игра загружается…"
+    startup_label.add_theme_font_size_override("font_size", 18)
+    panel.add_child(startup_label)
+
+func _set_startup_status(value: String) -> void:
+    if is_instance_valid(startup_label): startup_label.text = value
+    _write_startup_log(value)
+
+func _write_startup_log(value: String) -> void:
+    print("[MANA-STARTUP] ", value)
+    var file := FileAccess.open("user://mana_startup.log", FileAccess.READ_WRITE)
+    if file == null:
+        file = FileAccess.open("user://mana_startup.log", FileAccess.WRITE)
+    if file != null:
+        file.seek_end()
+        file.store_line(Time.get_datetime_string_from_system() + " | " + value)
+        file.close()
+
+func _make_environment() -> void:
+    var env_node := WorldEnvironment.new()
+    var env := Environment.new()
+    env.background_mode = Environment.BG_SKY
+    var sky := Sky.new()
+    var sky_mat := ProceduralSkyMaterial.new()
+    sky_mat.sky_top_color = Color("#102b50")
+    sky_mat.sky_horizon_color = Color("#9cb8d0")
+    sky_mat.ground_bottom_color = Color("#172536")
+    sky_mat.ground_horizon_color = Color("#71869a")
+    sky.sky_material = sky_mat
+    env.sky = sky
+    env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+    env.ambient_light_color = Color("#9bb6d2")
+    env.ambient_light_energy = 0.55
+    env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+    env_node.environment = env
+    add_child(env_node)
+    var sun := DirectionalLight3D.new()
+    sun.name = "Sun"
+    sun.rotation_degrees = Vector3(-38, -28, 0)
+    sun.light_color = Color("#ffe4c2")
+    sun.shadow_enabled = true
+    add_child(sun)
+
+func _terrain_height(x: float, z: float) -> float:
+    return noise.get_noise_2d(x, z) * 4.2 + sin(x * 0.025) * 1.2
+
+func _make_terrain() -> void:
+    var st := SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var half := WORLD_SIZE * 0.5
+    var step := 4.0
+    var count := int(WORLD_SIZE / step)
+    for z in range(count):
+        for x in range(count):
+            var x0 := -half + x * step
+            var z0 := -half + z * step
+            var x1 := x0 + step
+            var z1 := z0 + step
+            var a := Vector3(x0, _terrain_height(x0, z0), z0)
+            var b := Vector3(x1, _terrain_height(x1, z0), z0)
+            var c := Vector3(x0, _terrain_height(x0, z1), z1)
+            var d := Vector3(x1, _terrain_height(x1, z1), z1)
+            st.set_uv(Vector2(0, 0)); st.add_vertex(a)
+            st.set_uv(Vector2(0, 1)); st.add_vertex(c)
+            st.set_uv(Vector2(1, 0)); st.add_vertex(b)
+            st.set_uv(Vector2(1, 0)); st.add_vertex(b)
+            st.set_uv(Vector2(0, 1)); st.add_vertex(c)
+            st.set_uv(Vector2(1, 1)); st.add_vertex(d)
+    st.generate_normals()
+    var mesh := st.commit()
+    if mesh == null or mesh.get_surface_count() == 0:
+        _write_startup_log("WARNING: procedural terrain unavailable; using fallback plane")
+        var fallback := MeshInstance3D.new()
+        var plane := PlaneMesh.new()
+        plane.size = Vector2(WORLD_SIZE, WORLD_SIZE)
+        fallback.mesh = plane
+        fallback.material_override = _material(Color("#4d6852"))
+        add_child(fallback)
+        return
+    var terrain := MeshInstance3D.new()
+    terrain.name = "Terrain"
+    terrain.mesh = mesh
+    var mat := StandardMaterial3D.new()
+    mat.albedo_color = Color("#4d6852")
+    mat.roughness = 1.0
+    mat.vertex_color_use_as_albedo = false
+    terrain.material_override = mat
+    add_child(terrain)
+    var body := StaticBody3D.new()
+    var shape := CollisionShape3D.new()
+    var box := BoxShape3D.new()
+    box.size = Vector3(WORLD_SIZE, 1.0, WORLD_SIZE)
+    shape.shape = box
+    shape.position.y = -0.5
+    body.add_child(shape)
+    add_child(body)
+
+func _material(color: Color, roughness: float = 0.86) -> StandardMaterial3D:
+    var m := StandardMaterial3D.new()
+    m.albedo_color = color
+    m.roughness = roughness
+    return m
+
+func _make_tree(at: Vector3) -> void:
+    var tree := Node3D.new()
+    tree.position = at
+    var trunk := MeshInstance3D.new()
+    var trunk_mesh := CylinderMesh.new()
+    trunk_mesh.top_radius = 0.18
+    trunk_mesh.bottom_radius = 0.27
+    trunk_mesh.height = 2.2
+    trunk.mesh = trunk_mesh
+    trunk.position.y = 1.1
+    trunk.material_override = _material(Color("#59432e"))
+    tree.add_child(trunk)
+    var crown := MeshInstance3D.new()
+    var crown_mesh := SphereMesh.new()
+    crown_mesh.radius = 1.25
+    crown_mesh.height = 2.3
+    crown.mesh = crown_mesh
+    crown.position.y = 2.65
+    crown.material_override = _material(Color("#315b42"))
+    tree.add_child(crown)
+    add_child(tree)
+    resource_nodes.append(tree)
+    tree.set_meta("kind", "wood")
+    tree.set_meta("amount", 3)
+
+func _make_rock(at: Vector3, crystal: bool = false) -> void:
+    var rock := MeshInstance3D.new()
+    var mesh := SphereMesh.new()
+    mesh.radius = 0.7
+    mesh.height = 1.0
+    rock.mesh = mesh
+    rock.position = at + Vector3(0, 0.35, 0)
+    rock.scale = Vector3(1.25, 0.8, 1.0)
+    rock.material_override = _material(Color("#4b8da5") if crystal else Color("#777d83"), 0.65)
+    add_child(rock)
+    resource_nodes.append(rock)
+    rock.set_meta("kind", "crystal" if crystal else "stone")
+    rock.set_meta("amount", 2)
+
+func _make_resources() -> void:
+    for i in range(RESOURCE_COUNT):
+        var x := world_rng.randf_range(-WORLD_SIZE * 0.46, WORLD_SIZE * 0.46)
+        var z := world_rng.randf_range(-WORLD_SIZE * 0.46, WORLD_SIZE * 0.46)
+        if Vector2(x, z).length() < 15.0:
+            x += 22.0
+        var p := Vector3(x, _terrain_height(x, z), z)
+        if i % 3 == 0:
+            _make_rock(p, i % 9 == 0)
+        else:
+            _make_tree(p)
+
+func _make_house(at: Vector3, save_it: bool = true) -> void:
+    var h := Node3D.new()
+    h.position = at
+    var wall := _material(Color("#b9a58b"))
+    var roof := _material(Color("#3c4658"))
+    var floor := _material(Color("#654b38"))
+    _add_box(h, Vector3(0, 1.25, 0), Vector3(5, 2.5, 4), wall)
+    _add_box(h, Vector3(0, 2.8, 0), Vector3(5.8, 0.35, 4.8), roof)
+    _add_box(h, Vector3(0, 0.08, 0), Vector3(5.2, 0.16, 4.2), floor)
+    _add_box(h, Vector3(0, 1.0, 2.02), Vector3(1.1, 2.0, 0.12), _material(Color("#49382f")))
+    _add_box(h, Vector3(-1.6, 1.65, -2.04), Vector3(1.2, 0.9, 0.08), _material(Color("#74a9c5"), 0.25))
+    add_child(h)
+    house_nodes.append(h)
+    if save_it:
+        _save_world()
+
+func _add_box(parent: Node3D, at: Vector3, size: Vector3, mat: Material) -> void:
+    var mi := MeshInstance3D.new()
+    var box := BoxMesh.new()
+    box.size = size
+    mi.mesh = box
+    mi.position = at
+    mi.material_override = mat
+    parent.add_child(mi)
+
+func _make_village() -> void:
+    for i in range(5):
+        var a := float(i) * TAU / 5.0
+        var p := Vector3(cos(a) * 22.0, _terrain_height(cos(a) * 22.0, sin(a) * 22.0), sin(a) * 22.0)
+        _make_house(p, false)
+
+func _make_player() -> void:
+    player = CharacterBody3D.new()
+    player.name = "Player"
+    player.position = Vector3(0, 3, 10)
+    var capsule := CapsuleMesh.new()
+    capsule.radius = 0.42
+    capsule.height = 1.8
+    var visual := MeshInstance3D.new()
+    visual.mesh = capsule
+    visual.position.y = 0.9
+    visual.material_override = _material(Color("#d4dce8"))
+    player.add_child(visual)
+    var collision := CollisionShape3D.new()
+    var shape := CapsuleShape3D.new()
+    shape.radius = 0.42
+    shape.height = 1.8
+    collision.shape = shape
+    collision.position.y = 0.9
+    player.add_child(collision)
+    add_child(player)
+    camera = Camera3D.new()
+    camera.position = Vector3(0, 5.5, 9.0)
+    camera.rotation_degrees = Vector3(-22, 0, 0)
+    player.add_child(camera)
+    camera.current = true
+
+func _make_mana() -> void:
+    var packed := load(AVATAR) as PackedScene
+    if packed:
+        mana = packed.instantiate() as Node3D
+    else:
+        _write_startup_log("WARNING: MANA avatar asset missing; spawning safe placeholder")
+        mana = Node3D.new()
+        var body := MeshInstance3D.new()
+        var capsule := CapsuleMesh.new()
+        capsule.radius = 0.38
+        capsule.height = 1.65
+        body.mesh = capsule
+        body.position.y = 0.83
+        body.material_override = _material(Color("#263f68"))
+        mana.add_child(body)
+        var head := MeshInstance3D.new()
+        var head_mesh := SphereMesh.new()
+        head_mesh.radius = 0.31
+        head_mesh.height = 0.62
+        head.mesh = head_mesh
+        head.position.y = 1.82
+        head.material_override = _material(Color("#e8c9bc"))
+        mana.add_child(head)
+    mana.position = Vector3(2, 0, 7)
+    mana.scale = Vector3.ONE * 0.85
+    add_child(mana)
+    mana_target = mana.position
+
+func _move_player(delta: float) -> void:
+    var direction := Vector3.ZERO
+    direction.z += -1.0 if held["forward"] else 0.0
+    direction.z += 1.0 if held["back"] else 0.0
+    direction.x += 1.0 if held["right"] else 0.0
+    direction.x += -1.0 if held["left"] else 0.0
+    direction += Vector3(Input.get_action_strength("move_right") - Input.get_action_strength("move_left"), 0, Input.get_action_strength("move_back") - Input.get_action_strength("move_forward"))
+    direction = direction.normalized()
+    var basis := camera.global_transform.basis
+    var forward := -basis.z
+    forward.y = 0
+    forward = forward.normalized()
+    var right := basis.x
+    right.y = 0
+    right = right.normalized()
+    var motion := (right * direction.x + forward * -direction.z).normalized()
+    player.velocity.x = motion.x * 6.0
+    player.velocity.z = motion.z * 6.0
+    player.velocity.y -= 20.0 * delta
+    player.move_and_slide()
+    var ground := _terrain_height(player.position.x, player.position.z)
+    if player.position.y < ground + 0.9:
+        player.position.y = ground + 0.9
+        player.velocity.y = 0
+    player.position.x = clampf(player.position.x, -WORLD_SIZE * 0.48, WORLD_SIZE * 0.48)
+    player.position.z = clampf(player.position.z, -WORLD_SIZE * 0.48, WORLD_SIZE * 0.48)
+
+func _follow_camera(delta: float) -> void:
+    if observation_mode and mana:
+        var target_position := mana.global_position + Vector3(0, 7.0, 10.0)
+        camera.global_position = camera.global_position.lerp(target_position, minf(delta * 2.5, 1.0))
+        camera.look_at(mana.global_position + Vector3(0, 1.0, 0), Vector3.UP)
+    else:
+        camera.position = camera.position.lerp(Vector3(0, 5.5, 9.0), minf(delta * 3.0, 1.0))
+
+func _think_mana(delta: float) -> void:
+    if mana == null:
+        return
+    mana_energy = maxf(0.0, mana_energy - delta * 0.045)
+    mana_decision_timer -= delta
+    if mana_decision_timer > 0.0:
+        return
+    mana_decision_timer = 2.5
+    if mana_energy < 18.0:
+        mana_goal = "rest"
+        var home := Vector3.ZERO
+        var best := INF
+        for house in house_nodes:
+            if is_instance_valid(house):
+                var d := mana.global_position.distance_to(house.global_position)
+                if d < best:
+                    best = d
+                    home = house.global_position
+        mana_target = home
+        return
+    if int(mana_inventory["wood"]) >= 5 and int(mana_inventory["stone"]) >= 2:
+        mana_goal = "build"
+        mana_mood = "inspired"
+        mana_target = mana.global_position
+        return
+    if mana.global_position.distance_to(player.global_position) > 4.0 and mana.global_position.distance_to(player.global_position) < 18.0 and world_rng.randf() < 0.22:
+        mana_goal = "companion"
+        mana_target = player.global_position + Vector3(world_rng.randf_range(-2.5, 2.5), 0, world_rng.randf_range(-2.5, 2.5))
+        mana_mood = "friendly"
+        return
+    mana_goal = "gather"
+    var nearest: Node3D
+    var nearest_distance := 28.0
+    for node in resource_nodes:
+        if is_instance_valid(node):
+            var d := mana.global_position.distance_to(node.global_position)
+            if d < nearest_distance:
+                nearest = node
+                nearest_distance = d
+    if nearest:
+        mana_target = nearest.global_position
+    else:
+        mana_goal = "explore"
+        mana_mood = "curious"
+        mana_target = mana.global_position + Vector3(world_rng.randf_range(-24, 24), 0, world_rng.randf_range(-24, 24))
+        mana_target.x = clampf(mana_target.x, -WORLD_SIZE * 0.44, WORLD_SIZE * 0.44)
+        mana_target.z = clampf(mana_target.z, -WORLD_SIZE * 0.44, WORLD_SIZE * 0.44)
+
+func _move_mana(delta: float) -> void:
+    if mana == null:
+        return
+    var distance := mana.global_position.distance_to(mana_target)
+    if distance > 1.15:
+        mana.global_position = mana.global_position.move_toward(mana_target, delta * (1.25 if mana_goal != "rest" else 1.0))
+        var direction := mana_target - mana.global_position
+        direction.y = 0.0
+        if direction.length() > 0.05:
+            mana.rotation.y = lerp_angle(mana.rotation.y, atan2(direction.x, direction.z), delta * 3.0)
+    else:
+        _mana_arrived()
+    mana.position.y = _terrain_height(mana.position.x, mana.position.z)
+    var ap := mana.find_child("AnimationPlayer", true, false) as AnimationPlayer
+    if ap:
+        var clip := "Walk" if distance > 1.15 else "Idle"
+        if ap.has_animation(clip) and ap.current_animation != clip:
+            ap.play(clip)
+
+func _mana_arrived() -> void:
+    if mana_goal == "gather":
+        var found: Node3D
+        for node in resource_nodes:
+            if is_instance_valid(node) and mana.global_position.distance_to(node.global_position) < 2.2:
+                found = node
+                break
+        if found:
+            var kind: String = found.get_meta("kind", "stone")
+            mana_inventory[kind] = int(mana_inventory.get(kind, 0)) + int(found.get_meta("amount", 1))
+            mana_memory.append("resource:" + kind)
+            if mana_memory.size() > 24:
+                mana_memory.pop_front()
+            resource_nodes.erase(found)
+            found.queue_free()
+            mana_energy = maxf(0.0, mana_energy - 3.0)
+            mana_decision_timer = 0.0
+    elif mana_goal == "build":
+        var at := mana.global_position + Vector3(3.5, 0, 0)
+        at.y = _terrain_height(at.x, at.z)
+        _make_house(at)
+        mana_inventory["wood"] = int(mana_inventory["wood"]) - 5
+        mana_inventory["stone"] = int(mana_inventory["stone"]) - 2
+        mana_memory.append("built:home")
+        mana_goal = "rest"
+        mana_energy = 42.0
+        mana_decision_timer = 2.5
+        _say("MANA самостоятельно построила дом")
+    elif mana_goal == "rest":
+        mana_energy = minf(100.0, mana_energy + 0.8)
+        mana_mood = "relaxed"
+        if mana_energy > 75.0:
+            mana_goal = "explore"
+            mana_decision_timer = 0.0
+    elif mana_goal == "companion":
+        mana_social = minf(100.0, mana_social + 8.0)
+        mana_memory.append("visited:player")
+        if mana_memory.size() > 32: mana_memory.pop_front()
+        mana_goal = "explore"
+        mana_decision_timer = 3.0
+
+func _make_hud() -> void:
+    var layer := CanvasLayer.new()
+    add_child(layer)
+    var panel := PanelContainer.new()
+    panel.position = Vector2(16, 16)
+    panel.custom_minimum_size = Vector2(340, 88)
+    layer.add_child(panel)
+    hud_label = Label.new()
+    hud_label.add_theme_font_size_override("font_size", 17)
+    panel.add_child(hud_label)
+    message_label = Label.new()
+    message_label.position = Vector2(18, 116)
+    message_label.add_theme_font_size_override("font_size", 18)
+    layer.add_child(message_label)
+    _make_button(layer, "↑", Vector2(42, -148), "forward")
+    _make_button(layer, "↓", Vector2(42, -54), "back")
+    _make_button(layer, "←", Vector2(0, -100), "left")
+    _make_button(layer, "→", Vector2(84, -100), "right")
+    _action_button(layer, "Собрать", Vector2(-190, -170), _collect_nearby)
+    _action_button(layer, "Дом", Vector2(-190, -112), _craft_house)
+    _action_button(layer, "Режим", Vector2(-190, -54), _toggle_creative)
+    _action_button(layer, "Найти MANA", Vector2(-190, -228), _find_mana)
+    _action_button(layer, "Сохранить", Vector2(-190, -286), _save_world)
+    _action_button(layer, "Наблюдение", Vector2(-190, -344), _toggle_observation)
+    _make_minimap(layer)
+
+func _make_button(layer: CanvasLayer, caption: String, offset: Vector2, key: String) -> void:
+    var b := Button.new()
+    b.text = caption
+    var screen := get_viewport().get_visible_rect().size
+    b.position = Vector2(30, screen.y - 120.0) + offset
+    b.size = Vector2(52, 48)
+    layer.add_child(b)
+    b.button_down.connect(func(): held[key] = true)
+    b.button_up.connect(func(): held[key] = false)
+
+func _action_button(layer: CanvasLayer, caption: String, offset: Vector2, action: Callable) -> void:
+    var b := Button.new()
+    b.text = caption
+    var screen := get_viewport().get_visible_rect().size
+    b.position = screen + offset
+    b.size = Vector2(172, 48)
+    layer.add_child(b)
+    b.pressed.connect(action)
+
+func _make_minimap(layer: CanvasLayer) -> void:
+    map_panel = Control.new()
+    var screen := get_viewport().get_visible_rect().size
+    map_panel.position = Vector2(maxf(12.0, screen.x - 198.0), 18.0)
+    map_panel.size = Vector2(180, 180)
+    layer.add_child(map_panel)
+    var bg := ColorRect.new()
+    bg.color = Color(0.025, 0.07, 0.12, 0.86)
+    bg.size = Vector2(180, 180)
+    map_panel.add_child(bg)
+    var title := Label.new()
+    title.text = "МИР"
+    title.position = Vector2(8, 4)
+    title.add_theme_font_size_override("font_size", 13)
+    map_panel.add_child(title)
+    player_marker = ColorRect.new()
+    player_marker.color = Color("#54c8f5")
+    player_marker.size = Vector2(9, 9)
+    map_panel.add_child(player_marker)
+    mana_marker = ColorRect.new()
+    mana_marker.color = Color("#ff7db4")
+    mana_marker.size = Vector2(9, 9)
+    map_panel.add_child(mana_marker)
+
+func _map_position(world_position: Vector3) -> Vector2:
+    var half := WORLD_SIZE * 0.5
+    return Vector2(clampf((world_position.x + half) / WORLD_SIZE * 160.0 + 10.0, 6.0, 166.0), clampf((world_position.z + half) / WORLD_SIZE * 160.0 + 10.0, 20.0, 166.0))
+
+func _toggle_observation() -> void:
+    observation_mode = not observation_mode
+    _say("Камера наблюдения: MANA" if observation_mode else "Камера: игрок")
+
+func _collect_nearby() -> void:
+    var nearest: Node3D
+    var distance := 4.5
+    for node in resource_nodes:
+        if is_instance_valid(node):
+            var d := player.global_position.distance_to(node.global_position)
+            if d < distance:
+                nearest = node
+                distance = d
+    if nearest == null:
+        _say("Рядом нет ресурсов")
+        return
+    var kind: String = nearest.get_meta("kind", "stone")
+    inventory[kind] = int(inventory.get(kind, 0)) + int(nearest.get_meta("amount", 1))
+    resource_nodes.erase(nearest)
+    nearest.queue_free()
+    _say("Получено: " + kind)
+    _save_world()
+
+func _craft_house() -> void:
+    if not creative and (inventory["wood"] < 5 or inventory["stone"] < 2):
+        _say("Нужно: 5 дерева и 2 камня")
+        return
+    if not creative:
+        inventory["wood"] -= 5
+        inventory["stone"] -= 2
+    var at := player.position + Vector3(0, 0, -7)
+    at.y = _terrain_height(at.x, at.z)
+    _make_house(at)
+    _save_world()
+    _say("Дом построен целиком")
+
+func _toggle_creative() -> void:
+    creative = not creative
+    _say("Творческий режим" if creative else "Режим выживания")
+
+func _find_mana() -> void:
+    if mana:
+        camera.look_at(mana.global_position + Vector3(0, 1, 0), Vector3.UP)
+        _say("MANA отмечена на карте")
+
+func _refresh_hud() -> void:
+    if player_marker and player:
+        player_marker.position = _map_position(player.global_position)
+    if mana_marker and mana:
+        mana_marker.position = _map_position(mana.global_position)
+    if hud_label:
+        hud_label.text = "MANA VIRTUAL WORLD  |  " + ("CREATIVE" if creative else "SURVIVAL") + "\nДерево: %d   Камень: %d   Кристалл: %d   Дома: %d" % [inventory["wood"], inventory["stone"], inventory["crystal"], house_nodes.size()]
+
+func _say(text: String) -> void:
+    if message_label:
+        message_label.text = text
+        get_tree().create_timer(2.4).timeout.connect(_clear_message)
+
+func _clear_message() -> void:
+    if is_instance_valid(message_label):
+        message_label.text = ""
+
+func _configure_input() -> void:
+    var bindings := {"move_forward": KEY_W, "move_back": KEY_S, "move_left": KEY_A, "move_right": KEY_D}
+    for action in bindings:
+        if not InputMap.has_action(action):
+            InputMap.add_action(action)
+        var key := InputEventKey.new()
+        key.physical_keycode = bindings[action]
+        InputMap.action_add_event(action, key)
+
+func _save_world() -> void:
+    var cfg := ConfigFile.new()
+    cfg.set_value("inventory", "items", inventory)
+    var positions: Array[Vector3] = []
+    for h in house_nodes:
+        if is_instance_valid(h): positions.append(h.position)
+    cfg.set_value("world", "houses", positions)
+    cfg.set_value("world", "creative", creative)
+    cfg.set_value("world", "day_time", day_time)
+    if player != null:
+        cfg.set_value("player", "position", player.global_position)
+    if mana != null:
+        cfg.set_value("mana", "position", mana.global_position)
+    cfg.set_value("mana", "energy", mana_energy)
+    cfg.set_value("mana", "inventory", mana_inventory)
+    cfg.set_value("mana", "memory", mana_memory)
+    cfg.set_value("mana", "goal", mana_goal)
+    cfg.set_value("mana", "mood", mana_mood)
+    cfg.set_value("mana", "social", mana_social)
+    cfg.set_value("mana", "target", mana_target)
+    var err := cfg.save(SAVE_PATH)
+    if err != OK: _say("Ошибка сохранения: %s" % err)
+
+func _load_world() -> void:
+    var cfg := ConfigFile.new()
+    if cfg.load(SAVE_PATH) != OK: return
+    inventory = cfg.get_value("inventory", "items", inventory)
+    creative = cfg.get_value("world", "creative", false)
+    day_time = float(cfg.get_value("world", "day_time", day_time))
+    if player != null:
+        var saved_player: Variant = cfg.get_value("player", "position", player.global_position)
+        if saved_player is Vector3:
+            player.global_position = saved_player
+    if mana != null:
+        var saved_mana: Variant = cfg.get_value("mana", "position", mana.global_position)
+        if saved_mana is Vector3:
+            mana.global_position = saved_mana
+            mana_target = saved_mana
+    mana_energy = cfg.get_value("mana", "energy", mana_energy)
+    mana_inventory = cfg.get_value("mana", "inventory", mana_inventory)
+    mana_memory = cfg.get_value("mana", "memory", mana_memory)
+    mana_goal = cfg.get_value("mana", "goal", mana_goal)
+    mana_mood = cfg.get_value("mana", "mood", mana_mood)
+    mana_social = float(cfg.get_value("mana", "social", mana_social))
+    var saved_target: Variant = cfg.get_value("mana", "target", mana_target)
+    if saved_target is Vector3: mana_target = saved_target
+    var positions: Array = cfg.get_value("world", "houses", [])
+    for p in positions:
+        if p is Vector3: _make_house(p, false)
