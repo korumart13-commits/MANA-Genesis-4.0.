@@ -48,7 +48,7 @@ jobs:
         working-directory: launcher
         run: |
           set -euo pipefail
-          gradle --no-daemon :brain:test :core:test :app:testDebugUnitTest :app:assembleDebug
+          gradle --no-daemon :brain:test :core:test :app:testDebugUnitTest :firmware:testDebugUnitTest :app:assembleDebug
 
       - name: Verify installable APK
         run: |
