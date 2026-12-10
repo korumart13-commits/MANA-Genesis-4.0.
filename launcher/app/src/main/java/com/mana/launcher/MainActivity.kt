@@ -533,6 +533,9 @@ class MainActivity : Activity() {
         card.addView(action("Открыть Communication Manager • черновики SMS и email") {
             startActivity(Intent(this, ManaCommunicationManagerActivity::class.java))
         })
+        card.addView(action("MANA Firmware Center • официальные обновления realme") {
+            startActivity(Intent(this, com.desmond.ofd.MainActivity::class.java))
+        })
         card.addView(action("MANA Keyboard • клавиатура и стикерпаки") {
             startActivity(Intent(this, ManaKeyboardSettingsActivity::class.java))
         })
