@@ -5,6 +5,12 @@ on:
     branches: [chatgpt/mana-recovery-unified-bootstrap]
     paths:
       - '.github/workflows/mana-offline-full-package.yml'
+      - 'launcher/app/**'
+      - 'launcher/firmware/**'
+      - 'engine/mana-brain/**'
+      - 'os/core/**'
+      - 'os/native/**'
+      - 'docs/MANA_RELEASE_READINESS_RU.md'
   workflow_dispatch:
 
 permissions:
