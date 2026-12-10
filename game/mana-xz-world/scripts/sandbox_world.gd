@@ -30,6 +30,8 @@ var inventory := {"wood": 0, "stone": 0, "crystal": 0}
 var resource_nodes: Array[Node3D] = []
 var wildlife: Array[Node3D] = []
 var wildlife_targets: Dictionary = {}
+var remote_players: Dictionary = {}
+var network_send_timer := 0.0
 var house_nodes: Array[Node3D] = []
 var creative := false
 var day_time := 0.32
@@ -115,6 +117,7 @@ func _process(delta: float) -> void:
         _think_mana(delta)
         _move_mana(delta)
         _update_wildlife(delta)
+        _update_network_players(delta)
     _refresh_hud()
 
 func _notification(what: int) -> void:
@@ -698,6 +701,156 @@ func _update_wildlife(delta: float) -> void:
 
 
 
+
+func _show_device_link() -> void:
+    var window := Window.new()
+    window.title = "Связь устройств MANA"
+    window.size = Vector2i(430, 280)
+    window.transient = true
+    window.exclusive = true
+    var layout := VBoxContainer.new()
+    layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    layout.add_theme_constant_override("separation", 10)
+    layout.add_theme_constant_override("margin_left", 16)
+    layout.add_theme_constant_override("margin_right", 16)
+    layout.add_theme_constant_override("margin_top", 16)
+    layout.add_theme_constant_override("margin_bottom", 16)
+    window.add_child(layout)
+    var info := Label.new()
+    info.text = "Соединение по одной Wi-Fi сети · порт 7777\nНа первом телефоне нажми «Создать мир», на втором введи IP первого."
+    info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    layout.add_child(info)
+    var address := LineEdit.new()
+    address.placeholder_text = "IP первого устройства, например 192.168.1.10"
+    layout.add_child(address)
+    var host_button := Button.new()
+    host_button.text = "Создать мир (сервер)"
+    host_button.pressed.connect(func():
+        _host_multiplayer_world()
+        window.queue_free()
+    )
+    layout.add_child(host_button)
+    var join_button := Button.new()
+    join_button.text = "Подключиться к миру"
+    join_button.pressed.connect(func():
+        _join_multiplayer_world(address.text.strip_edges())
+        window.queue_free()
+    )
+    layout.add_child(join_button)
+    var close_button := Button.new()
+    close_button.text = "Закрыть"
+    close_button.pressed.connect(func(): window.queue_free())
+    layout.add_child(close_button)
+    add_child(window)
+    window.popup_centered()
+
+
+func _host_multiplayer_world() -> void:
+    var peer := ENetMultiplayerPeer.new()
+    var error := peer.create_server(7777, 8)
+    if error != OK:
+        _say("Не удалось создать сервер: %s" % error_string(error))
+        return
+    multiplayer.multiplayer_peer = peer
+    _connect_multiplayer_signals()
+    _say("Мир открыт для 8 устройств · порт 7777")
+
+
+func _join_multiplayer_world(address: String) -> void:
+    if address.is_empty():
+        _say("Введи локальный IP первого телефона")
+        return
+    var peer := ENetMultiplayerPeer.new()
+    var error := peer.create_client(address, 7777)
+    if error != OK:
+        _say("Не удалось подключиться: %s" % error_string(error))
+        return
+    multiplayer.multiplayer_peer = peer
+    _connect_multiplayer_signals()
+    _say("Подключаемся к миру MANA…")
+
+
+func _connect_multiplayer_signals() -> void:
+    if not multiplayer.peer_connected.is_connected(_on_world_peer_connected):
+        multiplayer.peer_connected.connect(_on_world_peer_connected)
+    if not multiplayer.peer_disconnected.is_connected(_on_world_peer_disconnected):
+        multiplayer.peer_disconnected.connect(_on_world_peer_disconnected)
+    if not multiplayer.connected_to_server.is_connected(_on_world_connected):
+        multiplayer.connected_to_server.connect(_on_world_connected)
+    if not multiplayer.connection_failed.is_connected(_on_world_connection_failed):
+        multiplayer.connection_failed.connect(_on_world_connection_failed)
+
+
+func _on_world_connected() -> void:
+    _say("Устройство подключено к миру MANA")
+
+
+func _on_world_connection_failed() -> void:
+    _say("Связь не установлена. Проверьте одну Wi-Fi сеть и IP")
+
+
+func _on_world_peer_connected(peer_id: int) -> void:
+    _say("К миру подключилось устройство %d" % peer_id)
+    if multiplayer.is_server() and player != null:
+        rpc("_apply_player_state", multiplayer.get_unique_id(), player.global_position, player.rotation.y)
+        for existing_id in remote_players.keys():
+            var existing: Node3D = remote_players[existing_id]
+            if is_instance_valid(existing):
+                rpc("_apply_player_state", int(existing_id), existing.global_position, existing.rotation.y)
+
+
+func _on_world_peer_disconnected(peer_id: int) -> void:
+    if remote_players.has(peer_id):
+        var avatar: Node3D = remote_players[peer_id]
+        if is_instance_valid(avatar):
+            avatar.queue_free()
+        remote_players.erase(peer_id)
+    _say("Устройство %d отключилось" % peer_id)
+
+
+func _update_network_players(delta: float) -> void:
+    if multiplayer.multiplayer_peer == null or multiplayer.multiplayer_peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+        return
+    network_send_timer += delta
+    if network_send_timer < 0.12 or player == null:
+        return
+    network_send_timer = 0.0
+    var own_id := multiplayer.get_unique_id()
+    if multiplayer.is_server():
+        rpc("_apply_player_state", own_id, player.global_position, player.rotation.y)
+    else:
+        rpc_id(1, "_receive_player_state", own_id, player.global_position, player.rotation.y)
+
+
+@rpc("any_peer", "call_remote", "unreliable")
+func _receive_player_state(peer_id: int, position: Vector3, yaw: float) -> void:
+    if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != peer_id:
+        return
+    rpc("_apply_player_state", peer_id, position, yaw)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _apply_player_state(peer_id: int, position: Vector3, yaw: float) -> void:
+    if peer_id == multiplayer.get_unique_id():
+        return
+    var avatar: Node3D = remote_players.get(peer_id)
+    if not is_instance_valid(avatar):
+        avatar = Node3D.new()
+        avatar.name = "RemotePlayer_%d" % peer_id
+        var visual := MeshInstance3D.new()
+        var capsule := CapsuleMesh.new()
+        capsule.radius = 0.42
+        capsule.height = 1.8
+        visual.mesh = capsule
+        visual.position.y = 0.9
+        visual.material_override = _material(Color("#54c8f5"))
+        avatar.add_child(visual)
+        add_child(avatar)
+        remote_players[peer_id] = avatar
+    avatar.global_position = position
+    avatar.rotation.y = yaw
+
+
 func _show_mana_diary() -> void:
     var dialog := AcceptDialog.new()
     dialog.title = "Личный дневник MANA"
@@ -1089,6 +1242,7 @@ func _make_hud() -> void:
     _action_button(layer, "Наблюдение", Vector2(-190, -344), _toggle_observation)
     _action_button(layer, "Читы", Vector2(-190, -402), _show_cheat_console)
     _action_button(layer, "Дневник MANA", Vector2(-190, -460), _show_mana_diary)
+    _action_button(layer, "Устройства", Vector2(-190, -518), _show_device_link)
     _make_minimap(layer)
 
 func _make_button(layer: CanvasLayer, caption: String, offset: Vector2, key: String) -> void:
