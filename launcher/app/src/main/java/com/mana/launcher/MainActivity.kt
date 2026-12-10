@@ -533,6 +533,9 @@ class MainActivity : Activity() {
         card.addView(action("Открыть Communication Manager • черновики SMS и email") {
             startActivity(Intent(this, ManaCommunicationManagerActivity::class.java))
         })
+        card.addView(action("MANA Keyboard • клавиатура и стикерпаки") {
+            startActivity(Intent(this, ManaKeyboardSettingsActivity::class.java))
+        })
         card.addView(action("Настроить русский голос MANA") {
             startActivity(Intent(this, ManaVoiceSettingsActivity::class.java))
         })

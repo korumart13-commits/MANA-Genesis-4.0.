@@ -87,6 +87,15 @@
             </intent-filter>
             <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="false" />
         </service>
+        <service
+            android:name=".ManaKeyboardService"
+            android:label="MANA Keyboard"
+            android:permission="android.permission.BIND_INPUT_METHOD"
+            android:exported="true">
+            <intent-filter><action android:name="android.view.InputMethod" /></intent-filter>
+            <meta-data android:name="android.view.im" android:resource="@xml/mana_keyboard_method" />
+        </service>
+        <activity android:name=".ManaKeyboardSettingsActivity" android:exported="false" />
         <activity android:name=".ManaVoiceSettingsActivity" android:exported="false" />
         <activity android:name=".ManaContactIntelligenceActivity" android:exported="false" />
         <activity android:name=".ManaCommunicationManagerActivity" android:exported="false" />
