@@ -74,6 +74,9 @@
         <activity
             android:name=".ManaAvatarPreviewActivity"
             android:exported="false" />
+        <activity android:name=".ManaVoiceSettingsActivity" android:exported="false" />
+        <activity android:name=".ManaContactIntelligenceActivity" android:exported="false" />
+        <activity android:name=".ManaCommunicationManagerActivity" android:exported="false" />
         <activity android:name=".ManaSystemStatusActivity" android:exported="false" />
         <activity android:name=".ManaIntegrationSettingsActivity" android:exported="false" />
         <activity android:name=".ManaEngineeringActivity" android:exported="false" />
