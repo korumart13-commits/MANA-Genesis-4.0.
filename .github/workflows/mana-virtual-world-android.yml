@@ -34,6 +34,9 @@ jobs:
       - name: Import and validate project
         working-directory: game/mana-xz-world
         run: godot --headless --editor --path . --import --quit
+      - name: Install Android build template
+        working-directory: game/mana-xz-world
+        run: godot --headless --editor --path . --install-android-build-template
       - name: Export ARM64 Android APK
         working-directory: game/mana-xz-world
         env:
