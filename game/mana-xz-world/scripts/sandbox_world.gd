@@ -50,6 +50,7 @@ func _ready() -> void:
     _set_startup_status("Создаём мир…")
     _make_environment()
     _make_terrain()
+    _make_water_bodies()
     _make_grass()
     _make_village()
     _make_resources()
@@ -151,7 +152,76 @@ func _make_environment() -> void:
     add_child(sun)
 
 func _terrain_height(x: float, z: float) -> float:
-    return noise.get_noise_2d(x, z) * 4.2 + sin(x * 0.025) * 1.2
+    var base := noise.get_noise_2d(x, z) * 4.2 + sin(x * 0.025) * 1.2
+    # Carve a winding river channel and a shallow lake basin into the land.
+    var river_x := sin(z * 0.035) * 13.0
+    var river_distance := absf(x - river_x)
+    var river_cut := 2.8 * (1.0 - clampf(river_distance / 5.0, 0.0, 1.0))
+    var lake_distance := Vector2(x + 43.0, z + 28.0).length()
+    var lake_cut := 3.2 * (1.0 - clampf(lake_distance / 17.0, 0.0, 1.0))
+    base -= maxf(river_cut, lake_cut)
+    # Shoreline slopes down to the sea outside the playable land boundary.
+    var half := WORLD_SIZE * 0.5
+    var edge_distance := minf(half - absf(x), half - absf(z))
+    if edge_distance < 22.0:
+        var t := clampf(edge_distance / 22.0, 0.0, 1.0)
+        t = t * t * (3.0 - 2.0 * t)
+        base = lerpf(-4.65, base, t)
+    return base
+
+func _water_material(color: Color, transparency: float = 0.18) -> StandardMaterial3D:
+    var material := StandardMaterial3D.new()
+    material.albedo_color = Color(color.r, color.g, color.b, 1.0 - transparency)
+    material.roughness = 0.18
+    material.metallic = 0.08
+    material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    material.cull_mode = BaseMaterial3D.CULL_DISABLED
+    return material
+
+func _make_water_bodies() -> void:
+    # Ocean surrounds the island; it is deliberately outside the land-area boundary.
+    var ocean := MeshInstance3D.new()
+    ocean.name = "OuterSea"
+    var ocean_mesh := PlaneMesh.new()
+    ocean_mesh.size = Vector2(WORLD_SIZE * 5.0, WORLD_SIZE * 5.0)
+    ocean.mesh = ocean_mesh
+    ocean.position.y = -4.72
+    ocean.material_override = _water_material(Color("#17658a"), 0.10)
+    add_child(ocean)
+
+    # Inland lake in its own basin.
+    var lake := MeshInstance3D.new()
+    lake.name = "Lake"
+    var lake_mesh := CylinderMesh.new()
+    lake_mesh.top_radius = 13.8
+    lake_mesh.bottom_radius = 13.8
+    lake_mesh.height = 0.08
+    lake.mesh = lake_mesh
+    lake.position = Vector3(-43.0, -1.62, -28.0)
+    lake.material_override = _water_material(Color("#2386a8"), 0.12)
+    add_child(lake)
+
+    # A curved river ribbon crossing the island.
+    var river_tool := SurfaceTool.new()
+    river_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var segments := 96
+    for i in range(segments):
+        var z0 := -WORLD_SIZE * 0.47 + float(i) * WORLD_SIZE * 0.94 / segments
+        var z1 := -WORLD_SIZE * 0.47 + float(i + 1) * WORLD_SIZE * 0.94 / segments
+        var x0 := sin(z0 * 0.035) * 13.0
+        var x1 := sin(z1 * 0.035) * 13.0
+        var a := Vector3(x0 - 2.1, -1.48, z0)
+        var b := Vector3(x0 + 2.1, -1.48, z0)
+        var d := Vector3(x1 + 2.1, -1.48, z1)
+        var e := Vector3(x1 - 2.1, -1.48, z1)
+        river_tool.add_vertex(a); river_tool.add_vertex(e); river_tool.add_vertex(b)
+        river_tool.add_vertex(b); river_tool.add_vertex(e); river_tool.add_vertex(d)
+    river_tool.generate_normals()
+    var river := MeshInstance3D.new()
+    river.name = "River"
+    river.mesh = river_tool.commit()
+    river.material_override = _water_material(Color("#2789aa"), 0.14)
+    add_child(river)
 
 func _make_terrain() -> void:
     var st := SurfaceTool.new()
