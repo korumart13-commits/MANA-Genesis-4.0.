@@ -211,6 +211,35 @@ class ManaEngineAndroidRuntime(
     /** Exposes only registered capability IDs, never raw Android permissions. */
     fun availableCapabilities(): List<String> = shogun.availableCapabilities()
 
+    /**
+     * Executes a deterministic, model-independent sequence of registered MANA tools.
+     * Caller identity is fixed by the trusted Engine service; unknown tools and missing
+     * capability grants fail closed inside Hydra.
+     */
+    fun executeRegisteredTask(
+        taskId: String,
+        objective: String,
+        actions: List<Pair<String, String>>
+    ): com.mana.os.core.ShogunTaskReport {
+        require(taskId.isNotBlank() && taskId.length <= 80)
+        require(objective.isNotBlank() && objective.length <= 8_000)
+        require(actions.isNotEmpty() && actions.size <= 64)
+        require(actions.all { it.first.isNotBlank() && it.first.length <= 64 && it.second.length <= 32_000 })
+        return shogun.execute(
+            com.mana.os.core.ShogunTask(
+                id = taskId,
+                objective = objective,
+                calls = actions.map { (toolId, input) ->
+                    com.mana.os.core.ManaHydraCall(
+                        toolId = toolId,
+                        principal = INTERNAL_ENGINE_PRINCIPAL,
+                        input = input
+                    )
+                }
+            )
+        )
+    }
+
     /** Executes a structured goal through MANA Brain -> Shogun -> Hydra. */
     suspend fun executeGoal(
         objective: String,
