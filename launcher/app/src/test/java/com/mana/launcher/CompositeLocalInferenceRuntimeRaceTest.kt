@@ -122,7 +122,7 @@ class CompositeLocalInferenceRuntimeRaceTest {
         lite.finishLoad()
 
         assertEquals("LiteRT-LM", loadResults.single().getOrThrow())
-        assertEquals(listOf("unload"), lite.events)
+        assertEquals(listOf("load", "unload"), lite.events)
         assertEquals(listOf("unload"), llama.events)
         assertFalse(runtime.isReady())
         assertTrue(unloadResults.single().isSuccess)
