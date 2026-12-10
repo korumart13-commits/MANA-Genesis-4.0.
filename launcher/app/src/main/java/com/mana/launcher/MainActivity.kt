@@ -913,6 +913,7 @@ class MainActivity : Activity() {
         content.removeAllViews()
         content.addView(label("MANA LIFE MANAGER", 23, textColor, true))
         content.addView(label("Локальные задачи хранятся в зашифрованном файле. Завершение задачи требует нажатия владельца.", 12, muted, false))
+        content.addView(label("Сроки сохраняются вместе с задачами. Уведомления пока не планируются автоматически.", 11, accentSoft, false))
         val input = EditText(this).apply {
             hint = "Новая задача"
             setTextColor(textColor)
@@ -922,14 +923,43 @@ class MainActivity : Activity() {
             setPadding(dp(12), 0, dp(12), 0)
         }
         content.addView(input, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
+        var selectedDueAt: java.time.Instant? = null
+        val dueSummary = label("Срок: не установлен", 12, muted, false)
+        content.addView(dueSummary, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
+        content.addView(action("Выбрать дату и время") {
+            val current = java.util.Calendar.getInstance()
+            android.app.DatePickerDialog(this, { _, year, month, day ->
+                val chosen = java.util.Calendar.getInstance().apply {
+                    set(java.util.Calendar.YEAR, year)
+                    set(java.util.Calendar.MONTH, month)
+                    set(java.util.Calendar.DAY_OF_MONTH, day)
+                    set(java.util.Calendar.SECOND, 0)
+                    set(java.util.Calendar.MILLISECOND, 0)
+                }
+                android.app.TimePickerDialog(this, { _, hour, minute ->
+                    chosen.set(java.util.Calendar.HOUR_OF_DAY, hour)
+                    chosen.set(java.util.Calendar.MINUTE, minute)
+                    selectedDueAt = java.time.Instant.ofEpochMilli(chosen.timeInMillis)
+                    dueSummary.text = "Срок: " + java.text.DateFormat.getDateTimeInstance(
+                        java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT
+                    ).format(java.util.Date.from(selectedDueAt))
+                }, current.get(java.util.Calendar.HOUR_OF_DAY), current.get(java.util.Calendar.MINUTE), true).show()
+            }, current.get(java.util.Calendar.YEAR), current.get(java.util.Calendar.MONTH), current.get(java.util.Calendar.DAY_OF_MONTH)).show()
+        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(5) })
+        content.addView(action("Сбросить срок") {
+            selectedDueAt = null
+            dueSummary.text = "Срок: не установлен"
+        }, LinearLayout.LayoutParams(-1, dp(38)))
         val tasksBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         lateinit var refresh: () -> Unit
         content.addView(action("Добавить задачу") {
             val title = input.text.toString().trim()
             if (title.isBlank()) showMessage("Напиши название задачи.")
             else try {
-                manager.add(title)
+                manager.add(title, dueAt = selectedDueAt)
                 input.setText("")
+                selectedDueAt = null
+                dueSummary.text = "Срок: не установлен"
                 refresh()
             } catch (error: Exception) {
                 showMessage("Не удалось добавить задачу: ${error.message}")
@@ -946,6 +976,14 @@ class MainActivity : Activity() {
                     background = rounded(panelRaised, 12)
                 }
                 item.addView(label(if (task.completed) "✓ ${task.title}" else task.title, 13, textColor, true))
+                task.dueAt?.let { due ->
+                    val overdue = !task.completed && due.isBefore(java.time.Instant.now())
+                    val dueLabel = java.text.DateFormat.getDateTimeInstance(
+                        java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT
+                    ).format(java.util.Date.from(due))
+                    item.addView(label((if (overdue) "Просрочено • " else "Срок • ") + dueLabel,
+                        11, if (overdue) Color.rgb(255, 145, 145) else accentSoft, false))
+                }
                 if (!task.completed) {
                     item.addView(action("Отметить выполненной") {
                         try {
@@ -975,6 +1013,7 @@ class MainActivity : Activity() {
         content.removeAllViews()
         content.addView(label("Дневник MANA", 24, textColor, true))
         content.addView(label("Локально и с шифрованием AES-GCM. Записи не отправляются в облако.", 12, muted, false))
+        content.addView(label("Метки помогают группировать заметки и участвуют в поиске.", 11, accentSoft, false))
         val title = EditText(this).apply {
             hint = "Заголовок"
             setTextColor(textColor)
@@ -995,6 +1034,16 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
         content.addView(body, LinearLayout.LayoutParams(-1, dp(120)).apply { topMargin = dp(8) })
+        val tagsInput = EditText(this).apply {
+            hint = "Метки через запятую: идеи, дом, работа"
+            setTextColor(textColor)
+            setHintTextColor(muted)
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            background = rounded(panelRaised, 12)
+            setPadding(dp(12), 0, dp(12), 0)
+        }
+        content.addView(tagsInput, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
         val searchField = EditText(this).apply {
             hint = "Поиск по дневнику"
             setTextColor(textColor)
@@ -1012,12 +1061,14 @@ class MainActivity : Activity() {
             if (heading.isBlank() || text.isBlank()) {
                 showMessage("Добавь заголовок и текст записи.")
             } else try {
+                val tags = tagsInput.text.toString().split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet()
                 val currentId = editingDiaryId
-                if (currentId == null) diary.create(heading, text)
-                else diary.update(currentId, heading, text, emptySet())
+                if (currentId == null) diary.create(heading, text, tags)
+                else diary.update(currentId, heading, text, tags)
                 editingDiaryId = null
                 title.setText("")
                 body.setText("")
+                tagsInput.setText("")
                 renderEntries(searchField.text.toString())
                 showMessage("Запись сохранена в зашифрованном дневнике.")
             } catch (error: Exception) {
@@ -1043,12 +1094,19 @@ class MainActivity : Activity() {
                     background = rounded(panelRaised, 13)
                 }
                 item.addView(label(entry.title, 14, textColor, true))
-                item.addView(label(entry.body.take(180), 11, muted, false))
+                val metadata = buildString {
+                    append(java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+                        .format(java.util.Date.from(entry.createdAt)))
+                    if (entry.tags.isNotEmpty()) append(" • ").append(entry.tags.sorted().joinToString(" · "))
+                }
+                item.addView(label(metadata, 10, accentSoft, false))
+                item.addView(label(entry.body.take(240), 11, muted, false))
                 val actions = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
                 actions.addView(action("Открыть") {
                     editingDiaryId = entry.id
                     title.setText(entry.title)
                     body.setText(entry.body)
+                    tagsInput.setText(entry.tags.sorted().joinToString(", "))
                     save.text = "Сохранить изменения"
                 }, LinearLayout.LayoutParams(0, dp(38), 1f))
                 actions.addView(action("Удалить") {
@@ -1063,6 +1121,7 @@ class MainActivity : Activity() {
                                     editingDiaryId = null
                                     title.setText("")
                                     body.setText("")
+                                    tagsInput.setText("")
                                     save.text = "Сохранить запись"
                                 }
                                 renderEntries(searchField.text.toString())
