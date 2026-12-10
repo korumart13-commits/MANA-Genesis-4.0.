@@ -38,7 +38,7 @@ jobs:
 
       - uses: android-actions/setup-android@v3
         with:
-          packages: 'platforms;android-36;build-tools;36.0.0'
+          packages: 'platforms;android-36'
 
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -58,7 +58,9 @@ jobs:
           APKANALYZER="$(find "$ANDROID_HOME" -type f -name apkanalyzer | head -n 1)"
           test -n "$APKANALYZER"
           test "$("$APKANALYZER" manifest application-id "$APK")" = "com.mana.launcher"
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
+          APK_SIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$APK_SIGNER"
+          "$APK_SIGNER" verify --verbose "$APK"
           mkdir -p release/offline
           cp "$APK" release/offline/ManaOS.apk
 
