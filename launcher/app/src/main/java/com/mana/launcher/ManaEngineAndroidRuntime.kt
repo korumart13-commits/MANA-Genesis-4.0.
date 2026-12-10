@@ -286,6 +286,9 @@ class ManaEngineAndroidRuntime(
         require(objective.isNotBlank() && objective.length <= 8_000)
         require(actions.isNotEmpty() && actions.size <= 64)
         require(actions.all { it.first.isNotBlank() && it.first.length <= 64 && it.second.length <= 32_000 })
+        require(actions.all { (toolId, _) -> hydra.isReadOnlyCapability(toolId) }) {
+            "Direct deterministic execution is restricted to registered read-only capabilities."
+        }
         return shogun.execute(
             com.mana.os.core.ShogunTask(
                 id = taskId,
