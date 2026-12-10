@@ -520,6 +520,15 @@ class MainActivity : Activity() {
         card.addView(label("Основной локальный профиль MANA — Gemma 4 E2B IT через LiteRT-LM с проверкой SHA-256; GGUF/llama.cpp доступен как дополнительный backend.", 12, accentSoft, true))
         card.addView(action("Установить основную локальную модель Gemma 4 E2B (2,59 ГБ)") { downloadOfficialModel() })
         card.addView(action("Открыть Smart Receptionist") { showReceptionist() })
+        card.addView(action("Открыть Contact Intelligence • поиск по контактам") {
+            startActivity(Intent(this, ManaContactIntelligenceActivity::class.java))
+        })
+        card.addView(action("Открыть Communication Manager • черновики SMS и email") {
+            startActivity(Intent(this, ManaCommunicationManagerActivity::class.java))
+        })
+        card.addView(action("Настроить русский голос MANA") {
+            startActivity(Intent(this, ManaVoiceSettingsActivity::class.java))
+        })
         card.addView(label(if (localRuntime.isReady()) "Локальная модель активна: ${localRuntime.modelName()}" else "Основная модель Gemma не установлена; GGUF доступен как альтернативный локальный backend.", 12, muted, false))
         val p = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(19) }
         content.addView(card, p)
@@ -1549,12 +1558,15 @@ class MainActivity : Activity() {
                 val engine = textToSpeech ?: return@TextToSpeech
                 val russian = Locale("ru", "RU")
                 val languageResult = engine.setLanguage(russian)
-                engine.setSpeechRate(0.92f)
-                engine.setPitch(1.06f)
-                val preferred = engine.voices?.firstOrNull { voice ->
-                    voice.locale.language == "ru" &&
-                        listOf("female", "woman", "жен", "alena", "irina").any { voice.name.contains(it, true) }
-                }
+                val voicePreferences = getSharedPreferences(ManaVoiceSettingsActivity.PREFERENCES, MODE_PRIVATE)
+                engine.setSpeechRate(voicePreferences.getFloat(ManaVoiceSettingsActivity.KEY_RATE, ManaVoiceSettingsActivity.DEFAULT_RATE))
+                engine.setPitch(voicePreferences.getFloat(ManaVoiceSettingsActivity.KEY_PITCH, ManaVoiceSettingsActivity.DEFAULT_PITCH))
+                val selectedVoiceName = voicePreferences.getString(ManaVoiceSettingsActivity.KEY_VOICE, null)
+                val preferred = selectedVoiceName?.let { name -> engine.voices?.firstOrNull { it.name == name && it.locale.language == "ru" } }
+                    ?: engine.voices?.firstOrNull { voice ->
+                        voice.locale.language == "ru" &&
+                            listOf("female", "woman", "жен", "alena", "irina").any { voice.name.contains(it, true) }
+                    }
                 if (preferred != null) engine.voice = preferred
                 voiceReady = languageResult != TextToSpeech.LANG_MISSING_DATA &&
                     languageResult != TextToSpeech.LANG_NOT_SUPPORTED
