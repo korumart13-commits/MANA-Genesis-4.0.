@@ -119,11 +119,11 @@ func _make_terrain() -> void:
             var c := Vector3(x0, _terrain_height(x0, z1), z1)
             var d := Vector3(x1, _terrain_height(x1, z1), z1)
             st.set_uv(Vector2(0, 0)); st.add_vertex(a)
-            st.set_uv(Vector2(1, 0)); st.add_vertex(b)
             st.set_uv(Vector2(0, 1)); st.add_vertex(c)
             st.set_uv(Vector2(1, 0)); st.add_vertex(b)
+            st.set_uv(Vector2(1, 0)); st.add_vertex(b)
+            st.set_uv(Vector2(0, 1)); st.add_vertex(c)
             st.set_uv(Vector2(1, 1)); st.add_vertex(d)
-            st.set_uv(Vector2(0, 1)); st.add_vertex(c)
     st.generate_normals()
     var mesh := st.commit()
     var terrain := MeshInstance3D.new()
@@ -132,7 +132,6 @@ func _make_terrain() -> void:
     var mat := StandardMaterial3D.new()
     mat.albedo_color = Color("#4d6852")
     mat.roughness = 1.0
-    mat.cull_mode = BaseMaterial3D.CULL_DISABLED
     mat.vertex_color_use_as_albedo = false
     terrain.material_override = mat
     add_child(terrain)
