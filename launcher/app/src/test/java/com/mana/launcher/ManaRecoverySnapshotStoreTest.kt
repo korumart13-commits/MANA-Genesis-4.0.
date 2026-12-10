@@ -64,13 +64,13 @@ class ManaRecoverySnapshotStoreTest {
             }
 
             payload.writeText("current-state")
-            store.scheduleRestore(tampered)
-            val result = store.applyPendingRestore()
+            val rejection = runCatching { store.scheduleRestore(tampered) }
 
-            assertTrue(result.orEmpty().contains("не выполнен"))
+            assertTrue("Tampered checkpoint must be rejected before scheduling.", rejection.isFailure)
             assertEquals("current-state", payload.readText())
             assertFalse(File(root, "files/mana-rollback-1800000000101").exists())
-            assertTrue(File(recovery, "pending-restore.properties.failed").exists())
+            assertFalse(File(recovery, "pending-restore.properties").exists())
+            assertTrue(store.listSnapshots().none { it.file.name == tampered.name })
         } finally {
             root.deleteRecursively()
         }
