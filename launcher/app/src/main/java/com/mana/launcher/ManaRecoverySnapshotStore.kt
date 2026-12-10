@@ -31,7 +31,8 @@ internal class ManaRecoverySnapshotStore(
         require(recoveryDirectory.canonicalFile != root) { "Recovery directory must be outside MANA data." }
         val sources = collectFiles(root)
         val manifest = Properties()
-        val timestamp = now()
+        var timestamp = now()
+        while (File(recoveryDirectory, "mana-snapshot-" + timestamp + ".zip").exists()) timestamp += 1L
         manifest.setProperty("format", FORMAT_VERSION.toString())
         manifest.setProperty("created_at", timestamp.toString())
         manifest.setProperty("entry_count", sources.size.toString())
