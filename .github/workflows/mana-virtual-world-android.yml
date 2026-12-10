@@ -86,6 +86,13 @@ jobs:
           unzip -t game/mana-xz-world/build/MANA-Virtual-World-debug.apk
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs game/mana-xz-world/build/MANA-Virtual-World-debug.apk
           "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging game/mana-xz-world/build/MANA-Virtual-World-debug.apk | grep -E "^(package:|sdkVersion:|targetSdkVersion:)"
+      - name: Publish verified Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-Virtual-World-Android-APK
+          path: game/mana-xz-world/build/MANA-Virtual-World-debug.apk
+          if-no-files-found: error
+          retention-days: 14
       - name: Install and launch game in Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -132,9 +139,3 @@ jobs:
           path: android-logcat.txt
           if-no-files-found: ignore
           retention-days: 7
-      - uses: actions/upload-artifact@v4
-        with:
-          name: MANA-Virtual-World-Android-APK
-          path: game/mana-xz-world/build/MANA-Virtual-World-debug.apk
-          if-no-files-found: error
-          retention-days: 14
