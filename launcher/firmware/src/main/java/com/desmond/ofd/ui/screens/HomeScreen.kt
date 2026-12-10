@@ -39,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -70,6 +71,7 @@ fun HomeScreen(modifier: Modifier = Modifier, autoCheck: Boolean = false) {
 
     val vm: HomeViewModel = viewModel(factory = HomeViewModel.Factory)
     val state by vm.state.collectAsStateWithLifecycle()
+    val autoDownloadStarted = remember(autoCheck) { mutableStateOf(false) }
     LaunchedEffect(autoCheck) { if (autoCheck) vm.checkAuto() }
 
     val snapshot = remember { DeviceProps.snapshot() }
@@ -122,6 +124,29 @@ fun HomeScreen(modifier: Modifier = Modifier, autoCheck: Boolean = false) {
             savePicker.launch(createFirmwareDocumentIntent(intent.displayName))
         } else {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    // A voice command to download firmware proceeds from the automatic device check
+    // directly to the system save-location picker when a verified package is found.
+    // The owner still chooses the destination; MANA never writes firmware partitions.
+    LaunchedEffect(autoCheck, state) {
+        val result = state as? HomeUiState.Result ?: return@LaunchedEffect
+        if (!autoCheck || autoDownloadStarted.value) return@LaunchedEffect
+        autoDownloadStarted.value = true
+        val winner = result.winnerOutcome
+        if (winner != null) {
+            launchDownloadFlow(
+                PendingDownload(
+                    winner,
+                    suggestedFilename(result.marketingName, winner.versionName),
+                    vm.checkDiagnostics(result),
+                )
+            )
+        } else {
+            snackbarHostState.showSnackbar(
+                "Для обнаруженной модели не найден проверенный пакет. Системные разделы не затронуты."
+            )
         }
     }
 
@@ -229,7 +254,7 @@ private fun DetectedDeviceCard(
     isLoading: Boolean,
     onCheckClick: () -> Unit,
 ) {
-    val productName = Build.PRODUCT
+    val productName = snapshot.productName
     val marketingName = snapshot.marketName
         ?: "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}"
 
