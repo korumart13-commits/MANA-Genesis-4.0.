@@ -2,7 +2,7 @@ name: MANA Launcher — Gradle source verification
 
 on:
   push:
-    branches: [main]
+    branches: [main, chatgpt/mana-gemma-smoke]
     paths:
       - 'ManaK.md'
       - 'MANA_K_CORE.md'
@@ -290,7 +290,7 @@ jobs:
       # Gemma is the primary LiteRT-LM model profile. Its multi-gigabyte artifact
       # download and emulator inference are opt-in so routine source checks stay bounded.
       - name: Download and verify primary Gemma 4 E2B LiteRT-LM model
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_model_smoke }}
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_model_smoke) || github.ref == 'refs/heads/chatgpt/mana-gemma-smoke' }}
         timeout-minutes: 60
         run: |
           set -euo pipefail
@@ -336,7 +336,7 @@ jobs:
           (cd release/offline && zip -0 -q ../ManaOS-FULL-PACKAGE.zip ManaOS.apk ManaOS-Gemma4-E2B.litertlm MANA-Genesis-4.0-source-project.zip README-FIRST-RU.txt SHA256SUMS.txt)
           sha256sum release/ManaOS-FULL-PACKAGE.zip > release/ManaOS-FULL-PACKAGE.zip.sha256
       - name: Verify primary Gemma local inference on Pixel 6 / Android 16
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_model_smoke }}
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_model_smoke) || github.ref == 'refs/heads/chatgpt/mana-gemma-smoke' }}
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
@@ -350,7 +350,7 @@ jobs:
           emulator-boot-timeout: 1800
           script: bash tools/verify_mana_emulator.sh
       - name: Upload optional Pixel 6 model-smoke diagnostics
-        if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.run_model_smoke }}
+        if: ${{ always() && ((github.event_name == 'workflow_dispatch' && inputs.run_model_smoke) || github.ref == 'refs/heads/chatgpt/mana-gemma-smoke') }}
         uses: actions/upload-artifact@v4
         with:
           name: MANA-Pixel6-Android16-Release-Gate-Logs
@@ -358,7 +358,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
       - name: Upload optional offline APK + model bundle
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_model_smoke }}
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_model_smoke) || github.ref == 'refs/heads/chatgpt/mana-gemma-smoke' }}
         uses: actions/upload-artifact@v4
         with:
           name: ManaOS-FULL-PACKAGE-APK-AND-AI
