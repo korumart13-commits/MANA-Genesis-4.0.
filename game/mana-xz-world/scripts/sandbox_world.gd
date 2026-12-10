@@ -313,10 +313,8 @@ void fragment() {
     add_child(terrain)
     var body := StaticBody3D.new()
     var shape := CollisionShape3D.new()
-    var box := BoxShape3D.new()
-    box.size = Vector3(WORLD_SIZE, 1.0, WORLD_SIZE)
-    shape.shape = box
-    shape.position.y = -0.5
+    # Match the generated hills and shoreline instead of using a flat collision slab.
+    shape.shape = mesh.create_trimesh_shape()
     body.add_child(shape)
     add_child(body)
 
