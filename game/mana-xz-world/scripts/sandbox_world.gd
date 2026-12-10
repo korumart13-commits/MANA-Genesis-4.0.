@@ -492,11 +492,13 @@ func _create_world_chunk(key: Vector2i) -> void:
             ore.position.y = 0.35
             ore.material_override = _material(Color("#4b8da5") if kind == "crystal" else Color("#777d83"))
             resource_node.add_child(ore)
-        resource_node.set_meta("kind", kind)
-        resource_node.set_meta("amount", 3 if kind == "wood" else 2)
-        resource_node.set_meta("resource_id", 1000000 + abs(key.x * 73856093 ^ key.y * 19349663) * 10 + resource_index)
-        chunk.add_child(resource_node)
-        resource_nodes.append(resource_node)
+        var chunk_resource_id := 1000000 + abs(key.x * 73856093 ^ key.y * 19349663) * 10 + resource_index
+        if not collected_resource_ids.has(chunk_resource_id):
+            resource_node.set_meta("kind", kind)
+            resource_node.set_meta("amount", 3 if kind == "wood" else 2)
+            resource_node.set_meta("resource_id", chunk_resource_id)
+            chunk.add_child(resource_node)
+            resource_nodes.append(resource_node)
 
     add_child(chunk)
     streamed_chunks[key] = chunk
