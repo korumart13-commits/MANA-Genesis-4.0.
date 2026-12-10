@@ -5,7 +5,10 @@ var avatar_style := "casual"
 var avatar_accessory := true
 var character_name := "MANA"
 const SAVE_PATH := "user://mana_virtual_world.cfg"
-const WORLD_SIZE := 180.0
+const WORLD_SIZE := 180.0 # Dense starter region around MANA's home.
+const WORLD_EXTENT := 190000.0 # 190 km landmass, generated progressively in streamed chunks.
+const STREAM_CHUNK_SIZE := 180.0
+const STREAM_RADIUS := 2
 const RESOURCE_COUNT := 70
 var player: CharacterBody3D
 var camera: Camera3D
@@ -33,6 +36,8 @@ var hud_label: Label
 var message_label: Label
 var world_rng := RandomNumberGenerator.new()
 var world_seed: int = 0
+var streamed_chunks: Dictionary = {}
+var stream_update_timer := 0.0
 var collected_resource_ids: Array[int] = []
 var noise := FastNoiseLite.new()
 var startup_label: Label
@@ -66,7 +71,8 @@ func _ready() -> void:
     _make_mana()
     _make_hud()
     _load_world()
-    _set_startup_status("Мир готов")
+    _update_world_streaming(true)
+    _set_startup_status("Мир готов · область 190 км создаётся по мере исследования")
     var character_config := ConfigFile.new()
     var has_character_setup := character_config.load(SAVE_PATH) == OK and bool(character_config.get_value("character", "setup_done", false))
     if not has_character_setup:
@@ -89,6 +95,10 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
     day_time = fposmod(day_time + delta / 900.0, 1.0)
     autosave_timer += delta
+    stream_update_timer += delta
+    if stream_update_timer >= 1.0:
+        stream_update_timer = 0.0
+        _update_world_streaming(false)
     if autosave_timer >= 30.0:
         autosave_timer = 0.0
         _save_world()
@@ -172,7 +182,7 @@ func _terrain_height(x: float, z: float) -> float:
     var lake_cut := 3.2 * (1.0 - clampf(lake_distance / 17.0, 0.0, 1.0))
     base -= maxf(river_cut, lake_cut)
     # Shoreline slopes down to the sea outside the playable land boundary.
-    var half := WORLD_SIZE * 0.5
+    var half := WORLD_EXTENT * 0.5
     var edge_distance := minf(half - absf(x), half - absf(z))
     if edge_distance < 22.0:
         var t := clampf(edge_distance / 22.0, 0.0, 1.0)
@@ -194,7 +204,7 @@ func _make_water_bodies() -> void:
     var ocean := MeshInstance3D.new()
     ocean.name = "OuterSea"
     var ocean_mesh := PlaneMesh.new()
-    ocean_mesh.size = Vector2(WORLD_SIZE * 5.0, WORLD_SIZE * 5.0)
+    ocean_mesh.size = Vector2(WORLD_EXTENT * 1.6, WORLD_EXTENT * 1.6)
     ocean.mesh = ocean_mesh
     ocean.position.y = -4.72
     ocean.material_override = _water_material(Color("#17658a"), 0.10)
@@ -318,6 +328,123 @@ void fragment() {
     body.add_child(shape)
     add_child(body)
 
+
+
+func _update_world_streaming(force: bool = false) -> void:
+    if player == null:
+        return
+    var center_x := int(floor(player.global_position.x / STREAM_CHUNK_SIZE))
+    var center_z := int(floor(player.global_position.z / STREAM_CHUNK_SIZE))
+    var wanted: Dictionary = {}
+    for cx in range(center_x - STREAM_RADIUS, center_x + STREAM_RADIUS + 1):
+        for cz in range(center_z - STREAM_RADIUS, center_z + STREAM_RADIUS + 1):
+            var key := Vector2i(cx, cz)
+            if absf(float(cx) * STREAM_CHUNK_SIZE) > WORLD_EXTENT * 0.5 + STREAM_CHUNK_SIZE or absf(float(cz) * STREAM_CHUNK_SIZE) > WORLD_EXTENT * 0.5 + STREAM_CHUNK_SIZE:
+                continue
+            wanted[key] = true
+            if not streamed_chunks.has(key):
+                _create_world_chunk(key)
+    for key in streamed_chunks.keys():
+        if not wanted.has(key):
+            var old_chunk: Node = streamed_chunks[key]
+            if is_instance_valid(old_chunk):
+                old_chunk.queue_free()
+            streamed_chunks.erase(key)
+
+
+func _create_world_chunk(key: Vector2i) -> void:
+    # Each tile is generated independently; the 190 km region is never built as one giant mesh.
+    # The original 180 m home clearing is authored separately and occupies chunk (0, 0).
+    if key == Vector2i.ZERO:
+        return
+    var origin_x := float(key.x) * STREAM_CHUNK_SIZE
+    var origin_z := float(key.y) * STREAM_CHUNK_SIZE
+    var divisions := 12
+    var step := STREAM_CHUNK_SIZE / float(divisions)
+    var st := SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+    for z in range(divisions):
+        for x in range(divisions):
+            var x0 := origin_x - STREAM_CHUNK_SIZE * 0.5 + float(x) * step
+            var z0 := origin_z - STREAM_CHUNK_SIZE * 0.5 + float(z) * step
+            var x1 := x0 + step
+            var z1 := z0 + step
+            var a := Vector3(x0, _terrain_height(x0, z0), z0)
+            var b := Vector3(x1, _terrain_height(x1, z0), z0)
+            var c := Vector3(x0, _terrain_height(x0, z1), z1)
+            var d := Vector3(x1, _terrain_height(x1, z1), z1)
+            var h := (a.y + b.y + c.y + d.y) * 0.25
+            var shade := clampf((noise.get_noise_2d(x0 * 0.4, z0 * 0.4) + 1.0) * 0.5, 0.0, 1.0)
+            var ground := Color("#405b39").lerp(Color("#84905c"), shade * 0.48)
+            if h < -2.0:
+                ground = Color("#76664a")
+            st.set_color(ground); st.add_vertex(a)
+            st.set_color(ground); st.add_vertex(c)
+            st.set_color(ground); st.add_vertex(b)
+            st.set_color(ground); st.add_vertex(b)
+            st.set_color(ground); st.add_vertex(c)
+            st.set_color(ground); st.add_vertex(d)
+    st.generate_normals()
+    var mesh := st.commit()
+    if mesh == null:
+        return
+    var chunk := Node3D.new()
+    chunk.name = "WorldChunk_%d_%d" % [key.x, key.y]
+    chunk.set_meta("chunk_key", key)
+    var ground_mesh := MeshInstance3D.new()
+    ground_mesh.mesh = mesh
+    var ground_mat := StandardMaterial3D.new()
+    ground_mat.vertex_color_use_as_albedo = true
+    ground_mat.roughness = 1.0
+    ground_mesh.material_override = ground_mat
+    chunk.add_child(ground_mesh)
+    var collider := StaticBody3D.new()
+    var collision := CollisionShape3D.new()
+    collision.shape = mesh.create_trimesh_shape()
+    collider.add_child(collision)
+    chunk.add_child(collider)
+
+    # Deterministic forest dressing means revisiting a tile restores the same landscape.
+    var tree_mesh := CylinderMesh.new()
+    tree_mesh.top_radius = 0.12
+    tree_mesh.bottom_radius = 0.19
+    tree_mesh.height = 2.2
+    var tree_multi := MultiMesh.new()
+    tree_multi.transform_format = MultiMesh.TRANSFORM_3D
+    tree_multi.mesh = tree_mesh
+    var crown_mesh := SphereMesh.new()
+    crown_mesh.radius = 1.0
+    crown_mesh.height = 1.8
+    var crown_multi := MultiMesh.new()
+    crown_multi.transform_format = MultiMesh.TRANSFORM_3D
+    crown_multi.mesh = crown_mesh
+    var rng := RandomNumberGenerator.new()
+    rng.seed = abs(key.x * 73856093 ^ key.y * 19349663 ^ world_seed)
+    var tree_positions: Array[Vector3] = []
+    for i in range(34):
+        var tx := rng.randf_range(origin_x - 82.0, origin_x + 82.0)
+        var tz := rng.randf_range(origin_z - 82.0, origin_z + 82.0)
+        var river_x := sin(tz * 0.035) * 13.0
+        if absf(tx - river_x) < 8.0 or Vector2(tx + 43.0, tz + 28.0).length() < 20.0:
+            continue
+        tree_positions.append(Vector3(tx, _terrain_height(tx, tz), tz))
+    tree_multi.instance_count = tree_positions.size()
+    crown_multi.instance_count = tree_positions.size()
+    for i in range(tree_positions.size()):
+        var p := tree_positions[i]
+        var scale := rng.randf_range(0.8, 1.5)
+        tree_multi.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * scale), p + Vector3(0, 1.1 * scale, 0)))
+        crown_multi.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * scale), p + Vector3(0, 2.35 * scale, 0)))
+    var trunks := MultiMeshInstance3D.new()
+    trunks.multimesh = tree_multi
+    trunks.material_override = _material(Color("#59432e"))
+    chunk.add_child(trunks)
+    var crowns := MultiMeshInstance3D.new()
+    crowns.multimesh = crown_multi
+    crowns.material_override = _material(Color("#315b42"))
+    chunk.add_child(crowns)
+    add_child(chunk)
+    streamed_chunks[key] = chunk
 
 func _make_grass() -> void:
     # Lightweight crossed grass cards: dense enough to read as a field, but mobile-friendly.
@@ -584,8 +711,8 @@ func _move_player(delta: float) -> void:
     if player.position.y < ground + 0.9:
         player.position.y = ground + 0.9
         player.velocity.y = 0
-    player.position.x = clampf(player.position.x, -WORLD_SIZE * 0.48, WORLD_SIZE * 0.48)
-    player.position.z = clampf(player.position.z, -WORLD_SIZE * 0.48, WORLD_SIZE * 0.48)
+    player.position.x = clampf(player.position.x, -WORLD_EXTENT * 0.5, WORLD_EXTENT * 0.5)
+    player.position.z = clampf(player.position.z, -WORLD_EXTENT * 0.5, WORLD_EXTENT * 0.5)
 
 func _follow_camera(delta: float) -> void:
     if observation_mode and mana:
@@ -640,8 +767,8 @@ func _think_mana(delta: float) -> void:
         mana_goal = "explore"
         mana_mood = "curious"
         mana_target = mana.global_position + Vector3(world_rng.randf_range(-24, 24), 0, world_rng.randf_range(-24, 24))
-        mana_target.x = clampf(mana_target.x, -WORLD_SIZE * 0.44, WORLD_SIZE * 0.44)
-        mana_target.z = clampf(mana_target.z, -WORLD_SIZE * 0.44, WORLD_SIZE * 0.44)
+        mana_target.x = clampf(mana_target.x, -WORLD_EXTENT * 0.49, WORLD_EXTENT * 0.49)
+        mana_target.z = clampf(mana_target.z, -WORLD_EXTENT * 0.49, WORLD_EXTENT * 0.49)
 
 func _move_mana(delta: float) -> void:
     if mana == null:
