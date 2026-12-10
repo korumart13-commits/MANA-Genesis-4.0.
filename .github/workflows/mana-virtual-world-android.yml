@@ -37,6 +37,11 @@ jobs:
       - name: Run game scene smoke test
         working-directory: game/mana-xz-world
         run: godot --headless --path . --quit-after 30
+      - name: Create temporary Android debug signing key
+        working-directory: game/mana-xz-world
+        run: |
+          keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          sed -i "s|__DEBUG_KEYSTORE__|$GITHUB_WORKSPACE/game/mana-xz-world/debug.keystore|g" export_presets.cfg
       - name: Export ARM64 Android APK
         working-directory: game/mana-xz-world
         env:
