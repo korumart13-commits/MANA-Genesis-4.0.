@@ -533,6 +533,9 @@ class MainActivity : Activity() {
         card.addView(action("Открыть Communication Manager • черновики SMS и email") {
             startActivity(Intent(this, ManaCommunicationManagerActivity::class.java))
         })
+        card.addView(action("MANA Firmware Center • официальные обновления realme") {
+            startActivity(Intent(this, com.desmond.ofd.MainActivity::class.java))
+        })
         card.addView(action("MANA Keyboard • клавиатура и стикерпаки") {
             startActivity(Intent(this, ManaKeyboardSettingsActivity::class.java))
         })
@@ -1676,6 +1679,20 @@ class MainActivity : Activity() {
         if (result == TextToSpeech.ERROR) { ManaAvatar3DView.isSpeaking = false; ManaAvatarState.isSpeaking = false }
     }
 
+
+    private fun handleFirmwareVoiceCommand(spoken: String): Boolean {
+        val normalized = spoken.lowercase(Locale.ROOT)
+        val mentionsFirmware = listOf("прошив", "обновлен", "ota", "realme", "реалми").any(normalized::contains)
+        val asksAction = listOf("проверь", "найди", "загрузи", "скачай", "обнови", "покажи", "установи").any(normalized::contains)
+        if (!mentionsFirmware || !asksAction) return false
+        startActivity(
+            Intent(this, com.desmond.ofd.MainActivity::class.java)
+                .putExtra(com.desmond.ofd.MainActivity.EXTRA_AUTO_CHECK, true)
+        )
+        showMessage("Проверяю официальный OTA для обнаруженного realme. Скачивание начнётся только после выбора папки; установку выполняет штатный механизм realme.")
+        return true
+    }
+
     private fun startVoiceInput() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), audioPermissionRequestCode)
@@ -1731,7 +1748,7 @@ class MainActivity : Activity() {
                         val target = voiceTarget
                         voiceTarget = null
                         if (!spoken.isNullOrBlank() && target != null) target.setText(spoken)
-                        else if (!spoken.isNullOrBlank()) {
+                        else if (!spoken.isNullOrBlank() && !handleFirmwareVoiceCommand(spoken)) {
                             chatInput?.setText(spoken)
                             sendToLocalModel()
                         }
@@ -1776,7 +1793,10 @@ class MainActivity : Activity() {
             val target = voiceTarget
             voiceTarget = null
             if (!spoken.isNullOrBlank() && target != null) target.setText(spoken)
-            else if (!spoken.isNullOrBlank()) { chatInput?.setText(spoken); sendToLocalModel() }
+            else if (!spoken.isNullOrBlank() && !handleFirmwareVoiceCommand(spoken)) {
+                chatInput?.setText(spoken)
+                sendToLocalModel()
+            }
         }
         if (requestCode == assistantRoleRequestCode && Build.VERSION.SDK_INT >= 29) {
             val roleManager = getSystemService(RoleManager::class.java)

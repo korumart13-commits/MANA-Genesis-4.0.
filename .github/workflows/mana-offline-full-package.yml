@@ -1,0 +1,133 @@
+name: MANA offline full package (APK + Gemma + source)
+
+on:
+  push:
+    branches: [chatgpt/mana-recovery-unified-bootstrap]
+    paths:
+      - '.github/workflows/mana-offline-full-package.yml'
+      - 'launcher/app/**'
+      - 'launcher/firmware/**'
+      - 'engine/mana-brain/**'
+      - 'os/core/**'
+      - 'os/native/**'
+      - 'docs/MANA_RELEASE_READINESS_RU.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mana-offline-full-package
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 210
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check available runner disk space
+        run: |
+          set -euo pipefail
+          df -h .
+          AVAILABLE_KB="$(df -Pk . | awk 'NR==2 {print $4}')"
+          test "$AVAILABLE_KB" -gt 8000000 || {
+            echo "At least 8 GB free space is required for build, model and package." >&2
+            exit 1
+          }
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-36'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Run MANA core and Android app tests
+        working-directory: launcher
+        run: |
+          set -euo pipefail
+          gradle --no-daemon :brain:test :core:test :app:testDebugUnitTest :firmware:testDebugUnitTest :app:assembleDebug
+
+      - name: Verify installable APK
+        run: |
+          set -euo pipefail
+          APK="launcher/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          APKANALYZER="$(find "$ANDROID_HOME" -type f -name apkanalyzer | head -n 1)"
+          test -n "$APKANALYZER"
+          test "$("$APKANALYZER" manifest application-id "$APK")" = "com.mana.launcher"
+          APK_SIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$APK_SIGNER"
+          "$APK_SIGNER" verify --verbose "$APK"
+          mkdir -p release/offline
+          cp "$APK" release/offline/ManaOS.apk
+
+      - name: Download and verify official pinned Gemma LiteRT-LM model
+        timeout-minutes: 90
+        run: |
+          set -euo pipefail
+          MODEL="release/offline/ManaOS-Gemma4-E2B.litertlm"
+          URL="https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/21c646194210256750db12cfa1e4fdf22bd3ddf1/gemma-4-E2B-it.litertlm"
+          curl --fail --location --retry 8 --retry-all-errors --retry-delay 5 \
+            --connect-timeout 45 --max-time 7200 "$URL" --output "$MODEL"
+          echo "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c  $MODEL" | sha256sum --check -
+          test "$(stat -c '%s' "$MODEL")" -eq 2588147712
+
+      - name: Package exact source snapshot and setup instructions
+        run: |
+          set -euo pipefail
+          git archive --format=zip --output=release/offline/MANA-Genesis-4.0-source-project.zip HEAD
+          cat > release/offline/README-FIRST-RU.txt <<'EOF'
+          MANA Genesis 4.0 — единый локальный пакет
+          
+          Содержимое:
+          - ManaOS.apk — одно стартовое Android-приложение MANA, версия 4.0.6.
+          - ManaOS-Gemma4-E2B.litertlm — официальный локальный файл модели Gemma 4 E2B LiteRT-LM.
+          - MANA-Genesis-4.0-source-project.zip — исходный код именно этой сборки.
+          - SHA256SUMS.txt — контрольные суммы трёх основных файлов.
+          
+          Подготовка:
+          1. Распакуйте этот архив в отдельную папку памяти телефона.
+          2. Установите ManaOS.apk и откройте приложение.
+          3. Откройте раздел локальной модели и выберите импорт файла Gemma из этой папки.
+             Также MANA может загрузить ту же закреплённую официальную модель самостоятельно через Wi-Fi
+             после просмотра и принятия лицензии владельцем.
+          4. Дождитесь SHA-256-проверки модели и загрузки её в MANA Engine.
+          
+          Важно:
+          - Модель поставляется рядом, а не вшита в APK, чтобы обновления приложения не требовали повторной загрузки 2,59 ГБ.
+          - Gemma 4 E2B распространяется по Apache-2.0; ознакомьтесь с лицензией до включения модели.
+          - Наличие файла модели не доказывает успешное локальное выполнение на конкретном телефоне.
+          - В этом пакете нет ключей пользователя, облачных API-ключей или учётных данных.
+          - Это APK + модель + исходники MANA, НЕ прошивка, НЕ OTA и НЕ образ для fastboot/recovery.
+          - Откат внутри приложения относится только к сохранённым данным MANA.
+          - Android/Realme firmware, системные разделы, A/B slots и загрузчик этим приложением не прошиваются.
+          EOF
+          (
+            cd release/offline
+            sha256sum ManaOS.apk ManaOS-Gemma4-E2B.litertlm MANA-Genesis-4.0-source-project.zip > SHA256SUMS.txt
+          )
+          mkdir -p release
+          (cd release/offline && zip -0 -q ../MANA-Genesis-4.0-FULL-APK-GEMMA-SOURCE.zip \
+            ManaOS.apk ManaOS-Gemma4-E2B.litertlm MANA-Genesis-4.0-source-project.zip README-FIRST-RU.txt SHA256SUMS.txt)
+          sha256sum release/MANA-Genesis-4.0-FULL-APK-GEMMA-SOURCE.zip > release/MANA-Genesis-4.0-FULL-APK-GEMMA-SOURCE.zip.sha256
+          ls -lh release/MANA-Genesis-4.0-FULL-APK-GEMMA-SOURCE.zip release/offline/*
+
+      - name: Upload single full MANA package
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-Genesis-4.0-FULL-APK-GEMMA-SOURCE
+          path: |
+            release/MANA-Genesis-4.0-FULL-APK-GEMMA-SOURCE.zip
+            release/MANA-Genesis-4.0-FULL-APK-GEMMA-SOURCE.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30

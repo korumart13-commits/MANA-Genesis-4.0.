@@ -1,6 +1,7 @@
 package com.mana.launcher
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -30,6 +31,11 @@ class ManaSystemStatusActivity : Activity() {
     private val accent = Color.rgb(105, 198, 255)
     private lateinit var rows: LinearLayout
     private var report: String = ""
+    private val recoveryStore: ManaRecoverySnapshotStore
+        get() = ManaRecoverySnapshotStore(
+            File(filesDir, "mana"),
+            File(filesDir, "mana-recovery")
+        )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,6 +58,14 @@ class ManaSystemStatusActivity : Activity() {
         controls.addView(button("Обновить") { refreshReport() }, LinearLayout.LayoutParams(0, dp(48), 1f))
         controls.addView(button("Копировать отчёт") { copyReport() }, LinearLayout.LayoutParams(0, dp(48), 1f))
         root.addView(controls)
+        root.addView(button("Создать контрольную точку MANA") { createRecoverySnapshot() },
+            LinearLayout.LayoutParams(-1, dp(48)))
+        root.addView(button("Подготовить откат к последней точке") { confirmRollback() },
+            LinearLayout.LayoutParams(-1, dp(48)))
+        root.addView(text(
+            "Откат возвращает только зашифрованные данные MANA. Прошивку, Android и разделы телефона он не меняет. Применение выполняется при следующем холодном запуске приложения.",
+            11, secondaryText, false
+        ).apply { setPadding(0, dp(4), 0, dp(10)) })
         root.addView(button("Назад") { finish() }, LinearLayout.LayoutParams(-1, dp(44)))
         setContentView(root)
         refreshReport()
@@ -102,7 +116,17 @@ class ManaSystemStatusActivity : Activity() {
         }
         entries += "Файл Microworld" to fileState(worldFile)
         entries += "Android Keystore" to if (keystoreProvider) "Провайдер доступен; ключ проверяется при открытии хранилища" else "Провайдер недоступен"
-        entries += "Копии восстановления" to if (recoveryFiles.isEmpty()) "Не обнаружены" else "${recoveryFiles.size} файл(ов): ${recoveryFiles.joinToString { it.name }}"
+        entries += "Копии восстановления" to if (recoveryFiles.isEmpty()) "Нет аварийных копий повреждённых файлов" else "${recoveryFiles.size} файл(ов): ${recoveryFiles.joinToString { it.name }}"
+        val snapshots = runCatching { recoveryStore.listSnapshots() }.getOrDefault(emptyList())
+        entries += "Контрольные точки MANA" to if (snapshots.isEmpty()) {
+            "Пока нет. Создай первую точку перед дальнейшими изменениями."
+        } else {
+            snapshots.size.toString() + " проверенных архивов; последняя: " + snapshots.first().file.name +
+                " (" + snapshots.first().fileCount + " файлов, " + formatBytes(snapshots.first().totalBytes) + ")"
+        }
+        entries += "Ожидающий откат" to if (File(filesDir, "mana-recovery/pending-restore.properties").isFile) {
+            "Подготовлен; применится до запуска MANA Engine при следующем холодном старте."
+        } else "Не запрошен"
         entries += "Устройство" to "${Build.MANUFACTURER} ${Build.MODEL} • Android ${Build.VERSION.SDK_INT}"
         val backlog = runCatching { ManaGenesisFirstBootService(this).readCheckpoint() }.getOrNull()
         entries += "План саморазвития" to when {
@@ -143,6 +167,66 @@ class ManaSystemStatusActivity : Activity() {
             card.addView(text(value, 14, primaryText, false).apply { setPadding(0, dp(4), 0, 0) })
             rows.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         }
+    }
+
+    private fun createRecoverySnapshot() {
+        android.widget.Toast.makeText(this, "Создаю контрольную точку MANA…", android.widget.Toast.LENGTH_SHORT).show()
+        Thread({
+            val result = runCatching { recoveryStore.createSnapshot() }
+            runOnUiThread {
+                result.onSuccess { snapshot ->
+                    android.widget.Toast.makeText(
+                        this,
+                        "Точка создана: " + snapshot.file.name + " • " + snapshot.fileCount + " файлов",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                    refreshReport()
+                }.onFailure { error ->
+                    android.widget.Toast.makeText(
+                        this,
+                        "Не удалось создать точку: " + (error.message ?: error.javaClass.simpleName),
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }, "MANA-Recovery-Snapshot").apply { isDaemon = true; start() }
+    }
+
+    private fun confirmRollback() {
+        val snapshot = runCatching { recoveryStore.listSnapshots().firstOrNull() }.getOrNull()
+        if (snapshot == null) {
+            android.widget.Toast.makeText(this, "Нет проверенной точки для отката.", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Подготовить откат MANA?")
+            .setMessage(
+                "Будет восстановлена точка " + snapshot.file.name + ". Текущие данные сначала сохранятся отдельной страховочной точкой и останутся доступными как rollback-копия.\n\n" +
+                    "После подготовки полностью закрой MANA и открой её снова. Откат применяется до запуска Engine. Это не откат прошивки Android."
+            )
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Подготовить откат") { _, _ ->
+                Thread({
+                    val result = runCatching { recoveryStore.scheduleRestore(snapshot.file) }
+                    runOnUiThread {
+                        result.onSuccess {
+                            android.widget.Toast.makeText(
+                                this,
+                                "Откат подготовлен. Полностью закрой MANA и запусти её снова.",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                            refreshReport()
+                        }.onFailure { error ->
+                            android.widget.Toast.makeText(
+                                this,
+                                "Откат не подготовлен: " + (error.message ?: error.javaClass.simpleName),
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                }, "MANA-Recovery-Prepare").apply { isDaemon = true; start() }
+            }
+            .show()
     }
 
     private fun formatBytes(bytes: Long): String {
