@@ -21,7 +21,7 @@ import com.desmond.ofd.ui.screens.HomeScreen
 import com.desmond.ofd.ui.screens.SettingsScreen
 
 @Composable
-fun AppRoot() {
+fun AppRoot(autoCheckFirmware: Boolean = false) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val current = TopDestination.fromDestination(backStackEntry?.destination)
@@ -44,7 +44,7 @@ fun AppRoot() {
             navController = navController,
             startDestination = HomeRoute,
         ) {
-            composable<HomeRoute> { HomeScreen() }
+            composable<HomeRoute> { HomeScreen(autoCheck = autoCheckFirmware) }
             composable<DownloadsRoute> { DownloadsScreen() }
             composable<InfoRoute> { SettingsScreen() }
         }
