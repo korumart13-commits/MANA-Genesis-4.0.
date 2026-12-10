@@ -60,3 +60,5 @@ Android CI installs the Godot Android Gradle build template before exporting the
 CI template installation is non-interactive and exits after installing the Android Gradle template.
 
 CI now runs a headless 30-frame gameplay smoke test before Android packaging.
+
+Android template installation now runs together with the Godot export operation.
