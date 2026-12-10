@@ -304,7 +304,9 @@ jobs:
           ManaOS — полный установочный комплект
           
           Содержимое единого архива:
-          - ManaOS.apk — устанавливаемый APK приложения MANA.
+          - ManaOS.apk — устанавливаемый APK приложения ManaOS с Brain/Engine, дневником, памятью,
+            голосом, контактами, черновиками сообщений, Life Manager, Settings и Control Center.
+          - В приложении есть пользовательская плитка MANA для панели быстрых настроек Android.
           - ManaOS-Gemma4-E2B.litertlm — локальная модель ИИ Gemma 4 E2B (это файл модели, не APK).
           - MANA-Genesis-4.0-source-project.zip — полный отслеживаемый исходный проект, модули,
             системные интерфейсы, задачи, документация и GitHub Actions на момент сборки.
@@ -371,7 +373,10 @@ jobs:
           cat > release/BUILD_SCOPE.txt <<'EOF'
           MANA Genesis 4.0 — source bundle
           This archive contains the tracked source project at the workflow commit.
-          The Android debug APK, if produced, is a launcher/application prototype only.
+          The installable ManaOS.apk bundles the app-level Brain/Engine UI, memory, diary, voice,
+          contacts, communication drafts, Life Manager, Settings, Control Center and a user-addable tile.
+          The AOSP product also contains separate non-privileged ManaSettings and ManaControlCenter modules.
+          This is not a replacement for privileged Realme SystemUI or a complete operating system image.
           This archive is NOT a complete AOSP checkout, device ROM, OTA package or flashable image.
           Target: RMX5566RU / RE645F / Qualcomm SM6225 / Android 16.
           Device-specific kernel, device tree, vendor blobs, VINTF, AVB signing,
@@ -388,7 +393,9 @@ jobs:
           ManaOS — установочный пакет приложения
           
           Содержимое:
-          - ManaOS.apk — устанавливаемое Android-приложение ManaOS (debug-сборка).
+          - ManaOS.apk — устанавливаемое Android-приложение ManaOS (debug-сборка): Brain/Engine UI,
+            память, дневник, голос, контакты, черновики SMS/email, Life Manager, Settings и Control Center.
+          - Пользовательская плитка MANA может быть добавлена в панель быстрых настроек Android.
           - ManaOS-source.zip — исходный проект MANA Genesis 4.0 на момент сборки.
           - BUILD_SCOPE.txt — точные границы этой сборки.
           - SHA256SUMS.txt — контрольные суммы файлов.
@@ -401,8 +408,12 @@ jobs:
           5. Загружай модель по Wi-Fi; требуется около 2,59 ГБ для файла и дополнительное свободное место.
           
           Важно:
-          - Это приложение и оболочка MANA, не прошивка, не OTA и не замена Realme UI.
+          - Это приложение и оболочка MANA, не прошивка, не OTA и не замена Realme SystemUI.
+          - Settings и Control Center внутри APK открывают штатные экраны Android; они не обходят защиту
+            и не обещают прямое управление системными переключателями.
           - Работа на RMX5566RU ещё должна быть проверена непосредственно на телефоне.
+          - APK также содержит Contact Intelligence и Communication Manager: поиск локальный,
+            SMS/email только передаются в системные приложения как черновики; MANA их не отправляет.
           - Эта сборка подписана временным CI debug-ключом. Для обновлений поверх неё потребуется
             сохранить и повторно использовать тот же ключ; не удаляй приложение, если в нём уже
             появились важные данные, пока не подготовлен стабильный ключ обновления.
