@@ -110,11 +110,20 @@ internal class ManaRecoverySnapshotStore(
         }
         inspect(trusted)
         val temp = File(recoveryDirectory, PENDING_RESTORE + ".tmp")
-        Properties().apply {
-            setProperty("snapshot", trusted.name)
-            setProperty("requested_at", now().toString())
-        }.store(FileOutputStream(temp), "Apply after MANA cold restart")
-        moveAtomically(temp, File(recoveryDirectory, PENDING_RESTORE))
+        try {
+            val request = Properties().apply {
+                setProperty("snapshot", trusted.name)
+                setProperty("requested_at", now().toString())
+            }
+            FileOutputStream(temp).use { output ->
+                request.store(output, "Apply after MANA cold restart")
+                output.fd.sync()
+            }
+            moveAtomically(temp, File(recoveryDirectory, PENDING_RESTORE))
+        } catch (error: Exception) {
+            temp.delete()
+            throw error
+        }
     }
 
     /**
