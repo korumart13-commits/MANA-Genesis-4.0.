@@ -54,3 +54,5 @@ The ARM64 Android debug package is exported by the repository GitHub Actions wor
 CI note: Android SDK package names are configured as comma-separated identifiers for setup-android.
 
 CI setup-android package list uses the action's space-delimited format.
+
+Android CI installs the Godot Android Gradle build template before exporting the APK.
