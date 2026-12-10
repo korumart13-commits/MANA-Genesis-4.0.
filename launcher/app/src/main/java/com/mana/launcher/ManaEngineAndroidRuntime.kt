@@ -139,7 +139,7 @@ class ManaEngineAndroidRuntime(
                         "android_api=${Build.VERSION.SDK_INT}",
                         "abi=${Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"}",
                         "kernel=${System.getProperty("os.version") ?: "unknown"}"
-                    ).joinToString("\\n")
+                    ).joinToString("\n")
                 }
             },
             com.mana.os.core.SecurityGrant(
@@ -169,7 +169,7 @@ class ManaEngineAndroidRuntime(
                         "charging=${snapshot.isCharging}",
                         "thermal_severity=${snapshot.thermalSeverity.name}",
                         "accelerators=${snapshot.supportedAccelerators.sorted().joinToString(",")}"
-                    ).joinToString("\\n")
+                    ).joinToString("\n")
                 }
             },
             com.mana.os.core.SecurityGrant(
