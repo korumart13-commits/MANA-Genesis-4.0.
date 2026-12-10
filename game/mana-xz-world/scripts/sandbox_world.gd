@@ -132,6 +132,7 @@ func _make_terrain() -> void:
     var mat := StandardMaterial3D.new()
     mat.albedo_color = Color("#4d6852")
     mat.roughness = 1.0
+    mat.cull_mode = BaseMaterial3D.CULL_DISABLED
     mat.vertex_color_use_as_albedo = false
     terrain.material_override = mat
     add_child(terrain)
