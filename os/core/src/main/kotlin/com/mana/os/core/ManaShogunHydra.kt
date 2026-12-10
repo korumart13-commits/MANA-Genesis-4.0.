@@ -66,6 +66,13 @@ class ManaHydraRegistry(private val security: ManaSecurityService) {
     @Synchronized
     fun requiresOwnerApproval(toolId: String): Boolean =
         tools[toolId]?.requiresOwnerApproval ?: error("Unknown Hydra tool: $toolId")
+
+    /** Deterministic direct execution is restricted to capabilities that are strictly read-only. */
+    @Synchronized
+    fun isReadOnlyCapability(toolId: String): Boolean {
+        val tool = tools[toolId] ?: error("Unknown Hydra tool: $toolId")
+        return tool.capability.action == SecurityAction.READ && !tool.requiresOwnerApproval
+    }
 }
 
 data class ShogunTask(val id: String, val objective: String, val calls: List<ManaHydraCall>) {
