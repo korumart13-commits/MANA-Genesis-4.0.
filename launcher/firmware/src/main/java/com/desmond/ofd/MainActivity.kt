@@ -13,8 +13,12 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             OPlusTheme {
-                AppRoot()
+                AppRoot(autoCheckFirmware = intent?.getBooleanExtra(EXTRA_AUTO_CHECK, false) == true)
             }
         }
+    }
+
+    companion object {
+        const val EXTRA_AUTO_CHECK = "com.mana.firmware.EXTRA_AUTO_CHECK"
     }
 }
