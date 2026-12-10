@@ -839,7 +839,7 @@ func _refresh_hud() -> void:
     if mana_marker and mana:
         mana_marker.position = _map_position(mana.global_position)
     if hud_label:
-        hud_label.text = "ИГРА  |  " + ("ТВОРЧЕСТВО" if creative else "ВЫЖИВАНИЕ") + "\nДерево: %d   Камень: %d   Кристалл: %d   Дома: %d" % [inventory["wood"], inventory["stone"], inventory["crystal"], house_nodes.size()] + "\nMANA: %s · %s · энергия %d%%" % [_mana_goal_text(), mana_mood, int(mana_energy)]
+        hud_label.text = "ИГРА  |  " + ("ТВОРЧЕСТВО" if creative else "ВЫЖИВАНИЕ") + "\nДерево: %d   Камень: %d   Кристалл: %d   Дома: %d" % [inventory["wood"], inventory["stone"], inventory["crystal"], house_nodes.size()] + "\n%s: %s · %s · энергия %d%%" % [character_name, _mana_goal_text(), mana_mood, int(mana_energy)]
 
 func _mana_goal_text() -> String:
     match mana_goal:
