@@ -76,6 +76,8 @@ jobs:
           "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging game/mana-xz-world/build/MANA-Virtual-World-debug.apk | grep -E "^(package:|sdkVersion:|targetSdkVersion:)"
       - name: Install and launch game in Android emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 34
           target: default
@@ -83,8 +85,6 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 900
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -cores 2
-          env:
-            ANDROID_I_WANT_MY_TCG: "yes"
           script: |
             adb install -r game/mana-xz-world/build/MANA-Virtual-World-debug.apk
             adb shell am force-stop com.mana.virtualworld
