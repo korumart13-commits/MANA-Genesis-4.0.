@@ -12,10 +12,10 @@ android {
         minSdk = 26
         buildConfigField("String", "VERSION_NAME", "\"1.6.2\"")
         buildConfigField("int", "VERSION_CODE", "13")
-        buildConfigField("String", "MIRROR_BASE_URL", "\"                    \"")
-        buildConfigField("String", "MIRROR_KEY", "\"                    \"")
-        buildConfigField("String", "MIRROR_UA", "\"                    \"")
-        buildConfigField("String", "MIRROR_EMAIL", "\"                    \"")
+        buildConfigField("String", "MIRROR_BASE_URL", "\"\"")
+        buildConfigField("String", "MIRROR_KEY", "\"\"")
+        buildConfigField("String", "MIRROR_UA", "\"\"")
+        buildConfigField("String", "MIRROR_EMAIL", "\"\"")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
