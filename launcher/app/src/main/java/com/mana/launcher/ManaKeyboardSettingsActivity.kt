@@ -65,7 +65,7 @@ class ManaKeyboardSettingsActivity : Activity() {
         setPadding(dp(14), 0, dp(14), 0)
         background = rounded(panel)
         isClickable = true
-        setOnClickListener(click)
+        setOnClickListener { click() }
         layoutParams = LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(9) }
     }
     private fun text(value: String, size: Int, color: Int, bold: Boolean) = TextView(this).apply {
