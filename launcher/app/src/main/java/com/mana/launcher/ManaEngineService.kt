@@ -35,6 +35,15 @@ class ManaEngineService : Service() {
                 "MANA Engine is not initialized"
             }.availableCapabilities()
 
+        fun executeRegisteredTask(
+            taskId: String,
+            objective: String,
+            actions: List<Pair<String, String>>
+        ): com.mana.os.core.ShogunTaskReport =
+            checkNotNull(ManaEngineProcessOwner.engineRuntime()) {
+                "MANA Engine is not initialized"
+            }.executeRegisteredTask(taskId, objective, actions)
+
         suspend fun executeGoal(
             objective: String,
             constraints: List<String> = emptyList(),
