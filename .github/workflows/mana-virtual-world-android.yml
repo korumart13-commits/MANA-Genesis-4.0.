@@ -24,7 +24,7 @@ jobs:
           java-version: '17'
       - uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools,platforms;android-35,build-tools;35.0.0,ndk;27.2.12479018
+          packages: platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018
       - name: Install Godot 4.3 and export templates
         uses: chickensoft-games/setup-godot@v2
         with:
