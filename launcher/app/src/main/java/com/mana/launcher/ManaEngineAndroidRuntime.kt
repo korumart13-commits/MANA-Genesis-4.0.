@@ -122,12 +122,19 @@ class ManaEngineAndroidRuntime(
         // MANA ships a small, model-independent read-only capability baseline.
         // Feature modules can add their own typed tools through registerCapability().
         registerCapability(
-            object : com.mana.os.core.ManaHydraTool {
+            object : com.mana.os.core.ManaDescribedHydraTool {
                 override val id = "memory.recall"
                 override val capability = com.mana.os.core.SecurityCapability(
                     principal = INTERNAL_ENGINE_PRINCIPAL,
                     resource = id,
                     action = com.mana.os.core.SecurityAction.READ
+                )
+                override val descriptor = com.mana.os.core.ManaCapabilityDescriptor(
+                    id = id,
+                    domain = com.mana.os.core.ManaCapabilityDomain.DEVICE,
+                    summary = "Retrieve up to ten non-sensitive matching entries from encrypted local memory.",
+                    risk = com.mana.os.core.ManaCapabilityRisk.READ_ONLY,
+                    offlineAvailable = true
                 )
                 override fun execute(input: String): String {
                     require(input.length <= 256) { "memory.recall query is too long." }
@@ -154,12 +161,18 @@ class ManaEngineAndroidRuntime(
             )
         )
         registerCapability(
-            object : com.mana.os.core.ManaHydraTool {
+            object : com.mana.os.core.ManaDescribedHydraTool {
                 override val id = "system.device_facts"
                 override val capability = com.mana.os.core.SecurityCapability(
                     principal = INTERNAL_ENGINE_PRINCIPAL,
                     resource = id,
                     action = com.mana.os.core.SecurityAction.READ
+                )
+                override val descriptor = com.mana.os.core.ManaCapabilityDescriptor(
+                    id = id,
+                    domain = com.mana.os.core.ManaCapabilityDomain.DEVICE,
+                    summary = "Read non-secret Android build and device facts.",
+                    risk = com.mana.os.core.ManaCapabilityRisk.READ_ONLY
                 )
                 override fun execute(input: String): String {
                     require(input.isBlank()) { "system.device_facts accepts no input." }
@@ -183,12 +196,18 @@ class ManaEngineAndroidRuntime(
             )
         )
         registerCapability(
-            object : com.mana.os.core.ManaHydraTool {
+            object : com.mana.os.core.ManaDescribedHydraTool {
                 override val id = "system.resource_snapshot"
                 override val capability = com.mana.os.core.SecurityCapability(
                     principal = INTERNAL_ENGINE_PRINCIPAL,
                     resource = id,
                     action = com.mana.os.core.SecurityAction.READ
+                )
+                override val descriptor = com.mana.os.core.ManaCapabilityDescriptor(
+                    id = id,
+                    domain = com.mana.os.core.ManaCapabilityDomain.DEVICE,
+                    summary = "Read current memory, CPU, battery, thermal and accelerator telemetry.",
+                    risk = com.mana.os.core.ManaCapabilityRisk.READ_ONLY
                 )
                 override fun execute(input: String): String {
                     require(input.isBlank()) { "system.resource_snapshot accepts no input." }
@@ -242,6 +261,10 @@ class ManaEngineAndroidRuntime(
 
     /** Exposes only registered capability IDs, never raw Android permissions. */
     fun availableCapabilities(): List<String> = shogun.availableCapabilities()
+
+    /** Descriptive metadata for the exact capabilities registered in Hydra. */
+    fun capabilityCatalog(): com.mana.os.core.ManaCapabilityCatalogSnapshot =
+        com.mana.os.core.ManaCapabilityCatalog(hydra).snapshot()
 
     /**
      * Executes a deterministic, model-independent sequence of registered MANA tools.
