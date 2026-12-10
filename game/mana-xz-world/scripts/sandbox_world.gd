@@ -274,10 +274,41 @@ func _make_terrain() -> void:
     var terrain := MeshInstance3D.new()
     terrain.name = "Terrain"
     terrain.mesh = mesh
-    var mat := StandardMaterial3D.new()
-    mat.albedo_color = Color("#4d6852")
-    mat.roughness = 1.0
-    mat.vertex_color_use_as_albedo = true
+    var ground_shader := Shader.new()
+    ground_shader.code = """
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+varying vec3 world_pos;
+float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+}
+float noise2(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+               mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void vertex() {
+    world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+    float broad = noise2(world_pos.xz * 0.10);
+    float detail = noise2(world_pos.xz * 2.4);
+    float fine = noise2(world_pos.xz * 13.0);
+    vec3 grass_a = vec3(0.19, 0.27, 0.13);
+    vec3 grass_b = vec3(0.39, 0.43, 0.24);
+    vec3 soil = vec3(0.31, 0.25, 0.16);
+    vec3 color = mix(grass_a, grass_b, broad * 0.72 + detail * 0.28);
+    color = mix(color, soil, smoothstep(0.70, 0.94, fine) * 0.34);
+    ALBEDO = color;
+    ROUGHNESS = 0.98;
+}
+"""
+    var mat := ShaderMaterial.new()
+    mat.shader = ground_shader
     terrain.material_override = mat
     add_child(terrain)
     var body := StaticBody3D.new()
@@ -309,15 +340,30 @@ func _make_grass() -> void:
     for i in range(multi.instance_count):
         var x := rng.randf_range(-WORLD_SIZE * 0.46, WORLD_SIZE * 0.46)
         var z := rng.randf_range(-WORLD_SIZE * 0.46, WORLD_SIZE * 0.46)
-        if Vector2(x, z).length() < 28.0:
-            x += 34.0
-        var pos := Vector3(x, _terrain_height(x, z) + 0.28, z)
-        var transform := Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3.ONE * rng.randf_range(0.65, 1.35)), pos)
+        var river_x := sin(z * 0.035) * 13.0
+        if Vector2(x, z).length() < 28.0 or absf(x - river_x) < 5.5 or Vector2(x + 43.0, z + 28.0).length() < 16.0:
+            x = clampf(x + 38.0, -WORLD_SIZE * 0.45, WORLD_SIZE * 0.45)
+        var pos := Vector3(x, _terrain_height(x, z) + 0.31, z)
+        var yaw := rng.randf_range(0.0, TAU)
+        var tilt := Basis(Vector3.RIGHT, deg_to_rad(90.0)) * Basis(Vector3.UP, yaw)
+        var transform := Transform3D(tilt.scaled(Vector3.ONE * rng.randf_range(0.65, 1.35)), pos)
         multi.set_instance_transform(i, transform)
     var grass_field := MultiMeshInstance3D.new()
     grass_field.name = "GrassField"
     grass_field.multimesh = multi
     add_child(grass_field)
+    var crossed := MultiMesh.new()
+    crossed.transform_format = MultiMesh.TRANSFORM_3D
+    crossed.mesh = blade
+    crossed.instance_count = multi.instance_count
+    for i in range(crossed.instance_count):
+        var original := multi.get_instance_transform(i)
+        var crossed_basis := original.basis * Basis(Vector3.UP, PI * 0.5)
+        crossed.set_instance_transform(i, Transform3D(crossed_basis, original.origin))
+    var grass_cross := MultiMeshInstance3D.new()
+    grass_cross.name = "GrassFieldCrossed"
+    grass_cross.multimesh = crossed
+    add_child(grass_cross)
 
 
 func _make_forests() -> void:
