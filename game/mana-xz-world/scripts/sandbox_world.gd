@@ -1180,7 +1180,11 @@ func _mana_arrived(delta: float) -> void:
         mana_memory.append("visited:player")
         if mana_memory.size() > 32: mana_memory.pop_front()
         mana_goal = "explore"
+        mana_mood = "happy"
         mana_decision_timer = 3.0
+        if mana_interaction_cooldown <= 0.0:
+            _say(character_name + ": Рада, что ты рядом!")
+            mana_interaction_cooldown = 12.0
 
 
 func _show_character_setup() -> void:
