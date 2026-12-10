@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit
 object DeviceProps {
 
     fun snapshot(useShellFallback: Boolean = false): DeviceSnapshot = DeviceSnapshot(
-        productName = Build.PRODUCT,
+        productName = systemProperty("ro.product.name", useShellFallback) ?: Build.PRODUCT,
         brand = Brand.fromBuildBrand(Build.BRAND),
         model = Build.MODEL,
         manufacturer = Build.MANUFACTURER,
