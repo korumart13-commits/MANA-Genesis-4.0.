@@ -213,6 +213,36 @@ jobs:
           for model in launcher/app/src/main/assets/mana_avatar_genesis*.gltf; do
             python3 tools/validate_mana_gltf.py "$model"
           done
+      - name: Validate integrated MANA app-layer modules
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path("launcher/app/src/main")
+          manifest = (root / "AndroidManifest.xml").read_text()
+          activity = (root / "java/com/mana/launcher/MainActivity.kt").read_text()
+          contact = (root / "java/com/mana/launcher/ManaContactIntelligence.kt").read_text()
+          contact_ui = (root / "java/com/mana/launcher/ManaContactIntelligenceActivity.kt").read_text()
+          communication = (root / "java/com/mana/launcher/ManaCommunicationManagerActivity.kt").read_text()
+          voice = (root / "java/com/mana/launcher/ManaVoiceSettingsActivity.kt").read_text()
+          updates = (root / "java/com/mana/launcher/ManaFutureUpdatesActivity.kt").read_text()
+          for name in ("ManaVoiceSettingsActivity", "ManaContactIntelligenceActivity", "ManaCommunicationManagerActivity"):
+              assert f'android:name=".{name}"' in manifest, name
+              assert f"{name}::class.java" in activity, name
+          assert "fun search(query: String, limit: Int = 30)" in contact
+          assert "numbers.size < 4" in contact
+          assert "directory.search(query)" in contact_ui
+          assert "READ_CONTACTS" in contact_ui and "WRITE_CONTACTS" not in contact_ui
+          assert "Intent.ACTION_SENDTO" in communication
+          assert "SEND_SMS" not in communication and "READ_SMS" not in communication
+          assert "KEY_RATE" in voice and "KEY_PITCH" in voice and "KEY_VOICE" in voice
+          assert "applySavedVoicePreferences()" in activity
+          assert "tagsInput" in activity and "entry.tags" in activity
+          assert "manager.add(title, dueAt = selectedDueAt)" in activity
+          assert "task.dueAt" in activity
+          assert "filterInput" in updates and "stageProgress" in updates
+          assert "Владелец отметил установленным вручную" in updates
+          print("Validated integrated local contacts, owner-mediated communications, Russian voice preferences, diary tags, task deadlines and update tracking.")
+          PY
       - name: Test canonical MANA Brain and OS core
         working-directory: launcher
         run: gradle --no-daemon :brain:test :core:test
