@@ -36,6 +36,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -55,7 +56,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(modifier: Modifier = Modifier) {
+fun HomeScreen(modifier: Modifier = Modifier, autoCheck: Boolean = false) {
     val ctx = LocalContext.current
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -69,6 +70,7 @@ fun HomeScreen(modifier: Modifier = Modifier) {
 
     val vm: HomeViewModel = viewModel(factory = HomeViewModel.Factory)
     val state by vm.state.collectAsStateWithLifecycle()
+    LaunchedEffect(autoCheck) { if (autoCheck) vm.checkAuto() }
 
     val snapshot = remember { DeviceProps.snapshot() }
 
@@ -145,6 +147,14 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                 snapshot = snapshot,
                 isLoading = state is HomeUiState.Loading,
                 onCheckClick = { vm.checkAuto() },
+            )
+
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "MANA находит официальный пакет для обнаруженного устройства и проверяет его размер/контрольную сумму. Скачивание сохраняется в выбранную папку. Установку выполняет только поддерживаемый производителем механизм обновления; это приложение не прошивает системные разделы.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)
             )
 
             when (val s = state) {
