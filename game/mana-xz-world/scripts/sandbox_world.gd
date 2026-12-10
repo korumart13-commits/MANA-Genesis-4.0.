@@ -28,21 +28,31 @@ var hud_label: Label
 var message_label: Label
 var world_rng := RandomNumberGenerator.new()
 var noise := FastNoiseLite.new()
+var startup_label: Label
 
 func _ready() -> void:
+    _make_startup_overlay()
+    _write_startup_log("BOOT: scene entered")
     _configure_input()
     world_rng.randomize()
     noise.seed = world_rng.randi()
     noise.frequency = 0.018
+    _set_startup_status("Создаём мир…")
     _make_environment()
     _make_terrain()
     _make_village()
     _make_resources()
+    _set_startup_status("Подготавливаем персонажей…")
     _make_player()
     _make_mana()
     _make_hud()
     _load_world()
-    _say("Добро пожаловать в MANA Virtual World")
+    _set_startup_status("Мир готов")
+    _write_startup_log("BOOT: world ready; resources=%d houses=%d mana=%s" % [resource_nodes.size(), house_nodes.size(), str(mana != null)])
+    _say("Добро пожаловать в игру")
+    get_tree().create_timer(3.0).timeout.connect(func():
+        if is_instance_valid(startup_label): startup_label.get_parent().queue_free()
+    )
 
 func _unhandled_input(event: InputEvent) -> void:
     var viewport_width := get_viewport().get_visible_rect().size.x
@@ -73,6 +83,33 @@ func _process(delta: float) -> void:
 func _notification(what: int) -> void:
     if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
         _save_world()
+
+func _make_startup_overlay() -> void:
+    var layer := CanvasLayer.new()
+    layer.name = "StartupFallback"
+    add_child(layer)
+    var panel := PanelContainer.new()
+    panel.position = Vector2(18, 18)
+    panel.custom_minimum_size = Vector2(280, 54)
+    layer.add_child(panel)
+    startup_label = Label.new()
+    startup_label.text = "Игра загружается…"
+    startup_label.add_theme_font_size_override("font_size", 18)
+    panel.add_child(startup_label)
+
+func _set_startup_status(value: String) -> void:
+    if is_instance_valid(startup_label): startup_label.text = value
+    _write_startup_log(value)
+
+func _write_startup_log(value: String) -> void:
+    print("[MANA-STARTUP] ", value)
+    var file := FileAccess.open("user://mana_startup.log", FileAccess.READ_WRITE)
+    if file == null:
+        file = FileAccess.open("user://mana_startup.log", FileAccess.WRITE)
+    if file != null:
+        file.seek_end()
+        file.store_line(Time.get_datetime_string_from_system() + " | " + value)
+        file.close()
 
 func _make_environment() -> void:
     var env_node := WorldEnvironment.new()
@@ -126,6 +163,15 @@ func _make_terrain() -> void:
             st.set_uv(Vector2(1, 1)); st.add_vertex(d)
     st.generate_normals()
     var mesh := st.commit()
+    if mesh == null or mesh.get_surface_count() == 0:
+        _write_startup_log("WARNING: procedural terrain unavailable; using fallback plane")
+        var fallback := MeshInstance3D.new()
+        var plane := PlaneMesh.new()
+        plane.size = Vector2(WORLD_SIZE, WORLD_SIZE)
+        fallback.mesh = plane
+        fallback.material_override = _material(Color("#4d6852"))
+        add_child(fallback)
+        return
     var terrain := MeshInstance3D.new()
     terrain.name = "Terrain"
     terrain.mesh = mesh
@@ -262,10 +308,29 @@ func _make_mana() -> void:
     var packed := load(AVATAR) as PackedScene
     if packed:
         mana = packed.instantiate() as Node3D
-        mana.position = Vector3(2, 0, 7)
-        mana.scale = Vector3.ONE * 0.85
-        add_child(mana)
-        mana_target = mana.position
+    else:
+        _write_startup_log("WARNING: MANA avatar asset missing; spawning safe placeholder")
+        mana = Node3D.new()
+        var body := MeshInstance3D.new()
+        var capsule := CapsuleMesh.new()
+        capsule.radius = 0.38
+        capsule.height = 1.65
+        body.mesh = capsule
+        body.position.y = 0.83
+        body.material_override = _material(Color("#263f68"))
+        mana.add_child(body)
+        var head := MeshInstance3D.new()
+        var head_mesh := SphereMesh.new()
+        head_mesh.radius = 0.31
+        head_mesh.height = 0.62
+        head.mesh = head_mesh
+        head.position.y = 1.82
+        head.material_override = _material(Color("#e8c9bc"))
+        mana.add_child(head)
+    mana.position = Vector3(2, 0, 7)
+    mana.scale = Vector3.ONE * 0.85
+    add_child(mana)
+    mana_target = mana.position
 
 func _move_player(delta: float) -> void:
     var direction := Vector3.ZERO
