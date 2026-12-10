@@ -37,9 +37,6 @@ jobs:
       - name: Run game scene smoke test
         working-directory: game/mana-xz-world
         run: godot --headless --path . --quit-after 30
-      - name: Install Android build template
-        working-directory: game/mana-xz-world
-        run: godot --headless --editor --path . --install-android-build-template --quit
       - name: Export ARM64 Android APK
         working-directory: game/mana-xz-world
         env:
@@ -47,7 +44,7 @@ jobs:
           ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
         run: |
           mkdir -p build
-          godot --headless --path . --export-debug "Android" build/MANA-Virtual-World-debug.apk
+          godot --headless --path . --install-android-build-template --export-debug "Android" build/MANA-Virtual-World-debug.apk
       - name: Verify APK package
         run: |
           test -s game/mana-xz-world/build/MANA-Virtual-World-debug.apk
