@@ -355,6 +355,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (voiceReady) applySavedVoicePreferences()
         activityResumed = true
         if (manaEngineBound && manaEngineBinder?.isInitialized() == true) {
             reconnectController?.onConnected()
@@ -1617,18 +1618,9 @@ class MainActivity : Activity() {
                 val engine = textToSpeech ?: return@TextToSpeech
                 val russian = Locale("ru", "RU")
                 val languageResult = engine.setLanguage(russian)
-                val voicePreferences = getSharedPreferences(ManaVoiceSettingsActivity.PREFERENCES, MODE_PRIVATE)
-                engine.setSpeechRate(voicePreferences.getFloat(ManaVoiceSettingsActivity.KEY_RATE, ManaVoiceSettingsActivity.DEFAULT_RATE))
-                engine.setPitch(voicePreferences.getFloat(ManaVoiceSettingsActivity.KEY_PITCH, ManaVoiceSettingsActivity.DEFAULT_PITCH))
-                val selectedVoiceName = voicePreferences.getString(ManaVoiceSettingsActivity.KEY_VOICE, null)
-                val preferred = selectedVoiceName?.let { name -> engine.voices?.firstOrNull { it.name == name && it.locale.language == "ru" } }
-                    ?: engine.voices?.firstOrNull { voice ->
-                        voice.locale.language == "ru" &&
-                            listOf("female", "woman", "жен", "alena", "irina").any { voice.name.contains(it, true) }
-                    }
-                if (preferred != null) engine.voice = preferred
                 voiceReady = languageResult != TextToSpeech.LANG_MISSING_DATA &&
                     languageResult != TextToSpeech.LANG_NOT_SUPPORTED
+                if (voiceReady) applySavedVoicePreferences()
                 engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
                         ManaAvatar3DView.isSpeaking = true
@@ -1650,6 +1642,19 @@ class MainActivity : Activity() {
                 })
             }
         }
+    }
+
+    private fun applySavedVoicePreferences() {
+        val engine = textToSpeech ?: return
+        val preferences = getSharedPreferences(ManaVoiceSettingsActivity.PREFERENCES, MODE_PRIVATE)
+        engine.setSpeechRate(preferences.getFloat(ManaVoiceSettingsActivity.KEY_RATE, ManaVoiceSettingsActivity.DEFAULT_RATE))
+        engine.setPitch(preferences.getFloat(ManaVoiceSettingsActivity.KEY_PITCH, ManaVoiceSettingsActivity.DEFAULT_PITCH))
+        val selectedName = preferences.getString(ManaVoiceSettingsActivity.KEY_VOICE, null)
+        val selected = selectedName?.let { name -> engine.voices?.firstOrNull { it.name == name && it.locale.language == "ru" } }
+            ?: engine.voices?.firstOrNull { voice ->
+                voice.locale.language == "ru" && listOf("female", "woman", "жен", "alena", "irina").any { voice.name.contains(it, true) }
+            }
+        if (selected != null) engine.voice = selected
     }
 
     private fun speakResponse(text: String) {
