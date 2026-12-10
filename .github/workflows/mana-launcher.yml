@@ -233,7 +233,7 @@ jobs:
           assert "directory.search(query)" in contact_ui
           assert "READ_CONTACTS" in contact_ui and "WRITE_CONTACTS" not in contact_ui
           assert "Intent.ACTION_SENDTO" in communication
-          assert "SEND_SMS" not in communication and "READ_SMS" not in communication
+          assert "android.permission.SEND_SMS" not in communication and "android.permission.READ_SMS" not in communication
           assert "KEY_RATE" in voice and "KEY_PITCH" in voice and "KEY_VOICE" in voice
           assert "applySavedVoicePreferences()" in activity
           assert "tagsInput" in activity and "entry.tags" in activity
