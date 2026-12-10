@@ -116,6 +116,55 @@ class ManaEngineAndroidRuntime(
         )
     }
 
+    /**
+     * Registers a host-implemented, typed MANA capability.
+     *
+     * Registration is deliberately separate from authorization: the host must supply
+     * an explicit grant for the exact trusted principal, resource and action. The model
+     * never receives Android permissions or the ability to register its own tools.
+     */
+    fun registerCapability(
+        tool: com.mana.os.core.ManaHydraTool,
+        grant: com.mana.os.core.SecurityGrant
+    ) {
+        require(grant.capability.resource == tool.id) {
+            "Capability grant resource must match the registered tool ID."
+        }
+        require(grant.capability.action == tool.capability.action) {
+            "Capability grant action must match the tool's declared action."
+        }
+        security.grant(grant)
+        try {
+            hydra.register(tool)
+        } catch (error: Exception) {
+            security.revoke(grant.capability)
+            throw error
+        }
+    }
+
+    /** Exposes only registered capability IDs, never raw Android permissions. */
+    fun availableCapabilities(): List<String> = shogun.availableCapabilities()
+
+    /** Executes a structured goal through MANA Brain -> Shogun -> Hydra. */
+    suspend fun executeGoal(
+        objective: String,
+        trustedPrincipal: String,
+        constraints: List<String> = emptyList(),
+        sensitivity: com.mana.os.core.DataSensitivity = com.mana.os.core.DataSensitivity.PERSONAL,
+        approvalPort: com.mana.os.core.ManaActionApprovalPort =
+            com.mana.os.core.ManaDenyAllActionApprovals
+    ): com.mana.os.core.ManaExecutionReport {
+        require(trustedPrincipal.isNotBlank()) { "A trusted host principal is required." }
+        val request = com.mana.os.core.ManaTaskPlanningRequest(
+            id = "goal-" + java.util.UUID.randomUUID().toString(),
+            objective = objective,
+            principal = trustedPrincipal,
+            constraints = constraints,
+            sensitivity = sensitivity
+        )
+        return runtime.executeGoal(request, approvalPort)
+    }
+
     fun start(): ManaEngineHealth {
         val health = runtime.start()
         // The encrypted backlog is advisory and must never prevent Brain startup.
