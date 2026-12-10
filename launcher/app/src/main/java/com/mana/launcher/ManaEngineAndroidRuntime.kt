@@ -35,6 +35,10 @@ class ManaEngineAndroidRuntime(
     keyProvider: ManaAndroidKeyProvider
 ) : AutoCloseable {
     private val appContext = context.applicationContext
+    private companion object {
+        const val INTERNAL_ENGINE_PRINCIPAL = "mana.engine"
+    }
+
     private val microworld = run {
         val worldFile = File(appContext.filesDir, "mana/microworld.bin")
         try {
@@ -113,6 +117,68 @@ class ManaEngineAndroidRuntime(
             microworld = microworld,
             shogun = shogun,
             resourceGovernor = resourceGovernor
+        )
+
+        // MANA ships a small, model-independent read-only capability baseline.
+        // Feature modules can add their own typed tools through registerCapability().
+        registerCapability(
+            object : com.mana.os.core.ManaHydraTool {
+                override val id = "system.device_facts"
+                override val capability = com.mana.os.core.SecurityCapability(
+                    principal = INTERNAL_ENGINE_PRINCIPAL,
+                    resource = id,
+                    action = com.mana.os.core.SecurityAction.READ
+                )
+                override fun execute(input: String): String {
+                    require(input.isBlank()) { "system.device_facts accepts no input." }
+                    return listOf(
+                        "product=${Build.PRODUCT}",
+                        "device=${Build.DEVICE}",
+                        "manufacturer=${Build.MANUFACTURER}",
+                        "model=${Build.MODEL}",
+                        "android_api=${Build.VERSION.SDK_INT}",
+                        "abi=${Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"}",
+                        "kernel=${System.getProperty("os.version") ?: "unknown"}"
+                    ).joinToString("\\n")
+                }
+            },
+            com.mana.os.core.SecurityGrant(
+                com.mana.os.core.SecurityCapability(
+                    principal = INTERNAL_ENGINE_PRINCIPAL,
+                    resource = "system.device_facts",
+                    action = com.mana.os.core.SecurityAction.READ
+                )
+            )
+        )
+        registerCapability(
+            object : com.mana.os.core.ManaHydraTool {
+                override val id = "system.resource_snapshot"
+                override val capability = com.mana.os.core.SecurityCapability(
+                    principal = INTERNAL_ENGINE_PRINCIPAL,
+                    resource = id,
+                    action = com.mana.os.core.SecurityAction.READ
+                )
+                override fun execute(input: String): String {
+                    require(input.isBlank()) { "system.resource_snapshot accepts no input." }
+                    val snapshot = resourceGovernor.snapshot()
+                    return listOf(
+                        "total_memory_bytes=${snapshot.totalMemoryBytes}",
+                        "available_memory_bytes=${snapshot.availableMemoryBytes}",
+                        "cpu_cores=${snapshot.cpuCoreCount}",
+                        "battery_percent=${snapshot.batteryPercent}",
+                        "charging=${snapshot.isCharging}",
+                        "thermal_severity=${snapshot.thermalSeverity.name}",
+                        "accelerators=${snapshot.supportedAccelerators.sorted().joinToString(",")}"
+                    ).joinToString("\\n")
+                }
+            },
+            com.mana.os.core.SecurityGrant(
+                com.mana.os.core.SecurityCapability(
+                    principal = INTERNAL_ENGINE_PRINCIPAL,
+                    resource = "system.resource_snapshot",
+                    action = com.mana.os.core.SecurityAction.READ
+                )
+            )
         )
     }
 
