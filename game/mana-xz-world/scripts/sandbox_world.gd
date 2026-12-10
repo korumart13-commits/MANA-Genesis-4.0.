@@ -354,6 +354,18 @@ func _update_world_streaming(force: bool = false) -> void:
             wanted[key] = true
             if not streamed_chunks.has(key):
                 _create_world_chunk(key)
+    # MANA has her own exploration frontier; stream land around her even when the player stays home.
+    if mana != null and is_instance_valid(mana):
+        var mana_center_x := int(floor(mana.global_position.x / STREAM_CHUNK_SIZE))
+        var mana_center_z := int(floor(mana.global_position.z / STREAM_CHUNK_SIZE))
+        for cx in range(mana_center_x - 1, mana_center_x + 2):
+            for cz in range(mana_center_z - 1, mana_center_z + 2):
+                var mana_key := Vector2i(cx, cz)
+                if absf(float(cx) * STREAM_CHUNK_SIZE) > WORLD_EXTENT * 0.5 + STREAM_CHUNK_SIZE or absf(float(cz) * STREAM_CHUNK_SIZE) > WORLD_EXTENT * 0.5 + STREAM_CHUNK_SIZE:
+                    continue
+                wanted[mana_key] = true
+                if not streamed_chunks.has(mana_key):
+                    _create_world_chunk(mana_key)
     for key in streamed_chunks.keys():
         if not wanted.has(key):
             var old_chunk: Node = streamed_chunks[key]
