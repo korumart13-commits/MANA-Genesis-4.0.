@@ -22,6 +22,7 @@
         </intent>
     </queries>
     <application
+        android:name=".ManaApplication"
         android:allowBackup="false"
         android:label="ManaOS"
         android:theme="@android:style/Theme.Material.NoActionBar"
