@@ -123,6 +123,38 @@ class ManaEngineAndroidRuntime(
         // Feature modules can add their own typed tools through registerCapability().
         registerCapability(
             object : com.mana.os.core.ManaHydraTool {
+                override val id = "memory.recall"
+                override val capability = com.mana.os.core.SecurityCapability(
+                    principal = INTERNAL_ENGINE_PRINCIPAL,
+                    resource = id,
+                    action = com.mana.os.core.SecurityAction.READ
+                )
+                override fun execute(input: String): String {
+                    require(input.length <= 256) { "memory.recall query is too long." }
+                    val items = memory.recall(input)
+                        .filter { it.sensitivity == com.mana.os.core.DataSensitivity.PUBLIC ||
+                            it.sensitivity == com.mana.os.core.DataSensitivity.PERSONAL }
+                        .take(10)
+                    var remaining = 8_000
+                    return items.mapNotNull { item ->
+                        val entry = "[${item.category}] ${item.content}".take(remaining)
+                        if (entry.isBlank()) null else {
+                            remaining -= entry.length
+                            entry.takeIf { remaining >= 0 }
+                        }
+                    }.joinToString("\n")
+                }
+            },
+            com.mana.os.core.SecurityGrant(
+                com.mana.os.core.SecurityCapability(
+                    principal = INTERNAL_ENGINE_PRINCIPAL,
+                    resource = "memory.recall",
+                    action = com.mana.os.core.SecurityAction.READ
+                )
+            )
+        )
+        registerCapability(
+            object : com.mana.os.core.ManaHydraTool {
                 override val id = "system.device_facts"
                 override val capability = com.mana.os.core.SecurityCapability(
                     principal = INTERNAL_ENGINE_PRINCIPAL,
