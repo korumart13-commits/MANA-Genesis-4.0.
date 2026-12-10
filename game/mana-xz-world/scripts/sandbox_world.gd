@@ -44,6 +44,15 @@ func _ready() -> void:
     _load_world()
     _say("Добро пожаловать в MANA Virtual World")
 
+func _unhandled_input(event: InputEvent) -> void:
+    var viewport_width := get_viewport().get_visible_rect().size.x
+    if event is InputEventScreenDrag and event.position.x > viewport_width * 0.35:
+        player.rotation.y -= event.relative.x * 0.004
+        camera.rotation_degrees.x = clampf(camera.rotation_degrees.x - event.relative.y * 0.12, -65.0, 5.0)
+    elif event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+        player.rotation.y -= event.relative.x * 0.004
+        camera.rotation_degrees.x = clampf(camera.rotation_degrees.x - event.relative.y * 0.12, -65.0, 5.0)
+
 func _process(delta: float) -> void:
     day_time = fposmod(day_time + delta / 900.0, 1.0)
     autosave_timer += delta
@@ -414,7 +423,8 @@ func _make_hud() -> void:
 func _make_button(layer: CanvasLayer, caption: String, offset: Vector2, key: String) -> void:
     var b := Button.new()
     b.text = caption
-    b.position = Vector2(30, 600) + offset
+    var screen := get_viewport().get_visible_rect().size
+    b.position = Vector2(30, screen.y - 120.0) + offset
     b.size = Vector2(52, 48)
     layer.add_child(b)
     b.button_down.connect(func(): held[key] = true)
@@ -423,14 +433,16 @@ func _make_button(layer: CanvasLayer, caption: String, offset: Vector2, key: Str
 func _action_button(layer: CanvasLayer, caption: String, offset: Vector2, action: Callable) -> void:
     var b := Button.new()
     b.text = caption
-    b.position = Vector2(1280, 720) + offset
+    var screen := get_viewport().get_visible_rect().size
+    b.position = screen + offset
     b.size = Vector2(172, 48)
     layer.add_child(b)
     b.pressed.connect(action)
 
 func _make_minimap(layer: CanvasLayer) -> void:
     map_panel = Control.new()
-    map_panel.position = Vector2(1080, 18)
+    var screen := get_viewport().get_visible_rect().size
+    map_panel.position = Vector2(maxf(12.0, screen.x - 198.0), 18.0)
     map_panel.size = Vector2(180, 180)
     layer.add_child(map_panel)
     var bg := ColorRect.new()
@@ -501,6 +513,10 @@ func _find_mana() -> void:
         _say("MANA отмечена на карте")
 
 func _refresh_hud() -> void:
+    if player_marker and player:
+        player_marker.position = _map_position(player.global_position)
+    if mana_marker and mana:
+        mana_marker.position = _map_position(mana.global_position)
     if hud_label:
         hud_label.text = "MANA VIRTUAL WORLD  |  " + ("CREATIVE" if creative else "SURVIVAL") + "\nДерево: %d   Камень: %d   Кристалл: %d   Дома: %d" % [inventory["wood"], inventory["stone"], inventory["crystal"], house_nodes.size()]
 
