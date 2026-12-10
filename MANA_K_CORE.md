@@ -68,7 +68,7 @@ MANA Engine — собственная управляющая и исполни�
 
 Локальная память зашифрована Android Keystore. Личные данные не передаются в облако по умолчанию. Облачные OpenAI, Anthropic, Google Gemini, xAI Grok, Yandex AI Studio и другие провайдеры подключаются только с пользовательскими ключами и явным разрешением. Чувствительные запросы остаются локальными, если пользователь отдельно не разрешил обратное.
 
-Потеря интернета не должна ломать локальный диалог при успешно загруженной Gemma. Отсутствие модели не должно изображаться как полноценный локальный интеллект: MANA показывает понятный статус и инструкции восстановления.
+Потеря интернета не должна ломать локальный диалог при успешно загруженном локальном reasoning backend. Отсутствие модели не должно изображаться как полноценный локальный интеллект: MANA показывает понятный статус и инструкции восстановления.
 
 ## 5. Аватар, эмоции и журнал
 
@@ -97,16 +97,16 @@ Guardian использует только предоставленные Androi
 
 Эмулятор Pixel 6 / Android 16 API 36 — воспроизводимая проверка UI и Android lifecycle, но он не является точной копией Qualcomm/Realme GPU, прошивки и драйверов RMX5566. После прохождения эмулятора всё равно требуется короткий тест на реальном телефоне. Эмулятор x86_64 не доказывает производительность arm64 GPU.
 
-Для Gemma отдельно измерять cold-load time, peak RSS/PSS, latency первого токена и последующих токенов, CPU/GPU backend, thermal throttling и OOM. Устройство имеет около 7.94 GB физической RAM, но доступная RAM в предыдущей диагностике составляла около 2.75 GB; размер модели около 2.59 GB не гарантирует, что она загрузится. Если модель не помещается, честно сообщить об этом и предложить меньшую квантованную модель/контекст, не скрывая замену.
+Для каждого выбранного локального профиля отдельно измерять cold-load time, peak RSS/PSS, latency первого токена и последующих токенов, CPU/GPU backend, thermal throttling и OOM. Размер файла модели сам по себе не гарантирует, что веса и KV-cache поместятся в доступную память устройства. Если модель не помещается, честно сообщить об этом и предложить меньшую квантованную модель/контекст, не скрывая замену.
 
 ## 8. Проверяемый статус поставки
 
 Пакет считается **полным по локальной модели** только если одновременно выполнено:
 1. APK содержит LiteRT-LM runtime/JNI для целевой ABI.
-2. Архив содержит полный файл Gemma ожидаемого размера.
+2. Архив содержит полный файл выбранного модельного профиля ожидаемого размера.
 3. SHA-256 совпадает с закреплённым значением.
 4. Приложение может импортировать модель в приватное хранилище.
-5. LiteRT-LM Engine успешно инициализирует Gemma.
+5. Выбранный inference backend успешно инициализирует модель.
 6. MANA Brain отправляет тестовый prompt через этот runtime и получает непустой ответ.
 7. Ошибки загрузки/памяти обрабатываются без падения приложения.
 
@@ -172,7 +172,7 @@ The Android app implementation now treats LiteRT-LM native linkage failures and 
 - Model-load and generation paths catch OutOfMemoryError, close the loaded local engine/conversation, and return a resource-limited failure. GPU initialization OOM does not trigger CPU fallback, because immediately retrying a large model on CPU could worsen memory pressure.
 - The user-started foreground ManaEngineService returns START_STICKY, asking Android to recreate it after process reclaim. This is best-effort only: Android background-start policy, battery controls, explicit stops, and OEM power management remain authoritative.
 - Regression tests cover missing model files, inference without a loaded model, idempotent shutdown, and rejection of loads after shutdown.
-- The Gemma Android instrumentation test verifies both the exact artifact size and SHA-256 before loading it, then requests a non-empty local-only response through ManaBrainBridge with cloud disabled.
+- The local-model Android instrumentation test verifies the selected artifact's expected size and SHA-256 before loading it, then requests a non-empty local-only response through ManaBrainBridge with cloud disabled.
 
 These are source changes, not yet a verified release. Their status becomes complete only after the current Gradle and emulator workflows pass. A caught Java/Kotlin error does not guarantee recovery from a native process crash, SIGSEGV, kernel OOM kill, or device-specific driver fault; those still require log-based and real-device validation.
 
