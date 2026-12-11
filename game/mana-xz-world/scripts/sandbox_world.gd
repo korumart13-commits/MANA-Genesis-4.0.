@@ -75,8 +75,8 @@ func _ready() -> void:
 
 
 func _build_world_in_stages() -> void:
-    # Yield between expensive world systems so Android can draw the startup UI
-    # and process input instead of blocking the main thread for the entire build.
+    # Bring the playable scene up first. Decorative systems are generated only
+    # after the player, MANA and HUD are visible and input can be processed.
     _set_startup_status("Создаём окружение…")
     _make_environment()
     await get_tree().process_frame
@@ -85,6 +85,29 @@ func _build_world_in_stages() -> void:
     await get_tree().process_frame
     _make_water_bodies()
     await get_tree().process_frame
+    _set_startup_status("Подготавливаем персонажей…")
+    _make_player()
+    await get_tree().process_frame
+    _make_mana()
+    await get_tree().process_frame
+    _make_hud()
+    _load_world()
+    await get_tree().process_frame
+    _set_startup_status("Мир открыт · загружаем окружение…")
+    _write_startup_log("BOOT: playable scene ready; mana=%s" % str(mana != null))
+    _say("Добро пожаловать в игру")
+    var character_config := ConfigFile.new()
+    var has_character_setup := character_config.load(SAVE_PATH) == OK and bool(character_config.get_value("character", "setup_done", false))
+    if not has_character_setup:
+        call_deferred("_show_character_setup")
+    get_tree().create_timer(2.0).timeout.connect(func():
+        if is_instance_valid(startup_label): startup_label.get_parent().queue_free()
+    )
+    call_deferred("_build_world_decoration_in_background")
+
+
+func _build_world_decoration_in_background() -> void:
+    await get_tree().create_timer(1.0).timeout
     _set_startup_status("Добавляем растительность…")
     _make_grass()
     await get_tree().process_frame
@@ -96,25 +119,8 @@ func _build_world_in_stages() -> void:
     await get_tree().process_frame
     _make_resources()
     await get_tree().process_frame
-    _set_startup_status("Подготавливаем персонажей…")
-    _make_player()
-    await get_tree().process_frame
-    _make_mana()
-    await get_tree().process_frame
-    _make_hud()
-    _load_world()
-    await get_tree().process_frame
     _update_world_streaming(true)
-    _set_startup_status("Мир готов · область 190 км создаётся по мере исследования")
-    var character_config := ConfigFile.new()
-    var has_character_setup := character_config.load(SAVE_PATH) == OK and bool(character_config.get_value("character", "setup_done", false))
-    if not has_character_setup:
-        call_deferred("_show_character_setup")
-    _write_startup_log("BOOT: world ready; resources=%d houses=%d mana=%s" % [resource_nodes.size(), house_nodes.size(), str(mana != null)])
-    _say("Добро пожаловать в игру")
-    get_tree().create_timer(3.0).timeout.connect(func():
-        if is_instance_valid(startup_label): startup_label.get_parent().queue_free()
-    )
+    _write_startup_log("BOOT: world decoration ready; resources=%d houses=%d" % [resource_nodes.size(), house_nodes.size()])
 
 func _unhandled_input(event: InputEvent) -> void:
     var viewport_width := get_viewport().get_visible_rect().size.x
