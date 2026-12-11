@@ -52,8 +52,8 @@ jobs:
             echo "Godot script parser reported an error during scene startup."
             exit 1
           fi
-          if ! grep -Fq "[MANA-STARTUP] Мир готов" godot-smoke.log; then
-            echo "MANA startup did not reach the world-ready checkpoint."
+          if ! grep -Fq "[MANA-STARTUP] Мир открыт" godot-smoke.log; then
+            echo "MANA startup did not reach the playable-scene checkpoint."
             exit 1
           fi
       - name: Create temporary Android debug signing key
