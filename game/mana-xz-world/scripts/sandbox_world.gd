@@ -960,7 +960,7 @@ func _spawn_creature(creature_id: String) -> void:
         var villager := Node3D.new()
         villager.name = "PeacefulVillager_%d" % peaceful_villagers.size()
         var palette := [Color("#477da5"), Color("#8c684e"), Color("#6c8c62"), Color("#8b668f"), Color("#b17a50")]
-        var outfit := palette[peaceful_villagers.size() % palette.size()]
+        var outfit: Color = palette[peaceful_villagers.size() % palette.size()]
         var torso := MeshInstance3D.new()
         var torso_mesh := CapsuleMesh.new()
         torso_mesh.radius = 0.34
