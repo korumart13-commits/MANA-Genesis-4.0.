@@ -114,10 +114,7 @@ jobs:
             adb shell monkey -p com.mana.virtualworld 1
             sleep 60
             adb logcat -d > android-logcat.txt
-            if grep -Eq "ANR in com.mana.virtualworld|Input dispatching timed out.*com.mana.virtualworld" android-logcat.txt; then
-              echo "Android reported an ANR in the MANA app."
-              exit 1
-            fi
+            python3 -c 'import re,sys; data=open("android-logcat.txt", encoding="utf-8", errors="replace").read(); bad=re.search(r"ANR in com\\.mana\\.virtualworld|Input dispatching timed out.*com\\.mana\\.virtualworld", data) is not None; print("Android ANR in MANA app:", bad); sys.exit(1 if bad else 0)'
             adb shell screencap -p /sdcard/mana-world-start.png
             adb pull /sdcard/mana-world-start.png mana-world-start.png
             python3 -c 'from PIL import Image, ImageStat; image=Image.open("mana-world-start.png").convert("RGB"); stat=ImageStat.Stat(image); mean=sum(stat.mean)/3; pixels=list(image.resize((64,64)).getdata()); colors=len(set(pixels)); non_dark=sum(1 for rgb in image.getdata() if max(rgb)>24); ratio=non_dark/(image.width*image.height); print(f"emulator screenshot: mean={mean:.1f}, non_dark={ratio:.1%}, colors={colors}"); raise SystemExit("Game launch screenshot looks blank/black") if ratio<0.05 or colors<32 else None'
