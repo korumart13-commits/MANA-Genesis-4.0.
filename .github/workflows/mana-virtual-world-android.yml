@@ -103,12 +103,12 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-boot-timeout: 900
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -cores 2
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4
           script: |
             adb install -r game/mana-xz-world/build/MANA-Virtual-World-debug.apk
             adb shell am force-stop com.mana.virtualworld
             adb shell monkey -p com.mana.virtualworld 1
-            sleep 25
+            sleep 60
             adb logcat -d > android-logcat.txt
             adb shell screencap -p /sdcard/mana-world-start.png
             adb pull /sdcard/mana-world-start.png mana-world-start.png
