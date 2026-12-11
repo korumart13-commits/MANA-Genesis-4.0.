@@ -31,6 +31,8 @@ var held := {"forward": false, "back": false, "left": false, "right": false}
 var inventory := {"wood": 0, "stone": 0, "crystal": 0}
 var resource_nodes: Array[Node3D] = []
 var wildlife: Array[Node3D] = []
+var peaceful_villagers: Array[Node3D] = []
+var creative_eggs := {"deer": 99, "rabbit": 99, "villager": 99}
 var wildlife_targets: Dictionary = {}
 var remote_players: Dictionary = {}
 var network_send_timer := 0.0
@@ -909,6 +911,109 @@ func _show_mana_diary() -> void:
     dialog.popup_centered()
 
 
+
+func _show_creature_eggs() -> void:
+    if not creative:
+        _say("Яйца существ доступны в творческом режиме")
+        return
+    var dialog := AcceptDialog.new()
+    dialog.title = "Инвентарь · яйца призыва"
+    dialog.dialog_text = "Выбери яйцо, чтобы создать существо рядом с игроком. В творческом режиме яйца не расходуются."
+    dialog.min_size = Vector2i(430, 250)
+    var content := VBoxContainer.new()
+    dialog.add_child(content)
+    for entry in [
+        {"id": "deer", "label": "Яйцо оленя"},
+        {"id": "rabbit", "label": "Яйцо кролика"},
+        {"id": "villager", "label": "Яйцо мирного жителя"}
+    ]:
+        var button := Button.new()
+        button.text = str(entry.label) + "  ×  ∞"
+        var creature_id := str(entry.id)
+        button.pressed.connect(func():
+            _spawn_creature(creature_id)
+            dialog.queue_free()
+        )
+        content.add_child(button)
+    add_child(dialog)
+    dialog.popup_centered()
+
+
+func _spawn_creature(creature_id: String) -> void:
+    if not creative:
+        _say("Переключись в творческий режим")
+        return
+    var spawn_at := player.global_position + (-player.global_transform.basis.z * 3.0)
+    spawn_at.y = _terrain_height(spawn_at.x, spawn_at.z)
+    if creature_id == "villager":
+        var villager := Node3D.new()
+        villager.name = "PeacefulVillager_%d" % peaceful_villagers.size()
+        var palette := [Color("#477da5"), Color("#8c684e"), Color("#6c8c62"), Color("#8b668f"), Color("#b17a50")]
+        var outfit := palette[peaceful_villagers.size() % palette.size()]
+        var torso := MeshInstance3D.new()
+        var torso_mesh := CapsuleMesh.new()
+        torso_mesh.radius = 0.34
+        torso_mesh.height = 1.05
+        torso.mesh = torso_mesh
+        torso.position.y = 0.95
+        torso.material_override = _material(outfit)
+        villager.add_child(torso)
+        var head := MeshInstance3D.new()
+        var head_mesh := SphereMesh.new()
+        head_mesh.radius = 0.27
+        head.mesh = head_mesh
+        head.position.y = 1.72
+        head.material_override = _material(Color("#d7ad91"))
+        villager.add_child(head)
+        var hair := MeshInstance3D.new()
+        var hair_mesh := SphereMesh.new()
+        hair_mesh.radius = 0.285
+        hair_mesh.height = 0.28
+        hair.mesh = hair_mesh
+        hair.position.y = 1.91
+        hair.material_override = _material([Color("#30251f"), Color("#75513b"), Color("#b9a17c")][peaceful_villagers.size() % 3])
+        villager.add_child(hair)
+        villager.position = spawn_at
+        add_child(villager)
+        peaceful_villagers.append(villager)
+        _say("Мирный житель создан")
+        return
+    var animal := Node3D.new()
+    animal.name = "Summoned_" + creature_id
+    var rabbit := creature_id == "rabbit"
+    var body := MeshInstance3D.new()
+    var body_mesh := SphereMesh.new()
+    body_mesh.radius = 0.28 if rabbit else 0.48
+    body_mesh.height = 0.5 if rabbit else 0.82
+    body.mesh = body_mesh
+    body.scale = Vector3(1.0, 0.85, 1.45)
+    body.position.y = 0.34 if rabbit else 0.72
+    body.material_override = _material(Color("#b5a18a") if rabbit else Color("#8b674b"))
+    animal.add_child(body)
+    var head := MeshInstance3D.new()
+    var head_mesh := SphereMesh.new()
+    head_mesh.radius = 0.16 if rabbit else 0.24
+    head.mesh = head_mesh
+    head.position = Vector3(0, 0.58 if rabbit else 1.12, -0.48)
+    head.material_override = _material(Color("#cbb89f") if rabbit else Color("#a77d5c"))
+    animal.add_child(head)
+    if rabbit:
+        for side in [-1.0, 1.0]:
+            var ear := MeshInstance3D.new()
+            var ear_mesh := CapsuleMesh.new()
+            ear_mesh.radius = 0.055
+            ear_mesh.height = 0.42
+            ear.mesh = ear_mesh
+            ear.position = Vector3(side * 0.11, 0.91, -0.48)
+            ear.rotation.z = side * 0.18
+            ear.material_override = _material(Color("#b5a18a"))
+            animal.add_child(ear)
+    animal.position = spawn_at
+    add_child(animal)
+    wildlife.append(animal)
+    wildlife_targets[animal.get_instance_id()] = spawn_at + Vector3(8, 0, 5)
+    _say("Создано существо: " + ("кролик" if rabbit else "олень"))
+
 func _show_cheat_console() -> void:
     var dialog := AcceptDialog.new()
     dialog.title = "Коды мира"
@@ -1322,9 +1427,10 @@ func _make_hud() -> void:
     _action_button(layer, "Найти MANA", Vector2(-190, -228), _find_mana)
     _action_button(layer, "Сохранить", Vector2(-190, -286), _save_world)
     _action_button(layer, "Наблюдение", Vector2(-190, -344), _toggle_observation)
-    _action_button(layer, "Читы", Vector2(-190, -402), _show_cheat_console)
-    _action_button(layer, "Дневник MANA", Vector2(-190, -460), _show_mana_diary)
-    _action_button(layer, "Устройства", Vector2(-190, -518), _show_device_link)
+    _action_button(layer, "Яйца существ", Vector2(-190, -402), _show_creature_eggs)
+    _action_button(layer, "Читы", Vector2(-190, -460), _show_cheat_console)
+    _action_button(layer, "Дневник MANA", Vector2(-190, -518), _show_mana_diary)
+    _action_button(layer, "Устройства", Vector2(-190, -576), _show_device_link)
     _make_minimap(layer)
 
 func _make_button(layer: CanvasLayer, caption: String, offset: Vector2, key: String) -> void:
