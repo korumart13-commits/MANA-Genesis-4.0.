@@ -47,6 +47,7 @@ var message_label: Label
 var world_rng := RandomNumberGenerator.new()
 var world_seed: int = 0
 var streamed_chunks: Dictionary = {}
+var pending_chunk_keys: Array[Vector2i] = []
 var stream_update_timer := 0.0
 var collected_resource_ids: Array[int] = []
 var noise := FastNoiseLite.new()
@@ -377,8 +378,8 @@ func _update_world_streaming(force: bool = false) -> void:
             if absf(float(cx) * STREAM_CHUNK_SIZE) > WORLD_EXTENT * 0.5 + STREAM_CHUNK_SIZE or absf(float(cz) * STREAM_CHUNK_SIZE) > WORLD_EXTENT * 0.5 + STREAM_CHUNK_SIZE:
                 continue
             wanted[key] = true
-            if not streamed_chunks.has(key):
-                _create_world_chunk(key)
+            if not streamed_chunks.has(key) and not pending_chunk_keys.has(key):
+                pending_chunk_keys.append(key)
     # MANA has her own exploration frontier; stream land around her even when the player stays home.
     if mana != null and is_instance_valid(mana):
         var mana_center_x := int(floor(mana.global_position.x / STREAM_CHUNK_SIZE))
@@ -389,8 +390,14 @@ func _update_world_streaming(force: bool = false) -> void:
                 if absf(float(cx) * STREAM_CHUNK_SIZE) > WORLD_EXTENT * 0.5 + STREAM_CHUNK_SIZE or absf(float(cz) * STREAM_CHUNK_SIZE) > WORLD_EXTENT * 0.5 + STREAM_CHUNK_SIZE:
                     continue
                 wanted[mana_key] = true
-                if not streamed_chunks.has(mana_key):
-                    _create_world_chunk(mana_key)
+                if not streamed_chunks.has(mana_key) and not pending_chunk_keys.has(mana_key):
+                    pending_chunk_keys.append(mana_key)
+    # Build at most one terrain chunk per streaming tick to avoid Android frame stalls.
+    while not pending_chunk_keys.is_empty():
+        var next_key: Vector2i = pending_chunk_keys.pop_front()
+        if wanted.has(next_key) and not streamed_chunks.has(next_key):
+            _create_world_chunk(next_key)
+            break
     for key in streamed_chunks.keys():
         if not wanted.has(key):
             var old_chunk: Node = streamed_chunks[key]
