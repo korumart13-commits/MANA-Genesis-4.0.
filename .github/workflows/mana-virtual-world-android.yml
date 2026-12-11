@@ -114,15 +114,15 @@ jobs:
             adb shell monkey -p com.mana.virtualworld 1
             sleep 90
             adb logcat -d > android-logcat.txt
-            python3 -c 'import re,sys; data=open("android-logcat.txt", encoding="utf-8", errors="replace").read(); bad=re.search(r"ANR in com\\.mana\\.virtualworld|Input dispatching timed out.*com\\.mana\\.virtualworld", data) is not None; print("Android ANR in MANA app:", bad); sys.exit(1 if bad else 0)'
+            python3 -c 'import sys; d=open("android-logcat.txt", encoding="utf-8", errors="replace").read(); bad=any(x in d for x in ("ANR in com.mana.virtualworld", "Input dispatching timed out", "ANR in com.android.systemui")); print("Android app/system UI ANR:", bad); sys.exit(1 if bad else 0)'
             # Dismiss a transient Android system wait dialog if the emulator displayed one during first boot.
-            adb shell input tap 240 220
-            sleep 20
+            adb shell input tap 245 222
+            sleep 5
             adb shell screencap -p /sdcard/mana-world-start.png
             adb pull /sdcard/mana-world-start.png mana-world-start.png
             python3 -c 'import os,sys; n=os.path.getsize("mana-world-start.png"); print("Emulator screenshot bytes:", n); sys.exit(1 if n < 8000 else 0)'
             adb shell dumpsys window | grep -E "mCurrentFocus.*com.mana.virtualworld|mFocusedApp.*com.mana.virtualworld"
-            python3 -c 'import re,sys; d=open("android-logcat.txt", encoding="utf-8", errors="replace").read(); bad=re.search(r"ANR in com\\.mana\\.virtualworld|Input dispatching timed out.*com\\.mana\\.virtualworld|ANR in com\\.android\\.systemui", d) is not None; print("Foreground/system UI ANR:", bad); sys.exit(1 if bad else 0)'
+            python3 -c 'import sys; d=open("android-logcat.txt", encoding="utf-8", errors="replace").read(); bad=any(x in d for x in ("ANR in com.mana.virtualworld", "Input dispatching timed out", "ANR in com.android.systemui")); print("Foreground/system UI ANR:", bad); sys.exit(1 if bad else 0)'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
