@@ -379,7 +379,7 @@ func _create_world_chunk(key: Vector2i) -> void:
         return
     var origin_x := float(key.x) * STREAM_CHUNK_SIZE
     var origin_z := float(key.y) * STREAM_CHUNK_SIZE
-    var divisions := 8
+    var divisions := 6
     var step := STREAM_CHUNK_SIZE / float(divisions)
     var st := SurfaceTool.new()
     st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -521,7 +521,7 @@ func _make_grass() -> void:
     var multi := MultiMesh.new()
     multi.transform_format = MultiMesh.TRANSFORM_3D
     multi.mesh = blade
-    multi.instance_count = 220
+    multi.instance_count = 80
     var rng := RandomNumberGenerator.new()
     rng.seed = world_seed ^ 0x4D414E41
     for i in range(multi.instance_count):
@@ -571,7 +571,7 @@ func _make_forests() -> void:
     var rng := RandomNumberGenerator.new()
     rng.seed = world_seed ^ 0x464F5245
     var placements: Array[Vector3] = []
-    for i in range(32):
+    for i in range(14):
         var x := rng.randf_range(-WORLD_SIZE * 0.44, WORLD_SIZE * 0.44)
         var z := rng.randf_range(-WORLD_SIZE * 0.44, WORLD_SIZE * 0.44)
         var river_x := sin(z * 0.035) * 13.0
