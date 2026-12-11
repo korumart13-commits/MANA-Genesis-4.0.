@@ -4,6 +4,8 @@ const AVATAR := "res://assets/characters/mana_avatar_genesis_casual.gltf"
 var avatar_style := "casual"
 var avatar_accessory := true
 var character_name := "MANA"
+var player_skin_tone := "light"
+var player_outfit_style := "blue"
 const SAVE_PATH := "user://mana_virtual_world.cfg"
 const WORLD_SIZE := 180.0 # Dense starter region around MANA's home.
 const WORLD_EXTENT := 190000.0 # 190 km landmass, generated progressively in streamed chunks.
@@ -60,6 +62,8 @@ func _ready() -> void:
         avatar_style = str(saved_config.get_value("character", "style", "casual"))
         avatar_accessory = bool(saved_config.get_value("character", "accessory", true))
         character_name = str(saved_config.get_value("character", "name", "MANA"))
+        player_skin_tone = str(saved_config.get_value("player_avatar", "skin", "light"))
+        player_outfit_style = str(saved_config.get_value("player_avatar", "outfit", "blue"))
     if world_seed == 0:
         world_rng.randomize()
         world_seed = int(world_rng.randi())
@@ -1137,7 +1141,24 @@ func _make_player() -> void:
     var visual := MeshInstance3D.new()
     visual.mesh = capsule
     visual.position.y = 0.9
-    visual.material_override = _material(Color("#d4dce8"))
+    visual.material_override = _material(_player_outfit_color())
+    var player_head := MeshInstance3D.new()
+    var player_head_mesh := SphereMesh.new()
+    player_head_mesh.radius = 0.29
+    player_head_mesh.height = 0.58
+    player_head.mesh = player_head_mesh
+    player_head.name = "PlayerHead"
+    player_head.position = Vector3(0, 1.95, 0)
+    player_head.material_override = _material(_player_skin_color())
+    player.add_child(player_head)
+    var player_hair := MeshInstance3D.new()
+    var player_hair_mesh := SphereMesh.new()
+    player_hair_mesh.radius = 0.30
+    player_hair_mesh.height = 0.24
+    player_hair.mesh = player_hair_mesh
+    player_hair.position = Vector3(0, 2.17, 0)
+    player_hair.material_override = _material(Color("#34251f"))
+    player.add_child(player_hair)
     player.add_child(visual)
     var collision := CollisionShape3D.new()
     var shape := CapsuleShape3D.new()
@@ -1357,6 +1378,61 @@ func _mana_arrived(delta: float) -> void:
             mana_interaction_cooldown = 12.0
 
 
+
+func _player_skin_color() -> Color:
+    match player_skin_tone:
+        "warm": return Color("#c98f70")
+        "deep": return Color("#80533f")
+        _ : return Color("#e0b9a2")
+
+
+func _player_outfit_color() -> Color:
+    match player_outfit_style:
+        "dark": return Color("#26364d")
+        "green": return Color("#496b50")
+        "red": return Color("#8b4650")
+        _ : return Color("#477da5")
+
+
+func _show_player_appearance() -> void:
+    var dialog := AcceptDialog.new()
+    dialog.title = "Внешность игрока"
+    dialog.dialog_text = "Это отдельный образ игрока. Внешность MANA не изменяется."
+    dialog.min_size = Vector2i(420, 260)
+    var content := VBoxContainer.new()
+    dialog.add_child(content)
+    var skin_picker := OptionButton.new()
+    skin_picker.add_item("Светлый тон", 0)
+    skin_picker.set_item_metadata(0, "light")
+    skin_picker.add_item("Тёплый тон", 1)
+    skin_picker.set_item_metadata(1, "warm")
+    skin_picker.add_item("Тёмный тон", 2)
+    skin_picker.set_item_metadata(2, "deep")
+    content.add_child(skin_picker)
+    var outfit_picker := OptionButton.new()
+    for item in [{"label":"Синий", "id":"blue"},{"label":"Тёмный", "id":"dark"},{"label":"Зелёный", "id":"green"},{"label":"Красный", "id":"red"}]:
+        outfit_picker.add_item(str(item.label))
+        outfit_picker.set_item_metadata(outfit_picker.item_count - 1, str(item.id))
+    content.add_child(outfit_picker)
+    dialog.confirmed.connect(func():
+        player_skin_tone = str(skin_picker.get_item_metadata(skin_picker.selected))
+        player_outfit_style = str(outfit_picker.get_item_metadata(outfit_picker.selected))
+        if is_instance_valid(player):
+            var body := player.get_child(0) as MeshInstance3D
+            if body: body.material_override = _material(_player_outfit_color())
+            var head := player.get_node_or_null("PlayerHead") as MeshInstance3D
+            if head: head.material_override = _material(_player_skin_color())
+        _save_world()
+        _say("Внешность игрока сохранена отдельно от MANA")
+    )
+    if player:
+        var body := player.get_child(0) as MeshInstance3D
+        if body: body.material_override = _material(_player_outfit_color())
+        var head := player.get_node_or_null("PlayerHead") as MeshInstance3D
+        if head: head.material_override = _material(_player_skin_color())
+    add_child(dialog)
+    dialog.popup_centered()
+
 func _show_character_setup() -> void:
     var dialog := AcceptDialog.new()
     dialog.title = "Настройка персонажа"
@@ -1431,6 +1507,7 @@ func _make_hud() -> void:
     _action_button(layer, "Читы", Vector2(-190, -460), _show_cheat_console)
     _action_button(layer, "Дневник MANA", Vector2(-190, -518), _show_mana_diary)
     _action_button(layer, "Устройства", Vector2(-190, -576), _show_device_link)
+    _action_button(layer, "Мой аватар", Vector2(-190, -634), _show_player_appearance)
     _make_minimap(layer)
 
 func _make_button(layer: CanvasLayer, caption: String, offset: Vector2, key: String) -> void:
@@ -1570,6 +1647,8 @@ func _save_world() -> void:
     cfg.set_value("character", "accessory", avatar_accessory)
     cfg.set_value("character", "name", character_name)
     cfg.set_value("character", "setup_done", true)
+    cfg.set_value("player_avatar", "skin", player_skin_tone)
+    cfg.set_value("player_avatar", "outfit", player_outfit_style)
     cfg.set_value("world", "collected_resources", collected_resource_ids)
     cfg.set_value("inventory", "items", inventory)
     var positions: Array[Vector3] = []
@@ -1603,6 +1682,8 @@ func _load_world() -> void:
             resource_nodes.erase(node)
             node.queue_free()
     inventory = cfg.get_value("inventory", "items", inventory)
+    player_skin_tone = str(cfg.get_value("player_avatar", "skin", player_skin_tone))
+    player_outfit_style = str(cfg.get_value("player_avatar", "outfit", player_outfit_style))
     creative = cfg.get_value("world", "creative", false)
     day_time = float(cfg.get_value("world", "day_time", day_time))
     if player != null:
