@@ -8,7 +8,7 @@ const SAVE_PATH := "user://mana_virtual_world.cfg"
 const WORLD_SIZE := 180.0 # Dense starter region around MANA's home.
 const WORLD_EXTENT := 190000.0 # 190 km landmass, generated progressively in streamed chunks.
 const STREAM_CHUNK_SIZE := 180.0
-const STREAM_RADIUS := 2
+const STREAM_RADIUS := 1
 const RESOURCE_COUNT := 70
 var player: CharacterBody3D
 var camera: Camera3D
@@ -64,20 +64,39 @@ func _ready() -> void:
     world_rng.seed = world_seed
     noise.seed = world_seed
     noise.frequency = 0.018
-    _set_startup_status("Создаём мир…")
+    call_deferred("_build_world_in_stages")
+
+
+func _build_world_in_stages() -> void:
+    # Yield between expensive world systems so Android can draw the startup UI
+    # and process input instead of blocking the main thread for the entire build.
+    _set_startup_status("Создаём окружение…")
     _make_environment()
+    await get_tree().process_frame
+    _set_startup_status("Формируем рельеф…")
     _make_terrain()
+    await get_tree().process_frame
     _make_water_bodies()
+    await get_tree().process_frame
+    _set_startup_status("Добавляем растительность…")
     _make_grass()
+    await get_tree().process_frame
     _make_forests()
+    await get_tree().process_frame
     _make_wildlife()
+    await get_tree().process_frame
     _make_village()
+    await get_tree().process_frame
     _make_resources()
+    await get_tree().process_frame
     _set_startup_status("Подготавливаем персонажей…")
     _make_player()
+    await get_tree().process_frame
     _make_mana()
+    await get_tree().process_frame
     _make_hud()
     _load_world()
+    await get_tree().process_frame
     _update_world_streaming(true)
     _set_startup_status("Мир готов · область 190 км создаётся по мере исследования")
     var character_config := ConfigFile.new()
@@ -179,7 +198,7 @@ func _make_environment() -> void:
     sun.name = "Sun"
     sun.rotation_degrees = Vector3(-38, -28, 0)
     sun.light_color = Color("#ffe4c2")
-    sun.shadow_enabled = true
+    sun.shadow_enabled = false # Mobile-first startup/performance; enable high-quality shadows on capable devices.
     add_child(sun)
 
 func _terrain_height(x: float, z: float) -> float:
@@ -528,7 +547,7 @@ func _make_grass() -> void:
     var multi := MultiMesh.new()
     multi.transform_format = MultiMesh.TRANSFORM_3D
     multi.mesh = blade
-    multi.instance_count = 1800
+    multi.instance_count = 700
     var rng := RandomNumberGenerator.new()
     rng.seed = world_seed ^ 0x4D414E41
     for i in range(multi.instance_count):
@@ -578,7 +597,7 @@ func _make_forests() -> void:
     var rng := RandomNumberGenerator.new()
     rng.seed = world_seed ^ 0x464F5245
     var placements: Array[Vector3] = []
-    for i in range(260):
+    for i in range(110):
         var x := rng.randf_range(-WORLD_SIZE * 0.44, WORLD_SIZE * 0.44)
         var z := rng.randf_range(-WORLD_SIZE * 0.44, WORLD_SIZE * 0.44)
         var river_x := sin(z * 0.035) * 13.0
