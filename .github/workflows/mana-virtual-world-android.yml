@@ -112,19 +112,7 @@ jobs:
             adb logcat -d > android-logcat.txt
             adb shell screencap -p /sdcard/mana-world-start.png
             adb pull /sdcard/mana-world-start.png mana-world-start.png
-            python3 - <<'PY'
-            from PIL import Image, ImageStat
-            image = Image.open("mana-world-start.png").convert("RGB")
-            stat = ImageStat.Stat(image)
-            mean = sum(stat.mean) / 3
-            pixels = list(image.resize((64, 64)).getdata())
-            colors = len(set(pixels))
-            non_dark = sum(1 for rgb in image.getdata() if max(rgb) > 24)
-            ratio = non_dark / (image.width * image.height)
-            print(f"emulator screenshot: mean={mean:.1f}, non_dark={ratio:.1%}, colors={colors}")
-            if ratio < 0.05 or colors < 32:
-                raise SystemExit("Game launch screenshot looks blank/black")
-            PY
+            python3 -c 'from PIL import Image, ImageStat; image=Image.open("mana-world-start.png").convert("RGB"); stat=ImageStat.Stat(image); mean=sum(stat.mean)/3; pixels=list(image.resize((64,64)).getdata()); colors=len(set(pixels)); non_dark=sum(1 for rgb in image.getdata() if max(rgb)>24); ratio=non_dark/(image.width*image.height); print(f"emulator screenshot: mean={mean:.1f}, non_dark={ratio:.1%}, colors={colors}"); raise SystemExit("Game launch screenshot looks blank/black") if ratio<0.05 or colors<32 else None'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
