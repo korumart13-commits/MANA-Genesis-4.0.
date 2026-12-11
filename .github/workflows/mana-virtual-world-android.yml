@@ -90,13 +90,6 @@ jobs:
           unzip -t game/mana-xz-world/build/MANA-Virtual-World-debug.apk
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs game/mana-xz-world/build/MANA-Virtual-World-debug.apk
           "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging game/mana-xz-world/build/MANA-Virtual-World-debug.apk | grep -E "^(package:|sdkVersion:|targetSdkVersion:)"
-      - name: Publish verified Android APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: MANA-Virtual-World-Android-APK
-          path: game/mana-xz-world/build/MANA-Virtual-World-debug.apk
-          if-no-files-found: error
-          retention-days: 14
       - name: Install and launch game in Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -123,6 +116,13 @@ jobs:
             python3 -c 'import os,sys; n=os.path.getsize("mana-world-start.png"); print("Emulator screenshot bytes:", n); sys.exit(1 if n < 8000 else 0)'
             adb shell dumpsys window | grep -E "mCurrentFocus.*com.mana.virtualworld|mFocusedApp.*com.mana.virtualworld"
             python3 -c 'import sys; d=open("android-logcat.txt", encoding="utf-8", errors="replace").read(); bad=any(x in d for x in ("ANR in com.mana.virtualworld", "Input dispatching timed out", "ANR in com.android.systemui")); print("Foreground/system UI ANR:", bad); sys.exit(1 if bad else 0)'
+      - name: Publish verified Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-Virtual-World-Android-APK
+          path: game/mana-xz-world/build/MANA-Virtual-World-debug.apk
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
         with:
