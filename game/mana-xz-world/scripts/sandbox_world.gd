@@ -11,7 +11,7 @@ const WORLD_SIZE := 180.0 # Dense starter region around MANA's home.
 const WORLD_EXTENT := 190000.0 # 190 km landmass, generated progressively in streamed chunks.
 const STREAM_CHUNK_SIZE := 180.0
 const STREAM_RADIUS := 1
-const RESOURCE_COUNT := 70
+const RESOURCE_COUNT := 24
 var player: CharacterBody3D
 var camera: Camera3D
 var mana: Node3D
@@ -284,7 +284,7 @@ func _make_terrain() -> void:
     var st := SurfaceTool.new()
     st.begin(Mesh.PRIMITIVE_TRIANGLES)
     var half := WORLD_SIZE * 0.5
-    var step := 4.0
+    var step := 12.0
     var count := int(WORLD_SIZE / step)
     for z in range(count):
         for x in range(count):
@@ -320,49 +320,12 @@ func _make_terrain() -> void:
     var terrain := MeshInstance3D.new()
     terrain.name = "Terrain"
     terrain.mesh = mesh
-    var ground_shader := Shader.new()
-    ground_shader.code = """
-shader_type spatial;
-render_mode diffuse_burley, specular_schlick_ggx;
-varying vec3 world_pos;
-float hash21(vec2 p) {
-    p = fract(p * vec2(123.34, 456.21));
-    p += dot(p, p + 45.32);
-    return fract(p.x * p.y);
-}
-float noise2(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
-               mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-void vertex() {
-    world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-}
-void fragment() {
-    float broad = noise2(world_pos.xz * 0.10);
-    float detail = noise2(world_pos.xz * 2.4);
-    float fine = noise2(world_pos.xz * 13.0);
-    vec3 grass_a = vec3(0.19, 0.27, 0.13);
-    vec3 grass_b = vec3(0.39, 0.43, 0.24);
-    vec3 soil = vec3(0.31, 0.25, 0.16);
-    vec3 color = mix(grass_a, grass_b, broad * 0.72 + detail * 0.28);
-    color = mix(color, soil, smoothstep(0.70, 0.94, fine) * 0.34);
-    ALBEDO = color;
-    ROUGHNESS = 0.98;
-}
-"""
-    var mat := ShaderMaterial.new()
-    mat.shader = ground_shader
+    var mat := StandardMaterial3D.new()
+    mat.vertex_color_use_as_albedo = true
+    mat.roughness = 1.0
     terrain.material_override = mat
     add_child(terrain)
-    var body := StaticBody3D.new()
-    var shape := CollisionShape3D.new()
-    # Match the generated hills and shoreline instead of using a flat collision slab.
-    shape.shape = mesh.create_trimesh_shape()
-    body.add_child(shape)
-    add_child(body)
+    # Player grounding is calculated from the same height function; avoid expensive mobile trimesh cooking.
 
 
 
@@ -416,7 +379,7 @@ func _create_world_chunk(key: Vector2i) -> void:
         return
     var origin_x := float(key.x) * STREAM_CHUNK_SIZE
     var origin_z := float(key.y) * STREAM_CHUNK_SIZE
-    var divisions := 12
+    var divisions := 8
     var step := STREAM_CHUNK_SIZE / float(divisions)
     var st := SurfaceTool.new()
     st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -457,9 +420,7 @@ func _create_world_chunk(key: Vector2i) -> void:
     chunk.add_child(ground_mesh)
     var collider := StaticBody3D.new()
     var collision := CollisionShape3D.new()
-    collision.shape = mesh.create_trimesh_shape()
-    collider.add_child(collision)
-    chunk.add_child(collider)
+    # Chunk ground is visual-only; player height is sampled from procedural terrain.
 
     # Deterministic forest dressing means revisiting a tile restores the same landscape.
     var tree_mesh := CylinderMesh.new()
@@ -478,7 +439,7 @@ func _create_world_chunk(key: Vector2i) -> void:
     var rng := RandomNumberGenerator.new()
     rng.seed = abs(key.x * 73856093 ^ key.y * 19349663 ^ world_seed)
     var tree_positions: Array[Vector3] = []
-    for i in range(34):
+    for i in range(14):
         var tx := rng.randf_range(origin_x - 82.0, origin_x + 82.0)
         var tz := rng.randf_range(origin_z - 82.0, origin_z + 82.0)
         var river_x := sin(tz * 0.035) * 13.0
@@ -502,7 +463,7 @@ func _create_world_chunk(key: Vector2i) -> void:
     chunk.add_child(crowns)
 
     # Collectible resource kit in every explored tile: timber, stone and rare crystal.
-    for resource_index in range(4):
+    for resource_index in range(2):
         var rx := rng.randf_range(origin_x - 76.0, origin_x + 76.0)
         var rz := rng.randf_range(origin_z - 76.0, origin_z + 76.0)
         var rp := Vector3(rx, _terrain_height(rx, rz), rz)
@@ -560,7 +521,7 @@ func _make_grass() -> void:
     var multi := MultiMesh.new()
     multi.transform_format = MultiMesh.TRANSFORM_3D
     multi.mesh = blade
-    multi.instance_count = 700
+    multi.instance_count = 220
     var rng := RandomNumberGenerator.new()
     rng.seed = world_seed ^ 0x4D414E41
     for i in range(multi.instance_count):
@@ -610,7 +571,7 @@ func _make_forests() -> void:
     var rng := RandomNumberGenerator.new()
     rng.seed = world_seed ^ 0x464F5245
     var placements: Array[Vector3] = []
-    for i in range(110):
+    for i in range(32):
         var x := rng.randf_range(-WORLD_SIZE * 0.44, WORLD_SIZE * 0.44)
         var z := rng.randf_range(-WORLD_SIZE * 0.44, WORLD_SIZE * 0.44)
         var river_x := sin(z * 0.035) * 13.0
@@ -686,7 +647,7 @@ func _make_wildlife() -> void:
     # Small autonomous wildlife population makes the home region feel inhabited.
     var rng := RandomNumberGenerator.new()
     rng.seed = world_seed ^ 0x57494C44
-    for i in range(12):
+    for i in range(5):
         var animal := Node3D.new()
         animal.name = "Wildlife_%02d" % i
         var is_rabbit := i >= 7
@@ -1133,8 +1094,8 @@ func _add_box(parent: Node3D, at: Vector3, size: Vector3, mat: Material) -> void
     parent.add_child(mi)
 
 func _make_village() -> void:
-    for i in range(5):
-        var a := float(i) * TAU / 5.0
+    for i in range(2):
+        var a := float(i) * TAU / 2.0
         var p := Vector3(cos(a) * 22.0, _terrain_height(cos(a) * 22.0, sin(a) * 22.0), sin(a) * 22.0)
         _make_house(p, false)
 
