@@ -52,6 +52,10 @@ jobs:
             echo "Godot script parser reported an error during scene startup."
             exit 1
           fi
+          if ! grep -Fq "[MANA-STARTUP] Мир готов" godot-smoke.log; then
+            echo "MANA startup did not reach the world-ready checkpoint."
+            exit 1
+          fi
       - name: Create temporary Android debug signing key
         working-directory: game/mana-xz-world
         run: |
@@ -110,6 +114,10 @@ jobs:
             adb shell monkey -p com.mana.virtualworld 1
             sleep 60
             adb logcat -d > android-logcat.txt
+            if grep -Eq "ANR in com.mana.virtualworld|Input dispatching timed out.*com.mana.virtualworld" android-logcat.txt; then
+              echo "Android reported an ANR in the MANA app."
+              exit 1
+            fi
             adb shell screencap -p /sdcard/mana-world-start.png
             adb pull /sdcard/mana-world-start.png mana-world-start.png
             python3 -c 'from PIL import Image, ImageStat; image=Image.open("mana-world-start.png").convert("RGB"); stat=ImageStat.Stat(image); mean=sum(stat.mean)/3; pixels=list(image.resize((64,64)).getdata()); colors=len(set(pixels)); non_dark=sum(1 for rgb in image.getdata() if max(rgb)>24); ratio=non_dark/(image.width*image.height); print(f"emulator screenshot: mean={mean:.1f}, non_dark={ratio:.1%}, colors={colors}"); raise SystemExit("Game launch screenshot looks blank/black") if ratio<0.05 or colors<32 else None'
