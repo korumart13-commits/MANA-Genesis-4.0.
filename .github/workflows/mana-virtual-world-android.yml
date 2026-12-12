@@ -30,7 +30,7 @@ jobs:
           gradle-version: '8.13'
       - uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools platforms;android-34 platforms;android-36 build-tools;34.0.0 ndk;23.2.8568313 cmake;3.10.2.4988404
+          packages: platform-tools platforms;android-34 platforms;android-35 platforms;android-36 build-tools;34.0.0 build-tools;35.0.0 ndk;23.2.8568313 cmake;3.10.2.4988404
       - name: Install Godot 4.3 and export templates
         uses: chickensoft-games/setup-godot@v2
         with:
@@ -91,7 +91,13 @@ jobs:
           # Include x86_64 only so the CI emulator can install the same package;
           # ARM64 remains enabled for the user's Android phone.
           sed -i '/architectures\/arm64-v8a=true/a architectures/x86_64=true' export_presets.cfg
-          godot --headless --path . --install-android-build-template --export-debug "Android" build/MANA-Virtual-World-debug.apk
+          godot --headless --path . --install-android-build-template
+          # Godot 4.3 ships AGP 8.2 / Gradle 8.2. LiteRT-LM 0.16.1 contains Java 21 bytecode;
+          # update the generated app template and disable obsolete Jetifier before export.
+          sed -i 's/gradle-8.2-bin.zip/gradle-8.9-bin.zip/' android/build/gradle/wrapper/gradle-wrapper.properties
+          sed -i "s/androidGradlePlugin: '8.2.0'/androidGradlePlugin: '8.7.3'/; s/compileSdk         : 34/compileSdk         : 35/; s/buildTools         : '34.0.0'/buildTools         : '35.0.0'/; s/kotlinVersion      : '1.9.20'/kotlinVersion      : '2.0.21'/" android/build/app/config.gradle
+          sed -i 's/android.enableJetifier=true/android.enableJetifier=false/' android/build/gradle.properties
+          godot --headless --path . --export-debug "Android" build/MANA-Virtual-World-debug.apk
       - name: Verify APK package
         run: |
           test -s game/mana-xz-world/build/MANA-Virtual-World-debug.apk
