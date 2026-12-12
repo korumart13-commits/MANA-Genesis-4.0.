@@ -64,7 +64,7 @@ class MANAInGameBrainPlugin(godot: Godot) : GodotPlugin(godot) {
 
     @UsedByGodot
     fun chooseModel() {
-        runOnHostThread {
+        runOnUiThread {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "*/*"
@@ -120,12 +120,22 @@ class MANAInGameBrainPlugin(godot: Godot) : GodotPlugin(godot) {
                 cacheDir = File(file.parentFile, "cache").absolutePath
             ))
             candidate.initialize()
+        } catch (gpuLinkageError: LinkageError) {
+            Log.w(pluginName, "GPU runtime недоступен, переключаюсь на CPU", gpuLinkageError)
+            try { candidate?.close() } catch (_: Exception) {}
+            candidate = Engine(EngineConfig(
+                modelPath = file.absolutePath,
+                backend = Backend.CPU(threadCount = Runtime.getRuntime().availableProcessors().coerceIn(2, 6)),
+                cacheDir = File(file.parentFile, "cache").absolutePath
+            ))
+            candidate.initialize()
         }
-        val session = candidate.createConversation(ConversationConfig(
+        val readyEngine = requireNotNull(candidate)
+        val session = readyEngine.createConversation(ConversationConfig(
             systemInstruction = Contents.of(PERSONA),
             samplerConfig = SamplerConfig(topK = 40, topP = 0.92, temperature = 0.72)
         ))
-        engine = candidate
+        engine = readyEngine
         conversation = session
         modelName = file.name
         emitSignal("mana_model_ready", file.name)
@@ -179,14 +189,14 @@ class MANAInGameBrainPlugin(godot: Godot) : GodotPlugin(godot) {
     @UsedByGodot
     fun speak(text: String) {
         val clean = text.trim()
-        if (clean.isNotEmpty()) runOnHostThread {
+        if (clean.isNotEmpty()) runOnUiThread {
             tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "mana-game-utterance")
         }
     }
 
     @UsedByGodot
     fun startListening() {
-        runOnHostThread {
+        runOnUiThread {
             try {
                 val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
