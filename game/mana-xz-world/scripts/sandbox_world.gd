@@ -1483,6 +1483,21 @@ func _make_hud() -> void:
     _action_button(layer, "Устройства", Vector2(-190, -576), _show_device_link)
     _action_button(layer, "Мой аватар", Vector2(-190, -634), _show_player_appearance)
     _make_minimap(layer)
+    var mana_chat := preload("res://scripts/mana_game_chat.gd").new()
+    mana_chat.world = self
+    add_child(mana_chat)
+
+func get_ai_world_context() -> String:
+    var player_position := player.global_position if is_instance_valid(player) else Vector3.ZERO
+    var mana_position := mana.global_position if is_instance_valid(mana) else Vector3.ZERO
+    return "Позиция игрока: %s. Позиция MANA: %s. Настроение MANA: %s. Цель: %s. Энергия: %d%%. Социальность: %d%%. Инвентарь игрока: дерево %d, камень %d, кристалл %d. Инвентарь MANA: дерево %d, камень %d, кристалл %d. Построек: %d. Ресурсов поблизости в активной области: %d. Время игрового дня: %.2f. Режим: %s." % [
+        str(player_position), str(mana_position), mana_mood, _mana_goal_text(),
+        int(mana_energy), int(mana_social), int(inventory.get("wood", 0)),
+        int(inventory.get("stone", 0)), int(inventory.get("crystal", 0)),
+        int(mana_inventory.get("wood", 0)), int(mana_inventory.get("stone", 0)),
+        int(mana_inventory.get("crystal", 0)), house_nodes.size(), resource_nodes.size(),
+        day_time, "творческий" if creative else "выживание"
+    ]
 
 func _make_button(layer: CanvasLayer, caption: String, offset: Vector2, key: String) -> void:
     var b := Button.new()
