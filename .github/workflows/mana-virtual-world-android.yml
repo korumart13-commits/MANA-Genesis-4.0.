@@ -30,7 +30,7 @@ jobs:
           gradle-version: '8.13'
       - uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools platforms;android-34 build-tools;34.0.0 ndk;23.2.8568313 cmake;3.10.2.4988404
+          packages: platform-tools platforms;android-34 platforms;android-36 build-tools;34.0.0 ndk;23.2.8568313 cmake;3.10.2.4988404
       - name: Install Godot 4.3 and export templates
         uses: chickensoft-games/setup-godot@v2
         with:
