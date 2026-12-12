@@ -39,7 +39,7 @@ jobs:
           include-templates: true
       - name: Build native MANA game AI plugin
         run: |
-          gradle -p game/mana-xz-world/android_plugin :plugin:assembleDebug :plugin:assembleRelease --no-daemon
+          gradle -p game/mana-xz-world/android_plugin :plugin:assembleDebug :plugin:assembleRelease --no-daemon --max-workers=2
           mkdir -p game/mana-xz-world/addons/MANAInGameBrain/bin/debug game/mana-xz-world/addons/MANAInGameBrain/bin/release
           cp game/mana-xz-world/android_plugin/plugin/build/outputs/aar/MANAInGameBrain-debug.aar game/mana-xz-world/addons/MANAInGameBrain/bin/debug/
           cp game/mana-xz-world/android_plugin/plugin/build/outputs/aar/MANAInGameBrain-release.aar game/mana-xz-world/addons/MANAInGameBrain/bin/release/
