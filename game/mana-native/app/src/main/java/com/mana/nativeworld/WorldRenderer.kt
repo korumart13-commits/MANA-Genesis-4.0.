@@ -116,15 +116,23 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
             if(t.type=="placed_lamp"){appendBox(v,t.x,y+.8f,t.z,.12f,1.6f,.12f,floatArrayOf(.28f,.22f,.12f));appendBox(v,t.x,y+1.65f,t.z,.38f,.38f,.38f,floatArrayOf(.98f,.80f,.30f));continue}
             if(t.type=="placed_plank"){appendBox(v,t.x,y+.18f,t.z,2f,.36f,2f,floatArrayOf(.52f,.32f,.16f));continue}
             if(t.type=="placed_stone"){appendBox(v,t.x,y+.30f,t.z,1.6f,.60f,1.6f,floatArrayOf(.42f,.44f,.48f));continue}
+            if(t.type=="placed_chest"){appendBox(v,t.x,y+.45f,t.z,1.2f,.9f,.9f,floatArrayOf(.48f,.27f,.10f));appendBox(v,t.x,y+.42f,t.z-.47f,.18f,.18f,.04f,floatArrayOf(.90f,.72f,.28f));continue}
+            if(t.type=="placed_door"){appendBox(v,t.x,y+1f,t.z,.9f,2f,.12f,floatArrayOf(.38f,.22f,.12f));continue}
+            if(t.type=="placed_fence"){appendBox(v,t.x,y+.6f,t.z,.15f,1.2f,.15f,floatArrayOf(.42f,.25f,.12f));appendBox(v,t.x,y+.35f,t.z,.15f,.12f,1.8f,floatArrayOf(.42f,.25f,.12f));appendBox(v,t.x,y+.9f,t.z,.15f,.12f,1.8f,floatArrayOf(.42f,.25f,.12f));continue}
+            if(t.type=="placed_furnace"){appendBox(v,t.x,y+.6f,t.z,1.2f,1.2f,1.2f,floatArrayOf(.34f,.36f,.40f));appendBox(v,t.x,y+.25f,t.z-.62f,.48f,.28f,.05f,floatArrayOf(.18f,.09f,.04f));continue}
+            if(t.type=="placed_bed"){appendBox(v,t.x,y+.3f,t.z,1.2f,.35f,2f,floatArrayOf(.68f,.12f,.18f));appendBox(v,t.x,y+.48f,t.z-.72f,1.1f,.12f,.48f,floatArrayOf(.90f,.88f,.82f));continue}
+            if(t.type=="crop"){val h=(t.growth/45f).coerceIn(.15f,1.1f);appendBox(v,t.x,y+h/2,t.z,.12f,h,.12f,floatArrayOf(.30f,.62f,.20f));appendBox(v,t.x+.16f,y+h*.7f,t.z,.32f,.08f,.08f,floatArrayOf(.62f,.55f,.18f));continue}
             if(t.type=="build_house"){
                 appendBox(v,t.x,y,t.z,6f,3f,6f,floatArrayOf(.62f,.49f,.36f))
                 val roof=floatArrayOf(-3.5f,3f,-3.5f,3.5f,3f,-3.5f,0f,5.5f,0f,3.5f,3f,-3.5f,3.5f,3f,3.5f,0f,5.5f,0f,3.5f,3f,3.5f,-3.5f,3f,3.5f,0f,5.5f,0f,-3.5f,3f,3.5f,-3.5f,3f,-3.5f,0f,5.5f,0f)
                 for(i in roof.indices step 3){v.add(t.x+roof[i]);v.add(y+roof[i+1]);v.add(t.z+roof[i+2]);v.add(.30f);v.add(.12f);v.add(.12f)}
                 continue
             }
-            if(t.type=="resource_tree"||t.type=="create_tree") {appendBox(v,t.x,y,t.z,.55f,3f,.55f,floatArrayOf(.30f,.18f,.09f));appendBox(v,t.x,y+2.6f,t.z,.25f,2.8f,.25f,floatArrayOf(.08f,.32f,.14f));continue}
+            if(t.type=="resource_tree"||t.type=="create_tree") {appendBox(v,t.x,y,t.z,.55f,3f,.55f,floatArrayOf(.30f,.18f,.09f));appendEllipsoid(v,t.x,y+4.1f,t.z,1.8f,2.2f,1.8f,floatArrayOf(.08f,.32f,.14f));continue}
+            if(t.type=="resource_wheat"){appendBox(v,t.x,y+.7f,t.z,.10f,1.4f,.10f,floatArrayOf(.35f,.48f,.14f));appendEllipsoid(v,t.x,y+1.25f,t.z,.28f,.38f,.28f,floatArrayOf(.78f,.66f,.22f));continue}
+            if(t.type=="resource_iron"){appendEllipsoid(v,t.x,y+.65f,t.z,.9f,.75f,.8f,floatArrayOf(.44f,.47f,.50f));appendEllipsoid(v,t.x+.18f,y+.72f,t.z-.3f,.28f,.25f,.20f,floatArrayOf(.70f,.42f,.24f));continue}
             if(t.type.startsWith("spawn_")){
-                val body=when(t.type){"spawn_cow"->floatArrayOf(.82f,.80f,.72f);"spawn_chicken"->floatArrayOf(.94f,.78f,.24f);"spawn_golem"->floatArrayOf(.38f,.42f,.46f);"spawn_villager"->floatArrayOf(.72f,.48f,.34f);"spawn_deer","spawn_horse"->floatArrayOf(.48f,.28f,.16f);"spawn_rabbit"->floatArrayOf(.88f,.84f,.78f);"spawn_wolf"->floatArrayOf(.42f,.44f,.48f);"spawn_bear"->floatArrayOf(.28f,.16f,.10f);else->floatArrayOf(.20f,.18f,.26f)}
+                val body=when(t.type){"spawn_cow"->floatArrayOf(.82f,.80f,.72f);"spawn_chicken"->floatArrayOf(.94f,.78f,.24f);"spawn_golem"->floatArrayOf(.38f,.42f,.46f);"spawn_villager"->floatArrayOf(.72f,.48f,.34f);"spawn_deer","spawn_horse"->floatArrayOf(.48f,.28f,.16f);"spawn_rabbit"->floatArrayOf(.88f,.84f,.78f);"spawn_wolf"->floatArrayOf(.42f,.44f,.48f);"spawn_bear"->floatArrayOf(.28f,.16f,.10f);"spawn_zombie"->floatArrayOf(.20f,.42f,.24f);"spawn_skeleton"->floatArrayOf(.78f,.76f,.70f);"spawn_spider"->floatArrayOf(.18f,.16f,.15f);"spawn_creeper"->floatArrayOf(.16f,.50f,.20f);else->floatArrayOf(.20f,.18f,.26f)}
                 val scale=if(t.type=="spawn_golem"||t.type=="spawn_bear")1.6f else if(t.type=="spawn_chicken"||t.type=="spawn_rabbit"||t.type=="spawn_cat") .55f else 1f
                 appendBox(v,t.x,y+.35f*scale,t.z,.9f*scale,.65f*scale,.48f*scale,body)
                 appendBox(v,t.x,y+.82f*scale,t.z-.30f*scale,.38f*scale,.42f*scale,.38f*scale,body)
