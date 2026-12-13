@@ -64,7 +64,7 @@ class NativeWorld {
         val elevation=height(x,z)
         return when {elevation>50f->"highlands";heat<-.35f->"snow";heat>.35f&&moisture<-.05f->"desert";moisture>.22f->"forest";else->"plains"}
     }
-    fun isWater(x:Float,z:Float):Boolean = things.any{it.type=="create_lake"&&sqrt((it.x-x).pow(2)+(it.z-z).pow(2))<11f}
+    fun isWater(x:Float,z:Float):Boolean = synchronized(things){things.any{it.type=="create_lake"&&sqrt((it.x-x).pow(2)+(it.z-z).pow(2))<11f}}
     private fun hash(x: Int, z: Int): Float {
         var n = x * 374761393 + z * 668265263 + seed * 1442695041
         n = (n xor (n ushr 13)) * 1274126177
@@ -128,9 +128,9 @@ class NativeWorld {
     fun leaveBoat(){inBoat=false}
     fun setCreativeMode(enabled:Boolean){creativeMode=enabled;if(enabled){inventory.keys.forEach{inventory[it]=999};health=20f;hunger=20f;stamina=20f}}
     fun breakNearby():String {
-        val target=things.minByOrNull{sqrt((it.x-playerX).pow(2)+(it.z-playerZ).pow(2))}?:return "Рядом нечего добывать"
+        val target=synchronized(things){things.minByOrNull{sqrt((it.x-playerX).pow(2)+(it.z-playerZ).pow(2))}}?:return "Рядом нечего добывать"
         if(sqrt((target.x-playerX).pow(2)+(target.z-playerZ).pow(2))>7f)return "Подойди ближе"
-        things.remove(target)
+        synchronized(things){things.remove(target)}
         val drop=when{target.type.contains("tree")->"wood";target.type.contains("rock")->"stone";target.type=="resource_iron"->"iron_ore";target.type=="resource_wheat"->"seeds";target.type=="crop"->"wheat";target.type.startsWith("spawn_")->"food";target.type=="build_house"->"plank";else->null}
         if(drop!=null)inventory[drop]=(inventory[drop]?:0)+if(creativeMode)0 else 1
         return "Объект удалён"+if(drop!=null&& !creativeMode)"; получено: $drop" else ""
@@ -178,7 +178,7 @@ class NativeWorld {
         if(!creativeMode&&(inventory[cost]?:0)<=0)return "Предмет закончился"
         if(!creativeMode)inventory[cost]=(inventory[cost]?:0)-1
         val x=(playerX-sin(playerYaw)*3f).coerceIn(1f,WORLD_SIZE-1f);val z=(playerZ-cos(playerYaw)*3f).coerceIn(1f,WORLD_SIZE-1f)
-        things.add(WorldThing(type,x,z));return "Размещено: $id"
+        synchronized(things){things.add(WorldThing(type,x,z))};return "Размещено: $id"
     }
     fun setSprint(enabled:Boolean){sprinting=enabled&&stamina>0f&&hunger>0f}
     fun recordConversation(){manaAffinity=(manaAffinity+0.35f).coerceAtMost(100f);if(manaMood=="lonely")manaMood="happy"}
@@ -245,14 +245,14 @@ class NativeWorld {
         inventory[key]=(inventory[key]?:0)-1
         val x=(playerX-sin(playerYaw)*3f).coerceIn(1f,WORLD_SIZE-1f)
         val z=(playerZ-cos(playerYaw)*3f).coerceIn(1f,WORLD_SIZE-1f)
-        things.add(WorldThing("placed_$id",x,z));return "Размещено: $id"
+        synchronized(things){things.add(WorldThing("placed_$id",x,z))};return "Размещено: $id"
     }
     private fun gatherAt(x:Float,z:Float):String {
         val nearest=synchronized(things){things.filter{it.type=="resource_tree"||it.type=="resource_rock"||it.type=="resource_iron"||it.type=="resource_wheat"}.minByOrNull{sqrt((it.x-x).pow(2)+(it.z-z).pow(2))}}
             ?:return "Рядом нет ресурсов"
         val d=sqrt((nearest.x-x).pow(2)+(nearest.z-z).pow(2))
         if(d>9f)return "Ресурсы слишком далеко"
-        things.remove(nearest)
+        synchronized(things){things.remove(nearest)}
         val item=when(nearest.type){"resource_tree"->"wood";"resource_iron"->"iron_ore";"resource_wheat"->"seeds";else->"stone"}
         inventory[item]=(inventory[item]?:0)+1
         return if(item=="wood")"Получено дерево" else "Получен камень"
@@ -362,6 +362,6 @@ class NativeWorld {
     fun snapshot(): String {
         val nearby=things.map{t->Triple(t,sqrt((t.x-playerX).pow(2)+(t.z-playerZ).pow(2)),t.type)}.filter{it.second<180f}.sortedBy{it.second}.take(14)
             .joinToString("; "){it.third+" на "+it.second.toInt()+"м"}
-        return "Мир 4×4 км, чанки 64м. Игрок %.1f, %.1f; MANA %.1f, %.1f; высота %.1f; настроение %s; цель %s; связь с игроком %.0f/100; погода %s; день %d, время %.2f; здоровье %.0f/20; сытость %.0f/20; выносливость %.0f/20; творческий режим %s; объектов %d; рядом: %s; инвентарь: %s".format(playerX,playerZ,manaX,manaZ,height(playerX,playerZ),manaMood,manaGoal,manaAffinity,weather,day,dayTime,health,hunger,stamina,creativeMode,things.size,nearby,inventorySummary())
+        return "Мир 4×4 км, чанки 64м. Игрок %.1f, %.1f; MANA %.1f, %.1f; высота %.1f; настроение %s; цель %s; связь с игроком %.0f/100; погода %s; день %d, время %.2f; здоровье %.0f/20; сытость %.0f/20; выносливость %.0f/20; творческий режим %s; объектов %d; рядом: %s; инвентарь: %s".format(playerX,playerZ,manaX,manaZ,height(playerX,playerZ),manaMood,manaGoal,manaAffinity,weather,day,dayTime,health,hunger,stamina,creativeMode,entitySnapshot.size,nearby,inventorySummary())
     }
 }
