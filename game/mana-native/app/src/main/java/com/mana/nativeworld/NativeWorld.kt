@@ -269,7 +269,7 @@ class NativeWorld {
         synchronized(things){things.remove(nearest)}
         val item=when(nearest.type){"resource_tree"->"wood";"resource_iron"->"iron_ore";"resource_wheat"->"seeds";else->"stone"}
         inventory[item]=(inventory[item]?:0)+1
-        return if(item=="wood")"Получено дерево" else "Получен камень"
+        return when(item){"wood"->"Получено дерево";"iron_ore"->"Получена железная руда";"seeds"->"Получены семена";else->"Получен камень"}
     }
     fun gatherNearby():String = gatherAt(playerX,playerZ)
     fun craft(id:String):String {
