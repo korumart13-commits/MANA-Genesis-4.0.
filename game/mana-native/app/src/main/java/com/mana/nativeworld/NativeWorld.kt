@@ -51,6 +51,7 @@ class NativeWorld {
     val remoteTerrainEdits = ConcurrentHashMap<String,List<TerrainEdit>>()
     val terrainEdits = mutableListOf<TerrainEdit>()
     var terrainRevision = 0
+    @Volatile private var cachedTerrainEdits:List<TerrainEdit> = emptyList()
     val inventory = linkedMapOf("wood" to 0, "stone" to 0, "iron_ore" to 0, "iron_ingot" to 0, "plank" to 0, "stick" to 0, "table" to 0, "chair" to 0, "lamp" to 0, "food" to 0, "bread" to 0, "seeds" to 0, "wheat" to 0, "sword" to 0, "pickaxe" to 0, "axe" to 0, "bow" to 0, "arrow" to 0, "torch" to 0, "furnace" to 0, "bed" to 0, "chest" to 0, "door" to 0, "fence" to 0, "boat" to 0, "bucket" to 0, "bucket_water" to 0, "armor" to 0, "house" to 0, "placed_plank" to 0, "placed_stone" to 0, "egg_cow" to 0, "egg_chicken" to 0, "egg_golem" to 0, "egg_villager" to 0, "egg_cat" to 0, "egg_dog" to 0, "egg_horse" to 0, "egg_wolf" to 0)
     private val generatedChunks = HashSet<Long>()
     private val seed = 1337
@@ -61,7 +62,7 @@ class NativeWorld {
         val h = n.pow(2.2f) * 70f + detail
         val d = sqrt((x - WORLD_SIZE * .5f).pow(2) + (z - WORLD_SIZE * .5f).pow(2))
         val base=6f + (h - 6f) * ((d - 25f) / 120f).coerceIn(0f, 1f)
-        val edits=synchronized(terrainEdits){terrainEdits.toList()}+remoteTerrainEdits.values.flatten()
+        val edits=cachedTerrainEdits
         val sculpt=edits.sumOf{edit->val distance=sqrt((x-edit.x).pow(2)+(z-edit.z).pow(2));if(distance>=edit.radius)0.0 else (edit.delta*(1f-distance/edit.radius).pow(2)).toDouble()}.toFloat()
         return (base+sculpt).coerceIn(-4f,180f)
     }
@@ -340,12 +341,12 @@ class NativeWorld {
             }
             "create_forest" -> { repeat(14){i->val a=i*2.399f;val r=5f+(i%4)*3f;things.add(WorldThing("create_tree",x+cos(a)*r,z+sin(a)*r))};manaEnergy=(manaEnergy-12f).coerceAtLeast(0f);manaMood="inspired";manaGoal="restore nature" }
             "build_village" -> { repeat(5){i->val a=i*1.256f;val r=12f;things.add(WorldThing("build_house",x+cos(a)*r,z+sin(a)*r));things.add(WorldThing("spawn_villager",x+cos(a)*r+3f,z+sin(a)*r+3f))};manaEnergy=(manaEnergy-18f).coerceAtLeast(0f);manaMood="proud";manaGoal="create settlement" }
-            "create_lake" -> { synchronized(terrainEdits){terrainEdits.add(TerrainEdit(x,z,16f,-4f));terrainRevision++};synchronized(things){things.add(WorldThing("create_lake",x,z))};manaMood="inspired";manaGoal="shape landscape" }
-            "raise_land" -> {synchronized(terrainEdits){terrainEdits.add(TerrainEdit(x,z,24f,10f));terrainRevision++};manaMood="focused";manaGoal="shape terrain"}
-            "lower_land" -> {synchronized(terrainEdits){terrainEdits.add(TerrainEdit(x,z,24f,-10f));terrainRevision++};manaMood="focused";manaGoal="shape terrain"}
-            "make_mountain" -> {synchronized(terrainEdits){terrainEdits.add(TerrainEdit(x,z,52f,58f));terrainRevision++};manaMood="inspired";manaGoal="create mountain"}
-            "flatten_area" -> {val delta=8f-height(x,z);synchronized(terrainEdits){terrainEdits.add(TerrainEdit(x,z,30f,delta));terrainRevision++};manaMood="focused";manaGoal="prepare building area"}
-            "create_river" -> {repeat(10){i->val rx=x+i*5f; synchronized(terrainEdits){terrainEdits.add(TerrainEdit(rx,z,9f,-3f))};synchronized(things){things.add(WorldThing("create_lake",rx,z))}};terrainRevision++;manaMood="inspired";manaGoal="shape waterway"}
+            "create_lake" -> { synchronized(terrainEdits){terrainEdits.add(TerrainEdit(x,z,16f,-4f));terrainRevision++;refreshTerrainCache()};synchronized(things){things.add(WorldThing("create_lake",x,z))};manaMood="inspired";manaGoal="shape landscape" }
+            "raise_land" -> {synchronized(terrainEdits){terrainEdits.add(TerrainEdit(x,z,24f,10f));terrainRevision++;refreshTerrainCache()};manaMood="focused";manaGoal="shape terrain"}
+            "lower_land" -> {synchronized(terrainEdits){terrainEdits.add(TerrainEdit(x,z,24f,-10f));terrainRevision++;refreshTerrainCache()};manaMood="focused";manaGoal="shape terrain"}
+            "make_mountain" -> {synchronized(terrainEdits){terrainEdits.add(TerrainEdit(x,z,52f,58f));terrainRevision++;refreshTerrainCache()};manaMood="inspired";manaGoal="create mountain"}
+            "flatten_area" -> {val delta=8f-height(x,z);synchronized(terrainEdits){terrainEdits.add(TerrainEdit(x,z,30f,delta));terrainRevision++;refreshTerrainCache()};manaMood="focused";manaGoal="prepare building area"}
+            "create_river" -> {repeat(10){i->val rx=x+i*5f; synchronized(terrainEdits){terrainEdits.add(TerrainEdit(rx,z,9f,-3f))};synchronized(things){things.add(WorldThing("create_lake",rx,z))}};terrainRevision++;refreshTerrainCache();manaMood="inspired";manaGoal="shape waterway"}
             "create_road" -> { repeat(12){i->things.add(WorldThing("create_road",x+i*2f,z))};manaMood="focused";manaGoal="connect places" }
             "change_weather" -> { weather=when(weather){"clear"->"rain";"rain"->"snow";else->"clear"};manaMood="playful";manaGoal="change weather" }
             "set_time" -> { dayTime=if(dayTime>.5f).25f else .75f;manaGoal="set time" }
@@ -377,7 +378,7 @@ class NativeWorld {
             playerX=root.optDouble("x",2000.0).toFloat();playerZ=root.optDouble("z",2000.0).toFloat()
             playerYaw=root.optDouble("yaw",0.0).toFloat();playerVertical=root.optDouble("playerVertical",0.0).toFloat();verticalVelocity=root.optDouble("verticalVelocity",0.0).toFloat();health=root.optDouble("health",20.0).toFloat();hunger=root.optDouble("hunger",20.0).toFloat();stamina=root.optDouble("stamina",20.0).toFloat();creativeMode=root.optBoolean("creativeMode",false);inBoat=root.optBoolean("inBoat",false);weather=root.optString("weather","clear");manaX=root.optDouble("manaX",playerX+4.0).toFloat();manaZ=root.optDouble("manaZ",playerZ+4.0).toFloat();manaMood=root.optString("manaMood","curious");manaGoal=root.optString("manaGoal","explore");manaAffinity=root.optDouble("manaAffinity",50.0).toFloat();manaEnergy=root.optDouble("manaEnergy",85.0).toFloat();manaSilence=root.optDouble("manaSilence",0.0).toFloat();dayTime=root.optDouble("time",.4).toFloat();day=root.optInt("day",1)
             val items=root.optJSONObject("inventory");if(items!=null)inventory.keys.forEach{k->inventory[k]=items.optInt(k,0)}
-            val edits=root.optJSONArray("terrainEdits");if(edits!=null)for(i in 0 until edits.length()){val e=edits.getJSONObject(i);terrainEdits.add(TerrainEdit(e.optDouble("x",0.0).toFloat(),e.optDouble("z",0.0).toFloat(),e.optDouble("radius",10.0).toFloat(),e.optDouble("delta",0.0).toFloat()))};terrainRevision=terrainEdits.size
+            val edits=root.optJSONArray("terrainEdits");if(edits!=null)for(i in 0 until edits.length()){val e=edits.getJSONObject(i);terrainEdits.add(TerrainEdit(e.optDouble("x",0.0).toFloat(),e.optDouble("z",0.0).toFloat(),e.optDouble("radius",10.0).toFloat(),e.optDouble("delta",0.0).toFloat()))};terrainRevision=terrainEdits.size;refreshTerrainCache()
             val objects=root.optJSONArray("things")
             if(objects!=null)for(i in 0 until objects.length()){
                 val o=objects.getJSONObject(i);val type=o.optString("type")
@@ -398,6 +399,7 @@ class NativeWorld {
         return local+remote
     }
     fun terrainEditsNear(x:Float,z:Float,radius:Float):List<TerrainEdit> = synchronized(terrainEdits){terrainEdits.filter{sqrt((it.x-x).pow(2)+(it.z-z).pow(2))<radius}}
+    fun refreshTerrainCache(){cachedTerrainEdits=synchronized(terrainEdits){terrainEdits.toList()}+remoteTerrainEdits.values.flatten()}
     fun snapshot(): String {
         val entitySnapshot=renderThings()
         val peerSummary=remotePlayers.values.joinToString("; "){it.id}
