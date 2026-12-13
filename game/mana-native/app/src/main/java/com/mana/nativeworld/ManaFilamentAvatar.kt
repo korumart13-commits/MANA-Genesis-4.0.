@@ -3,6 +3,7 @@ package com.mana.nativeworld
 import android.content.Context
 import android.graphics.Color
 import android.util.Base64
+import android.util.Log
 import android.view.Choreographer
 import android.view.TextureView
 import com.google.android.filament.Camera
@@ -16,6 +17,8 @@ class ManaFilamentAvatar(context:Context):TextureView(context) {
     companion object { init { Utils.init() } }
     private var viewer:ModelViewer?=null
     private var activeAnimation=-1
+    @Volatile var isModelReady=false
+        private set
     private var manualAnimationUntil=0L
     private val choreographer=Choreographer.getInstance()
     private var frameRunning=false
@@ -23,6 +26,10 @@ class ManaFilamentAvatar(context:Context):TextureView(context) {
         override fun doFrame(frameTimeNanos:Long){
             val current=viewer?:return
             current.render(frameTimeNanos)
+            if(!isModelReady&&current.asset!=null&&current.progress>=1f&&(current.animator?.animationCount?:0)>0){
+                isModelReady=true
+                Log.i("MANA_AVATAR","Animated MANA glTF loaded with ${current.animator?.animationCount} animations")
+            }
             if(frameRunning)choreographer.postFrameCallback(this)
         }
     }
@@ -102,6 +109,7 @@ class ManaFilamentAvatar(context:Context):TextureView(context) {
         viewer?.destroy()
         viewer=null
         activeAnimation=-1
+        isModelReady=false
     }
     fun dispose(){disposeRenderer()}
 }
