@@ -43,7 +43,7 @@ class GameActivity : Activity() {
         super.onCreate(savedInstanceState)
         world=NativeWorld()
         world.load(this)
-        tts=TextToSpeech(this){if(it==TextToSpeech.SUCCESS)tts?.language=java.util.Locale("ru","RU")}
+        tts=TextToSpeech(this){if(it==TextToSpeech.SUCCESS)tts?.setLanguage(java.util.Locale("ru","RU"))}
         gl=GLSurfaceView(this).apply{setEGLContextClientVersion(2);renderer=WorldRenderer(world);setRenderer(renderer);renderMode=GLSurfaceView.RENDERMODE_CONTINUOUSLY}
         val root=FrameLayout(this);root.addView(gl)
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(16,12,16,12);setBackgroundColor(0x99081726.toInt())}
