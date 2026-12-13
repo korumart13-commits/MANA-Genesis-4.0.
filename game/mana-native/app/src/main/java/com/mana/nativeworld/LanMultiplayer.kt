@@ -28,9 +28,13 @@ class LanMultiplayer(private val world:NativeWorld):AutoCloseable {
                     s.soTimeout=180
                     s.bind(InetSocketAddress(PORT))
                     socket=s
-                    val buffer=ByteArray(2048)
+                    val buffer=ByteArray(16384)
                     while(running){
-                        val payload=JSONObject().put("id",id).put("x",world.playerX).put("z",world.playerZ).put("yaw",world.playerYaw).toString().toByteArray(Charsets.UTF_8)
+                        val things=org.json.JSONArray()
+                        world.visibleThings().filter{ kotlin.math.hypot((it.x-world.playerX).toDouble(),(it.z-world.playerZ).toDouble())<180.0 }.take(80).forEach{things.put(JSONObject().put("type",it.type).put("x",it.x).put("z",it.z).put("growth",it.growth))}
+                        val edits=org.json.JSONArray()
+                        world.terrainEditsNear(world.playerX,world.playerZ,220f).take(36).forEach{edits.put(JSONObject().put("x",it.x).put("z",it.z).put("radius",it.radius).put("delta",it.delta))}
+                        val payload=JSONObject().put("id",id).put("x",world.playerX).put("z",world.playerZ).put("yaw",world.playerYaw).put("things",things).put("edits",edits).toString().toByteArray(Charsets.UTF_8)
                         s.send(DatagramPacket(payload,payload.size,InetAddress.getByName("255.255.255.255"),PORT))
                         try{
                             val packet=DatagramPacket(buffer,buffer.size)
@@ -39,10 +43,29 @@ class LanMultiplayer(private val world:NativeWorld):AutoCloseable {
                             val peer=data.optString("id")
                             if(peer.isNotBlank()&&peer!=id){
                                 world.remotePlayers[peer]=RemotePlayer(peer,data.optDouble("x",0.0).toFloat(),data.optDouble("z",0.0).toFloat(),data.optDouble("yaw",0.0).toFloat(),System.currentTimeMillis())
+                                val thingsArray=data.optJSONArray("things")
+                                if(thingsArray!=null){
+                                    val peerThings=ArrayList<WorldThing>()
+                                    for(i in 0 until thingsArray.length()){val t=thingsArray.getJSONObject(i);peerThings.add(WorldThing(t.optString("type"),t.optDouble("x",0.0).toFloat(),t.optDouble("z",0.0).toFloat(),t.optDouble("growth",0.0).toFloat()))}
+                                    world.remoteWorldThings[peer]=peerThings
+                                }
+                                val editsArray=data.optJSONArray("edits")
+                                if(editsArray!=null){
+                                    val peerEdits=ArrayList<TerrainEdit>()
+                                    for(i in 0 until editsArray.length()){val e=editsArray.getJSONObject(i);peerEdits.add(TerrainEdit(e.optDouble("x",0.0).toFloat(),e.optDouble("z",0.0).toFloat(),e.optDouble("radius",10.0).toFloat(),e.optDouble("delta",0.0).toFloat()))}
+                                    if(world.remoteTerrainEdits[peer]!=peerEdits){world.remoteTerrainEdits[peer]=peerEdits;world.terrainRevision++}
+                                }
                             }
                         }catch(_:SocketTimeoutException){}
                         val cutoff=System.currentTimeMillis()-3500L
-                        world.remotePlayers.entries.removeAll{it.value.lastSeen<cutoff}
+                        val expired=world.remotePlayers.values.filter{it.lastSeen<cutoff}.map{it.id}
+                        for(peer in expired){
+                            world.remotePlayers.remove(peer)
+                            val departed=world.remoteWorldThings.remove(peer).orEmpty()
+                            synchronized(world.things){departed.filterNot{it.type.startsWith("resource_")}.forEach{t->if(world.things.none{it.type==t.type&&it.x.toInt()==t.x.toInt()&&it.z.toInt()==t.z.toInt()})world.things.add(t.copy())}}
+                            val edits=world.remoteTerrainEdits.remove(peer).orEmpty()
+                            if(edits.isNotEmpty()){synchronized(world.terrainEdits){world.terrainEdits.addAll(edits)};world.terrainRevision++}
+                        }
                         Thread.sleep(220L)
                     }
                     s.close()
