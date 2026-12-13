@@ -43,6 +43,9 @@ class GameActivity : Activity() {
     private var downX=0f; private var downY=0f
     private var lastX=0f; private var lastY=0f
     private var moving=false
+    private val avatarUpdater=object:Runnable{
+        override fun run(){if(::manaAvatar.isInitialized)updateManaAvatarProjection();handler.postDelayed(this,50L)}
+    }
 
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
@@ -88,11 +91,11 @@ class GameActivity : Activity() {
         move.setOnTouchListener{_,e->when(e.action){MotionEvent.ACTION_DOWN,MotionEvent.ACTION_MOVE->{val dx=(e.x-move.width/2)/ (move.width/2);val dy=(move.height/2-e.y)/(move.height/2);world.move(dy.coerceIn(-1f,1f),dx.coerceIn(-1f,1f),.08f);true};else->true}}
         gl.setOnTouchListener{_,e->if(e.action==MotionEvent.ACTION_DOWN){downX=e.x;downY=e.y;lastX=e.x;lastY=e.y;true}else if(e.action==MotionEvent.ACTION_MOVE){val dx=e.x-lastX;world.playerYaw+=dx*.004f;lastX=e.x;true}else true}
         setContentView(root)
+        handler.post(avatarUpdater)
         handler.post(object:Runnable{
             override fun run(){
                 status.text="MANA WORLD  ·  HP ${world.health.toInt()}/20  ·  Еда ${world.hunger.toInt()}/20  ·  Стамина ${world.stamina.toInt()}/20  ·  Игроки ${world.remotePlayers.size+1}  ·  День ${world.day}  ·  $aiStatus"
                 mini.invalidate()
-                updateManaAvatarProjection()
                 world.save(this@GameActivity)
                 handler.postDelayed(this,5000L)
             }
