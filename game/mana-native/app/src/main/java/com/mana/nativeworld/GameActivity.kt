@@ -60,7 +60,7 @@ class GameActivity : Activity() {
         val avatarParams=FrameLayout.LayoutParams((250*resources.displayMetrics.density).toInt(),(420*resources.displayMetrics.density).toInt())
         root.addView(manaAvatar,avatarParams)
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(16,12,16,12);setBackgroundColor(0x99081726.toInt())}
-        status=TextView(this).apply{text="MANA WORLD · 4×4 км · чанки 64 м";setTextColor(0xffeaf4ff.toInt());textSize=13f}
+        status=TextView(this).apply{text="MANA WORLD · 190×190 км · окно 4×4 чанка";setTextColor(0xffeaf4ff.toInt());textSize=13f}
         panel.addView(status)
         val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
         fun button(label:String, action:()->Unit){val b=Button(this).apply{text=label;setOnClickListener{action()}};row.addView(b,LinearLayout.LayoutParams(0,52,1f))}
@@ -70,6 +70,7 @@ class GameActivity : Activity() {
         button("Собрать"){Toast.makeText(this,world.gatherNearby(),Toast.LENGTH_SHORT).show()}
         button("Ломать"){Toast.makeText(this,world.breakNearby(),Toast.LENGTH_SHORT).show();gl.requestRender()}
         button("Голос"){voiceChat()}
+        button("К MANA"){world.observationMode=!world.observationMode;Toast.makeText(this,if(world.observationMode)"Наблюдение за MANA" else "Камера игрока",Toast.LENGTH_SHORT).show();gl.requestRender()}
         panel.addView(row)
         val pp=FrameLayout.LayoutParams(-1,-2,Gravity.TOP);root.addView(panel,pp)
         val mini=MiniMapView(this,world)
@@ -94,7 +95,7 @@ class GameActivity : Activity() {
         handler.post(avatarUpdater)
         handler.post(object:Runnable{
             override fun run(){
-                status.text="MANA WORLD  ·  HP ${world.health.toInt()}/20  ·  Еда ${world.hunger.toInt()}/20  ·  Стамина ${world.stamina.toInt()}/20  ·  Игроки ${world.remotePlayers.size+1}  ·  День ${world.day}  ·  $aiStatus"
+                status.text="MANA WORLD 190×190 км  ·  HP ${world.health.toInt()}/20  ·  Еда ${world.hunger.toInt()}/20  ·  Стамина ${world.stamina.toInt()}/20  ·  Игроки ${world.remotePlayers.size+1}  ·  День ${world.day}  ·  ${if(world.observationMode)"КАМЕРА: MANA" else "КАМЕРА: ИГРОК"}  ·  $aiStatus"
                 mini.invalidate()
                 world.save(this@GameActivity)
                 handler.postDelayed(this,5000L)
@@ -143,10 +144,12 @@ class GameActivity : Activity() {
     }
     private fun updateManaAvatarProjection(){
         if(!::manaAvatar.isInitialized||gl.width<=0||gl.height<=0)return
-        val yaw=world.playerYaw
+        val yaw=if(world.observationMode)world.manaYaw else world.playerYaw
         val sinYaw=sin(yaw);val cosYaw=cos(yaw)
-        val px=world.playerX;val pz=world.playerZ
-        val ground=world.height(px,pz)
+        val px=if(world.observationMode)world.manaX else world.playerX
+        val pz=if(world.observationMode)world.manaZ else world.playerZ
+        val vertical=if(world.observationMode)0f else world.playerVertical
+        val ground=world.height(px,pz)+vertical
         val eyeX=px+sinYaw*10f;val eyeY=ground+10f;val eyeZ=pz+cosYaw*10f
         val len=sqrt(10f*10f+8.6f*8.6f)
         val fx=-sinYaw*10f/len;val fy=-8.6f/len;val fz=-cosYaw*10f/len
