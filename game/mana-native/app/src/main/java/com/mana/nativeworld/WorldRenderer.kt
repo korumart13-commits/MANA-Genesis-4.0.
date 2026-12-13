@@ -74,6 +74,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         for(c in chunks.values) draw(c.vertices,c.indices,c.count)
         thingBuffer?.let { drawArrays(it,thingCount) }
         drawAvatars()
+        drawPrecipitation()
     }
     private fun updateChunks(cx:Int,cz:Int){
         val wanted=HashSet<Long>()
@@ -91,7 +92,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         for(z in 0 until res) for(x in 0 until res){
             val wx=cx*NativeWorld.CHUNK_SIZE+x*step; val wz=cz*NativeWorld.CHUNK_SIZE+z*step
             val y=world.height(wx,wz)
-            val color=when { y<1.5f -> floatArrayOf(.72f,.66f,.48f); y<30f -> floatArrayOf(.20f,.48f,.23f); y<48f -> floatArrayOf(.34f,.39f,.32f); else -> floatArrayOf(.78f,.80f,.82f) }
+            val color=when(world.biomeAt(wx,wz)){"snow"->floatArrayOf(.82f,.86f,.91f);"desert"->floatArrayOf(.72f,.61f,.39f);"forest"->floatArrayOf(.12f,.36f,.18f);"highlands"->floatArrayOf(.42f,.44f,.43f);else->if(y<1.5f)floatArrayOf(.72f,.66f,.48f)else floatArrayOf(.28f,.49f,.25f)}
             verts.add(wx); verts.add(y); verts.add(wz); verts.addAll(color.toList())
         }
         val indices=ArrayList<Short>((res-1)*(res-1)*6)
@@ -138,6 +139,19 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
             for(i in pts.indices step 3){v.add(t.x+pts[i]);v.add(y+pts[i+1]);v.add(t.z+pts[i+2]);v.addAll(col.toList())}
         }
         val b=ByteBuffer.allocateDirect(v.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer();v.forEach{b.put(it)};b.position(0);thingBuffer=b;thingCount=v.size/6
+    }
+    private fun drawPrecipitation(){
+        if(world.weather=="clear")return
+        val v=ArrayList<Float>(90*36)
+        for(i in 0 until 90){
+            val x=world.playerX+((i*37)%120-60)
+            val z=world.playerZ+((i*53)%120-60)
+            val phase=(world.dayTime*210f+i*7.31f)%28f
+            val y=world.height(x,z)+phase+2f
+            if(world.weather=="rain")appendBox(v,x,y,z,.025f,1.1f,.025f,floatArrayOf(.48f,.68f,.92f))
+            else appendBox(v,x,y,z,.13f,.13f,.13f,floatArrayOf(.94f,.97f,1f))
+        }
+        val b=ByteBuffer.allocateDirect(v.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer();v.forEach{b.put(it)};b.position(0);drawArrays(b,v.size/6)
     }
     private fun drawAvatars(){
         val v=ArrayList<Float>(36*6*2)
