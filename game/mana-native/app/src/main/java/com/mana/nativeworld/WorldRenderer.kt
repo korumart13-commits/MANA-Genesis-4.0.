@@ -77,7 +77,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
             val x=cx+dx; val z=cz+dz
             if(x !in 0 until NativeWorld.CHUNKS_PER_SIDE || z !in 0 until NativeWorld.CHUNKS_PER_SIDE) continue
             val key=(x.toLong() shl 32) or (z.toLong() and 0xffffffffL); wanted.add(key)
-            if(!chunks.containsKey(key)) chunks[key]=buildChunk(x,z,key)
+            if(!chunks.containsKey(key)) { world.ensureChunkResources(x,z); chunks[key]=buildChunk(x,z,key) }
         }
         chunks.keys.retainAll(wanted)
     }
@@ -102,10 +102,11 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
     private fun buildThings(){
         val v=ArrayList<Float>()
         for(t in world.things){
+            if(kotlin.math.hypot(t.x-world.playerX,t.z-world.playerZ)>NativeWorld.VIEW_RADIUS*NativeWorld.CHUNK_SIZE+80f) continue
             val y=world.height(t.x,t.z)
-            val col=when(t.type){"create_tree"->floatArrayOf(.12f,.42f,.18f);"create_rock"->floatArrayOf(.40f,.42f,.45f);"create_crystal"->floatArrayOf(.18f,.72f,.92f);"build_house"->floatArrayOf(.65f,.43f,.28f);else->floatArrayOf(.72f,.66f,.58f)}
-            val r=if(t.type=="build_house") 3f else 1.2f
-            val top=if(t.type=="create_tree") 5f else if(t.type=="build_house") 3f else 2f
+            val col=when(t.type){"create_tree","resource_tree"->floatArrayOf(.12f,.42f,.18f);"create_rock","resource_rock"->floatArrayOf(.40f,.42f,.45f);"create_crystal"->floatArrayOf(.18f,.72f,.92f);"build_house"->floatArrayOf(.65f,.43f,.28f);else->floatArrayOf(.72f,.66f,.58f)}
+            val r=when(t.type){"build_house"->3f;"resource_tree","create_tree"->1.5f;"resource_rock","create_rock"->1.0f;else->1.2f}
+            val top=when(t.type){"create_tree","resource_tree"->6f;"build_house"->3f;"resource_rock","create_rock"->1.3f;else->2f}
             // A colored upright triangular prism/pyramid gives a visible 3D world object.
             val pts=floatArrayOf(-r,0f,-r, r,0f,-r, 0f,top,0f, r,0f,-r, r,0f,r, 0f,top,0f, r,0f,r, -r,0f,r, 0f,top,0f, -r,0f,r, -r,0f,-r, 0f,top,0f)
             for(i in pts.indices step 3){v.add(t.x+pts[i]);v.add(y+pts[i+1]);v.add(t.z+pts[i+2]);v.addAll(col.toList())}
