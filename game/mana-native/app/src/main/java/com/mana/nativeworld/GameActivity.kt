@@ -120,6 +120,7 @@ class GameActivity : Activity() {
     }
     private fun sendToMana(message:String){
         if(message.isBlank())return
+        world.recordConversation()
         if(message.trim().equals("маст",ignoreCase=true)){world.setCreativeMode(true);world.save(this);Toast.makeText(this,"Творческий режим включён",Toast.LENGTH_LONG).show();gl.requestRender();return}
         worker.execute{
             try{
