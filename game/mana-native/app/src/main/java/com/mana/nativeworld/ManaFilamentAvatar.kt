@@ -75,7 +75,6 @@ class ManaFilamentAvatar(context:Context):TextureView(context) {
             if(uri.startsWith("data:")&&uri.contains("base64,"))ByteBuffer.wrap(Base64.decode(uri.substringAfter("base64,"),Base64.DEFAULT)) else null
         }
         v.transformToUnitCube()
-        v.autoPlayAnimations=false
         setAnimation(0)
         frameRunning=true
         choreographer.postFrameCallback(frameCallback)
@@ -93,8 +92,6 @@ class ManaFilamentAvatar(context:Context):TextureView(context) {
         if(safe==activeAnimation)return
         activeAnimation=safe
         animationStartNanos=System.nanoTime()
-        v.activeAnimationIndex=safe
-        v.autoPlayAnimations=false
         v.animator?.applyAnimation(safe,0f)
         v.animator?.updateBoneMatrices()
     }
@@ -122,7 +119,7 @@ class ManaFilamentAvatar(context:Context):TextureView(context) {
     private fun disposeRenderer(){
         frameRunning=false
         choreographer.removeFrameCallback(frameCallback)
-        viewer?.destroy()
+        viewer?.destroyModel()
         viewer=null
         activeAnimation=-1
         isModelReady=false
