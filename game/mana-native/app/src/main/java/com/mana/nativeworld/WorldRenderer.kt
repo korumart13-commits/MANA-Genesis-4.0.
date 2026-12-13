@@ -106,7 +106,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
     }
     private fun buildThings(){
         val v=ArrayList<Float>()
-        for(t in world.things){
+        for(t in world.visibleThings()){
             if(kotlin.math.sqrt((t.x-world.playerX)*(t.x-world.playerX)+(t.z-world.playerZ)*(t.z-world.playerZ))>NativeWorld.VIEW_RADIUS*NativeWorld.CHUNK_SIZE+80f) continue
             val y=world.height(t.x,t.z)
             if(t.type=="create_lake"){appendBox(v,t.x,y+.02f,t.z,22f,.08f,22f,floatArrayOf(.08f,.36f,.62f));continue}
