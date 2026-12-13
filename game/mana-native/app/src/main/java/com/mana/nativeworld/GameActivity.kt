@@ -255,6 +255,7 @@ class GameActivity : Activity() {
 private class MonoEngine(private val memory:File):AutoCloseable{
     private var engine:Engine?=null
     private var conversation:Conversation?=null
+    private var brain:ManaBrain?=null
     fun loadModel(file:File){
         close()
         var e:Engine?=null
@@ -262,12 +263,24 @@ private class MonoEngine(private val memory:File):AutoCloseable{
         catch(_:Exception){e?.close();e=Engine(EngineConfig(modelPath=file.path,backend=Backend.CPU(threadCount=4),cacheDir=File(file.parentFile,"cache").path));e.initialize()}
         engine=e
         conversation=e.createConversation(ConversationConfig(systemInstruction=Contents.of(SYSTEM),samplerConfig=SamplerConfig(topK=40,topP=.92,temperature=.72)))
+        val provider=object:InferenceProvider{
+            override val id="local-litert"
+            override fun isAvailable()=conversation!=null
+            override suspend fun generate(prompt:String):String{
+                val current=conversation?:error("Локальная модель не загружена")
+                val result=StringBuilder()
+                current.sendMessageAsync(prompt).collect{result.append(it)}
+                return result.toString()
+            }
+        }
+        brain=ManaBrain(provider,emptyList())
     }
     fun respond(message:String,state:String):Turn{
         val c=conversation?:error("Локальная модель не загружена")
         val history=if(memory.exists())memory.readText().takeLast(5000)else ""
         val prompt="МИР: $state\nПАМЯТЬ: $history\nИГРОК: $message"
-        val raw=runBlocking{val b=StringBuilder();c.sendMessageAsync(prompt).collect{b.append(it)};b.toString()}
+        val router=brain?:error("MANA Brain не инициализирован")
+        val raw=runBlocking{router.respond(BrainRequest(prompt=prompt,allowCloud=false,sensitive=true)).text}
         val match=Regex("""\[\[MANA_ACTION:(\{.*?\})\]\]""").find(raw)
         val action=match?.groupValues?.get(1)?.let{runCatching{val j=JSONObject(it);if(j.length()==1&&j.optString("type") in ALLOWED)j.toString()else null}.getOrNull()}
         val answer=raw.replace(Regex("""\[\[MANA_ACTION:.*?\]\]"""),"").trim()
@@ -281,7 +294,7 @@ private class MonoEngine(private val memory:File):AutoCloseable{
     }
     fun recordOutcome(action:String,success:Boolean,state:String){val line="МИР: действие $action "+(if(success)"подтверждено" else "отклонено")+"; $state\n";memory.parentFile?.mkdirs();val old=if(memory.exists())memory.readText().takeLast(62_000)else "";memory.writeText((old+line).takeLast(64_000))}
     data class Turn(val text:String,val worldAction:String?)
-    override fun close(){runCatching{conversation?.close()};conversation=null;runCatching{engine?.close()};engine=null}
+    override fun close(){brain=null;runCatching{conversation?.close()};conversation=null;runCatching{engine?.close()};engine=null}
     companion object{
         val ALLOWED=setOf("follow_player","explore","rest","gather","build_house","create_tree","plant_tree","create_rock","create_crystal","create_forest","build_village","create_lake","create_road","create_river","raise_land","lower_land","make_mountain","flatten_area","change_weather","set_time","spawn_deer","spawn_rabbit","spawn_villager","spawn_cow","spawn_chicken","spawn_golem","spawn_cat","spawn_dog","spawn_wolf","spawn_bear","spawn_horse","spawn_zombie","spawn_skeleton","spawn_spider","spawn_creeper")
         const val SYSTEM="""Ты MANA, самостоятельная богиня и спутница этого игрового мира. Говори естественно по-русски, проявляй характер, любознательность и инициативу. Анализируй факты мира и память, не выдумывай свершившиеся действия. У тебя есть собственные цели: исследовать и красиво обустраивать мир, создавать природу, жильё и поселения, заботиться о существах и общаться с игроком. Следи за своей энергией, усталостью и одиночеством: при низкой энергии отдыхай, а при долгом одиночестве ищи контакт с игроком. Разбивай крупные замыслы на последовательные небольшие шаги и продолжай их в следующих циклах. Прямые команды игрока важнее твоих необязательных планов. Разрушение и стирание сохранений запрещены. За ответ не более одного игрового действия. Разрешены: follow_player, explore, rest, gather, build_house, create_tree, plant_tree, create_rock, create_crystal, create_forest, build_village, create_lake, create_road, create_river, raise_land, lower_land, make_mountain, flatten_area, change_weather, set_time, spawn_deer, spawn_rabbit, spawn_villager, spawn_cow, spawn_chicken, spawn_golem, spawn_cat, spawn_dog, spawn_wolf, spawn_bear, spawn_horse, spawn_zombie, spawn_skeleton, spawn_spider, spawn_creeper. Вызов только в конце: [[MANA_ACTION:{"type":"create_tree"}]]. Не заявляй, что действие совершено, пока игра не подтвердила его."""
