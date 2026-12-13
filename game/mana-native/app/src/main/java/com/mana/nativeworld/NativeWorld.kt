@@ -6,7 +6,7 @@ import org.json.JSONObject
 import java.util.Random
 import kotlin.math.*
 
-data class WorldThing(val type: String, var x: Float, var z: Float)
+data class WorldThing(val type: String, var x: Float, var z: Float, var growth: Float = 0f)
 
 class NativeWorld {
     companion object {
@@ -29,6 +29,7 @@ class NativeWorld {
     var creativeMode = false
     var selectedSlot = 0
     var elapsedSurvival = 0f
+    var hostileAttackTimer = 0f
     var manaX = 2004f
     var manaZ = 2004f
     var manaMood = "curious"
@@ -90,14 +91,19 @@ class NativeWorld {
         if(hunger>0f && health<20f)health=(health+.015f*delta).coerceAtMost(20f)
         if(sprinting && stamina>0f){stamina=(stamina-5f*delta).coerceAtLeast(0f);if(stamina==0f)sprinting=false}
         else stamina=(stamina+3f*delta).coerceAtMost(20f)
-        for(t in things){
-            val speed=when(t.type){"spawn_rabbit"->1.2f;"spawn_chicken"->.85f;"spawn_deer","spawn_horse"->.95f;"spawn_cow"->.42f;"spawn_villager"->.55f;"spawn_golem","spawn_bear"->.18f;"spawn_cat","spawn_dog"->.75f;"spawn_wolf"->.90f;else->0f}
-            if(speed>0f){
-                val angle=dayTime*6.28318f+t.x*.013f+t.z*.017f
-                t.x=(t.x+cos(angle)*speed*delta).coerceIn(1f,WORLD_SIZE-1f)
-                t.z=(t.z+sin(angle)*speed*delta).coerceIn(1f,WORLD_SIZE-1f)
+        hostileAttackTimer+=delta
+        synchronized(things){
+            for(t in things){
+                if(t.type=="crop")t.growth=(t.growth+delta).coerceAtMost(120f)
+                val hostile=t.type=="spawn_zombie"||t.type=="spawn_skeleton"||t.type=="spawn_spider"||t.type=="spawn_creeper"
+                val dx=playerX-t.x;val dz=playerZ-t.z;val dist=sqrt(dx*dx+dz*dz)
+                if(hostile&&dist>1f&&dist<90f){t.x+=dx/dist*1.1f*delta;t.z+=dz/dist*1.1f*delta}
+                if(hostile&&dist<2.2f&&hostileAttackTimer>1.3f){health=(health-2f).coerceAtLeast(0f);hostileAttackTimer=0f}
+                val speed=when(t.type){"spawn_rabbit"->1.2f;"spawn_chicken"->.85f;"spawn_deer","spawn_horse"->.95f;"spawn_cow"->.42f;"spawn_villager"->.55f;"spawn_golem","spawn_bear"->.18f;"spawn_cat","spawn_dog"->.75f;"spawn_wolf"->.90f;else->0f}
+                if(speed>0f&&!hostile){val angle=dayTime*6.28318f+t.x*.013f+t.z*.017f;t.x=(t.x+cos(angle)*speed*delta).coerceIn(1f,WORLD_SIZE-1f);t.z=(t.z+sin(angle)*speed*delta).coerceIn(1f,WORLD_SIZE-1f)}
             }
         }
+        if(health<=0f){playerX=2000f;playerZ=2000f;playerVertical=0f;health=20f;hunger=10f;inventory["food"]=((inventory["food"]?:0)/2)}
     }
     fun move(forward: Float, strafe: Float, delta: Float) {
         val waterFactor=if(isWater(playerX,playerZ)) .58f else 1f
@@ -125,7 +131,7 @@ class NativeWorld {
         if(!creativeMode&&(inventory[cost]?:0)<=0)return "Предмет закончился"
         if(!creativeMode)inventory[cost]=(inventory[cost]?:0)-1
         val x=(playerX-sin(playerYaw)*3f).coerceIn(1f,WORLD_SIZE-1f);val z=(playerZ-cos(playerYaw)*3f).coerceIn(1f,WORLD_SIZE-1f)
-        things.add(WorldThing(type,x,z));return "Размещено: $id"
+        things.add(WorldThing(type,x,z,o.optDouble("growth",0.0).toFloat()));return "Размещено: $id"
     }
     fun setSprint(enabled:Boolean){sprinting=enabled&&stamina>0f&&hunger>0f}
     fun recordConversation(){manaAffinity=(manaAffinity+0.35f).coerceAtMost(100f);if(manaMood=="lonely")manaMood="happy"}
@@ -137,9 +143,49 @@ class NativeWorld {
         return "Существо отпущено из мира"
     }
     fun eatFood():String {
-        val food=inventory["food"]?:0
-        if(food<=0)return "В рюкзаке нет еды"
-        inventory["food"]=food-1;hunger=(hunger+5f).coerceAtMost(20f);return "Ты поел"
+        val key=if((inventory["bread"]?:0)>0)"bread" else "food"
+        if((inventory[key]?:0)<=0)return "В рюкзаке нет еды"
+        inventory[key]=(inventory[key]?:0)-1;hunger=(hunger+if(key=="bread")7f else 5f).coerceAtMost(20f);return "Ты поел"
+    }
+    fun plantSeeds():String {
+        if(!creativeMode&&(inventory["seeds"]?:0)<=0)return "Нет семян"
+        if(!creativeMode)inventory["seeds"]=(inventory["seeds"]?:0)-1
+        val x=(playerX-sin(playerYaw)*3f).coerceIn(1f,WORLD_SIZE-1f);val z=(playerZ-cos(playerYaw)*3f).coerceIn(1f,WORLD_SIZE-1f)
+        synchronized(things){things.add(WorldThing("crop",x,z))}
+        return "Семена посажены"
+    }
+    fun harvestCrop():String {
+        val crop=synchronized(things){things.filter{it.type=="crop"}.minByOrNull{sqrt((it.x-playerX).pow(2)+(it.z-playerZ).pow(2))}}
+            ?:return "Рядом нет посевов"
+        if(sqrt((crop.x-playerX).pow(2)+(crop.z-playerZ).pow(2))>7f)return "Подойди к посевам"
+        if(crop.growth<45f)return "Урожай ещё растёт"
+        synchronized(things){things.remove(crop)}
+        inventory["wheat"]=(inventory["wheat"]?:0)+2;inventory["seeds"]=(inventory["seeds"]?:0)+1
+        return "Урожай собран"
+    }
+    fun smeltOre():String {
+        if((inventory["iron_ore"]?:0)<=0)return "Нет железной руды"
+        val furnace=synchronized(things){things.any{it.type=="placed_furnace"&&sqrt((it.x-playerX).pow(2)+(it.z-playerZ).pow(2))<7f}}
+        if(!creativeMode&&!furnace)return "Сначала размести печь рядом"
+        if(!creativeMode)inventory["iron_ore"]=(inventory["iron_ore"]?:0)-1
+        inventory["iron_ingot"]=(inventory["iron_ingot"]?:0)+1;return "Железный слиток готов"
+    }
+    fun sleep():String {
+        val bed=synchronized(things){things.any{it.type=="placed_bed"&&sqrt((it.x-playerX).pow(2)+(it.z-playerZ).pow(2))<7f}}
+        if(!creativeMode&&!bed)return "Нужно поставить кровать рядом"
+        day++;dayTime=.32f;health=(health+4f).coerceAtMost(20f);return "Ты поспал. Наступило утро"
+    }
+    fun fish():String {
+        if(!isWater(playerX,playerZ))return "Нужен берег или вода рядом"
+        inventory["food"]=(inventory["food"]?:0)+1;return "Ты поймал рыбу"
+    }
+    fun breedNearby():String {
+        if(!creativeMode&&(inventory["wheat"]?:0)<=0)return "Нужно немного пшеницы"
+        val animals=synchronized(things){things.filter{it.type=="spawn_cow"||it.type=="spawn_chicken"||it.type=="spawn_deer"}.filter{sqrt((it.x-playerX).pow(2)+(it.z-playerZ).pow(2))<12f}.take(2)}
+        if(animals.size<2)return "Найди рядом двух животных"
+        if(!creativeMode)inventory["wheat"]=(inventory["wheat"]?:0)-1
+        synchronized(things){things.add(WorldThing(animals.first().type,playerX+2f,playerZ+2f))}
+        return "Появилось новое животное"
     }
     fun placeFurniture(id:String):String {
         val cost=when(id){"table"->mapOf("table" to 1);"chair"->mapOf("chair" to 1);"lamp"->mapOf("lamp" to 1);else->return "Нельзя разместить этот предмет"}
@@ -227,7 +273,7 @@ class NativeWorld {
         val root=JSONObject().put("x",playerX).put("z",playerZ).put("yaw",playerYaw).put("playerVertical",playerVertical).put("verticalVelocity",verticalVelocity).put("health",health).put("hunger",hunger).put("stamina",stamina).put("creativeMode",creativeMode).put("weather",weather).put("manaX",manaX).put("manaZ",manaZ).put("manaMood",manaMood).put("manaGoal",manaGoal).put("manaAffinity",manaAffinity).put("time",dayTime).put("day",day)
         val items=JSONObject();inventory.forEach{(k,v)->items.put(k,v)};root.put("inventory",items)
         val objects=JSONArray()
-        synchronized(things){things.takeLast(6000).forEach{t->objects.put(JSONObject().put("type",t.type).put("x",t.x).put("z",t.z))}}
+        synchronized(things){things.takeLast(6000).forEach{t->objects.put(JSONObject().put("type",t.type).put("x",t.x).put("z",t.z).put("growth",t.growth))}}
         root.put("things",objects)
         context.getSharedPreferences("mana_world_save",Context.MODE_PRIVATE).edit().putString("world",root.toString()).apply()
     }
