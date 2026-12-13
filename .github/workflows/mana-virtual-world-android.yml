@@ -14,7 +14,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: mana-native-world-android-${{ github.ref }}
+  group: mana-native-world-android-${{ github.run_id }}
   cancel-in-progress: false
 jobs:
   native-android:
