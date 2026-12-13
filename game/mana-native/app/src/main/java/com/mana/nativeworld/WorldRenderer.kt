@@ -104,9 +104,16 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         for(t in world.things){
             if(kotlin.math.sqrt((t.x-world.playerX)*(t.x-world.playerX)+(t.z-world.playerZ)*(t.z-world.playerZ))>NativeWorld.VIEW_RADIUS*NativeWorld.CHUNK_SIZE+80f) continue
             val y=world.height(t.x,t.z)
-            val col=when(t.type){"create_tree","resource_tree"->floatArrayOf(.12f,.42f,.18f);"create_rock","resource_rock"->floatArrayOf(.40f,.42f,.45f);"create_crystal"->floatArrayOf(.18f,.72f,.92f);"build_house"->floatArrayOf(.65f,.43f,.28f);else->floatArrayOf(.72f,.66f,.58f)}
-            val r=when(t.type){"build_house"->3f;"resource_tree","create_tree"->1.5f;"resource_rock","create_rock"->1.0f;else->1.2f}
-            val top=when(t.type){"create_tree","resource_tree"->6f;"build_house"->3f;"resource_rock","create_rock"->1.3f;else->2f}
+            if(t.type=="build_house"){
+                appendBox(v,t.x,y,t.z,6f,3f,6f,floatArrayOf(.62f,.49f,.36f))
+                val roof=floatArrayOf(-3.5f,3f,-3.5f,3.5f,3f,-3.5f,0f,5.5f,0f,3.5f,3f,-3.5f,3.5f,3f,3.5f,0f,5.5f,0f,3.5f,3f,3.5f,-3.5f,3f,3.5f,0f,5.5f,0f,-3.5f,3f,3.5f,-3.5f,3f,-3.5f,0f,5.5f,0f)
+                for(i in roof.indices step 3){v.add(t.x+roof[i]);v.add(y+roof[i+1]);v.add(t.z+roof[i+2]);v.add(.30f);v.add(.12f);v.add(.12f)}
+                continue
+            }
+            if(t.type=="resource_tree"||t.type=="create_tree") appendBox(v,t.x,y,t.z,.55f,3f,.55f,floatArrayOf(.30f,.18f,.09f))
+            val col=when(t.type){"create_tree","resource_tree"->floatArrayOf(.12f,.42f,.18f);"create_rock","resource_rock"->floatArrayOf(.40f,.42f,.45f);"create_crystal"->floatArrayOf(.18f,.72f,.92f);"spawn_cow"->floatArrayOf(.82f,.80f,.72f);"spawn_chicken"->floatArrayOf(.92f,.72f,.22f);"spawn_golem"->floatArrayOf(.38f,.42f,.46f);"spawn_villager"->floatArrayOf(.70f,.48f,.34f);"spawn_deer"->floatArrayOf(.52f,.30f,.17f);"spawn_rabbit"->floatArrayOf(.85f,.82f,.75f);else->floatArrayOf(.72f,.66f,.58f)}
+            val r=when(t.type){"resource_tree","create_tree"->1.5f;"resource_rock","create_rock"->1.0f;else->1.2f}
+            val top=when(t.type){"create_tree","resource_tree"->6f;"resource_rock","create_rock"->1.3f;else->2f}
             // A colored upright triangular prism/pyramid gives a visible 3D world object.
             val pts=floatArrayOf(-r,0f,-r, r,0f,-r, 0f,top,0f, r,0f,-r, r,0f,r, 0f,top,0f, r,0f,r, -r,0f,r, 0f,top,0f, -r,0f,r, -r,0f,-r, 0f,top,0f)
             for(i in pts.indices step 3){v.add(t.x+pts[i]);v.add(y+pts[i+1]);v.add(t.z+pts[i+2]);v.addAll(col.toList())}
