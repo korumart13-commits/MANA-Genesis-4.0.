@@ -8,10 +8,10 @@ var player_skin_tone := "light"
 var player_outfit_style := "blue"
 const SAVE_PATH := "user://mana_virtual_world.cfg"
 const WORLD_SIZE := 48.0 # Compact room-first starter region.
-const WORLD_EXTENT := 2400.0 # Compact prototype bounds; expansion is MANA-led.
-const STREAM_CHUNK_SIZE := 180.0
+const WORLD_EXTENT := 190000.0 # 190 km region streamed in small chunks as it is explored.
+const STREAM_CHUNK_SIZE := 48.0
 const STREAM_RADIUS := 1
-const RESOURCE_COUNT := 24
+const RESOURCE_COUNT := 10
 var player: CharacterBody3D
 var camera: Camera3D
 var mana: Node3D
@@ -360,11 +360,11 @@ func _make_water_bodies() -> void:
     var lake := MeshInstance3D.new()
     lake.name = "Lake"
     var lake_mesh := CylinderMesh.new()
-    lake_mesh.top_radius = 13.8
-    lake_mesh.bottom_radius = 13.8
+    lake_mesh.top_radius = 4.8
+    lake_mesh.bottom_radius = 4.8
     lake_mesh.height = 0.08
     lake.mesh = lake_mesh
-    lake.position = Vector3(-43.0, -1.62, -28.0)
+    lake.position = Vector3(0.0, -1.62, -18.0)
     lake.material_override = _water_material(Color("#2386a8"), 0.12)
     add_child(lake)
 
@@ -394,7 +394,7 @@ func _make_terrain() -> void:
     var st := SurfaceTool.new()
     st.begin(Mesh.PRIMITIVE_TRIANGLES)
     var half := WORLD_SIZE * 0.5
-    var step := 12.0
+    var step := 4.0
     var count := int(WORLD_SIZE / step)
     for z in range(count):
         for x in range(count):
@@ -549,9 +549,9 @@ func _create_world_chunk(key: Vector2i) -> void:
     var rng := RandomNumberGenerator.new()
     rng.seed = abs(key.x * 73856093 ^ key.y * 19349663 ^ world_seed)
     var tree_positions: Array[Vector3] = []
-    for i in range(14):
-        var tx := rng.randf_range(origin_x - 82.0, origin_x + 82.0)
-        var tz := rng.randf_range(origin_z - 82.0, origin_z + 82.0)
+    for i in range(5):
+        var tx := rng.randf_range(origin_x - STREAM_CHUNK_SIZE * 0.42, origin_x + STREAM_CHUNK_SIZE * 0.42)
+        var tz := rng.randf_range(origin_z - STREAM_CHUNK_SIZE * 0.42, origin_z + STREAM_CHUNK_SIZE * 0.42)
         var river_x := sin(tz * 0.035) * 13.0
         if absf(tx - river_x) < 8.0 or Vector2(tx + 43.0, tz + 28.0).length() < 20.0:
             continue
@@ -573,14 +573,14 @@ func _create_world_chunk(key: Vector2i) -> void:
     chunk.add_child(crowns)
 
     # Collectible resource kit in every explored tile: timber, stone and rare crystal.
-    for resource_index in range(2):
-        var rx := rng.randf_range(origin_x - 76.0, origin_x + 76.0)
-        var rz := rng.randf_range(origin_z - 76.0, origin_z + 76.0)
+    for resource_index in range(3):
+        var rx := rng.randf_range(origin_x - STREAM_CHUNK_SIZE * 0.42, origin_x + STREAM_CHUNK_SIZE * 0.42)
+        var rz := rng.randf_range(origin_z - STREAM_CHUNK_SIZE * 0.42, origin_z + STREAM_CHUNK_SIZE * 0.42)
         var rp := Vector3(rx, _terrain_height(rx, rz), rz)
         var resource_node := Node3D.new()
         resource_node.name = "ChunkResource_%d" % resource_index
         resource_node.position = rp
-        var kind := "wood" if resource_index < 2 else ("crystal" if resource_index == 3 and rng.randf() < 0.22 else "stone")
+        var kind := "wood" if resource_index == 0 else ("crystal" if resource_index == 2 and rng.randf() < 0.22 else "stone")
         if kind == "wood":
             var trunk := MeshInstance3D.new()
             var trunk_shape := CylinderMesh.new()
@@ -631,15 +631,15 @@ func _make_grass() -> void:
     var multi := MultiMesh.new()
     multi.transform_format = MultiMesh.TRANSFORM_3D
     multi.mesh = blade
-    multi.instance_count = 80
+    multi.instance_count = 140
     var rng := RandomNumberGenerator.new()
     rng.seed = world_seed ^ 0x4D414E41
     for i in range(multi.instance_count):
         var x := rng.randf_range(-WORLD_SIZE * 0.46, WORLD_SIZE * 0.46)
         var z := rng.randf_range(-WORLD_SIZE * 0.46, WORLD_SIZE * 0.46)
         var river_x := sin(z * 0.035) * 13.0
-        if Vector2(x, z).length() < 28.0 or absf(x - river_x) < 5.5 or Vector2(x + 43.0, z + 28.0).length() < 16.0:
-            x = clampf(x + 38.0, -WORLD_SIZE * 0.45, WORLD_SIZE * 0.45)
+        if Vector2(x, z).length() < 13.0 or absf(x - river_x) < 4.5 or Vector2(x, z + 18.0).length() < 5.5:
+            continue
         var pos := Vector3(x, _terrain_height(x, z) + 0.31, z)
         var yaw := rng.randf_range(0.0, TAU)
         var tilt := Basis(Vector3.RIGHT, deg_to_rad(90.0)) * Basis(Vector3.UP, yaw)
@@ -681,11 +681,11 @@ func _make_forests() -> void:
     var rng := RandomNumberGenerator.new()
     rng.seed = world_seed ^ 0x464F5245
     var placements: Array[Vector3] = []
-    for i in range(14):
+    for i in range(7):
         var x := rng.randf_range(-WORLD_SIZE * 0.44, WORLD_SIZE * 0.44)
         var z := rng.randf_range(-WORLD_SIZE * 0.44, WORLD_SIZE * 0.44)
         var river_x := sin(z * 0.035) * 13.0
-        if Vector2(x, z).length() < 34.0 or absf(x - river_x) < 7.0 or Vector2(x + 43.0, z + 28.0).length() < 20.0:
+        if Vector2(x, z).length() < 13.0 or absf(x - river_x) < 4.8 or Vector2(x, z + 18.0).length() < 6.0:
             continue
         placements.append(Vector3(x, _terrain_height(x, z), z))
     trunk_multi.instance_count = placements.size()
@@ -757,10 +757,10 @@ func _make_wildlife() -> void:
     # Small autonomous wildlife population makes the home region feel inhabited.
     var rng := RandomNumberGenerator.new()
     rng.seed = world_seed ^ 0x57494C44
-    for i in range(5):
+    for i in range(6):
         var animal := Node3D.new()
         animal.name = "Wildlife_%02d" % i
-        var is_rabbit := i >= 7
+        var is_rabbit := i >= 3
         var body := MeshInstance3D.new()
         var body_mesh := SphereMesh.new()
         body_mesh.radius = 0.48 if not is_rabbit else 0.28
@@ -789,10 +789,10 @@ func _make_wildlife() -> void:
                 ear.rotation.z = side * 0.18
                 ear.material_override = _material(Color("#b5a18a"))
                 animal.add_child(ear)
-        var x := rng.randf_range(-72.0, 72.0)
-        var z := rng.randf_range(-72.0, 72.0)
-        if Vector2(x, z).length() < 18.0:
-            x += 26.0
+        var x := rng.randf_range(-WORLD_SIZE * 0.42, WORLD_SIZE * 0.42)
+        var z := rng.randf_range(-WORLD_SIZE * 0.42, WORLD_SIZE * 0.42)
+        if Vector2(x, z).length() < 13.0:
+            x = clampf(x + 15.0, -WORLD_SIZE * 0.42, WORLD_SIZE * 0.42)
         animal.position = Vector3(x, _terrain_height(x, z), z)
         add_child(animal)
         wildlife.append(animal)
@@ -1204,9 +1204,8 @@ func _add_box(parent: Node3D, at: Vector3, size: Vector3, mat: Material) -> void
     parent.add_child(mi)
 
 func _make_village() -> void:
-    for i in range(2):
-        var a := float(i) * TAU / 2.0
-        var p := Vector3(cos(a) * 22.0, _terrain_height(cos(a) * 22.0, sin(a) * 22.0), sin(a) * 22.0)
+    for p2 in [Vector2(-18.0, 15.0), Vector2(18.0, 15.0)]:
+        var p := Vector3(p2.x, _terrain_height(p2.x, p2.y), p2.y)
         _make_house(p, false)
 
 func _make_player() -> void:
