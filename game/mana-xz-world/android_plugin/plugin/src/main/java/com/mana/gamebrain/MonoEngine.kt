@@ -1,5 +1,8 @@
 package com.mana.gamebrain
 
+import com.mana.brain.BrainRequest
+import com.mana.brain.InferenceProvider
+import com.mana.brain.ManaBrain
 import android.util.Log
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Conversation
@@ -21,7 +24,7 @@ class MonoEngine(private val memoryFile: File) : AutoCloseable {
         fun load(file: File)
         fun ready(): Boolean
         fun name(): String
-        fun generate(prompt: String, onChunk: (String) -> Unit): String
+        suspend fun generate(prompt: String, onChunk: (String) -> Unit): String
     }
     private class LiteRtBackend : LocalBackend {
         private var engine: Engine? = null
@@ -62,15 +65,13 @@ class MonoEngine(private val memoryFile: File) : AutoCloseable {
                 cacheDir=File(file.parentFile, "cache").absolutePath)).also { it.initialize() }
         override fun ready() = conversation != null
         override fun name() = activeName
-        override fun generate(prompt: String, onChunk: (String) -> Unit): String {
+        override suspend fun generate(prompt: String, onChunk: (String) -> Unit): String {
             val session = conversation ?: error("Local model is not loaded")
             val result = StringBuilder()
-            runBlocking {
-                session.sendMessageAsync(prompt).collect { chunk ->
-                    val part = chunk.toString()
-                    result.append(part)
-                    onChunk(part)
-                }
+            session.sendMessageAsync(prompt).collect { chunk ->
+                val part = chunk.toString()
+                result.append(part)
+                onChunk(part)
             }
             return result.toString()
         }
@@ -108,7 +109,18 @@ class MonoEngine(private val memoryFile: File) : AutoCloseable {
             if (memory.isNotBlank()) append("\n\nLOCAL MANA MEMORY:\n").append(memory)
             append("\n\nPLAYER MESSAGE:\n").append(clean)
         }
-        val raw = backend.generate(prompt, onChunk)
+        val localProvider = object : InferenceProvider {
+            override val id: String = "mana-game-local-litertlm"
+            override fun isAvailable(): Boolean = backend.ready()
+            override suspend fun generate(providerPrompt: String): String = backend.generate(providerPrompt, onChunk)
+        }
+        // The shared MANA Brain is the primary reasoning router. Cloud providers remain
+        // absent by default, so game dialogue and world context stay on-device.
+        val raw = runBlocking {
+            ManaBrain(localProvider = localProvider, cloudProviders = emptyList()).respond(
+                BrainRequest(prompt = prompt, allowCloud = false, sensitive = true)
+            ).text
+        }
         val match = ACTION_PATTERN.find(raw)
         val action = match?.groupValues?.getOrNull(1)?.let { encoded ->
             runCatching {
