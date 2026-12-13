@@ -1,5 +1,5 @@
 pluginManagement {
-    plugins { id("org.jetbrains.kotlin.jvm") version "2.2.21" }
+    plugins { id("org.jetbrains.kotlin.jvm") version "2.4.0" }
     repositories { gradlePluginPortal(); mavenCentral(); google() }
 }
 dependencyResolutionManagement {
