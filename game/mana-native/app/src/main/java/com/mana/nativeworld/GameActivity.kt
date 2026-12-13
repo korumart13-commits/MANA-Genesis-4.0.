@@ -63,7 +63,7 @@ class GameActivity : Activity() {
         status=TextView(this).apply{text="MANA WORLD · 190×190 км · окно 4×4 чанка";setTextColor(0xffeaf4ff.toInt());textSize=13f}
         panel.addView(status)
         val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-        fun button(label:String, action:()->Unit){val b=Button(this).apply{text=label;setOnClickListener{action()}};row.addView(b,LinearLayout.LayoutParams(0,52,1f))}
+        fun button(label:String, action:()->Unit){val b=Button(this).apply{text=label;textSize=10f;minWidth=0;setPadding(1,0,1,0);setOnClickListener{action()}};row.addView(b,LinearLayout.LayoutParams(0,52,1f))}
         button("MANA"){chat()}
         button("Инвентарь / крафт"){inventoryMenu()}
         button("Создать"){creationMenu()}
