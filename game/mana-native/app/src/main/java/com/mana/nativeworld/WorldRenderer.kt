@@ -153,23 +153,40 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         appendBox(v,world.playerX,playerY+1.62f,world.playerZ,.38f,.18f,.38f,dark)
         appendBox(v,world.playerX-.09f,playerY+1.43f,world.playerZ-.18f,.055f,.07f,.035f,floatArrayOf(.12f,.35f,.85f))
         appendBox(v,world.playerX+.09f,playerY+1.43f,world.playerZ-.18f,.055f,.07f,.035f,floatArrayOf(.12f,.35f,.85f))
-        // MANA: stylized anime-inspired companion, dark long hair, blue eyes and a layered midnight outfit.
-        appendBox(v,world.manaX,my+.10f,world.manaZ,.30f,.58f,.26f,floatArrayOf(.025f,.04f,.08f))
-        appendBox(v,world.manaX,my+.78f,world.manaZ,.48f,.76f,.30f,floatArrayOf(.025f,.055f,.12f))
-        appendBox(v,world.manaX,my+1.05f,world.manaZ-.015f,.54f,.20f,.34f,floatArrayOf(.035f,.11f,.22f))
-        appendBox(v,world.manaX,my+1.43f,world.manaZ,.34f,.40f,.34f,manaSkin)
-        appendBox(v,world.manaX,my+1.60f,world.manaZ+.08f,.48f,.54f,.25f,floatArrayOf(.018f,.025f,.05f))
-        appendBox(v,world.manaX,my+1.82f,world.manaZ-.015f,.42f,.18f,.40f,floatArrayOf(.018f,.025f,.05f))
-        appendBox(v,world.manaX-.22f,my+1.45f,world.manaZ,.12f,.62f,.20f,floatArrayOf(.018f,.025f,.05f))
-        appendBox(v,world.manaX+.22f,my+1.45f,world.manaZ,.12f,.62f,.20f,floatArrayOf(.018f,.025f,.05f))
-        appendBox(v,world.manaX-.095f,my+1.44f,world.manaZ-.185f,.065f,.075f,.035f,floatArrayOf(.08f,.32f,.92f))
-        appendBox(v,world.manaX+.095f,my+1.44f,world.manaZ-.185f,.065f,.075f,.035f,floatArrayOf(.08f,.32f,.92f))
-        appendBox(v,world.manaX-.29f,my+.82f,world.manaZ,.16f,.64f,.18f,floatArrayOf(.025f,.04f,.09f))
-        appendBox(v,world.manaX+.29f,my+.82f,world.manaZ,.16f,.64f,.18f,floatArrayOf(.025f,.04f,.09f))
-        appendBox(v,world.manaX-.10f,my+.12f,world.manaZ-.17f,.08f,.46f,.10f,floatArrayOf(.08f,.42f,.92f))
-        appendBox(v,world.manaX+.10f,my+.12f,world.manaZ-.17f,.08f,.46f,.10f,floatArrayOf(.08f,.42f,.92f))
+        // MANA: soft low-poly anime silhouette, dark long hair, deep-blue eyes and layered midnight clothing.
+        appendEllipsoid(v,world.manaX,my+.36f,world.manaZ,.22f,.48f,.20f,floatArrayOf(.025f,.04f,.08f))
+        appendEllipsoid(v,world.manaX,my+.88f,world.manaZ,.30f,.52f,.22f,floatArrayOf(.025f,.055f,.12f))
+        appendEllipsoid(v,world.manaX,my+1.42f,world.manaZ-.015f,.235f,.29f,.22f,manaSkin)
+        appendEllipsoid(v,world.manaX,my+1.57f,world.manaZ+.10f,.29f,.40f,.19f,floatArrayOf(.018f,.025f,.05f))
+        appendEllipsoid(v,world.manaX,my+1.69f,world.manaZ-.04f,.25f,.18f,.24f,floatArrayOf(.018f,.025f,.05f))
+        appendEllipsoid(v,world.manaX-.245f,my+1.35f,world.manaZ+.015f,.105f,.48f,.12f,floatArrayOf(.018f,.025f,.05f))
+        appendEllipsoid(v,world.manaX+.245f,my+1.35f,world.manaZ+.015f,.105f,.48f,.12f,floatArrayOf(.018f,.025f,.05f))
+        appendEllipsoid(v,world.manaX-.095f,my+1.44f,world.manaZ-.215f,.052f,.055f,.028f,floatArrayOf(.08f,.32f,.92f))
+        appendEllipsoid(v,world.manaX+.095f,my+1.44f,world.manaZ-.215f,.052f,.055f,.028f,floatArrayOf(.08f,.32f,.92f))
+        appendEllipsoid(v,world.manaX,my+1.19f,world.manaZ-.19f,.22f,.10f,.12f,floatArrayOf(.018f,.025f,.05f))
+        appendEllipsoid(v,world.manaX-.10f,my+.10f,world.manaZ-.17f,.065f,.42f,.08f,floatArrayOf(.08f,.42f,.92f))
+        appendEllipsoid(v,world.manaX+.10f,my+.10f,world.manaZ-.17f,.065f,.42f,.08f,floatArrayOf(.08f,.42f,.92f))
         val b=ByteBuffer.allocateDirect(v.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer();v.forEach{b.put(it)};b.position(0)
         drawArrays(b,v.size/6)
+    }
+    private fun appendEllipsoid(out:MutableList<Float>,cx:Float,cy:Float,cz:Float,rx:Float,ry:Float,rz:Float,color:FloatArray){
+        val rings=8;val slices=12
+        fun vertex(phi:Float,theta:Float):FloatArray{
+            val cp=cos(phi);val sp=sin(phi);val ct=cos(theta);val st=sin(theta)
+            return floatArrayOf(cx+rx*cp*ct,cy+ry*sp,cz+rz*cp*st)
+        }
+        fun tri(a:FloatArray,b:FloatArray,d:FloatArray){
+            for(p in arrayOf(a,b,d)){out.add(p[0]);out.add(p[1]);out.add(p[2]);out.add(color[0]);out.add(color[1]);out.add(color[2])}
+        }
+        for(r in 0 until rings){
+            val p0=-PI.toFloat()/2f+PI.toFloat()*r/rings
+            val p1=-PI.toFloat()/2f+PI.toFloat()*(r+1)/rings
+            for(s in 0 until slices){
+                val t0=2f*PI.toFloat()*s/slices;val t1=2f*PI.toFloat()*(s+1)/slices
+                val a=vertex(p0,t0);val b=vertex(p1,t0);val d=vertex(p1,t1);val e=vertex(p0,t1)
+                tri(a,b,d);tri(a,d,e)
+            }
+        }
     }
     private fun appendBox(out:MutableList<Float>,x:Float,y:Float,z:Float,w:Float,h:Float,d:Float,color:FloatArray){
         val x0=x-w/2;val x1=x+w/2;val y0=y;val y1=y+h;val z0=z-d/2;val z1=z+d/2
