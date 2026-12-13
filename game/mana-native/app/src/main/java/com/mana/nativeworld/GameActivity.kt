@@ -55,6 +55,7 @@ class GameActivity : Activity() {
         button("Инвентарь / крафт"){inventoryMenu()}
         button("Создать"){creationMenu()}
         button("Собрать"){Toast.makeText(this,world.gatherNearby(),Toast.LENGTH_SHORT).show()}
+        button("Ломать"){Toast.makeText(this,world.breakNearby(),Toast.LENGTH_SHORT).show();gl.requestRender()}
         button("Голос"){voiceChat()}
         panel.addView(row)
         val pp=FrameLayout.LayoutParams(-1,-2,Gravity.TOP);root.addView(panel,pp)
@@ -84,7 +85,11 @@ class GameActivity : Activity() {
         })
         worker.execute{prepareExistingModel()}
     }
-    private fun creationMenu(){val opts=arrayOf("Дом","Дерево","Камень","Кристалл","Корова","Курица","Голем","Олень","Кролик","Житель");AlertDialog.Builder(this).setTitle("Создать в мире").setItems(opts){_,i->val t=listOf("build_house","create_tree","create_rock","create_crystal","spawn_cow","spawn_chicken","spawn_golem","spawn_deer","spawn_rabbit","spawn_villager")[i];world.applyAction(t);gl.requestRender()}.show()}
+    private fun creationMenu(){
+        val opts=arrayOf("Дом","Дерево","Камень","Кристалл","Корова","Курица","Голем","Олень","Кролик","Житель","Стол","Стул","Лампа","Озеро","Лес","Поселение","Дорога","Сменить погоду","Сменить время")
+        val ids=arrayOf("build_house","create_tree","create_rock","create_crystal","spawn_cow","spawn_chicken","spawn_golem","spawn_deer","spawn_rabbit","spawn_villager","table","chair","lamp","create_lake","create_forest","build_village","create_road","change_weather","set_time")
+        AlertDialog.Builder(this).setTitle("Создать и обустроить мир").setItems(opts){_,i->val id=ids[i];if(i in 10..12)Toast.makeText(this,world.placeFurniture(id),Toast.LENGTH_SHORT).show()else world.applyAction(id);gl.requestRender()}.show()
+    }
     private fun inventoryMenu(){
         val recipes=arrayOf("Доски ×4 (1 дерево)","Палки ×4 (2 доски)","Стол (4 доски)","Стул (3 доски, 2 палки)","Лампа (1 палка, 1 камень)","Дом (20 досок, 10 камней)","Яйцо коровы","Яйцо курицы","Яйцо голема","Яйцо жителя")
         val ids=arrayOf("plank","stick","table","chair","lamp","house","egg_cow","egg_chicken","egg_golem","egg_villager")
@@ -115,11 +120,12 @@ class GameActivity : Activity() {
     }
     private fun sendToMana(message:String){
         if(message.isBlank())return
+        if(message.trim().equals("маст",ignoreCase=true)){world.setCreativeMode(true);world.save(this);Toast.makeText(this,"Творческий режим включён",Toast.LENGTH_LONG).show();gl.requestRender();return}
         worker.execute{
             try{
                 val engine=mono?:error("Сначала нажми «Подготовить локальный ИИ»")
                 val turn=engine.respond(message,world.snapshot()){}
-                turn.worldAction?.let{json->val type=JSONObject(json).optString("type");runOnUiThread{world.applyAction(type);gl.requestRender()}}
+                turn.worldAction?.let{json->val type=JSONObject(json).optString("type");runOnUiThread{val ok=world.applyAction(type);mono?.recordOutcome(type,ok,world.snapshot());gl.requestRender()}}
                 runOnUiThread{val answer=turn.text.ifBlank{"Я обдумываю следующий шаг…"};AlertDialog.Builder(this).setTitle("MANA").setMessage(answer).setPositiveButton("Хорошо",null).show();tts?.speak(answer,TextToSpeech.QUEUE_FLUSH,null,"mana-reply")}
             }catch(e:Exception){runOnUiThread{Toast.makeText(this,e.message?: "Ошибка MANA",Toast.LENGTH_LONG).show()}}
         }
@@ -156,7 +162,7 @@ class GameActivity : Activity() {
                 if(brain!=null)worker.execute{
                     runCatching{
                         val turn=brain.respond("Осмотрись вокруг. Выбери один полезный самостоятельный шаг для развития и обустройства мира. Если сейчас нечего делать — просто поговори со мной или продолжай наблюдать.",world.snapshot())
-                        turn.worldAction?.let{json->runOnUiThread{world.applyAction(JSONObject(json).optString("type"));gl.requestRender()}}
+                        turn.worldAction?.let{json->runOnUiThread{val type=JSONObject(json).optString("type");val ok=world.applyAction(type);brain.recordOutcome(type,ok,world.snapshot());gl.requestRender()}}
                     }
                 }
                 handler.postDelayed(this,90_000L)
@@ -197,6 +203,7 @@ private class MonoEngine(private val memory:File):AutoCloseable{
         if(!temp.renameTo(memory)){memory.writeText(combined);temp.delete()}
         return Turn(answer,action)
     }
+    fun recordOutcome(action:String,success:Boolean,state:String){val line="МИР: действие $action "+if(success)"подтверждено" else "отклонено"+"; $state\n";memory.parentFile?.mkdirs();val old=if(memory.exists())memory.readText().takeLast(62_000)else "";memory.writeText((old+line).takeLast(64_000))}
     data class Turn(val text:String,val worldAction:String?)
     override fun close(){runCatching{conversation?.close()};conversation=null;runCatching{engine?.close()};engine=null}
     companion object{
