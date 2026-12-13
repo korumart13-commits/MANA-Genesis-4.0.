@@ -331,7 +331,7 @@ class NativeWorld {
             "explore" -> { manaX=(manaX+16f).coerceIn(1f,WORLD_SIZE-1f); manaEnergy=(manaEnergy-7f).coerceAtLeast(0f);manaMood="curious"; manaGoal="explore" }
             "rest" -> { manaEnergy=(manaEnergy+28f).coerceAtMost(100f);manaMood="relaxed"; manaGoal="rest" }
             "gather" -> {
-                val nearest=things.filter{it.type=="resource_tree"||it.type=="resource_rock"}.minByOrNull{sqrt((it.x-manaX).pow(2)+(it.z-manaZ).pow(2))}
+                val nearest=things.filter{it.type=="resource_tree"||it.type=="resource_rock"||it.type=="resource_iron"||it.type=="resource_wheat"}.minByOrNull{sqrt((it.x-manaX).pow(2)+(it.z-manaZ).pow(2))}
                 if(nearest!=null){
                     val dx=nearest.x-manaX;val dz=nearest.z-manaZ;val distance=sqrt(dx*dx+dz*dz)
                     if(distance>2f){manaX+=dx/distance*minOf(12f,distance);manaZ+=dz/distance*minOf(12f,distance);manaMood="curious"}
