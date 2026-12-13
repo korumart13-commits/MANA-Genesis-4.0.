@@ -6,11 +6,11 @@ on:
     paths:
       - 'game/mana-xz-world/**'
       - 'game/mana-native/**'
-      - 'game/mana-native/**'
       - '.github/workflows/mana-virtual-world-android.yml'
   pull_request:
     paths:
       - 'game/mana-xz-world/**'
+      - 'game/mana-native/**'
       - '.github/workflows/mana-virtual-world-android.yml'
   workflow_dispatch:
 permissions:
