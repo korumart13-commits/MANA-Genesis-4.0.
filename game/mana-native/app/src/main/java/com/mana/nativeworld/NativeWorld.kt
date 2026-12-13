@@ -34,6 +34,7 @@ class NativeWorld {
     var manaGoal = "explore"
     var dayTime = 0.4f
     var day = 1
+    var weather = "clear"
     val things = mutableListOf<WorldThing>()
     val inventory = linkedMapOf("wood" to 0, "stone" to 0, "plank" to 0, "stick" to 0, "table" to 0, "chair" to 0, "lamp" to 0, "house" to 0, "egg_cow" to 0, "egg_chicken" to 0, "egg_golem" to 0, "egg_villager" to 0)
     private val generatedChunks = HashSet<Long>()
@@ -83,7 +84,7 @@ class NativeWorld {
         if(sprinting && stamina>0f){stamina=(stamina-5f*delta).coerceAtLeast(0f);if(stamina==0f)sprinting=false}
         else stamina=(stamina+3f*delta).coerceAtMost(20f)
         for(t in things){
-            val speed=when(t.type){"spawn_rabbit"->1.2f;"spawn_chicken"->.85f;"spawn_deer"->.95f;"spawn_cow"->.42f;"spawn_villager"->.55f;"spawn_golem"->.18f;else->0f}
+            val speed=when(t.type){"spawn_rabbit"->1.2f;"spawn_chicken"->.85f;"spawn_deer","spawn_horse"->.95f;"spawn_cow"->.42f;"spawn_villager"->.55f;"spawn_golem","spawn_bear"->.18f;"spawn_cat","spawn_dog"->.75f;"spawn_wolf"->.90f;else->0f}
             if(speed>0f){
                 val angle=dayTime*6.28318f+t.x*.013f+t.z*.017f
                 t.x=(t.x+cos(angle)*speed*delta).coerceIn(1f,WORLD_SIZE-1f)
@@ -166,14 +167,20 @@ class NativeWorld {
                 }
                 manaGoal="gather"
             }
-            "create_tree", "create_rock", "create_crystal", "build_house", "spawn_deer", "spawn_rabbit", "spawn_villager", "spawn_cow", "spawn_chicken", "spawn_golem" -> { things.add(WorldThing(type, x, z)); manaMood="inspired"; manaGoal="create" }
+            "create_forest" -> { repeat(14){i->val a=i*2.399f;val r=5f+(i%4)*3f;things.add(WorldThing("create_tree",x+cos(a)*r,z+sin(a)*r))};manaMood="inspired";manaGoal="restore nature" }
+            "build_village" -> { repeat(5){i->val a=i*1.256f;val r=12f;things.add(WorldThing("build_house",x+cos(a)*r,z+sin(a)*r));things.add(WorldThing("spawn_villager",x+cos(a)*r+3f,z+sin(a)*r+3f))};manaMood="proud";manaGoal="create settlement" }
+            "create_lake" -> { things.add(WorldThing("create_lake",x,z));manaMood="inspired";manaGoal="shape landscape" }
+            "create_road" -> { repeat(12){i->things.add(WorldThing("create_road",x+i*2f,z))};manaMood="focused";manaGoal="connect places" }
+            "change_weather" -> { weather=when(weather){"clear"->"rain";"rain"->"snow";else->"clear"};manaMood="playful";manaGoal="change weather" }
+            "set_time" -> { dayTime=if(dayTime>.5f).25f else .75f;manaGoal="set time" }
+            "create_tree", "plant_tree", "create_rock", "create_crystal", "build_house", "spawn_deer", "spawn_rabbit", "spawn_villager", "spawn_cow", "spawn_chicken", "spawn_golem", "spawn_cat", "spawn_dog", "spawn_wolf", "spawn_bear", "spawn_horse" -> { things.add(WorldThing(if(type=="plant_tree")"create_tree" else type,x,z));manaMood="inspired";manaGoal="create" }
             else -> return false
         }
         return true
     }
     fun inventorySummary():String = inventory.filterValues{it>0}.entries.joinToString("\n"){ it.key + ": " + it.value }.ifBlank{"Пусто"}
     fun save(context:Context) {
-        val root=JSONObject().put("x",playerX).put("z",playerZ).put("yaw",playerYaw).put("playerVertical",playerVertical).put("verticalVelocity",verticalVelocity).put("health",health).put("hunger",hunger).put("stamina",stamina).put("manaX",manaX).put("manaZ",manaZ).put("manaMood",manaMood).put("manaGoal",manaGoal).put("time",dayTime).put("day",day)
+        val root=JSONObject().put("x",playerX).put("z",playerZ).put("yaw",playerYaw).put("playerVertical",playerVertical).put("verticalVelocity",verticalVelocity).put("health",health).put("hunger",hunger).put("stamina",stamina).put("weather",weather).put("manaX",manaX).put("manaZ",manaZ).put("manaMood",manaMood).put("manaGoal",manaGoal).put("time",dayTime).put("day",day)
         val items=JSONObject();inventory.forEach{(k,v)->items.put(k,v)};root.put("inventory",items)
         val objects=JSONArray()
         synchronized(things){things.takeLast(6000).forEach{t->objects.put(JSONObject().put("type",t.type).put("x",t.x).put("z",t.z))}}
@@ -185,7 +192,7 @@ class NativeWorld {
         runCatching {
             val root=JSONObject(raw)
             playerX=root.optDouble("x",2000.0).toFloat();playerZ=root.optDouble("z",2000.0).toFloat()
-            playerYaw=root.optDouble("yaw",0.0).toFloat();playerVertical=root.optDouble("playerVertical",0.0).toFloat();verticalVelocity=root.optDouble("verticalVelocity",0.0).toFloat();health=root.optDouble("health",20.0).toFloat();hunger=root.optDouble("hunger",20.0).toFloat();stamina=root.optDouble("stamina",20.0).toFloat();manaX=root.optDouble("manaX",playerX+4.0).toFloat();manaZ=root.optDouble("manaZ",playerZ+4.0).toFloat();manaMood=root.optString("manaMood","curious");manaGoal=root.optString("manaGoal","explore");dayTime=root.optDouble("time",.4).toFloat();day=root.optInt("day",1)
+            playerYaw=root.optDouble("yaw",0.0).toFloat();playerVertical=root.optDouble("playerVertical",0.0).toFloat();verticalVelocity=root.optDouble("verticalVelocity",0.0).toFloat();health=root.optDouble("health",20.0).toFloat();hunger=root.optDouble("hunger",20.0).toFloat();stamina=root.optDouble("stamina",20.0).toFloat();weather=root.optString("weather","clear");manaX=root.optDouble("manaX",playerX+4.0).toFloat();manaZ=root.optDouble("manaZ",playerZ+4.0).toFloat();manaMood=root.optString("manaMood","curious");manaGoal=root.optString("manaGoal","explore");dayTime=root.optDouble("time",.4).toFloat();day=root.optInt("day",1)
             val items=root.optJSONObject("inventory");if(items!=null)inventory.keys.forEach{k->inventory[k]=items.optInt(k,0)}
             val objects=root.optJSONArray("things")
             if(objects!=null)for(i in 0 until objects.length()){
