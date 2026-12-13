@@ -246,8 +246,8 @@ class GameActivity : Activity() {
         },90_000L)
     }
     private fun digest(f:File):String{val d=MessageDigest.getInstance("SHA-256");f.inputStream().buffered().use{val b=ByteArray(1024*1024);while(true){val n=it.read(b);if(n<0)break;d.update(b,0,n)}};return d.digest().joinToString(""){"%02x".format(it)}}
-    override fun onResume(){super.onResume();if(::gl.isInitialized)gl.onResume()}
-    override fun onPause(){world.save(this);if(::gl.isInitialized)gl.onPause();super.onPause()}
+    override fun onResume(){super.onResume();if(::gl.isInitialized)gl.onResume();if(::manaAvatar.isInitialized)manaAvatar.resume()}
+    override fun onPause(){world.save(this);if(::manaAvatar.isInitialized)manaAvatar.pause();if(::gl.isInitialized)gl.onPause();super.onPause()}
     override fun onDestroy(){handler.removeCallbacksAndMessages(null);if(::manaAvatar.isInitialized)manaAvatar.dispose();lan.close();mono?.close();worker.shutdown();tts?.stop();tts?.shutdown();super.onDestroy()}
 }
 
