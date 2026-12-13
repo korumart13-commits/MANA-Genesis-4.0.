@@ -28,6 +28,7 @@ class NativeWorld {
     var stamina = 20f
     var sprinting = false
     var creativeMode = false
+    var inBoat = false
     var selectedSlot = 0
     var elapsedSurvival = 0f
     var hostileAttackTimer = 0f
@@ -95,7 +96,7 @@ class NativeWorld {
         if (dayTime >= 1f) { dayTime -= 1f; day++ }
         if(creativeMode){verticalVelocity=0f}else{verticalVelocity -= (if(isWater(playerX,playerZ)) 7f else 22f) * delta;playerVertical += verticalVelocity * delta;if(playerVertical <= 0f){playerVertical=0f;verticalVelocity=0f;grounded=true}}
         elapsedSurvival += delta
-        if(elapsedSurvival >= 30f){hunger=(hunger-.12f).coerceAtLeast(0f);elapsedSurvival=0f}
+        if(elapsedSurvival >= 30f){hunger=(hunger-.12f).coerceAtLeast(0f);if(hunger<=0f)health=(health-.25f).coerceAtLeast(0f);elapsedSurvival=0f}
         if(hunger>0f && health<20f)health=(health+.015f*delta).coerceAtMost(20f)
         if(sprinting && stamina>0f){stamina=(stamina-5f*delta).coerceAtLeast(0f);if(stamina==0f)sprinting=false}
         else stamina=(stamina+3f*delta).coerceAtMost(20f)
@@ -108,7 +109,7 @@ class NativeWorld {
                 val hostile=t.type=="spawn_zombie"||t.type=="spawn_skeleton"||t.type=="spawn_spider"||t.type=="spawn_creeper"
                 val dx=playerX-t.x;val dz=playerZ-t.z;val dist=sqrt(dx*dx+dz*dz)
                 if(hostile&&dist>1f&&dist<90f){t.x+=dx/dist*1.1f*delta;t.z+=dz/dist*1.1f*delta}
-                if(hostile&&dist<2.2f&&hostileAttackTimer>1.3f){health=(health-2f).coerceAtLeast(0f);hostileAttackTimer=0f}
+                if(hostile&&dist<2.2f&&hostileAttackTimer>1.3f){val armorFactor=if((inventory["armor"]?:0)>0).45f else 1f;health=(health-2f*armorFactor).coerceAtLeast(0f);hostileAttackTimer=0f}
                 val speed=when(t.type){"spawn_rabbit"->1.2f;"spawn_chicken"->.85f;"spawn_deer","spawn_horse"->.95f;"spawn_cow"->.42f;"spawn_villager"->.55f;"spawn_golem","spawn_bear"->.18f;"spawn_cat","spawn_dog"->.75f;"spawn_wolf"->.90f;else->0f}
                 if(speed>0f&&!hostile){val angle=dayTime*6.28318f+t.x*.013f+t.z*.017f;t.x=(t.x+cos(angle)*speed*delta).coerceIn(1f,WORLD_SIZE-1f);t.z=(t.z+sin(angle)*speed*delta).coerceIn(1f,WORLD_SIZE-1f)}
             }
@@ -117,7 +118,7 @@ class NativeWorld {
     }
     fun move(forward: Float, strafe: Float, delta: Float) {
         val waterFactor=if(isWater(playerX,playerZ)) .58f else 1f
-        val speed = (if(creativeMode) 18f else if(sprinting && stamina>0f && hunger>0f) 12f else 7f) * delta * waterFactor
+        val speed = (if(creativeMode) 18f else if(inBoat&&isWater(playerX,playerZ)) 14f else if(sprinting && stamina>0f && hunger>0f) 12f else 7f) * delta * waterFactor
         val sin = sin(playerYaw); val cos = cos(playerYaw)
         playerX = (playerX + (-sin * forward + cos * strafe) * speed).coerceIn(1f, WORLD_SIZE-1f)
         playerZ = (playerZ + (-cos * forward - sin * strafe) * speed).coerceIn(1f, WORLD_SIZE-1f)
@@ -134,6 +135,24 @@ class NativeWorld {
         return "Объект удалён"+if(drop!=null&& !creativeMode)"; получено: $drop" else ""
     }
     fun useInventoryItem(id:String):String {
+        if(id=="bucket"){
+            if(!creativeMode&&(inventory["bucket"]?:0)<=0)return "Нет ведра"
+            if(!isWater(playerX,playerZ))return "Подойди к воде, чтобы наполнить ведро"
+            if(!creativeMode){inventory["bucket"]=(inventory["bucket"]?:0)-1;inventory["bucket_water"]=(inventory["bucket_water"]?:0)+1}
+            return "Ведро наполнено водой"
+        }
+        if(id=="bucket_water"){
+            if(!creativeMode&&(inventory["bucket_water"]?:0)<=0)return "Ведро пусто"
+            if(!creativeMode){inventory["bucket_water"]=(inventory["bucket_water"]?:0)-1;inventory["bucket"]=(inventory["bucket"]?:0)+1}
+            val x=(playerX-sin(playerYaw)*3f).coerceIn(1f,WORLD_SIZE-1f);val z=(playerZ-cos(playerYaw)*3f).coerceIn(1f,WORLD_SIZE-1f)
+            synchronized(things){things.add(WorldThing("create_lake",x,z))};return "Вода вылита"
+        }
+        if(id=="boat"){
+            if(!isWater(playerX,playerZ))return "Лодку можно спустить только на воду"
+            if(!creativeMode&&(inventory["boat"]?:0)<=0)return "Нет лодки"
+            if(!creativeMode)inventory["boat"]=(inventory["boat"]?:0)-1
+            inBoat=true;synchronized(things){things.add(WorldThing("placed_boat",playerX,playerZ))};return "Ты сел в лодку"
+        }
         val creature=when(id){"egg_cow"->"spawn_cow";"egg_chicken"->"spawn_chicken";"egg_golem"->"spawn_golem";"egg_villager"->"spawn_villager";"egg_cat"->"spawn_cat";"egg_dog"->"spawn_dog";"egg_horse"->"spawn_horse";"egg_wolf"->"spawn_wolf";else->null}
         if(creature!=null){
             if(!creativeMode&&(inventory[id]?:0)<=0)return "Нет такого яйца"
@@ -152,7 +171,7 @@ class NativeWorld {
     }
     fun placeFromInventory(id:String):String {
         if(id=="table"||id=="chair"||id=="lamp")return placeFurniture(id)
-        val placeTypes=mapOf("plank" to "placed_plank","stone" to "placed_stone","torch" to "placed_torch","chest" to "placed_chest","door" to "placed_door","fence" to "placed_fence","furnace" to "placed_furnace","bed" to "placed_bed")
+        val placeTypes=mapOf("plank" to "placed_plank","stone" to "placed_stone","torch" to "placed_torch","chest" to "placed_chest","door" to "placed_door","fence" to "placed_fence","furnace" to "placed_furnace","bed" to "placed_bed","boat" to "placed_boat")
         val type=placeTypes[id]?:return "Этот предмет нельзя разместить"
         val cost=id
         if(!creativeMode&&(inventory[cost]?:0)<=0)return "Предмет закончился"
@@ -163,11 +182,15 @@ class NativeWorld {
     fun setSprint(enabled:Boolean){sprinting=enabled&&stamina>0f&&hunger>0f}
     fun recordConversation(){manaAffinity=(manaAffinity+0.35f).coerceAtMost(100f);if(manaMood=="lonely")manaMood="happy"}
     fun attackNearby():String {
-        val target=things.filter{it.type.startsWith("spawn_")}.minByOrNull{sqrt((it.x-playerX).pow(2)+(it.z-playerZ).pow(2))}?:return "Поблизости нет существ"
-        if(sqrt((target.x-playerX).pow(2)+(target.z-playerZ).pow(2))>4f)return "Подойди ближе"
-        things.remove(target)
+        val target=synchronized(things){things.filter{it.type.startsWith("spawn_")}.minByOrNull{sqrt((it.x-playerX).pow(2)+(it.z-playerZ).pow(2))}}?:return "Поблизости нет существ"
+        val distance=sqrt((target.x-playerX).pow(2)+(target.z-playerZ).pow(2))
+        val ranged=(inventory["bow"]?:0)>0&&(inventory["arrow"]?:0)>0
+        val reach=if(ranged)36f else if((inventory["sword"]?:0)>0)5f else 2.5f
+        if(distance>reach)return "Подойди ближе или возьми лук"
+        if(ranged&&distance>5f)inventory["arrow"]=(inventory["arrow"]?:0)-1
+        synchronized(things){things.remove(target)}
         if(target.type=="spawn_cow"||target.type=="spawn_deer"||target.type=="spawn_chicken"||target.type=="spawn_rabbit")inventory["food"]=(inventory["food"]?:0)+1
-        return "Существо отпущено из мира"
+        return "Атака выполнена"
     }
     fun eatFood():String {
         val key=if((inventory["bread"]?:0)>0)"bread" else "food"
@@ -306,7 +329,7 @@ class NativeWorld {
     }
     fun inventorySummary():String = inventory.filterValues{it>0}.entries.joinToString("\n"){ it.key + ": " + it.value }.ifBlank{"Пусто"}
     fun save(context:Context) {
-        val root=JSONObject().put("x",playerX).put("z",playerZ).put("yaw",playerYaw).put("playerVertical",playerVertical).put("verticalVelocity",verticalVelocity).put("health",health).put("hunger",hunger).put("stamina",stamina).put("creativeMode",creativeMode).put("weather",weather).put("manaX",manaX).put("manaZ",manaZ).put("manaMood",manaMood).put("manaGoal",manaGoal).put("manaAffinity",manaAffinity).put("time",dayTime).put("day",day)
+        val root=JSONObject().put("x",playerX).put("z",playerZ).put("yaw",playerYaw).put("playerVertical",playerVertical).put("verticalVelocity",verticalVelocity).put("health",health).put("hunger",hunger).put("stamina",stamina).put("creativeMode",creativeMode).put("inBoat",inBoat).put("weather",weather).put("manaX",manaX).put("manaZ",manaZ).put("manaMood",manaMood).put("manaGoal",manaGoal).put("manaAffinity",manaAffinity).put("time",dayTime).put("day",day)
         val items=JSONObject();inventory.forEach{(k,v)->items.put(k,v)};root .put("inventory",items)
         val edits=JSONArray();synchronized(terrainEdits){terrainEdits.forEach{e->edits.put(JSONObject().put("x",e.x).put("z",e.z).put("radius",e.radius).put("delta",e.delta))}};root.put("terrainEdits",edits)
         val objects=JSONArray()
@@ -319,7 +342,7 @@ class NativeWorld {
         runCatching {
             val root=JSONObject(raw)
             playerX=root.optDouble("x",2000.0).toFloat();playerZ=root.optDouble("z",2000.0).toFloat()
-            playerYaw=root.optDouble("yaw",0.0).toFloat();playerVertical=root.optDouble("playerVertical",0.0).toFloat();verticalVelocity=root.optDouble("verticalVelocity",0.0).toFloat();health=root.optDouble("health",20.0).toFloat();hunger=root.optDouble("hunger",20.0).toFloat();stamina=root.optDouble("stamina",20.0).toFloat();creativeMode=root.optBoolean("creativeMode",false);weather=root.optString("weather","clear");manaX=root.optDouble("manaX",playerX+4.0).toFloat();manaZ=root.optDouble("manaZ",playerZ+4.0).toFloat();manaMood=root.optString("manaMood","curious");manaGoal=root.optString("manaGoal","explore");manaAffinity=root.optDouble("manaAffinity",50.0).toFloat();dayTime=root.optDouble("time",.4).toFloat();day=root.optInt("day",1)
+            playerYaw=root.optDouble("yaw",0.0).toFloat();playerVertical=root.optDouble("playerVertical",0.0).toFloat();verticalVelocity=root.optDouble("verticalVelocity",0.0).toFloat();health=root.optDouble("health",20.0).toFloat();hunger=root.optDouble("hunger",20.0).toFloat();stamina=root.optDouble("stamina",20.0).toFloat();creativeMode=root.optBoolean("creativeMode",false);inBoat=root.optBoolean("inBoat",false);weather=root.optString("weather","clear");manaX=root.optDouble("manaX",playerX+4.0).toFloat();manaZ=root.optDouble("manaZ",playerZ+4.0).toFloat();manaMood=root.optString("manaMood","curious");manaGoal=root.optString("manaGoal","explore");manaAffinity=root.optDouble("manaAffinity",50.0).toFloat();dayTime=root.optDouble("time",.4).toFloat();day=root.optInt("day",1)
             val items=root.optJSONObject("inventory");if(items!=null)inventory.keys.forEach{k->inventory[k]=items.optInt(k,0)}
             val edits=root.optJSONArray("terrainEdits");if(edits!=null)for(i in 0 until edits.length()){val e=edits.getJSONObject(i);terrainEdits.add(TerrainEdit(e.optDouble("x",0.0).toFloat(),e.optDouble("z",0.0).toFloat(),e.optDouble("radius",10.0).toFloat(),e.optDouble("delta",0.0).toFloat()))};terrainRevision=terrainEdits.size
             val objects=root.optJSONArray("things")
