@@ -58,6 +58,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         world.tick(delta)
         val cx=(world.playerX/NativeWorld.CHUNK_SIZE).toInt()
         val cz=(world.playerZ/NativeWorld.CHUNK_SIZE).toInt()
+        if(world.terrainRevision!=lastTerrainRevision){chunks.clear();lastChunkX=-1;lastChunkZ=-1;lastTerrainRevision=world.terrainRevision}
         if(cx!=lastChunkX || cz!=lastChunkZ){ updateChunks(cx,cz); lastChunkX=cx; lastChunkZ=cz }
         frameCounter++
         if(world.things.size!=lastThings || frameCounter%8==0){ buildThings(); lastThings=world.things.size }
