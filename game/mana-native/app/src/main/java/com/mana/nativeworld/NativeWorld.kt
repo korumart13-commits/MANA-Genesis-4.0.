@@ -6,7 +6,7 @@ import org.json.JSONObject
 import java.util.Random
 import kotlin.math.*
 
-data class WorldThing(val type: String, val x: Float, val z: Float)
+data class WorldThing(val type: String, var x: Float, var z: Float)
 
 class NativeWorld {
     companion object {
@@ -65,6 +65,14 @@ class NativeWorld {
     fun tick(delta: Float) {
         dayTime += delta / DAY_LENGTH_SECONDS
         if (dayTime >= 1f) { dayTime -= 1f; day++ }
+        for(t in things){
+            val speed=when(t.type){"spawn_rabbit"->1.2f;"spawn_chicken"->.85f;"spawn_deer"->.95f;"spawn_cow"->.42f;"spawn_villager"->.55f;"spawn_golem"->.18f;else->0f}
+            if(speed>0f){
+                val angle=dayTime*6.28318f+t.x*.013f+t.z*.017f
+                t.x=(t.x+cos(angle)*speed*delta).coerceIn(1f,WORLD_SIZE-1f)
+                t.z=(t.z+sin(angle)*speed*delta).coerceIn(1f,WORLD_SIZE-1f)
+            }
+        }
     }
     fun move(forward: Float, strafe: Float, delta: Float) {
         val speed = 8f * delta
