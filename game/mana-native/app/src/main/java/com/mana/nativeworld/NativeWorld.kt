@@ -109,7 +109,15 @@ class NativeWorld {
             "follow_player" -> { manaX=playerX+2.2f; manaZ=playerZ+2.2f; manaMood="happy"; manaGoal="companion" }
             "explore" -> { manaX=(manaX+16f).coerceIn(1f,WORLD_SIZE-1f); manaMood="curious"; manaGoal="explore" }
             "rest" -> { manaMood="relaxed"; manaGoal="rest" }
-            "gather" -> { val result=gatherAt(manaX,manaZ); manaMood=if(result.startsWith("Получено"))"satisfied" else "curious"; manaGoal="gather" }
+            "gather" -> {
+                val nearest=things.filter{it.type=="resource_tree"||it.type=="resource_rock"}.minByOrNull{sqrt((it.x-manaX).pow(2)+(it.z-manaZ).pow(2))}
+                if(nearest!=null){
+                    val dx=nearest.x-manaX;val dz=nearest.z-manaZ;val distance=sqrt(dx*dx+dz*dz)
+                    if(distance>2f){manaX+=dx/distance*minOf(12f,distance);manaZ+=dz/distance*minOf(12f,distance);manaMood="curious"}
+                    else {gatherAt(manaX,manaZ);manaMood="satisfied"}
+                }
+                manaGoal="gather"
+            }
             "create_tree", "create_rock", "create_crystal", "build_house", "spawn_deer", "spawn_rabbit", "spawn_villager" -> { things.add(WorldThing(type, x, z)); manaMood="inspired"; manaGoal="create" }
             else -> return false
         }
@@ -143,5 +151,5 @@ class NativeWorld {
             }
         }
     }
-    fun snapshot(): String = "Размер мира 4×4 км; чанки 64 м; позиция игрока %.1f, %.1f; высота %.1f; день %d; время %.2f; созданных объектов %d; инвентарь: %s".format(playerX, playerZ, height(playerX, playerZ), day, dayTime, things.size, inventorySummary())
+    fun snapshot(): String = "Мир 4×4 км; чанки 64 м; игрок %.1f, %.1f; MANA %.1f, %.1f; высота %.1f; настроение MANA: %s; цель: %s; день %d; время %.2f; объектов %d; инвентарь: %s".format(playerX, playerZ, manaX, manaZ, height(playerX, playerZ), manaMood, manaGoal, day, dayTime, things.size, inventorySummary())
 }
