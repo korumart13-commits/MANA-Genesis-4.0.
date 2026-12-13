@@ -100,7 +100,6 @@ class MANAInGameBrainPlugin(godot: Godot) : GodotPlugin(godot) {
                 target.outputStream().use { output -> input.copyTo(output) }
             }
             require(target.length() > 1024L * 1024L) { "Файл слишком мал для модели LiteRT-LM" }
-            val host = activity ?: error("Android Activity недоступна")
             val localEngine = monoEngine ?: MonoEngine(File(host.filesDir, "mana/game-memory.txt")).also { monoEngine = it }
             localEngine.loadModel(target)
             emitSignal("mana_model_ready", localEngine.modelName())
