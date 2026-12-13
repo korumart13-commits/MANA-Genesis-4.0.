@@ -128,7 +128,7 @@ class NativeWorld {
     fun jump():Boolean { if(creativeMode){playerVertical=(playerVertical+2f).coerceAtMost(80f);return true};if(!grounded || stamina<2f)return false;verticalVelocity=8.5f;grounded=false;stamina=(stamina-2f).coerceAtLeast(0f);return true }
     fun flyDown(){if(creativeMode)playerVertical=(playerVertical-2f).coerceAtLeast(0f)}
     fun leaveBoat(){inBoat=false}
-    fun setCreativeMode(enabled:Boolean){creativeMode=enabled;if(enabled){inventory.keys.forEach{inventory[it]=999};health=20f;hunger=20f;stamina=20f}}
+    fun enableCreativeMode(enabled:Boolean){creativeMode=enabled;if(enabled){inventory.keys.forEach{inventory[it]=999};health=20f;hunger=20f;stamina=20f}}
     fun breakNearby():String {
         val target=synchronized(things){things.minByOrNull{sqrt((it.x-playerX).pow(2)+(it.z-playerZ).pow(2))}}?:return "Рядом нечего добывать"
         if(sqrt((target.x-playerX).pow(2)+(target.z-playerZ).pow(2))>7f)return "Подойди ближе"
