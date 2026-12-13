@@ -15,6 +15,7 @@ class ManaFilamentAvatar(context:Context):TextureView(context) {
     companion object { init { Utils.init() } }
     private var viewer:ModelViewer?=null
     private var activeAnimation=-1
+    private var manualAnimationUntil=0L
     private val choreographer=Choreographer.getInstance()
     private var frameRunning=false
     private val frameCallback=object:Choreographer.FrameCallback{
@@ -74,6 +75,7 @@ class ManaFilamentAvatar(context:Context):TextureView(context) {
         v.autoPlayAnimations=true
     }
     fun setMood(mood:String,goal:String){
+        if(System.currentTimeMillis()<manualAnimationUntil)return
         val animation=when{
             goal=="explore"||goal=="gather"->7
             mood=="happy"->2
@@ -86,10 +88,11 @@ class ManaFilamentAvatar(context:Context):TextureView(context) {
         }
         setAnimation(animation)
     }
-    fun speak(){setAnimation(1)}
-    fun listen(){setAnimation(4)}
-    fun think(){setAnimation(5)}
-    fun wave(){setAnimation(6)}
+    fun speak(){manualAnimationUntil=Long.MAX_VALUE;setAnimation(1)}
+    fun finishSpeaking(mood:String,goal:String){manualAnimationUntil=0L;setMood(mood,goal)}
+    fun listen(){manualAnimationUntil=System.currentTimeMillis()+12_000L;setAnimation(4)}
+    fun think(){manualAnimationUntil=System.currentTimeMillis()+30_000L;setAnimation(5)}
+    fun wave(){manualAnimationUntil=System.currentTimeMillis()+4_000L;setAnimation(6)}
     private fun disposeRenderer(){
         frameRunning=false
         choreographer.removeFrameCallback(frameCallback)
