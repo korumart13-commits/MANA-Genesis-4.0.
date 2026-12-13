@@ -61,6 +61,7 @@ func _on_model_ready(name: String) -> void:
 
 func _on_model_error(message: String) -> void:
     status_changed.emit(message)
+    response_finished.emit()
 
 func _on_response_chunk(chunk: String) -> void:
     _last_response += chunk
