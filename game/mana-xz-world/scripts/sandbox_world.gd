@@ -23,6 +23,7 @@ var mana_goal := "explore"
 var mana_mood := "curious"
 var mana_social := 50.0
 var mana_decision_timer := 0.0
+var mana_ai_override_timer := 0.0
 var mana_last_animation := ""
 var mana_interaction_cooldown := 0.0
 var observation_mode := false
@@ -1326,6 +1327,9 @@ func _think_mana(delta: float) -> void:
     if mana == null:
         return
     mana_energy = maxf(0.0, mana_energy - delta * 0.045)
+    if mana_ai_override_timer > 0.0:
+        mana_ai_override_timer = maxf(0.0, mana_ai_override_timer - delta)
+        return
     mana_decision_timer -= delta
     if mana_decision_timer > 0.0:
         return
@@ -1595,14 +1599,93 @@ func _make_hud() -> void:
 func get_ai_world_context() -> String:
     var player_position := player.global_position if is_instance_valid(player) else Vector3.ZERO
     var mana_position := mana.global_position if is_instance_valid(mana) else Vector3.ZERO
-    return "Позиция игрока: %s. Позиция MANA: %s. Настроение MANA: %s. Цель: %s. Энергия: %d%%. Социальность: %d%%. Инвентарь игрока: дерево %d, камень %d, кристалл %d. Инвентарь MANA: дерево %d, камень %d, кристалл %d. Построек: %d. Ресурсов поблизости в активной области: %d. Время игрового дня: %.2f. Режим: %s." % [
+    var recent_memory := " | ".join(mana_memory.slice(maxi(0, mana_memory.size() - 5), mana_memory.size()))
+    return "Позиция игрока: %s. Позиция MANA: %s. Настроение MANA: %s. Цель: %s. Энергия: %d%%. Социальность: %d%%. Инвентарь игрока: дерево %d, камень %d, кристалл %d. Инвентарь MANA: дерево %d, камень %d, кристалл %d. Построек: %d. Ресурсов поблизости в активной области: %d. Время игрового дня: %.2f. Режим: %s. Последние воспоминания MANA: %s. MANA может следовать за игроком, исследовать, отдыхать, собирать ресурсы, строить дом и создавать деревья, камни, кристаллы, оленей, кроликов и жителей." % [
         str(player_position), str(mana_position), mana_mood, _mana_goal_text(),
         int(mana_energy), int(mana_social), int(inventory.get("wood", 0)),
         int(inventory.get("stone", 0)), int(inventory.get("crystal", 0)),
         int(mana_inventory.get("wood", 0)), int(mana_inventory.get("stone", 0)),
         int(mana_inventory.get("crystal", 0)), house_nodes.size(), resource_nodes.size(),
-        day_time, "творческий" if creative else "выживание"
+        day_time, "творческий" if creative else "выживание", recent_memory
     ]
+
+func apply_mana_ai_action(action: Dictionary) -> void:
+    if not is_instance_valid(mana):
+        return
+    var action_type := str(action.get("type", "")).strip_edges()
+    var forward := -mana.global_transform.basis.z
+    forward.y = 0.0
+    forward = forward.normalized()
+    var spawn_at := mana.global_position + forward * 6.0
+    spawn_at.y = _terrain_height(spawn_at.x, spawn_at.z)
+    mana_ai_override_timer = 24.0
+    match action_type:
+        "follow_player":
+            if is_instance_valid(player):
+                mana_goal = "companion"
+                mana_target = player.global_position + Vector3(1.5, 0.0, 1.5)
+                mana_mood = "friendly"
+                _say("MANA решила побыть рядом")
+        "explore":
+            mana_goal = "explore"
+            mana_target = mana.global_position + Vector3(world_rng.randf_range(-22.0, 22.0), 0.0, world_rng.randf_range(-22.0, 22.0))
+            mana_target.x = clampf(mana_target.x, -WORLD_EXTENT * 0.49, WORLD_EXTENT * 0.49)
+            mana_target.z = clampf(mana_target.z, -WORLD_EXTENT * 0.49, WORLD_EXTENT * 0.49)
+            mana_mood = "curious"
+            _say("MANA отправилась исследовать мир")
+        "rest":
+            mana_goal = "rest"
+            mana_target = mana.global_position
+            mana_mood = "calm"
+            _say("MANA решила отдохнуть")
+        "gather":
+            var nearest: Node3D
+            var nearest_distance := INF
+            for resource in resource_nodes:
+                if is_instance_valid(resource):
+                    var distance := mana.global_position.distance_to(resource.global_position)
+                    if distance < nearest_distance:
+                        nearest = resource
+                        nearest_distance = distance
+            if nearest != null:
+                mana_goal = "gather"
+                mana_target = nearest.global_position
+                _say("MANA направилась за ресурсами")
+            else:
+                mana_goal = "explore"
+                mana_target = spawn_at + forward * 8.0
+                _say("Поблизости нет ресурсов — MANA исследует местность")
+        "build_house":
+            _make_house(spawn_at)
+            mana_goal = "build"
+            mana_target = mana.global_position
+            _say("MANA создала новый дом")
+        "create_tree":
+            _make_tree(spawn_at)
+            mana_goal = "explore"
+            mana_target = mana.global_position
+            _say("MANA создала дерево")
+        "create_rock":
+            _make_rock(spawn_at, false)
+            _say("MANA создала каменный ресурс")
+        "create_crystal":
+            _make_rock(spawn_at, true)
+            _say("MANA создала кристалл")
+        "spawn_deer", "spawn_rabbit", "spawn_villager":
+            var creature_id := "deer" if action_type == "spawn_deer" else ("rabbit" if action_type == "spawn_rabbit" else "villager")
+            var old_wildlife_count := wildlife.size()
+            var old_villager_count := peaceful_villagers.size()
+            _spawn_creature(creature_id)
+            if creature_id == "villager" and peaceful_villagers.size() > old_villager_count:
+                peaceful_villagers.back().global_position = spawn_at
+            elif wildlife.size() > old_wildlife_count:
+                wildlife.back().global_position = spawn_at
+            _say("MANA создала: " + creature_id)
+        _:
+            mana_ai_override_timer = 0.0
+            return
+    _save_world()
+
 
 func _make_button(layer: CanvasLayer, caption: String, offset: Vector2, key: String) -> void:
     var b := Button.new()
