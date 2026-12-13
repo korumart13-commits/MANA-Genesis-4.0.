@@ -178,7 +178,7 @@ class NativeWorld {
         if(!creativeMode&&(inventory[cost]?:0)<=0)return "Предмет закончился"
         if(!creativeMode)inventory[cost]=(inventory[cost]?:0)-1
         val x=(playerX-sin(playerYaw)*3f).coerceIn(1f,WORLD_SIZE-1f);val z=(playerZ-cos(playerYaw)*3f).coerceIn(1f,WORLD_SIZE-1f)
-        things.add(WorldThing(type,x,z,o.optDouble("growth",0.0).toFloat()));return "Размещено: $id"
+        things.add(WorldThing(type,x,z));return "Размещено: $id"
     }
     fun setSprint(enabled:Boolean){sprinting=enabled&&stamina>0f&&hunger>0f}
     fun recordConversation(){manaAffinity=(manaAffinity+0.35f).coerceAtMost(100f);if(manaMood=="lonely")manaMood="happy"}
