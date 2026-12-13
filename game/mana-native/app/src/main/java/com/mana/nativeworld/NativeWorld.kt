@@ -399,7 +399,7 @@ class NativeWorld {
         return local+remote
     }
     fun terrainEditsNear(x:Float,z:Float,radius:Float):List<TerrainEdit> = synchronized(terrainEdits){terrainEdits.filter{sqrt((it.x-x).pow(2)+(it.z-z).pow(2))<radius}}
-    fun refreshTerrainCache(){cachedTerrainEdits=synchronized(terrainEdits){terrainEdits.toList()}+remoteTerrainEdits.values.flatten()}
+    fun refreshTerrainCache(){cachedTerrainEdits=(synchronized(terrainEdits){terrainEdits.toList()}+remoteTerrainEdits.values.flatten()).distinct()}
     fun snapshot(): String {
         val entitySnapshot=renderThings()
         val peerSummary=remotePlayers.values.joinToString("; "){it.id}
