@@ -404,7 +404,11 @@ class NativeWorld {
     fun snapshot(): String {
         val entitySnapshot=renderThings()
         val peerSummary=remotePlayers.values.joinToString("; "){it.id}
-        val nearby=entitySnapshot.map{t->Triple(t,sqrt((t.x-playerX).pow(2)+(t.z-playerZ).pow(2)),t.type)}.filter{it.second<180f}.sortedBy{it.second}.take(14)
+        val nearby=entitySnapshot.map{t->
+            val playerDistance=sqrt((t.x-playerX).pow(2)+(t.z-playerZ).pow(2))
+            val manaDistance=sqrt((t.x-manaX).pow(2)+(t.z-manaZ).pow(2))
+            Triple(t,minOf(playerDistance,manaDistance),t.type)
+        }.filter{it.second<180f}.sortedBy{it.second}.take(18)
             .joinToString("; "){it.third+" на "+it.second.toInt()+"м"}
         return "Мир 4×4 км, чанки 64м. Игрок %.1f, %.1f; MANA %.1f, %.1f; высота %.1f; настроение %s; цель %s; связь с игроком %.0f/100; энергия MANA %.0f/100; погода %s; день %d, время %.2f; здоровье %.0f/20; сытость %.0f/20; выносливость %.0f/20; творческий режим %s; игроков рядом %d [%s]; объектов %d; рядом: %s; инвентарь: %s".format(playerX,playerZ,manaX,manaZ,height(playerX,playerZ),manaMood,manaGoal,manaAffinity,manaEnergy,weather,day,dayTime,health,hunger,stamina,creativeMode,remotePlayers.size,peerSummary,entitySnapshot.size,nearby,inventorySummary())
     }
