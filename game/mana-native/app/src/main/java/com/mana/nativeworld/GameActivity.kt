@@ -181,7 +181,7 @@ class GameActivity : Activity() {
         if(message.isBlank())return
         world.recordConversation()
         if(::manaAvatar.isInitialized)manaAvatar.think()
-        if(message.trim().equals("маст",ignoreCase=true)){world.enableCreativeMode(true);world.save(this);Toast.makeText(this,"Творческий режим включён",Toast.LENGTH_LONG).show();gl.requestRender();return}
+        if(message.trim().equals("маст",ignoreCase=true)){world.enableCreativeMode(!world.creativeMode);world.save(this);Toast.makeText(this,if(world.creativeMode)"Творческий режим включён" else "Творческий режим выключен",Toast.LENGTH_LONG).show();gl.requestRender();return}
         worker.execute{
             try{
                 val engine=mono?:error("Сначала нажми «Подготовить локальный ИИ»")
