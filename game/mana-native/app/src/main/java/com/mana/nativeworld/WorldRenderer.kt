@@ -119,6 +119,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
             }
         }
         chunks.keys.retainAll(wanted)
+        world.retainResourceChunks(wanted)
     }
     private fun buildChunk(cx:Int,cz:Int,key:Long):Chunk{
         val res=33; val step=NativeWorld.CHUNK_SIZE/(res-1)
