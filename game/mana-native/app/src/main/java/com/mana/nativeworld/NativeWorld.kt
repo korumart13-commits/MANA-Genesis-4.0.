@@ -19,6 +19,15 @@ class NativeWorld {
     var playerX = 2000f
     var playerZ = 2000f
     var playerYaw = 0f
+    var playerVertical = 0f
+    var verticalVelocity = 0f
+    var grounded = true
+    var health = 20f
+    var hunger = 20f
+    var stamina = 20f
+    var sprinting = false
+    var selectedSlot = 0
+    var elapsedSurvival = 0f
     var manaX = 2004f
     var manaZ = 2004f
     var manaMood = "curious"
@@ -65,6 +74,14 @@ class NativeWorld {
     fun tick(delta: Float) {
         dayTime += delta / DAY_LENGTH_SECONDS
         if (dayTime >= 1f) { dayTime -= 1f; day++ }
+        verticalVelocity -= 22f * delta
+        playerVertical += verticalVelocity * delta
+        if(playerVertical <= 0f){playerVertical=0f;verticalVelocity=0f;grounded=true}
+        elapsedSurvival += delta
+        if(elapsedSurvival >= 30f){hunger=(hunger-.12f).coerceAtLeast(0f);elapsedSurvival=0f}
+        if(hunger>0f && health<20f)health=(health+.015f*delta).coerceAtMost(20f)
+        if(sprinting && stamina>0f){stamina=(stamina-5f*delta).coerceAtLeast(0f);if(stamina==0f)sprinting=false}
+        else stamina=(stamina+3f*delta).coerceAtMost(20f)
         for(t in things){
             val speed=when(t.type){"spawn_rabbit"->1.2f;"spawn_chicken"->.85f;"spawn_deer"->.95f;"spawn_cow"->.42f;"spawn_villager"->.55f;"spawn_golem"->.18f;else->0f}
             if(speed>0f){
@@ -75,10 +92,33 @@ class NativeWorld {
         }
     }
     fun move(forward: Float, strafe: Float, delta: Float) {
-        val speed = 8f * delta
+        val speed = (if(sprinting && stamina>0f && hunger>0f) 12f else 7f) * delta
         val sin = sin(playerYaw); val cos = cos(playerYaw)
         playerX = (playerX + (-sin * forward + cos * strafe) * speed).coerceIn(1f, WORLD_SIZE-1f)
         playerZ = (playerZ + (-cos * forward - sin * strafe) * speed).coerceIn(1f, WORLD_SIZE-1f)
+    }
+    fun jump():Boolean { if(!grounded || stamina<2f)return false;verticalVelocity=8.5f;grounded=false;stamina=(stamina-2f).coerceAtLeast(0f);return true }
+    fun setSprint(enabled:Boolean){sprinting=enabled&&stamina>0f&&hunger>0f}
+    fun attackNearby():String {
+        val target=things.filter{it.type.startsWith("spawn_")}.minByOrNull{sqrt((it.x-playerX).pow(2)+(it.z-playerZ).pow(2))}?:return "Поблизости нет существ"
+        if(sqrt((target.x-playerX).pow(2)+(target.z-playerZ).pow(2))>4f)return "Подойди ближе"
+        things.remove(target)
+        if(target.type=="spawn_cow"||target.type=="spawn_deer"||target.type=="spawn_chicken"||target.type=="spawn_rabbit")inventory["food"]=(inventory["food"]?:0)+1
+        return "Существо отпущено из мира"
+    }
+    fun eatFood():String {
+        val food=inventory["food"]?:0
+        if(food<=0)return "В рюкзаке нет еды"
+        inventory["food"]=food-1;hunger=(hunger+5f).coerceAtMost(20f);return "Ты поел"
+    }
+    fun placeFurniture(id:String):String {
+        val cost=when(id){"table"->mapOf("table" to 1);"chair"->mapOf("chair" to 1);"lamp"->mapOf("lamp" to 1);else->return "Нельзя разместить этот предмет"}
+        val key=cost.keys.first()
+        if((inventory[key]?:0)<=0)return "Сначала создай предмет в крафте"
+        inventory[key]=(inventory[key]?:0)-1
+        val x=(playerX-sin(playerYaw)*3f).coerceIn(1f,WORLD_SIZE-1f)
+        val z=(playerZ-cos(playerYaw)*3f).coerceIn(1f,WORLD_SIZE-1f)
+        things.add(WorldThing("placed_$id",x,z));return "Размещено: $id"
     }
     private fun gatherAt(x:Float,z:Float):String {
         val nearest=things.filter{it.type=="resource_tree"||it.type=="resource_rock"}.minByOrNull{sqrt((it.x-x).pow(2)+(it.z-z).pow(2))}
@@ -133,7 +173,7 @@ class NativeWorld {
     }
     fun inventorySummary():String = inventory.filterValues{it>0}.entries.joinToString("\n"){ it.key + ": " + it.value }.ifBlank{"Пусто"}
     fun save(context:Context) {
-        val root=JSONObject().put("x",playerX).put("z",playerZ).put("yaw",playerYaw).put("manaX",manaX).put("manaZ",manaZ).put("manaMood",manaMood).put("manaGoal",manaGoal).put("time",dayTime).put("day",day)
+        val root=JSONObject().put("x",playerX).put("z",playerZ).put("yaw",playerYaw).put("playerVertical",playerVertical).put("verticalVelocity",verticalVelocity).put("health",health).put("hunger",hunger).put("stamina",stamina).put("manaX",manaX).put("manaZ",manaZ).put("manaMood",manaMood).put("manaGoal",manaGoal).put("time",dayTime).put("day",day)
         val items=JSONObject();inventory.forEach{(k,v)->items.put(k,v)};root.put("inventory",items)
         val objects=JSONArray()
         synchronized(things){things.takeLast(6000).forEach{t->objects.put(JSONObject().put("type",t.type).put("x",t.x).put("z",t.z))}}
@@ -145,7 +185,7 @@ class NativeWorld {
         runCatching {
             val root=JSONObject(raw)
             playerX=root.optDouble("x",2000.0).toFloat();playerZ=root.optDouble("z",2000.0).toFloat()
-            playerYaw=root.optDouble("yaw",0.0).toFloat();manaX=root.optDouble("manaX",playerX+4.0).toFloat();manaZ=root.optDouble("manaZ",playerZ+4.0).toFloat();manaMood=root.optString("manaMood","curious");manaGoal=root.optString("manaGoal","explore");dayTime=root.optDouble("time",.4).toFloat();day=root.optInt("day",1)
+            playerYaw=root.optDouble("yaw",0.0).toFloat();playerVertical=root.optDouble("playerVertical",0.0).toFloat();verticalVelocity=root.optDouble("verticalVelocity",0.0).toFloat();health=root.optDouble("health",20.0).toFloat();hunger=root.optDouble("hunger",20.0).toFloat();stamina=root.optDouble("stamina",20.0).toFloat();manaX=root.optDouble("manaX",playerX+4.0).toFloat();manaZ=root.optDouble("manaZ",playerZ+4.0).toFloat();manaMood=root.optString("manaMood","curious");manaGoal=root.optString("manaGoal","explore");dayTime=root.optDouble("time",.4).toFloat();day=root.optInt("day",1)
             val items=root.optJSONObject("inventory");if(items!=null)inventory.keys.forEach{k->inventory[k]=items.optInt(k,0)}
             val objects=root.optJSONArray("things")
             if(objects!=null)for(i in 0 until objects.length()){
