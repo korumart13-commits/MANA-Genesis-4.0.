@@ -24,6 +24,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
     private var lastChunkX = -1; private var lastChunkZ = -1
     private var lastTime = System.nanoTime()
     private var lastThings = 0
+    private var frameCounter = 0
     private var thingBuffer: FloatBuffer? = null
     private var thingCount = 0
 
@@ -58,7 +59,8 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         val cx=(world.playerX/NativeWorld.CHUNK_SIZE).toInt()
         val cz=(world.playerZ/NativeWorld.CHUNK_SIZE).toInt()
         if(cx!=lastChunkX || cz!=lastChunkZ){ updateChunks(cx,cz); lastChunkX=cx; lastChunkZ=cz }
-        if(world.things.size!=lastThings){ buildThings(); lastThings=world.things.size }
+        frameCounter++
+        if(world.things.size!=lastThings || frameCounter%8==0){ buildThings(); lastThings=world.things.size }
         val daylight=(sin((world.dayTime-.25f)*2f*PI.toFloat())*.5f+.5f).coerceIn(.08f,1f)
         GLES20.glClearColor(.025f+.34f*daylight,.04f+.49f*daylight,.10f+.61f*daylight,1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
@@ -127,16 +129,28 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         val playerSkin=floatArrayOf(.78f,.58f,.45f)
         val manaSkin=floatArrayOf(.91f,.77f,.70f)
         val dark=floatArrayOf(.035f,.055f,.09f)
-        appendBox(v,world.playerX,py+.12f,world.playerZ,.34f,.65f,.30f,floatArrayOf(.16f,.28f,.42f))
-        appendBox(v,world.playerX,py+.82f,world.playerZ,.48f,.72f,.28f,floatArrayOf(.18f,.34f,.52f))
-        appendBox(v,world.playerX,py+1.42f,world.playerZ,.34f,.38f,.34f,playerSkin)
-        appendBox(v,world.playerX,py+1.60f,world.playerZ,.38f,.16f,.38f,dark)
-        appendBox(v,world.manaX,my+.12f,world.manaZ,.34f,.65f,.30f,dark)
-        appendBox(v,world.manaX,my+.82f,world.manaZ,.48f,.72f,.28f,floatArrayOf(.035f,.09f,.18f))
-        appendBox(v,world.manaX,my+1.42f,world.manaZ,.34f,.38f,.34f,manaSkin)
-        appendBox(v,world.manaX,my+1.60f,world.manaZ,.40f,.20f,.40f,floatArrayOf(.025f,.03f,.05f))
-        appendBox(v,world.manaX-.27f,my+.82f,world.manaZ,.16f,.62f,.18f,dark)
-        appendBox(v,world.manaX+.27f,my+.82f,world.manaZ,.16f,.62f,.18f,dark)
+        val playerY=py+world.playerVertical
+        appendBox(v,world.playerX,playerY+.10f,world.playerZ,.30f,.58f,.26f,floatArrayOf(.12f,.20f,.32f))
+        appendBox(v,world.playerX,playerY+.78f,world.playerZ,.48f,.72f,.30f,floatArrayOf(.10f,.24f,.40f))
+        appendBox(v,world.playerX,playerY+1.42f,world.playerZ,.34f,.38f,.34f,playerSkin)
+        appendBox(v,world.playerX,playerY+1.62f,world.playerZ,.38f,.18f,.38f,dark)
+        appendBox(v,world.playerX-.09f,playerY+1.43f,world.playerZ-.18f,.055f,.07f,.035f,floatArrayOf(.12f,.35f,.85f))
+        appendBox(v,world.playerX+.09f,playerY+1.43f,world.playerZ-.18f,.055f,.07f,.035f,floatArrayOf(.12f,.35f,.85f))
+        // MANA: stylized anime-inspired companion, dark long hair, blue eyes and a layered midnight outfit.
+        appendBox(v,world.manaX,my+.10f,world.manaZ,.30f,.58f,.26f,floatArrayOf(.025f,.04f,.08f))
+        appendBox(v,world.manaX,my+.78f,world.manaZ,.48f,.76f,.30f,floatArrayOf(.025f,.055f,.12f))
+        appendBox(v,world.manaX,my+1.05f,world.manaZ-.015f,.54f,.20f,.34f,floatArrayOf(.035f,.11f,.22f))
+        appendBox(v,world.manaX,my+1.43f,world.manaZ,.34f,.40f,.34f,manaSkin)
+        appendBox(v,world.manaX,my+1.60f,world.manaZ+.08f,.48f,.54f,.25f,floatArrayOf(.018f,.025f,.05f))
+        appendBox(v,world.manaX,my+1.82f,world.manaZ-.015f,.42f,.18f,.40f,floatArrayOf(.018f,.025f,.05f))
+        appendBox(v,world.manaX-.22f,my+1.45f,world.manaZ,.12f,.62f,.20f,floatArrayOf(.018f,.025f,.05f))
+        appendBox(v,world.manaX+.22f,my+1.45f,world.manaZ,.12f,.62f,.20f,floatArrayOf(.018f,.025f,.05f))
+        appendBox(v,world.manaX-.095f,my+1.44f,world.manaZ-.185f,.065f,.075f,.035f,floatArrayOf(.08f,.32f,.92f))
+        appendBox(v,world.manaX+.095f,my+1.44f,world.manaZ-.185f,.065f,.075f,.035f,floatArrayOf(.08f,.32f,.92f))
+        appendBox(v,world.manaX-.29f,my+.82f,world.manaZ,.16f,.64f,.18f,floatArrayOf(.025f,.04f,.09f))
+        appendBox(v,world.manaX+.29f,my+.82f,world.manaZ,.16f,.64f,.18f,floatArrayOf(.025f,.04f,.09f))
+        appendBox(v,world.manaX-.10f,my+.12f,world.manaZ-.17f,.08f,.46f,.10f,floatArrayOf(.08f,.42f,.92f))
+        appendBox(v,world.manaX+.10f,my+.12f,world.manaZ-.17f,.08f,.46f,.10f,floatArrayOf(.08f,.42f,.92f))
         val b=ByteBuffer.allocateDirect(v.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer();v.forEach{b.put(it)};b.position(0)
         drawArrays(b,v.size/6)
     }
