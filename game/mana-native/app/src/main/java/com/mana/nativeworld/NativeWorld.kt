@@ -38,6 +38,7 @@ class NativeWorld {
     var manaZ = 2004f
     var manaMood = "curious"
     var manaGoal = "explore"
+    var manaModelReady = false
     var manaAffinity = 50f
     var manaEnergy = 85f
     var manaSilence = 0f
