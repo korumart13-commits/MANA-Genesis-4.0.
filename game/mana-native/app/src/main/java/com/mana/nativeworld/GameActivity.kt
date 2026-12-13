@@ -5,6 +5,8 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import kotlin.math.*
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -28,6 +30,7 @@ class GameActivity : Activity() {
     private lateinit var world: NativeWorld
     private lateinit var gl: GLSurfaceView
     private lateinit var renderer: WorldRenderer
+    private lateinit var manaAvatar:ManaFilamentAvatar
     private val worker=Executors.newSingleThreadExecutor()
     private val handler=Handler(Looper.getMainLooper())
     private var mono: MonoEngine?=null
@@ -50,6 +53,9 @@ class GameActivity : Activity() {
         tts=TextToSpeech(this){if(it==TextToSpeech.SUCCESS)tts?.setLanguage(java.util.Locale("ru","RU"))}
         gl=GLSurfaceView(this).apply{setEGLContextClientVersion(2);renderer=WorldRenderer(world);setRenderer(renderer);renderMode=GLSurfaceView.RENDERMODE_CONTINUOUSLY}
         val root=FrameLayout(this);root.addView(gl)
+        manaAvatar=ManaFilamentAvatar(this).apply{visibility=View.INVISIBLE;isClickable=false}
+        val avatarParams=FrameLayout.LayoutParams((250*resources.displayMetrics.density).toInt(),(420*resources.displayMetrics.density).toInt())
+        root.addView(manaAvatar,avatarParams)
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(16,12,16,12);setBackgroundColor(0x99081726.toInt())}
         status=TextView(this).apply{text="MANA WORLD · 4×4 км · чанки 64 м";setTextColor(0xffeaf4ff.toInt());textSize=13f}
         panel.addView(status)
@@ -86,9 +92,15 @@ class GameActivity : Activity() {
             override fun run(){
                 status.text="MANA WORLD  ·  HP ${world.health.toInt()}/20  ·  Еда ${world.hunger.toInt()}/20  ·  Стамина ${world.stamina.toInt()}/20  ·  Игроки ${world.remotePlayers.size+1}  ·  День ${world.day}  ·  $aiStatus"
                 mini.invalidate()
+                updateManaAvatarProjection()
                 world.save(this@GameActivity)
                 handler.postDelayed(this,5000L)
             }
+        })
+        tts?.setOnUtteranceProgressListener(object:UtteranceProgressListener(){
+            override fun onStart(utteranceId:String?){runOnUiThread{if(::manaAvatar.isInitialized)manaAvatar.speak()}}
+            override fun onDone(utteranceId:String?){runOnUiThread{if(::manaAvatar.isInitialized)manaAvatar.finishSpeaking(world.manaMood,world.manaGoal)}}
+            override fun onError(utteranceId:String?){runOnUiThread{if(::manaAvatar.isInitialized)manaAvatar.finishSpeaking(world.manaMood,world.manaGoal)}}
         })
         worker.execute{prepareExistingModel()}
     }
@@ -107,6 +119,7 @@ class GameActivity : Activity() {
         }.setNegativeButton("Закрыть",null).show()
     }
     private fun voiceChat(){
+        if(::manaAvatar.isInitialized)manaAvatar.listen()
         try{
             val intent=Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply{
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -124,6 +137,38 @@ class GameActivity : Activity() {
             if(phrase.isNotBlank())sendToMana(phrase)
         }
     }
+    private fun updateManaAvatarProjection(){
+        if(!::manaAvatar.isInitialized||gl.width<=0||gl.height<=0)return
+        val yaw=world.playerYaw
+        val sinYaw=sin(yaw);val cosYaw=cos(yaw)
+        val px=world.playerX;val pz=world.playerZ
+        val ground=world.height(px,pz)
+        val eyeX=px+sinYaw*10f;val eyeY=ground+10f;val eyeZ=pz+cosYaw*10f
+        val len=sqrt(10f*10f+8.6f*8.6f)
+        val fx=-sinYaw*10f/len;val fy=-8.6f/len;val fz=-cosYaw*10f/len
+        val rx=cosYaw;val rz=-sinYaw
+        val ux=-sinYaw*8.6f/len;val uy=10f/len;val uz=-cosYaw*8.6f/len
+        val mx=world.manaX-eyeX;val my=world.height(world.manaX,world.manaZ)+1.55f-eyeY;val mz=world.manaZ-eyeZ
+        val depth=mx*fx+my*fy+mz*fz
+        if(depth<1f){manaAvatar.visibility=View.INVISIBLE;return}
+        val screenRight=mx*rx+mz*rz
+        val screenUp=mx*ux+my*uy+mz*uz
+        val tanHalf=tan(Math.toRadians(32.5)).toFloat()
+        val aspect=gl.width.toFloat()/gl.height.toFloat()
+        val ndcX=screenRight/(depth*tanHalf*aspect)
+        val ndcY=screenUp/(depth*tanHalf)
+        if(ndcX !in -1.35f..1.35f||ndcY !in -1.35f..1.35f||depth>120f){manaAvatar.visibility=View.INVISIBLE;return}
+        val screenX=(ndcX+1f)*.5f*gl.width
+        val screenY=(1f-ndcY)*.5f*gl.height
+        val projectedHeight=(gl.height/(2f*tanHalf))*1.78f/depth
+        val scale=(projectedHeight/manaAvatar.height.coerceAtLeast(1)).coerceIn(.08f,1.35f)
+        manaAvatar.pivotX=manaAvatar.width/2f;manaAvatar.pivotY=manaAvatar.height/2f
+        manaAvatar.scaleX=scale;manaAvatar.scaleY=scale
+        manaAvatar.x=screenX-manaAvatar.width/2f
+        manaAvatar.y=screenY-manaAvatar.height/2f
+        manaAvatar.visibility=View.VISIBLE
+        manaAvatar.setMood(world.manaMood,world.manaGoal)
+    }
     private fun chat(){
         val input=EditText(this).apply{hint="Напиши MANA…"}
         val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(20,8,20,8);addView(input)}
@@ -132,6 +177,7 @@ class GameActivity : Activity() {
     private fun sendToMana(message:String){
         if(message.isBlank())return
         world.recordConversation()
+        if(::manaAvatar.isInitialized)manaAvatar.think()
         if(message.trim().equals("маст",ignoreCase=true)){world.enableCreativeMode(true);world.save(this);Toast.makeText(this,"Творческий режим включён",Toast.LENGTH_LONG).show();gl.requestRender();return}
         worker.execute{
             try{
@@ -199,7 +245,7 @@ class GameActivity : Activity() {
     private fun digest(f:File):String{val d=MessageDigest.getInstance("SHA-256");f.inputStream().buffered().use{val b=ByteArray(1024*1024);while(true){val n=it.read(b);if(n<0)break;d.update(b,0,n)}};return d.digest().joinToString(""){"%02x".format(it)}}
     override fun onResume(){super.onResume();if(::gl.isInitialized)gl.onResume()}
     override fun onPause(){world.save(this);if(::gl.isInitialized)gl.onPause();super.onPause()}
-    override fun onDestroy(){handler.removeCallbacksAndMessages(null);lan.close();mono?.close();worker.shutdown();tts?.stop();tts?.shutdown();super.onDestroy()}
+    override fun onDestroy(){handler.removeCallbacksAndMessages(null);if(::manaAvatar.isInitialized)manaAvatar.dispose();lan.close();mono?.close();worker.shutdown();tts?.stop();tts?.shutdown();super.onDestroy()}
 }
 
 /** Small self-contained game-specific MonoEngine profile for the native app. */
