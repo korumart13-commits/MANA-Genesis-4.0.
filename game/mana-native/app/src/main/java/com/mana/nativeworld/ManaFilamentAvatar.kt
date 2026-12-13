@@ -117,6 +117,8 @@ class ManaFilamentAvatar(context:Context):TextureView(context) {
     fun listen(){manualAnimationUntil=System.currentTimeMillis()+12_000L;setAnimation(4)}
     fun think(){manualAnimationUntil=System.currentTimeMillis()+30_000L;setAnimation(5)}
     fun wave(){manualAnimationUntil=System.currentTimeMillis()+4_000L;setAnimation(6)}
+    fun pause(){frameRunning=false;choreographer.removeFrameCallback(frameCallback)}
+    fun resume(){if(viewer!=null&&!frameRunning){frameRunning=true;choreographer.postFrameCallback(frameCallback)}}
     private fun disposeRenderer(){
         frameRunning=false
         choreographer.removeFrameCallback(frameCallback)
