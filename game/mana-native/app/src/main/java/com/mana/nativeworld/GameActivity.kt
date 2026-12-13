@@ -56,7 +56,7 @@ class GameActivity : Activity() {
         tts=TextToSpeech(this){if(it==TextToSpeech.SUCCESS){tts?.setLanguage(java.util.Locale("ru","RU"));tts?.setPitch(.92f);tts?.setSpeechRate(.96f)}}
         gl=GLSurfaceView(this).apply{setEGLContextClientVersion(2);renderer=WorldRenderer(world);setRenderer(renderer);renderMode=GLSurfaceView.RENDERMODE_CONTINUOUSLY}
         val root=FrameLayout(this);root.addView(gl)
-        manaAvatar=ManaFilamentAvatar(this).apply{visibility=View.INVISIBLE;isClickable=false}
+        manaAvatar=ManaFilamentAvatar(this).apply{visibility=View.VISIBLE;isClickable=false}
         val avatarParams=FrameLayout.LayoutParams((250*resources.displayMetrics.density).toInt(),(420*resources.displayMetrics.density).toInt())
         root.addView(manaAvatar,avatarParams)
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(16,12,16,12);setBackgroundColor(0x99081726.toInt())}
