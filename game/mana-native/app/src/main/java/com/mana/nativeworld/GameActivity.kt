@@ -31,6 +31,7 @@ class GameActivity : Activity() {
     private val worker=Executors.newSingleThreadExecutor()
     private val handler=Handler(Looper.getMainLooper())
     private var mono: MonoEngine?=null
+    private lateinit var lan:LanMultiplayer
     private var autonomyStarted=false
     private var sprintActive=false
     private var tts:TextToSpeech?=null
@@ -43,6 +44,7 @@ class GameActivity : Activity() {
         super.onCreate(savedInstanceState)
         world=NativeWorld()
         world.load(this)
+        lan=LanMultiplayer(world).also{it.start()}
         tts=TextToSpeech(this){if(it==TextToSpeech.SUCCESS)tts?.setLanguage(java.util.Locale("ru","RU"))}
         gl=GLSurfaceView(this).apply{setEGLContextClientVersion(2);renderer=WorldRenderer(world);setRenderer(renderer);renderMode=GLSurfaceView.RENDERMODE_CONTINUOUSLY}
         val root=FrameLayout(this);root.addView(gl)
@@ -179,7 +181,7 @@ class GameActivity : Activity() {
     private fun digest(f:File):String{val d=MessageDigest.getInstance("SHA-256");f.inputStream().buffered().use{val b=ByteArray(1024*1024);while(true){val n=it.read(b);if(n<0)break;d.update(b,0,n)}};return d.digest().joinToString(""){"%02x".format(it)}}
     override fun onResume(){super.onResume();if(::gl.isInitialized)gl.onResume()}
     override fun onPause(){world.save(this);if(::gl.isInitialized)gl.onPause();super.onPause()}
-    override fun onDestroy(){handler.removeCallbacksAndMessages(null);mono?.close();worker.shutdown();tts?.stop();tts?.shutdown();super.onDestroy()}
+    override fun onDestroy(){handler.removeCallbacksAndMessages(null);lan.close();mono?.close();worker.shutdown();tts?.stop();tts?.shutdown();super.onDestroy()}
 }
 
 /** Small self-contained game-specific MonoEngine profile for the native app. */
