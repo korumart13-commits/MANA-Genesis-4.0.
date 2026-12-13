@@ -31,7 +31,7 @@ class LanMultiplayer(private val world:NativeWorld):AutoCloseable {
                     val buffer=ByteArray(16384)
                     while(running){
                         val things=org.json.JSONArray()
-                        world.visibleThings().filter{ kotlin.math.hypot((it.x-world.playerX).toDouble(),(it.z-world.playerZ).toDouble())<180.0 }.take(80).forEach{things.put(JSONObject().put("type",it.type).put("x",it.x).put("z",it.z).put("growth",it.growth))}
+                        world.visibleThings().filter{ kotlin.math.hypot((it.x-world.playerX).toDouble(),(it.z-world.playerZ).toDouble())<180.0 }.sortedBy{ kotlin.math.hypot((it.x-world.playerX).toDouble(),(it.z-world.playerZ).toDouble()) }.take(80).forEach{things.put(JSONObject().put("type",it.type).put("x",it.x).put("z",it.z).put("growth",it.growth))}
                         val edits=org.json.JSONArray()
                         world.terrainEditsNear(world.playerX,world.playerZ,220f).take(36).forEach{edits.put(JSONObject().put("x",it.x).put("z",it.z).put("radius",it.radius).put("delta",it.delta))}
                         val payload=JSONObject().put("id",id).put("x",world.playerX).put("z",world.playerZ).put("yaw",world.playerYaw).put("things",things).put("edits",edits).toString().toByteArray(Charsets.UTF_8)
