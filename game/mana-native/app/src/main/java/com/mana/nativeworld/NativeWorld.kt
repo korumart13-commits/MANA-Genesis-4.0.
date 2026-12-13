@@ -19,6 +19,10 @@ class NativeWorld {
     var playerX = 2000f
     var playerZ = 2000f
     var playerYaw = 0f
+    var manaX = 2004f
+    var manaZ = 2004f
+    var manaMood = "curious"
+    var manaGoal = "explore"
     var dayTime = 0.4f
     var day = 1
     val things = mutableListOf<WorldThing>()
@@ -68,16 +72,17 @@ class NativeWorld {
         playerX = (playerX + (-sin * forward + cos * strafe) * speed).coerceIn(1f, WORLD_SIZE-1f)
         playerZ = (playerZ + (-cos * forward - sin * strafe) * speed).coerceIn(1f, WORLD_SIZE-1f)
     }
-    fun gatherNearby():String {
-        val nearest=things.filter{it.type=="resource_tree"||it.type=="resource_rock"}.minByOrNull{hypot(it.x-playerX,it.z-playerZ)}
+    private fun gatherAt(x:Float,z:Float):String {
+        val nearest=things.filter{it.type=="resource_tree"||it.type=="resource_rock"}.minByOrNull{hypot(it.x-x,it.z-z)}
             ?:return "Рядом нет ресурсов"
-        val d=hypot(nearest.x-playerX,nearest.z-playerZ)
-        if(d>9f)return "Подойди ближе к дереву или камню"
+        val d=hypot(nearest.x-x,nearest.z-z)
+        if(d>9f)return "Ресурсы слишком далеко"
         things.remove(nearest)
         val item=if(nearest.type=="resource_tree")"wood" else "stone"
         inventory[item]=(inventory[item]?:0)+1
         return if(item=="wood")"Получено дерево" else "Получен камень"
     }
+    fun gatherNearby():String = gatherAt(playerX,playerZ)
     fun craft(id:String):String {
         val recipes=mapOf(
             "plank" to (mapOf("wood" to 1) to 4),
@@ -98,20 +103,21 @@ class NativeWorld {
         return "Создано: " + id + " ×" + recipe.second
     }
     fun applyAction(type: String): Boolean {
-        if(type=="gather") { gatherNearby(); return true }
-        val x = (playerX - sin(playerYaw) * 7f).coerceIn(1f, WORLD_SIZE-1f)
-        val z = (playerZ - cos(playerYaw) * 7f).coerceIn(1f, WORLD_SIZE-1f)
+        val x = (manaX - sin(playerYaw) * 7f).coerceIn(1f, WORLD_SIZE-1f)
+        val z = (manaZ - cos(playerYaw) * 7f).coerceIn(1f, WORLD_SIZE-1f)
         when(type) {
-            "create_tree", "create_rock", "create_crystal", "build_house", "spawn_deer", "spawn_rabbit", "spawn_villager" -> things.add(WorldThing(type, x, z))
-            "explore" -> { playerX = (playerX + 16f).coerceIn(1f, WORLD_SIZE-1f) }
-            "rest", "follow_player" -> Unit
+            "follow_player" -> { manaX=playerX+2.2f; manaZ=playerZ+2.2f; manaMood="happy"; manaGoal="companion" }
+            "explore" -> { manaX=(manaX+16f).coerceIn(1f,WORLD_SIZE-1f); manaMood="curious"; manaGoal="explore" }
+            "rest" -> { manaMood="relaxed"; manaGoal="rest" }
+            "gather" -> { val result=gatherAt(manaX,manaZ); manaMood=if(result.startsWith("Получено"))"satisfied" else "curious"; manaGoal="gather" }
+            "create_tree", "create_rock", "create_crystal", "build_house", "spawn_deer", "spawn_rabbit", "spawn_villager" -> { things.add(WorldThing(type, x, z)); manaMood="inspired"; manaGoal="create" }
             else -> return false
         }
         return true
     }
     fun inventorySummary():String = inventory.filterValues{it>0}.entries.joinToString("\n"){ it.key + ": " + it.value }.ifBlank{"Пусто"}
     fun save(context:Context) {
-        val root=JSONObject().put("x",playerX).put("z",playerZ).put("yaw",playerYaw).put("time",dayTime).put("day",day)
+        val root=JSONObject().put("x",playerX).put("z",playerZ).put("yaw",playerYaw).put("manaX",manaX).put("manaZ",manaZ).put("manaMood",manaMood).put("manaGoal",manaGoal).put("time",dayTime).put("day",day)
         val items=JSONObject();inventory.forEach{(k,v)->items.put(k,v)};root.put("inventory",items)
         val objects=JSONArray()
         synchronized(things){things.takeLast(6000).forEach{t->objects.put(JSONObject().put("type",t.type).put("x",t.x).put("z",t.z))}}
@@ -123,7 +129,7 @@ class NativeWorld {
         runCatching {
             val root=JSONObject(raw)
             playerX=root.optDouble("x",2000.0).toFloat();playerZ=root.optDouble("z",2000.0).toFloat()
-            playerYaw=root.optDouble("yaw",0.0).toFloat();dayTime=root.optDouble("time",.4).toFloat();day=root.optInt("day",1)
+            playerYaw=root.optDouble("yaw",0.0).toFloat();manaX=root.optDouble("manaX",playerX+4.0).toFloat();manaZ=root.optDouble("manaZ",playerZ+4.0).toFloat();manaMood=root.optString("manaMood","curious");manaGoal=root.optString("manaGoal","explore");dayTime=root.optDouble("time",.4).toFloat();day=root.optInt("day",1)
             val items=root.optJSONObject("inventory");if(items!=null)inventory.keys.forEach{k->inventory[k]=items.optInt(k,0)}
             val objects=root.optJSONArray("things")
             if(objects!=null)for(i in 0 until objects.length()){
