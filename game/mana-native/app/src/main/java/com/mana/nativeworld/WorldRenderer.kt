@@ -113,6 +113,8 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
             if(t.type=="placed_table"){appendBox(v,t.x,y+.75f,t.z,1.4f,.12f,1.0f,floatArrayOf(.36f,.20f,.10f));appendBox(v,t.x,y,t.z,1.2f,.75f,.8f,floatArrayOf(.30f,.16f,.08f));continue}
             if(t.type=="placed_chair"){appendBox(v,t.x,y+.5f,t.z,.9f,.12f,.9f,floatArrayOf(.36f,.20f,.10f));appendBox(v,t.x,y+.5f,t.z+.35f,.9f,.9f,.12f,floatArrayOf(.30f,.16f,.08f));continue}
             if(t.type=="placed_lamp"){appendBox(v,t.x,y+.8f,t.z,.12f,1.6f,.12f,floatArrayOf(.28f,.22f,.12f));appendBox(v,t.x,y+1.65f,t.z,.38f,.38f,.38f,floatArrayOf(.98f,.80f,.30f));continue}
+            if(t.type=="placed_plank"){appendBox(v,t.x,y+.18f,t.z,2f,.36f,2f,floatArrayOf(.52f,.32f,.16f));continue}
+            if(t.type=="placed_stone"){appendBox(v,t.x,y+.30f,t.z,1.6f,.60f,1.6f,floatArrayOf(.42f,.44f,.48f));continue}
             if(t.type=="build_house"){
                 appendBox(v,t.x,y,t.z,6f,3f,6f,floatArrayOf(.62f,.49f,.36f))
                 val roof=floatArrayOf(-3.5f,3f,-3.5f,3.5f,3f,-3.5f,0f,5.5f,0f,3.5f,3f,-3.5f,3.5f,3f,3.5f,0f,5.5f,0f,3.5f,3f,3.5f,-3.5f,3f,3.5f,0f,5.5f,0f,-3.5f,3f,3.5f,-3.5f,3f,-3.5f,0f,5.5f,0f)
