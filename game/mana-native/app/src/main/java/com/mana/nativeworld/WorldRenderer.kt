@@ -190,7 +190,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
     }
     private fun drawAvatars(){
         val v=ArrayList<Float>(36*6*2)
-        val py=world.height(world.playerX,world.playerZ)
+        val py=world.height(world.playerX,world.playerZ)+world.playerVertical
         val playerSkin=floatArrayOf(.78f,.58f,.45f)
         val dark=floatArrayOf(.035f,.055f,.09f)
         val playerY=py+world.playerVertical
