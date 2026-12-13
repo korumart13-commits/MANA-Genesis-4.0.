@@ -40,7 +40,7 @@ class NativeWorld {
     var day = 1
     var weather = "clear"
     val things = mutableListOf<WorldThing>()
-    val inventory = linkedMapOf("wood" to 0, "stone" to 0, "plank" to 0, "stick" to 0, "table" to 0, "chair" to 0, "lamp" to 0, "house" to 0, "egg_cow" to 0, "egg_chicken" to 0, "egg_golem" to 0, "egg_villager" to 0)
+    val inventory = linkedMapOf("wood" to 0, "stone" to 0, "plank" to 0, "stick" to 0, "table" to 0, "chair" to 0, "lamp" to 0, "house" to 0, "egg_cow" to 0, "egg_chicken" to 0, "egg_golem" to 0, "egg_villager" to 0, "egg_cat" to 0, "egg_dog" to 0, "egg_horse" to 0, "egg_wolf" to 0)
     private val generatedChunks = HashSet<Long>()
     private val seed = 1337
 
@@ -126,6 +126,23 @@ class NativeWorld {
         val drop=when{target.type.contains("tree")->"wood";target.type.contains("rock")->"stone";target.type.startsWith("spawn_")->"food";target.type=="build_house"->"plank";else->null}
         if(drop!=null)inventory[drop]=(inventory[drop]?:0)+if(creativeMode)0 else 1
         return "Объект удалён"+if(drop!=null&& !creativeMode)"; получено: $drop" else ""
+    }
+    fun useInventoryItem(id:String):String {
+        val creature=when(id){"egg_cow"->"spawn_cow";"egg_chicken"->"spawn_chicken";"egg_golem"->"spawn_golem";"egg_villager"->"spawn_villager";"egg_cat"->"spawn_cat";"egg_dog"->"spawn_dog";"egg_horse"->"spawn_horse";"egg_wolf"->"spawn_wolf";else->null}
+        if(creature!=null){
+            if(!creativeMode&&(inventory[id]?:0)<=0)return "Нет такого яйца"
+            if(!creativeMode)inventory[id]=(inventory[id]?:0)-1
+            val x=(playerX-sin(playerYaw)*4f).coerceIn(1f,WORLD_SIZE-1f);val z=(playerZ-cos(playerYaw)*4f).coerceIn(1f,WORLD_SIZE-1f)
+            synchronized(things){things.add(WorldThing(creature,x,z))}
+            return "Существо появилось в мире"
+        }
+        return when(id){"seeds"->plantSeeds();"food","bread"->eatFood();"wheat"->breedNearby();else->placeFromInventory(id)}
+    }
+    fun interactNearby():String {
+        val villager=synchronized(things){things.filter{it.type=="spawn_villager"}.minByOrNull{sqrt((it.x-playerX).pow(2)+(it.z-playerZ).pow(2))}}
+            ?:return "Поблизости нет жителей"
+        if(sqrt((villager.x-playerX).pow(2)+(villager.z-playerZ).pow(2))>6f)return "Подойди к жителю"
+        manaAffinity=(manaAffinity+.2f).coerceAtMost(100f);return "Житель приветствует тебя"
     }
     fun placeFromInventory(id:String):String {
         if(id=="table"||id=="chair"||id=="lamp")return placeFurniture(id)
@@ -223,6 +240,10 @@ class NativeWorld {
             "egg_chicken" to (mapOf("plank" to 1,"stone" to 1) to 1),
             "egg_golem" to (mapOf("stone" to 8,"plank" to 2) to 1),
             "egg_villager" to (mapOf("plank" to 3,"stone" to 1) to 1),
+            "egg_cat" to (mapOf("plank" to 2,"wheat" to 1) to 1),
+            "egg_dog" to (mapOf("plank" to 2,"stone" to 1) to 1),
+            "egg_horse" to (mapOf("plank" to 4,"wheat" to 2) to 1),
+            "egg_wolf" to (mapOf("plank" to 2,"stone" to 2) to 1),
             "sword" to (mapOf("plank" to 2,"stick" to 1,"stone" to 2) to 1),
             "pickaxe" to (mapOf("plank" to 3,"stick" to 2,"stone" to 3) to 1),
             "axe" to (mapOf("plank" to 3,"stick" to 2,"stone" to 2) to 1),
