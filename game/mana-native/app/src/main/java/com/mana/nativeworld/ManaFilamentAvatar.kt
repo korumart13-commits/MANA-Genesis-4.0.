@@ -17,6 +17,8 @@ class ManaFilamentAvatar(context:Context):TextureView(context) {
     companion object { init { Utils.init() } }
     private var viewer:ModelViewer?=null
     private var activeAnimation=-1
+    private var animationStartNanos=0L
+    private val animationDurations=floatArrayOf(2f,.48f,1f,1.2f,1f,1f,1f,1f,.6f,1f,1f,1f,1f,1f)
     @Volatile var isModelReady=false
         private set
     private var manualAnimationUntil=0L
@@ -25,6 +27,15 @@ class ManaFilamentAvatar(context:Context):TextureView(context) {
     private val frameCallback=object:Choreographer.FrameCallback{
         override fun doFrame(frameTimeNanos:Long){
             val current=viewer?:return
+            current.animator?.let{animator->
+                if(activeAnimation>=0&&animator.animationCount>activeAnimation){
+                    if(animationStartNanos==0L)animationStartNanos=frameTimeNanos
+                    val duration=animationDurations.getOrElse(activeAnimation){1f}.coerceAtLeast(.1f)
+                    val elapsed=((frameTimeNanos-animationStartNanos).coerceAtLeast(0L)/1_000_000_000.0).toFloat()%duration
+                    animator.applyAnimation(activeAnimation,elapsed)
+                    animator.updateBoneMatrices()
+                }
+            }
             current.render(frameTimeNanos)
             if(!isModelReady&&current.asset!=null&&current.progress>=1f&&(current.animator?.animationCount?:0)>0){
                 isModelReady=true
@@ -64,7 +75,7 @@ class ManaFilamentAvatar(context:Context):TextureView(context) {
             if(uri.startsWith("data:")&&uri.contains("base64,"))ByteBuffer.wrap(Base64.decode(uri.substringAfter("base64,"),Base64.DEFAULT)) else null
         }
         v.transformToUnitCube()
-        v.autoPlayAnimations=true
+        v.autoPlayAnimations=false
         setAnimation(0)
         frameRunning=true
         choreographer.postFrameCallback(frameCallback)
@@ -81,8 +92,11 @@ class ManaFilamentAvatar(context:Context):TextureView(context) {
         val safe=index.coerceIn(0,count-1)
         if(safe==activeAnimation)return
         activeAnimation=safe
+        animationStartNanos=System.nanoTime()
         v.activeAnimationIndex=safe
-        v.autoPlayAnimations=true
+        v.autoPlayAnimations=false
+        v.animator?.applyAnimation(safe,0f)
+        v.animator?.updateBoneMatrices()
     }
     fun setMood(mood:String,goal:String){
         if(System.currentTimeMillis()<manualAnimationUntil)return
