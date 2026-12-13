@@ -34,7 +34,7 @@ class NativeWorld {
         val n = valueNoise(x * .0015f, z * .0015f) * .5f + .5f
         val detail = valueNoise(x * .006f, z * .006f) * 2f
         val h = n.pow(2.2f) * 70f + detail
-        val d = hypot(x - WORLD_SIZE * .5f, z - WORLD_SIZE * .5f)
+        val d = sqrt((x - WORLD_SIZE * .5f).pow(2) + (z - WORLD_SIZE * .5f).pow(2))
         return 6f + (h - 6f) * ((d - 25f) / 120f).coerceIn(0f, 1f)
     }
     private fun hash(x: Int, z: Int): Float {
@@ -58,7 +58,7 @@ class NativeWorld {
         repeat(14){i->
             val x=cx*CHUNK_SIZE+rng.nextFloat()*CHUNK_SIZE
             val z=cz*CHUNK_SIZE+rng.nextFloat()*CHUNK_SIZE
-            if(hypot(x-WORLD_SIZE*.5f,z-WORLD_SIZE*.5f)<15f || height(x,z)>48f)return@repeat
+            if(sqrt((x-WORLD_SIZE*.5f).pow(2)+(z-WORLD_SIZE*.5f).pow(2))<15f || height(x,z)>48f)return@repeat
             things.add(WorldThing(if(i<9)"resource_tree" else "resource_rock",x,z))
         }
     }
@@ -73,9 +73,9 @@ class NativeWorld {
         playerZ = (playerZ + (-cos * forward - sin * strafe) * speed).coerceIn(1f, WORLD_SIZE-1f)
     }
     private fun gatherAt(x:Float,z:Float):String {
-        val nearest=things.filter{it.type=="resource_tree"||it.type=="resource_rock"}.minByOrNull{hypot(it.x-x,it.z-z)}
+        val nearest=things.filter{it.type=="resource_tree"||it.type=="resource_rock"}.minByOrNull{sqrt((it.x-x).pow(2)+(it.z-z).pow(2))}
             ?:return "Рядом нет ресурсов"
-        val d=hypot(nearest.x-x,nearest.z-z)
+        val d=sqrt((nearest.x-x).pow(2)+(nearest.z-z).pow(2))
         if(d>9f)return "Ресурсы слишком далеко"
         things.remove(nearest)
         val item=if(nearest.type=="resource_tree")"wood" else "stone"
