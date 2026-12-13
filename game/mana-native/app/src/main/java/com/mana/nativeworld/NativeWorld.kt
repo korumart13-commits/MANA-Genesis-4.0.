@@ -1,5 +1,8 @@
 package com.mana.nativeworld
 
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.Random
 import kotlin.math.*
 
@@ -107,5 +110,32 @@ class NativeWorld {
         return true
     }
     fun inventorySummary():String = inventory.filterValues{it>0}.entries.joinToString("\n"){ it.key + ": " + it.value }.ifBlank{"Пусто"}
+    fun save(context:Context) {
+        val root=JSONObject().put("x",playerX).put("z",playerZ).put("yaw",playerYaw).put("time",dayTime).put("day",day)
+        val items=JSONObject();inventory.forEach{(k,v)->items.put(k,v)};root.put("inventory",items)
+        val objects=JSONArray()
+        synchronized(things){things.takeLast(6000).forEach{t->objects.put(JSONObject().put("type",t.type).put("x",t.x).put("z",t.z))}}
+        root.put("things",objects)
+        context.getSharedPreferences("mana_world_save",Context.MODE_PRIVATE).edit().putString("world",root.toString()).apply()
+    }
+    fun load(context:Context) {
+        val raw=context.getSharedPreferences("mana_world_save",Context.MODE_PRIVATE).getString("world",null)?:return
+        runCatching {
+            val root=JSONObject(raw)
+            playerX=root.optDouble("x",2000.0).toFloat();playerZ=root.optDouble("z",2000.0).toFloat()
+            playerYaw=root.optDouble("yaw",0.0).toFloat();dayTime=root.optDouble("time",.4).toFloat();day=root.optInt("day",1)
+            val items=root.optJSONObject("inventory");if(items!=null)inventory.keys.forEach{k->inventory[k]=items.optInt(k,0)}
+            val objects=root.optJSONArray("things")
+            if(objects!=null)for(i in 0 until objects.length()){
+                val o=objects.getJSONObject(i);val type=o.optString("type")
+                val x=o.optDouble("x",0.0).toFloat();val z=o.optDouble("z",0.0).toFloat()
+                things.add(WorldThing(type,x,z))
+                if(type=="resource_tree"||type=="resource_rock"){
+                    val cx=(x/CHUNK_SIZE).toInt();val cz=(z/CHUNK_SIZE).toInt()
+                    generatedChunks.add((cx.toLong() shl 32) or (cz.toLong() and 0xffffffffL))
+                }
+            }
+        }
+    }
     fun snapshot(): String = "Размер мира 4×4 км; чанки 64 м; позиция игрока %.1f, %.1f; высота %.1f; день %d; время %.2f; созданных объектов %d; инвентарь: %s".format(playerX, playerZ, height(playerX, playerZ), day, dayTime, things.size, inventorySummary())
 }
