@@ -12,7 +12,7 @@ class NativeWorld {
     companion object {
         const val WORLD_SIZE = 4000f
         const val CHUNK_SIZE = 64f
-        const val CHUNKS_PER_SIDE = 62
+        const val CHUNKS_PER_SIDE = 63
         const val VIEW_RADIUS = 3
         const val DAY_LENGTH_SECONDS = 600f
     }
@@ -49,6 +49,13 @@ class NativeWorld {
         val d = sqrt((x - WORLD_SIZE * .5f).pow(2) + (z - WORLD_SIZE * .5f).pow(2))
         return 6f + (h - 6f) * ((d - 25f) / 120f).coerceIn(0f, 1f)
     }
+    fun biomeAt(x:Float,z:Float):String {
+        val heat=valueNoise(x*.00055f+31f,z*.00055f+19f)
+        val moisture=valueNoise(x*.0009f-17f,z*.0009f+43f)
+        val elevation=height(x,z)
+        return when {elevation>50f->"highlands";heat<-.35f->"snow";heat>.35f&&moisture<-.05f->"desert";moisture>.22f->"forest";else->"plains"}
+    }
+    fun isWater(x:Float,z:Float):Boolean = things.any{it.type=="create_lake"&&sqrt((it.x-x).pow(2)+(it.z-z).pow(2))<11f}
     private fun hash(x: Int, z: Int): Float {
         var n = x * 374761393 + z * 668265263 + seed * 1442695041
         n = (n xor (n ushr 13)) * 1274126177
@@ -77,7 +84,7 @@ class NativeWorld {
     fun tick(delta: Float) {
         dayTime += delta / DAY_LENGTH_SECONDS
         if (dayTime >= 1f) { dayTime -= 1f; day++ }
-        if(creativeMode){verticalVelocity=0f}else{verticalVelocity -= 22f * delta;playerVertical += verticalVelocity * delta;if(playerVertical <= 0f){playerVertical=0f;verticalVelocity=0f;grounded=true}}
+        if(creativeMode){verticalVelocity=0f}else{verticalVelocity -= (if(isWater(playerX,playerZ)) 7f else 22f) * delta;playerVertical += verticalVelocity * delta;if(playerVertical <= 0f){playerVertical=0f;verticalVelocity=0f;grounded=true}}
         elapsedSurvival += delta
         if(elapsedSurvival >= 30f){hunger=(hunger-.12f).coerceAtLeast(0f);elapsedSurvival=0f}
         if(hunger>0f && health<20f)health=(health+.015f*delta).coerceAtMost(20f)
@@ -93,7 +100,8 @@ class NativeWorld {
         }
     }
     fun move(forward: Float, strafe: Float, delta: Float) {
-        val speed = (if(creativeMode) 18f else if(sprinting && stamina>0f && hunger>0f) 12f else 7f) * delta
+        val waterFactor=if(isWater(playerX,playerZ)) .58f else 1f
+        val speed = (if(creativeMode) 18f else if(sprinting && stamina>0f && hunger>0f) 12f else 7f) * delta * waterFactor
         val sin = sin(playerYaw); val cos = cos(playerYaw)
         playerX = (playerX + (-sin * forward + cos * strafe) * speed).coerceIn(1f, WORLD_SIZE-1f)
         playerZ = (playerZ + (-cos * forward - sin * strafe) * speed).coerceIn(1f, WORLD_SIZE-1f)
