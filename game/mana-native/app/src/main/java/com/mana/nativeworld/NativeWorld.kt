@@ -400,6 +400,18 @@ class NativeWorld {
         return local+remote
     }
     fun terrainEditsNear(x:Float,z:Float,radius:Float):List<TerrainEdit> = synchronized(terrainEdits){terrainEdits.filter{sqrt((it.x-x).pow(2)+(it.z-z).pow(2))<radius}}
+    fun retainResourceChunks(active:Set<Long>){
+        generatedChunks.retainAll(active)
+        synchronized(things){
+            things.removeAll{t->
+                if(!t.type.startsWith("resource_"))false else{
+                    val cx=(t.x/CHUNK_SIZE).toInt();val cz=(t.z/CHUNK_SIZE).toInt()
+                    val key=(cx.toLong() shl 32) or (cz.toLong() and 0xffffffffL)
+                    key !in active
+                }
+            }
+        }
+    }
     fun refreshTerrainCache(){cachedTerrainEdits=(synchronized(terrainEdits){terrainEdits.toList()}+remoteTerrainEdits.values.flatten()).distinct()}
     fun snapshot(): String {
         val entitySnapshot=renderThings()
