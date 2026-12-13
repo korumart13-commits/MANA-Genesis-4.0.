@@ -12,14 +12,14 @@ data class TerrainEdit(val x:Float,val z:Float,val radius:Float,val delta:Float)
 
 class NativeWorld {
     companion object {
-        const val WORLD_SIZE = 4000f
+        const val WORLD_SIZE = 190_000f
         const val CHUNK_SIZE = 64f
         const val CHUNKS_PER_SIDE = 63
-        const val VIEW_RADIUS = 3
+        const val VIEW_RADIUS = 2
         const val DAY_LENGTH_SECONDS = 600f
     }
-    var playerX = 2000f
-    var playerZ = 2000f
+    var playerX = 95_000f
+    var playerZ = 95_000f
     var playerYaw = 0f
     var playerVertical = 0f
     var verticalVelocity = 0f
@@ -34,8 +34,8 @@ class NativeWorld {
     var elapsedSurvival = 0f
     var hostileAttackTimer = 0f
     var hostileSpawnTimer = 0f
-    var manaX = 2004f
-    var manaZ = 2004f
+    var manaX = 95_004f
+    var manaZ = 95_004f
     var manaMood = "curious"
     var manaGoal = "explore"
     var manaModelReady = false
@@ -376,7 +376,7 @@ class NativeWorld {
         val raw=if(primary!=null&&runCatching{JSONObject(primary)}.isSuccess)primary else prefs.getString("world_backup",null)?:return
         runCatching {
             val root=JSONObject(raw)
-            playerX=root.optDouble("x",2000.0).toFloat();playerZ=root.optDouble("z",2000.0).toFloat()
+            playerX=root.optDouble("x",95_000.0).toFloat();playerZ=root.optDouble("z",95_000.0).toFloat()
             playerYaw=root.optDouble("yaw",0.0).toFloat();playerVertical=root.optDouble("playerVertical",0.0).toFloat();verticalVelocity=root.optDouble("verticalVelocity",0.0).toFloat();health=root.optDouble("health",20.0).toFloat();hunger=root.optDouble("hunger",20.0).toFloat();stamina=root.optDouble("stamina",20.0).toFloat();creativeMode=root.optBoolean("creativeMode",false);inBoat=root.optBoolean("inBoat",false);weather=root.optString("weather","clear");manaX=root.optDouble("manaX",playerX+4.0).toFloat();manaZ=root.optDouble("manaZ",playerZ+4.0).toFloat();manaMood=root.optString("manaMood","curious");manaGoal=root.optString("manaGoal","explore");manaAffinity=root.optDouble("manaAffinity",50.0).toFloat();manaEnergy=root.optDouble("manaEnergy",85.0).toFloat();manaSilence=root.optDouble("manaSilence",0.0).toFloat();dayTime=root.optDouble("time",.4).toFloat();day=root.optInt("day",1)
             val items=root.optJSONObject("inventory");if(items!=null)inventory.keys.forEach{k->inventory[k]=items.optInt(k,0)}
             val edits=root.optJSONArray("terrainEdits");if(edits!=null)for(i in 0 until edits.length()){val e=edits.getJSONObject(i);terrainEdits.add(TerrainEdit(e.optDouble("x",0.0).toFloat(),e.optDouble("z",0.0).toFloat(),e.optDouble("radius",10.0).toFloat(),e.optDouble("delta",0.0).toFloat()))};terrainRevision=terrainEdits.size;refreshTerrainCache()
