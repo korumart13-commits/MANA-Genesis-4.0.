@@ -72,10 +72,29 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         Matrix.setLookAtM(view,0,eyeX,world.height(px,pz)+10f,eyeZ,px,world.height(px,pz)+1.4f,pz,0f,1f,0f)
         Matrix.multiplyMM(vp,0,projection,0,view,0)
         GLES20.glUseProgram(program)
+        drawBackground(daylight,weatherDim,snowLift)
         for(c in chunks.values) draw(c.vertices,c.indices,c.count)
         thingBuffer?.let { drawArrays(it,thingCount) }
         drawAvatars()
         drawPrecipitation()
+    }
+    private fun drawBackground(daylight:Float,weatherDim:Float,snowLift:Float){
+        val top=floatArrayOf((.035f+.10f*daylight)*weatherDim+snowLift,(.06f+.23f*daylight)*weatherDim+snowLift,(.15f+.42f*daylight)*weatherDim+snowLift)
+        val horizon=floatArrayOf((.20f+.42f*daylight)*weatherDim+snowLift,(.24f+.48f*daylight)*weatherDim+snowLift,(.30f+.50f*daylight)*weatherDim+snowLift)
+        val values=floatArrayOf(
+            -1f,-1f,0f,horizon[0],horizon[1],horizon[2],
+             1f,-1f,0f,horizon[0],horizon[1],horizon[2],
+             1f, 1f,0f,top[0],top[1],top[2],
+            -1f,-1f,0f,horizon[0],horizon[1],horizon[2],
+             1f, 1f,0f,top[0],top[1],top[2],
+            -1f, 1f,0f,top[0],top[1],top[2]
+        )
+        val b=ByteBuffer.allocateDirect(values.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer();values.forEach{b.put(it)};b.position(0)
+        val identity=FloatArray(16);Matrix.setIdentityM(identity,0)
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST);GLES20.glUniformMatrix4fv(uMvp,1,false,identity,0)
+        GLES20.glEnableVertexAttribArray(aPos);GLES20.glVertexAttribPointer(aPos,3,GLES20.GL_FLOAT,false,24,b)
+        b.position(3);GLES20.glEnableVertexAttribArray(aColor);GLES20.glVertexAttribPointer(aColor,3,GLES20.GL_FLOAT,false,24,b)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,6);GLES20.glEnable(GLES20.GL_DEPTH_TEST)
     }
     private fun updateChunks(cx:Int,cz:Int){
         val wanted=HashSet<Long>()
@@ -93,8 +112,11 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         for(z in 0 until res) for(x in 0 until res){
             val wx=cx*NativeWorld.CHUNK_SIZE+x*step; val wz=cz*NativeWorld.CHUNK_SIZE+z*step
             val y=world.height(wx,wz)
-            val color=when(world.biomeAt(wx,wz)){"snow"->floatArrayOf(.82f,.86f,.91f);"desert"->floatArrayOf(.72f,.61f,.39f);"forest"->floatArrayOf(.12f,.36f,.18f);"highlands"->floatArrayOf(.42f,.44f,.43f);else->if(y<1.5f)floatArrayOf(.72f,.66f,.48f)else floatArrayOf(.28f,.49f,.25f)}
-            verts.add(wx); verts.add(y); verts.add(wz); verts.addAll(color.toList())
+            val base=when(world.biomeAt(wx,wz)){"snow"->floatArrayOf(.82f,.86f,.91f);"desert"->floatArrayOf(.72f,.61f,.39f);"forest"->floatArrayOf(.12f,.36f,.18f);"highlands"->floatArrayOf(.42f,.44f,.43f);else->if(y<1.5f)floatArrayOf(.72f,.66f,.48f)else floatArrayOf(.28f,.49f,.25f)}
+            val slope=abs(world.height(wx+1f,wz)-world.height(wx-1f,wz))+abs(world.height(wx,wz+1f)-world.height(wx,wz-1f))
+            val shade=(1.12f-slope*.045f+sin(wx*.018f+wz*.011f)*.035f).coerceIn(.58f,1.18f)
+            val color=base.map{(it*shade).coerceIn(0f,1f)}
+            verts.add(wx); verts.add(y); verts.add(wz); verts.addAll(color)
         }
         val indices=ArrayList<Short>((res-1)*(res-1)*6)
         for(z in 0 until res-1) for(x in 0 until res-1){
