@@ -281,37 +281,44 @@ func _mana_begin_world_creation() -> void:
     _build_world_decoration_in_background()
 
 func _show_goddess_creation() -> void:
+    _show_creation_dialog("MANA")
+
+func _show_player_creation() -> void:
+    _show_creation_dialog("Игрок")
+
+func _show_creation_dialog(creator: String) -> void:
     var dialog := AcceptDialog.new()
-    dialog.title = "Сила MANA — создание мира"
-    dialog.dialog_text = "Опиши, что MANA должна материализовать в мире."
+    dialog.title = "Создание мира — " + creator
+    dialog.dialog_text = "Опиши, что нужно создать или изменить в мире."
     dialog.min_size = Vector2i(460, 180)
     var input := LineEdit.new()
     input.placeholder_text = "Например: дом, лес, озеро, олень, житель…"
     input.custom_minimum_size = Vector2(420, 44)
     dialog.add_child(input)
-    dialog.confirmed.connect(func(): _create_goddess_object(input.text.strip_edges()))
+    dialog.confirmed.connect(func(): _create_goddess_object(input.text.strip_edges(), creator))
     add_child(dialog)
     dialog.popup_centered()
 
-func _create_goddess_object(request: String) -> void:
+func _create_goddess_object(request: String, creator: String = "MANA") -> void:
     var prompt := request.to_lower()
     if prompt.is_empty():
         return
     creative = true
-    var at := player.global_position + (-player.global_transform.basis.z * 6.0)
+    var actor: Node3D = mana if creator == "MANA" and is_instance_valid(mana) else player
+    var at := actor.global_position + (-actor.global_transform.basis.z * 6.0)
     at.y = _terrain_height(at.x, at.z)
     if prompt.contains("мир") or prompt.contains("ландшафт"):
         _mana_begin_world_creation()
         return
     if prompt.contains("дом") or prompt.contains("здани") or prompt.contains("башн"):
         _make_house(at)
-        _say("MANA создала постройку")
+        _say(creator + " создал(а) постройку")
     elif prompt.contains("дерев") or prompt.contains("лес"):
         _make_tree(at)
-        _say("MANA создала дерево")
+        _say(creator + " создал(а) дерево")
     elif prompt.contains("кам") or prompt.contains("кристалл"):
         _make_rock(at, prompt.contains("кристалл"))
-        _say("MANA создала ресурс")
+        _say(creator + " создал(а) ресурс")
     elif prompt.contains("олень") or prompt.contains("кролик") or prompt.contains("жител"):
         var kind := "deer" if prompt.contains("олень") else ("rabbit" if prompt.contains("кролик") else "villager")
         _spawn_creature(kind)
@@ -325,7 +332,7 @@ func _create_goddess_object(request: String) -> void:
         lake.position = at + Vector3(0, -0.35, 0)
         lake.material_override = _water_material(Color("#2386a8"), 0.14)
         add_child(lake)
-        _say("MANA создала водоём")
+        _say(creator + " создал(а) водоём")
     else:
         var artifact := MeshInstance3D.new()
         var crystal := SphereMesh.new()
@@ -335,7 +342,7 @@ func _create_goddess_object(request: String) -> void:
         artifact.position = at + Vector3(0, 1.0, 0)
         artifact.material_override = _material(Color("#54c8f5"))
         add_child(artifact)
-        _say("Создан временный объект-прототип: " + request)
+        _say(creator + " создал(а) временный объект-прототип: " + request)
     _save_world()
 
 func _make_water_bodies() -> void:
@@ -1580,6 +1587,7 @@ func _make_hud() -> void:
     _action_button(layer, "Устройства", Vector2(-190, -576), _show_device_link)
     _action_button(layer, "Мой аватар", Vector2(-190, -634), _show_player_appearance)
     _action_button(layer, "Сила MANA", Vector2(-190, -692), _show_goddess_creation)
+    _action_button(layer, "Создать мир", Vector2(-190, -750), _show_player_creation)
     _make_minimap(layer)
     var mana_chat := preload("res://scripts/mana_game_chat.gd").new()
     mana_chat.world = self
