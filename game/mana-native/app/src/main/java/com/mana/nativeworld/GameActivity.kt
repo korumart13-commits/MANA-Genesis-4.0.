@@ -34,6 +34,7 @@ class GameActivity : Activity() {
     private lateinit var lan:LanMultiplayer
     private var autonomyStarted=false
     private var sprintActive=false
+    private var aiStatus="локальный интеллект не загружен"
     private var tts:TextToSpeech?=null
     private lateinit var status: TextView
     private var downX=0f; private var downY=0f
@@ -83,7 +84,7 @@ class GameActivity : Activity() {
         setContentView(root)
         handler.post(object:Runnable{
             override fun run(){
-                status.text="MANA WORLD  ·  HP ${world.health.toInt()}/20  ·  Еда ${world.hunger.toInt()}/20  ·  Стамина ${world.stamina.toInt()}/20  ·  Игроки ${world.remotePlayers.size+1}  ·  День ${world.day}"
+                status.text="MANA WORLD  ·  HP ${world.health.toInt()}/20  ·  Еда ${world.hunger.toInt()}/20  ·  Стамина ${world.stamina.toInt()}/20  ·  Игроки ${world.remotePlayers.size+1}  ·  День ${world.day}  ·  $aiStatus"
                 mini.invalidate()
                 world.save(this@GameActivity)
                 handler.postDelayed(this,5000L)
@@ -143,10 +144,10 @@ class GameActivity : Activity() {
     }
     private fun prepareExistingModel(){
         val file=File(filesDir,"mana/models/mana-local-model.litertlm")
-        if(file.exists()&&file.length()>2_000_000_000L)runCatching{mono=MonoEngine(File(filesDir,"mana/world-memory.txt")).also{it.loadModel(file)};runOnUiThread{status.text="MANA · локальная модель готова";startAutonomy()}}
+        if(file.exists()&&file.length()>2_000_000_000L)runCatching{mono=MonoEngine(File(filesDir,"mana/world-memory.txt")).also{it.loadModel(file)};runOnUiThread{aiStatus="локальный мозг готов";startAutonomy()}}
     }
     private fun downloadModel(){
-        status.text="Подготовка локального ИИ…"
+        aiStatus="подготовка локального мозга…"
         worker.execute{
             try{
                 val dir=File(filesDir,"mana/models");dir.mkdirs()
@@ -166,7 +167,7 @@ class GameActivity : Activity() {
                                 val count=src.read(buffer);if(count<0)break
                                 dst.write(buffer,0,count);copied+=count
                                 val percent=if(total>0)(copied*100/total).toInt() else -1
-                                if(percent>=0&&percent!=lastPercent){lastPercent=percent;runOnUiThread{status.text="MANA · загрузка локального мозга: $percent%"}}
+                                if(percent>=0&&percent!=lastPercent){lastPercent=percent;runOnUiThread{aiStatus="загрузка локального мозга: $percent%"}}
                             }
                         }}
                     }finally{c.disconnect()}
@@ -175,8 +176,8 @@ class GameActivity : Activity() {
                     require(tmp.renameTo(target)){"Не удалось сохранить файл модели"}
                 }
                 mono=MonoEngine(File(filesDir,"mana/world-memory.txt")).also{it.loadModel(target)}
-                runOnUiThread{status.text="MANA · локальный интеллект готов";Toast.makeText(this,"MANA готова",Toast.LENGTH_LONG).show();startAutonomy()}
-            }catch(e:Exception){runOnUiThread{status.text="MANA · модель не загружена";Toast.makeText(this,e.message?: "Ошибка загрузки",Toast.LENGTH_LONG).show()}}
+                runOnUiThread{aiStatus="локальный мозг готов";Toast.makeText(this,"MANA готова",Toast.LENGTH_LONG).show();startAutonomy()}
+            }catch(e:Exception){runOnUiThread{aiStatus="модель не загружена";Toast.makeText(this,e.message?: "Ошибка загрузки",Toast.LENGTH_LONG).show()}}
         }
     }
     private fun startAutonomy(){
