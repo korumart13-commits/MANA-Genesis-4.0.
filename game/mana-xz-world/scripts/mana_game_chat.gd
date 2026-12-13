@@ -50,9 +50,13 @@ func _build_ui() -> void:
     var actions := HBoxContainer.new()
     layout.add_child(actions)
     var load_button := Button.new()
-    load_button.text = "Выбрать ИИ"
-    load_button.pressed.connect(ai.choose_model)
+    load_button.text = "Скачать локальный ИИ · 2,6 ГБ"
+    load_button.pressed.connect(ai.download_default_model)
     actions.add_child(load_button)
+    var choose_button := Button.new()
+    choose_button.text = "Выбрать файл"
+    choose_button.pressed.connect(ai.choose_model)
+    actions.add_child(choose_button)
     var mic_button := Button.new()
     mic_button.text = "Голос"
     mic_button.pressed.connect(ai.listen)
