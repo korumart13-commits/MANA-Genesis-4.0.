@@ -48,7 +48,7 @@ class NativeWorld {
     val remotePlayers = ConcurrentHashMap<String,RemotePlayer>()
     val terrainEdits = mutableListOf<TerrainEdit>()
     var terrainRevision = 0
-    val inventory = linkedMapOf("wood" to 0, "stone" to 0, "iron_ore" to 0, "iron_ingot" to 0, "plank" to 0, "stick" to 0, "table" to 0, "chair" to 0, "lamp" to 0, "food" to 0, "bread" to 0, "seeds" to 0, "wheat" to 0, "sword" to 0, "pickaxe" to 0, "axe" to 0, "bow" to 0, "arrow" to 0, "torch" to 0, "furnace" to 0, "bed" to 0, "chest" to 0, "door" to 0, "fence" to 0, "boat" to 0, "bucket" to 0, "armor" to 0, "house" to 0, "placed_plank" to 0, "placed_stone" to 0, "egg_cow" to 0, "egg_chicken" to 0, "egg_golem" to 0, "egg_villager" to 0, "egg_cat" to 0, "egg_dog" to 0, "egg_horse" to 0, "egg_wolf" to 0)
+    val inventory = linkedMapOf("wood" to 0, "stone" to 0, "iron_ore" to 0, "iron_ingot" to 0, "plank" to 0, "stick" to 0, "table" to 0, "chair" to 0, "lamp" to 0, "food" to 0, "bread" to 0, "seeds" to 0, "wheat" to 0, "sword" to 0, "pickaxe" to 0, "axe" to 0, "bow" to 0, "arrow" to 0, "torch" to 0, "furnace" to 0, "bed" to 0, "chest" to 0, "door" to 0, "fence" to 0, "boat" to 0, "bucket" to 0, "bucket_water" to 0, "armor" to 0, "house" to 0, "placed_plank" to 0, "placed_stone" to 0, "egg_cow" to 0, "egg_chicken" to 0, "egg_golem" to 0, "egg_villager" to 0, "egg_cat" to 0, "egg_dog" to 0, "egg_horse" to 0, "egg_wolf" to 0)
     private val generatedChunks = HashSet<Long>()
     private val seed = 1337
 
@@ -144,6 +144,12 @@ class NativeWorld {
         return "Объект удалён"+if(drop!=null&& !creativeMode)"; получено: $drop" else ""
     }
     fun useInventoryItem(id:String):String {
+        if(id=="house"){
+            if(!creativeMode&&(inventory["house"]?:0)<=0)return "Нет готового дома в рюкзаке"
+            if(!creativeMode)inventory["house"]=(inventory["house"]?:0)-1
+            val x=(playerX-sin(playerYaw)*6f).coerceIn(1f,WORLD_SIZE-1f);val z=(playerZ-cos(playerYaw)*6f).coerceIn(1f,WORLD_SIZE-1f)
+            synchronized(things){things.add(WorldThing("build_house",x,z))};return "Дом установлен"
+        }
         if(id=="bucket"){
             if(!creativeMode&&(inventory["bucket"]?:0)<=0)return "Нет ведра"
             if(!isWater(playerX,playerZ))return "Подойди к воде, чтобы наполнить ведро"
@@ -180,7 +186,7 @@ class NativeWorld {
     }
     fun placeFromInventory(id:String):String {
         if(id=="table"||id=="chair"||id=="lamp")return placeFurniture(id)
-        val placeTypes=mapOf("plank" to "placed_plank","stone" to "placed_stone","torch" to "placed_torch","chest" to "placed_chest","door" to "placed_door","fence" to "placed_fence","furnace" to "placed_furnace","bed" to "placed_bed","boat" to "placed_boat")
+        val placeTypes=mapOf("plank" to "placed_plank","stone" to "placed_stone","torch" to "placed_torch","chest" to "placed_chest","door" to "placed_door","fence" to "placed_fence","furnace" to "placed_furnace","bed" to "placed_bed","boat" to "placed_boat","house" to "build_house")
         val type=placeTypes[id]?:return "Этот предмет нельзя разместить"
         val cost=id
         if(!creativeMode&&(inventory[cost]?:0)<=0)return "Предмет закончился"
@@ -339,15 +345,21 @@ class NativeWorld {
     fun inventorySummary():String = inventory.filterValues{it>0}.entries.joinToString("\n"){ it.key + ": " + it.value }.ifBlank{"Пусто"}
     fun save(context:Context) {
         val root=JSONObject().put("x",playerX).put("z",playerZ).put("yaw",playerYaw).put("playerVertical",playerVertical).put("verticalVelocity",verticalVelocity).put("health",health).put("hunger",hunger).put("stamina",stamina).put("creativeMode",creativeMode).put("inBoat",inBoat).put("weather",weather).put("manaX",manaX).put("manaZ",manaZ).put("manaMood",manaMood).put("manaGoal",manaGoal).put("manaAffinity",manaAffinity).put("manaEnergy",manaEnergy).put("manaSilence",manaSilence).put("time",dayTime).put("day",day)
-        val items=JSONObject();inventory.forEach{(k,v)->items.put(k,v)};root .put("inventory",items)
+        val items=JSONObject();inventory.forEach{(k,v)->items.put(k,v)};root.put("inventory",items)
         val edits=JSONArray();synchronized(terrainEdits){terrainEdits.forEach{e->edits.put(JSONObject().put("x",e.x).put("z",e.z).put("radius",e.radius).put("delta",e.delta))}};root.put("terrainEdits",edits)
         val objects=JSONArray()
         synchronized(things){things.takeLast(6000).forEach{t->objects.put(JSONObject().put("type",t.type).put("x",t.x).put("z",t.z).put("growth",t.growth))}}
         root.put("things",objects)
-        context.getSharedPreferences("mana_world_save",Context.MODE_PRIVATE).edit().putString("world",root.toString()).apply()
+        val prefs=context.getSharedPreferences("mana_world_save",Context.MODE_PRIVATE)
+        val old=prefs.getString("world",null)
+        val editor=prefs.edit()
+        if(old!=null)editor.putString("world_backup",old)
+        editor.putString("world",root.toString()).apply()
     }
     fun load(context:Context) {
-        val raw=context.getSharedPreferences("mana_world_save",Context.MODE_PRIVATE).getString("world",null)?:return
+        val prefs=context.getSharedPreferences("mana_world_save",Context.MODE_PRIVATE)
+        val primary=prefs.getString("world",null)
+        val raw=if(primary!=null&&runCatching{JSONObject(primary)}.isSuccess)primary else prefs.getString("world_backup",null)?:return
         runCatching {
             val root=JSONObject(raw)
             playerX=root.optDouble("x",2000.0).toFloat();playerZ=root.optDouble("z",2000.0).toFloat()
@@ -369,8 +381,9 @@ class NativeWorld {
     fun visibleThings():List<WorldThing> = synchronized(things){things.toList()}
     fun snapshot(): String {
         val entitySnapshot=visibleThings()
+        val peerSummary=remotePlayers.values.joinToString("; "){it.id}
         val nearby=entitySnapshot.map{t->Triple(t,sqrt((t.x-playerX).pow(2)+(t.z-playerZ).pow(2)),t.type)}.filter{it.second<180f}.sortedBy{it.second}.take(14)
             .joinToString("; "){it.third+" на "+it.second.toInt()+"м"}
-        return "Мир 4×4 км, чанки 64м. Игрок %.1f, %.1f; MANA %.1f, %.1f; высота %.1f; настроение %s; цель %s; связь с игроком %.0f/100; энергия MANA %.0f/100; погода %s; день %d, время %.2f; здоровье %.0f/20; сытость %.0f/20; выносливость %.0f/20; творческий режим %s; объектов %d; рядом: %s; инвентарь: %s".format(playerX,playerZ,manaX,manaZ,height(playerX,playerZ),manaMood,manaGoal,manaAffinity,manaEnergy,weather,day,dayTime,health,hunger,stamina,creativeMode,entitySnapshot.size,nearby,inventorySummary())
+        return "Мир 4×4 км, чанки 64м. Игрок %.1f, %.1f; MANA %.1f, %.1f; высота %.1f; настроение %s; цель %s; связь с игроком %.0f/100; энергия MANA %.0f/100; погода %s; день %d, время %.2f; здоровье %.0f/20; сытость %.0f/20; выносливость %.0f/20; творческий режим %s; игроков рядом %d [%s]; объектов %d; рядом: %s; инвентарь: %s".format(playerX,playerZ,manaX,manaZ,height(playerX,playerZ),manaMood,manaGoal,manaAffinity,manaEnergy,weather,day,dayTime,health,hunger,stamina,creativeMode,remotePlayers.size,peerSummary,entitySnapshot.size,nearby,inventorySummary())
     }
 }
