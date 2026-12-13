@@ -203,7 +203,7 @@ private class MonoEngine(private val memory:File):AutoCloseable{
         if(!temp.renameTo(memory)){memory.writeText(combined);temp.delete()}
         return Turn(answer,action)
     }
-    fun recordOutcome(action:String,success:Boolean,state:String){val line="МИР: действие $action "+if(success)"подтверждено" else "отклонено"+"; $state\n";memory.parentFile?.mkdirs();val old=if(memory.exists())memory.readText().takeLast(62_000)else "";memory.writeText((old+line).takeLast(64_000))}
+    fun recordOutcome(action:String,success:Boolean,state:String){val line="МИР: действие $action "+(if(success)"подтверждено" else "отклонено")+"; $state\n";memory.parentFile?.mkdirs();val old=if(memory.exists())memory.readText().takeLast(62_000)else "";memory.writeText((old+line).takeLast(64_000))}
     data class Turn(val text:String,val worldAction:String?)
     override fun close(){runCatching{conversation?.close()};conversation=null;runCatching{engine?.close()};engine=null}
     companion object{
