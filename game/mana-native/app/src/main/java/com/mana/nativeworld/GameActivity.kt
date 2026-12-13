@@ -164,7 +164,7 @@ class GameActivity : Activity() {
         val screenX=(ndcX+1f)*.5f*gl.width
         val screenY=(1f-ndcY)*.5f*gl.height
         val projectedHeight=(gl.height/(2f*tanHalf))*1.78f/depth
-        val scale=(projectedHeight/manaAvatar.height.coerceAtLeast(1)).coerceIn(.08f,1.35f)
+        val scale=(projectedHeight/(manaAvatar.height.coerceAtLeast(1)*.65f)).coerceIn(.08f,1.35f)
         manaAvatar.pivotX=manaAvatar.width/2f;manaAvatar.pivotY=manaAvatar.height/2f
         manaAvatar.scaleX=scale;manaAvatar.scaleY=scale
         manaAvatar.x=screenX-manaAvatar.width/2f
