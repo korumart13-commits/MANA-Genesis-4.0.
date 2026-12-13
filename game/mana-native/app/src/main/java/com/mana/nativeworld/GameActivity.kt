@@ -108,6 +108,7 @@ class GameActivity : Activity() {
         worker.execute{prepareExistingModel()}
     }
     private fun creationMenu(){
+        if(!world.creativeMode){Toast.makeText(this,"Свободное создание откроется после команды «маст»",Toast.LENGTH_LONG).show();return}
         val opts=arrayOf("Дом","Дерево","Камень","Кристалл","Корова","Курица","Голем","Олень","Кролик","Житель","Стол","Стул","Лампа","Озеро","Лес","Поселение","Дорога","Река","Поднять землю","Опустить землю","Гора","Выровнять площадку","Сменить погоду","Сменить время")
         val ids=arrayOf("build_house","create_tree","create_rock","create_crystal","spawn_cow","spawn_chicken","spawn_golem","spawn_deer","spawn_rabbit","spawn_villager","table","chair","lamp","create_lake","create_forest","build_village","create_road","create_river","raise_land","lower_land","make_mountain","flatten_area","change_weather","set_time")
         AlertDialog.Builder(this).setTitle("Создать и обустроить мир").setItems(opts){_,i->val id=ids[i];if(i in 10..12)Toast.makeText(this,world.placeFurniture(id),Toast.LENGTH_SHORT).show()else world.applyAction(id);gl.requestRender()}.show()
