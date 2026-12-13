@@ -123,7 +123,7 @@ class NativeWorld {
         val target=things.minByOrNull{sqrt((it.x-playerX).pow(2)+(it.z-playerZ).pow(2))}?:return "Рядом нечего добывать"
         if(sqrt((target.x-playerX).pow(2)+(target.z-playerZ).pow(2))>7f)return "Подойди ближе"
         things.remove(target)
-        val drop=when{target.type.contains("tree")->"wood";target.type.contains("rock")->"stone";target.type.startsWith("spawn_")->"food";target.type=="build_house"->"plank";else->null}
+        val drop=when{target.type.contains("tree")->"wood";target.type.contains("rock")->"stone";target.type=="resource_iron"->"iron_ore";target.type=="resource_wheat"->"seeds";target.type=="crop"->"wheat";target.type.startsWith("spawn_")->"food";target.type=="build_house"->"plank";else->null}
         if(drop!=null)inventory[drop]=(inventory[drop]?:0)+if(creativeMode)0 else 1
         return "Объект удалён"+if(drop!=null&& !creativeMode)"; получено: $drop" else ""
     }
@@ -218,7 +218,7 @@ class NativeWorld {
         things.add(WorldThing("placed_$id",x,z));return "Размещено: $id"
     }
     private fun gatherAt(x:Float,z:Float):String {
-        val nearest=things.filter{it.type=="resource_tree"||it.type=="resource_rock"}.minByOrNull{sqrt((it.x-x).pow(2)+(it.z-z).pow(2))}
+        val nearest=synchronized(things){things.filter{it.type=="resource_tree"||it.type=="resource_rock"||it.type=="resource_iron"||it.type=="resource_wheat"}.minByOrNull{sqrt((it.x-x).pow(2)+(it.z-z).pow(2))}}
             ?:return "Рядом нет ресурсов"
         val d=sqrt((nearest.x-x).pow(2)+(nearest.z-z).pow(2))
         if(d>9f)return "Ресурсы слишком далеко"
@@ -313,14 +313,15 @@ class NativeWorld {
             if(objects!=null)for(i in 0 until objects.length()){
                 val o=objects.getJSONObject(i);val type=o.optString("type")
                 val x=o.optDouble("x",0.0).toFloat();val z=o.optDouble("z",0.0).toFloat()
-                things.add(WorldThing(type,x,z))
-                if(type=="resource_tree"||type=="resource_rock"){
+                things.add(WorldThing(type,x,z,o.optDouble("growth",0.0).toFloat()))
+                if(type=="resource_tree"||type=="resource_rock"||type=="resource_iron"||type=="resource_wheat"){
                     val cx=(x/CHUNK_SIZE).toInt();val cz=(z/CHUNK_SIZE).toInt()
                     generatedChunks.add((cx.toLong() shl 32) or (cz.toLong() and 0xffffffffL))
                 }
             }
         }
     }
+    fun visibleThings():List<WorldThing> = synchronized(things){things.toList()}
     fun snapshot(): String {
         val nearby=things.map{t->Triple(t,sqrt((t.x-playerX).pow(2)+(t.z-playerZ).pow(2)),t.type)}.filter{it.second<180f}.sortedBy{it.second}.take(14)
             .joinToString("; "){it.third+" на "+it.second.toInt()+"м"}
