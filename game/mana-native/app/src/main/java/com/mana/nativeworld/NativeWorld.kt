@@ -30,6 +30,7 @@ class NativeWorld {
     var selectedSlot = 0
     var elapsedSurvival = 0f
     var hostileAttackTimer = 0f
+    var hostileSpawnTimer = 0f
     var manaX = 2004f
     var manaZ = 2004f
     var manaMood = "curious"
@@ -79,7 +80,8 @@ class NativeWorld {
             val x=cx*CHUNK_SIZE+rng.nextFloat()*CHUNK_SIZE
             val z=cz*CHUNK_SIZE+rng.nextFloat()*CHUNK_SIZE
             if(sqrt((x-WORLD_SIZE*.5f).pow(2)+(z-WORLD_SIZE*.5f).pow(2))<15f || height(x,z)>48f)return@repeat
-            things.add(WorldThing(if(i<9)"resource_tree" else "resource_rock",x,z))
+            val type=when(i){in 0..7->if(biomeAt(x,z)=="desert")"resource_rock" else "resource_tree";in 8..11->"resource_rock";12->"resource_iron";else->"resource_wheat"}
+            synchronized(things){things.add(WorldThing(type,x,z))}
         }
     }
     fun tick(delta: Float) {
@@ -92,6 +94,8 @@ class NativeWorld {
         if(sprinting && stamina>0f){stamina=(stamina-5f*delta).coerceAtLeast(0f);if(stamina==0f)sprinting=false}
         else stamina=(stamina+3f*delta).coerceAtMost(20f)
         hostileAttackTimer+=delta
+        hostileSpawnTimer+=delta
+        if(dayTime>.72f&&hostileSpawnTimer>38f){val a=Random((playerX*17+playerZ*31+day.toFloat()).toLong());synchronized(things){things.add(WorldThing(if(a.nextBoolean())"spawn_zombie" else "spawn_spider",(playerX+35f+a.nextFloat()*25f).coerceIn(1f,WORLD_SIZE-1f),(playerZ-35f-a.nextFloat()*25f).coerceIn(1f,WORLD_SIZE-1f)))};hostileSpawnTimer=0f}
         synchronized(things){
             for(t in things){
                 if(t.type=="crop")t.growth=(t.growth+delta).coerceAtMost(120f)
@@ -263,7 +267,7 @@ class NativeWorld {
             "create_road" -> { repeat(12){i->things.add(WorldThing("create_road",x+i*2f,z))};manaMood="focused";manaGoal="connect places" }
             "change_weather" -> { weather=when(weather){"clear"->"rain";"rain"->"snow";else->"clear"};manaMood="playful";manaGoal="change weather" }
             "set_time" -> { dayTime=if(dayTime>.5f).25f else .75f;manaGoal="set time" }
-            "create_tree", "plant_tree", "create_rock", "create_crystal", "build_house", "spawn_deer", "spawn_rabbit", "spawn_villager", "spawn_cow", "spawn_chicken", "spawn_golem", "spawn_cat", "spawn_dog", "spawn_wolf", "spawn_bear", "spawn_horse" -> { things.add(WorldThing(if(type=="plant_tree")"create_tree" else type,x,z));manaMood="inspired";manaGoal="create" }
+            "create_tree", "plant_tree", "create_rock", "create_crystal", "build_house", "spawn_deer", "spawn_rabbit", "spawn_villager", "spawn_cow", "spawn_chicken", "spawn_golem", "spawn_cat", "spawn_dog", "spawn_wolf", "spawn_bear", "spawn_horse", "spawn_zombie", "spawn_skeleton", "spawn_spider", "spawn_creeper" -> { synchronized(things){things.add(WorldThing(if(type=="plant_tree")"create_tree" else type,x,z))};manaMood="inspired";manaGoal="create" }
             else -> return false
         }
         return true
