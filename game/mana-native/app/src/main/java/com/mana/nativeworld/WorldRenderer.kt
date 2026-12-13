@@ -215,6 +215,15 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         appendEllipsoid(v,world.manaX,my+1.19f,world.manaZ-.19f,.22f,.10f,.12f,floatArrayOf(.018f,.025f,.05f))
         appendEllipsoid(v,world.manaX-.10f,my+.10f,world.manaZ-.17f,.065f,.42f,.08f,floatArrayOf(.08f,.42f,.92f))
         appendEllipsoid(v,world.manaX+.10f,my+.10f,world.manaZ-.17f,.065f,.42f,.08f,floatArrayOf(.08f,.42f,.92f))
+        for(peer in world.remotePlayers.values){
+            val distance=sqrt((peer.x-world.playerX).pow(2)+(peer.z-world.playerZ).pow(2))
+            if(distance<NativeWorld.VIEW_RADIUS*NativeWorld.CHUNK_SIZE+100f){
+                val ry=world.height(peer.x,peer.z)
+                appendEllipsoid(v,peer.x,ry+.78f,peer.z,.27f,.48f,.22f,floatArrayOf(.72f,.55f,.42f))
+                appendEllipsoid(v,peer.x,ry+1.42f,peer.z,.20f,.25f,.19f,floatArrayOf(.88f,.72f,.63f))
+                appendEllipsoid(v,peer.x,ry+1.60f,peer.z+.04f,.24f,.28f,.18f,floatArrayOf(.10f,.22f,.40f))
+            }
+        }
         val b=ByteBuffer.allocateDirect(v.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer();v.forEach{b.put(it)};b.position(0)
         drawArrays(b,v.size/6)
     }
