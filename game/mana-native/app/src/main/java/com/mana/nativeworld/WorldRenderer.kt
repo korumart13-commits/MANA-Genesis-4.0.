@@ -191,9 +191,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
     private fun drawAvatars(){
         val v=ArrayList<Float>(36*6*2)
         val py=world.height(world.playerX,world.playerZ)
-        val my=world.height(world.manaX,world.manaZ)+sin(frameCounter*.08f)*.035f
         val playerSkin=floatArrayOf(.78f,.58f,.45f)
-        val manaSkin=floatArrayOf(.91f,.77f,.70f)
         val dark=floatArrayOf(.035f,.055f,.09f)
         val playerY=py+world.playerVertical
         appendBox(v,world.playerX,playerY+.10f,world.playerZ,.30f,.58f,.26f,floatArrayOf(.12f,.20f,.32f))
@@ -202,19 +200,6 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         appendBox(v,world.playerX,playerY+1.62f,world.playerZ,.38f,.18f,.38f,dark)
         appendBox(v,world.playerX-.09f,playerY+1.43f,world.playerZ-.18f,.055f,.07f,.035f,floatArrayOf(.12f,.35f,.85f))
         appendBox(v,world.playerX+.09f,playerY+1.43f,world.playerZ-.18f,.055f,.07f,.035f,floatArrayOf(.12f,.35f,.85f))
-        // MANA: soft low-poly anime silhouette, dark long hair, deep-blue eyes and layered midnight clothing.
-        appendEllipsoid(v,world.manaX,my+.36f,world.manaZ,.22f,.48f,.20f,floatArrayOf(.025f,.04f,.08f))
-        appendEllipsoid(v,world.manaX,my+.88f,world.manaZ,.30f,.52f,.22f,floatArrayOf(.025f,.055f,.12f))
-        appendEllipsoid(v,world.manaX,my+1.42f,world.manaZ-.015f,.235f,.29f,.22f,manaSkin)
-        appendEllipsoid(v,world.manaX,my+1.57f,world.manaZ+.10f,.29f,.40f,.19f,floatArrayOf(.018f,.025f,.05f))
-        appendEllipsoid(v,world.manaX,my+1.69f,world.manaZ-.04f,.25f,.18f,.24f,floatArrayOf(.018f,.025f,.05f))
-        appendEllipsoid(v,world.manaX-.245f,my+1.35f,world.manaZ+.015f,.105f,.48f,.12f,floatArrayOf(.018f,.025f,.05f))
-        appendEllipsoid(v,world.manaX+.245f,my+1.35f,world.manaZ+.015f,.105f,.48f,.12f,floatArrayOf(.018f,.025f,.05f))
-        appendEllipsoid(v,world.manaX-.095f,my+1.44f,world.manaZ-.215f,.052f,.055f,.028f,floatArrayOf(.08f,.32f,.92f))
-        appendEllipsoid(v,world.manaX+.095f,my+1.44f,world.manaZ-.215f,.052f,.055f,.028f,floatArrayOf(.08f,.32f,.92f))
-        appendEllipsoid(v,world.manaX,my+1.19f,world.manaZ-.19f,.22f,.10f,.12f,floatArrayOf(.018f,.025f,.05f))
-        appendEllipsoid(v,world.manaX-.10f,my+.10f,world.manaZ-.17f,.065f,.42f,.08f,floatArrayOf(.08f,.42f,.92f))
-        appendEllipsoid(v,world.manaX+.10f,my+.10f,world.manaZ-.17f,.065f,.42f,.08f,floatArrayOf(.08f,.42f,.92f))
         for(peer in world.remotePlayers.values){
             val distance=sqrt((peer.x-world.playerX).pow(2)+(peer.z-world.playerZ).pow(2))
             if(distance<NativeWorld.VIEW_RADIUS*NativeWorld.CHUNK_SIZE+100f){
