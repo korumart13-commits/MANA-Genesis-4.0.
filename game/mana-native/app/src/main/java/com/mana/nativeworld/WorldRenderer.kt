@@ -22,6 +22,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
     private val mvp = FloatArray(16)
     private var width = 1; private var height = 1
     private var lastChunkX = -1; private var lastChunkZ = -1
+    private var lastTerrainRevision = -1
     private var lastTime = System.nanoTime()
     private var lastThings = 0
     private var frameCounter = 0
