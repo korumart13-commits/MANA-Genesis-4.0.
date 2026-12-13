@@ -11,7 +11,8 @@ var current_answer := ""
 func _ready() -> void:
     ai = ManaGameAI.new()
     add_child(ai)
-    ai.response_chunk.connect(_on_response_chunk)
+    ai.response_ready.connect(_on_response_ready)
+    ai.world_action_received.connect(_on_world_action)
     ai.response_finished.connect(_on_response_finished)
     ai.status_changed.connect(_on_status)
     ai.speech_received.connect(_on_speech_received)
@@ -76,9 +77,13 @@ func _world_context() -> String:
         return str(world.get_ai_world_context())
     return "МАНА находится в игровом мире. Текущая сцена активна."
 
-func _on_response_chunk(chunk: String) -> void:
-    current_answer += chunk
-    transcript.append_text(chunk.c_escape())
+func _on_response_ready(text: String) -> void:
+    current_answer = text
+    transcript.append_text(text.c_escape())
+
+func _on_world_action(action: Dictionary) -> void:
+    if world != null and world.has_method("apply_mana_ai_action"):
+        world.apply_mana_ai_action(action)
 
 func _on_response_finished() -> void:
     transcript.append_text("\n")
