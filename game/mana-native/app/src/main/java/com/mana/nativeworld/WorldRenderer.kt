@@ -102,7 +102,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
     private fun buildThings(){
         val v=ArrayList<Float>()
         for(t in world.things){
-            if(kotlin.math.hypot(t.x-world.playerX,t.z-world.playerZ)>NativeWorld.VIEW_RADIUS*NativeWorld.CHUNK_SIZE+80f) continue
+            if(kotlin.math.sqrt((t.x-world.playerX)*(t.x-world.playerX)+(t.z-world.playerZ)*(t.z-world.playerZ))>NativeWorld.VIEW_RADIUS*NativeWorld.CHUNK_SIZE+80f) continue
             val y=world.height(t.x,t.z)
             val col=when(t.type){"create_tree","resource_tree"->floatArrayOf(.12f,.42f,.18f);"create_rock","resource_rock"->floatArrayOf(.40f,.42f,.45f);"create_crystal"->floatArrayOf(.18f,.72f,.92f);"build_house"->floatArrayOf(.65f,.43f,.28f);else->floatArrayOf(.72f,.66f,.58f)}
             val r=when(t.type){"build_house"->3f;"resource_tree","create_tree"->1.5f;"resource_rock","create_rock"->1.0f;else->1.2f}
@@ -152,7 +152,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,count)
     }
     private fun link(vs:String,fs:String):Int{
-        fun compile(type:Int,src:String):Int{val s=GLES20.glCreateShader(type);GLES20.glShaderSource(s,src);GLES20.glCompileShader(s);check(GLES20.glGetShaderiv(s,GLES20.GL_COMPILE_STATUS,IntArray(1),0)==1){GLES20.glGetShaderInfoLog(s)};return s}
+        fun compile(type:Int,src:String):Int{val s=GLES20.glCreateShader(type);GLES20.glShaderSource(s,src);GLES20.glCompileShader(s);val ok=IntArray(1);GLES20.glGetShaderiv(s,GLES20.GL_COMPILE_STATUS,ok,0);check(ok[0]==1){GLES20.glGetShaderInfoLog(s)};return s}
         val p=GLES20.glCreateProgram();GLES20.glAttachShader(p,compile(GLES20.GL_VERTEX_SHADER,vs));GLES20.glAttachShader(p,compile(GLES20.GL_FRAGMENT_SHADER,fs));GLES20.glLinkProgram(p);val ok=IntArray(1);GLES20.glGetProgramiv(p,GLES20.GL_LINK_STATUS,ok,0);check(ok[0]==1){GLES20.glGetProgramInfoLog(p)};return p
     }
 }
