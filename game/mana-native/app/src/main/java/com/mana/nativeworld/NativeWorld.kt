@@ -1,5 +1,6 @@
 package com.mana.nativeworld
 
+import java.util.Random
 import kotlin.math.*
 
 data class WorldThing(val type: String, val x: Float, val z: Float)
@@ -18,6 +19,8 @@ class NativeWorld {
     var dayTime = 0.4f
     var day = 1
     val things = mutableListOf<WorldThing>()
+    val inventory = linkedMapOf("wood" to 0, "stone" to 0, "plank" to 0, "stick" to 0, "table" to 0, "chair" to 0, "lamp" to 0, "house" to 0, "egg_cow" to 0, "egg_chicken" to 0, "egg_golem" to 0, "egg_villager" to 0)
+    private val generatedChunks = HashSet<Long>()
     private val seed = 1337
 
     fun height(x: Float, z: Float): Float {
@@ -27,7 +30,6 @@ class NativeWorld {
         val d = hypot(x - WORLD_SIZE * .5f, z - WORLD_SIZE * .5f)
         return 6f + (h - 6f) * ((d - 25f) / 120f).coerceIn(0f, 1f)
     }
-
     private fun hash(x: Int, z: Int): Float {
         var n = x * 374761393 + z * 668265263 + seed * 1442695041
         n = (n xor (n ushr 13)) * 1274126177
@@ -42,7 +44,17 @@ class NativeWorld {
         val c = hash(ix, iz + 1); val d = hash(ix + 1, iz + 1)
         return (a + (b-a)*fx) + ((c+(d-c)*fx) - (a+(b-a)*fx))*fz
     }
-
+    fun ensureChunkResources(cx:Int,cz:Int) {
+        val key=(cx.toLong() shl 32) or (cz.toLong() and 0xffffffffL)
+        if(!generatedChunks.add(key)) return
+        val rng=Random(key xor seed.toLong())
+        repeat(14){i->
+            val x=cx*CHUNK_SIZE+rng.nextFloat()*CHUNK_SIZE
+            val z=cz*CHUNK_SIZE+rng.nextFloat()*CHUNK_SIZE
+            if(hypot(x-WORLD_SIZE*.5f,z-WORLD_SIZE*.5f)<15f || height(x,z)>48f)return@repeat
+            things.add(WorldThing(if(i<9)"resource_tree" else "resource_rock",x,z))
+        }
+    }
     fun tick(delta: Float) {
         dayTime += delta / DAY_LENGTH_SECONDS
         if (dayTime >= 1f) { dayTime -= 1f; day++ }
@@ -53,16 +65,47 @@ class NativeWorld {
         playerX = (playerX + (-sin * forward + cos * strafe) * speed).coerceIn(1f, WORLD_SIZE-1f)
         playerZ = (playerZ + (-cos * forward - sin * strafe) * speed).coerceIn(1f, WORLD_SIZE-1f)
     }
+    fun gatherNearby():String {
+        val nearest=things.filter{it.type=="resource_tree"||it.type=="resource_rock"}.minByOrNull{hypot(it.x-playerX,it.z-playerZ)}
+            ?:return "Рядом нет ресурсов"
+        val d=hypot(nearest.x-playerX,nearest.z-playerZ)
+        if(d>9f)return "Подойди ближе к дереву или камню"
+        things.remove(nearest)
+        val item=if(nearest.type=="resource_tree")"wood" else "stone"
+        inventory[item]=(inventory[item]?:0)+1
+        return if(item=="wood")"Получено дерево" else "Получен камень"
+    }
+    fun craft(id:String):String {
+        val recipes=mapOf(
+            "plank" to (mapOf("wood" to 1) to 4),
+            "stick" to (mapOf("plank" to 2) to 4),
+            "table" to (mapOf("plank" to 4) to 1),
+            "chair" to (mapOf("plank" to 3,"stick" to 2) to 1),
+            "lamp" to (mapOf("stick" to 1,"stone" to 1) to 1),
+            "house" to (mapOf("plank" to 20,"stone" to 10) to 1),
+            "egg_cow" to (mapOf("plank" to 2,"stone" to 1) to 1),
+            "egg_chicken" to (mapOf("plank" to 1,"stone" to 1) to 1),
+            "egg_golem" to (mapOf("stone" to 8,"plank" to 2) to 1),
+            "egg_villager" to (mapOf("plank" to 3,"stone" to 1) to 1)
+        )
+        val recipe=recipes[id]?:return "Неизвестный рецепт"
+        if(recipe.first.any{(k,v)->(inventory[k]?:0)<v})return "Не хватает ресурсов"
+        recipe.first.forEach{(k,v)->inventory[k]=(inventory[k]?:0)-v}
+        inventory[id]=(inventory[id]?:0)+recipe.second
+        return "Создано: " + id + " ×" + recipe.second
+    }
     fun applyAction(type: String): Boolean {
+        if(type=="gather") { gatherNearby(); return true }
         val x = (playerX - sin(playerYaw) * 7f).coerceIn(1f, WORLD_SIZE-1f)
         val z = (playerZ - cos(playerYaw) * 7f).coerceIn(1f, WORLD_SIZE-1f)
         when(type) {
             "create_tree", "create_rock", "create_crystal", "build_house", "spawn_deer", "spawn_rabbit", "spawn_villager" -> things.add(WorldThing(type, x, z))
             "explore" -> { playerX = (playerX + 16f).coerceIn(1f, WORLD_SIZE-1f) }
-            "rest", "follow_player", "gather" -> Unit
+            "rest", "follow_player" -> Unit
             else -> return false
         }
         return true
     }
-    fun snapshot(): String = "Размер мира 4×4 км; чанки 64 м; позиция игрока %.1f, %.1f; высота %.1f; день %d; время %.2f; созданных объектов %d; доступные ресурсы: дерево и камень генерируются в чанках.".format(playerX, playerZ, height(playerX, playerZ), day, dayTime, things.size)
+    fun inventorySummary():String = inventory.filterValues{it>0}.entries.joinToString("\n"){ it.key + ": " + it.value }.ifBlank{"Пусто"}
+    fun snapshot(): String = "Размер мира 4×4 км; чанки 64 м; позиция игрока %.1f, %.1f; высота %.1f; день %d; время %.2f; созданных объектов %d; инвентарь: %s".format(playerX, playerZ, height(playerX, playerZ), day, dayTime, things.size, inventorySummary())
 }
