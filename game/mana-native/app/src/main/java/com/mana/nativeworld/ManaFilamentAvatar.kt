@@ -2,6 +2,7 @@ package com.mana.nativeworld
 
 import android.content.Context
 import android.graphics.Color
+import android.util.Base64
 import android.view.Choreographer
 import android.view.TextureView
 import com.google.android.filament.Camera
@@ -52,7 +53,9 @@ class ManaFilamentAvatar(context:Context):TextureView(context) {
         v.camera.lookAt(0.0,0.25,0.0,0.0,0.0,-4.0,0.0,1.0,0.0)
         resizeCamera(width,height)
         val model=context.assets.open("mana_avatar_genesis.gltf").use{it.readBytes()}
-        v.loadModelGltf(ByteBuffer.wrap(model)){_ -> null}
+        v.loadModelGltf(ByteBuffer.wrap(model)){uri ->
+            if(uri.startsWith("data:")&&uri.contains("base64,"))ByteBuffer.wrap(Base64.decode(uri.substringAfter("base64,"),Base64.DEFAULT)) else null
+        }
         v.transformToUnitCube()
         v.autoPlayAnimations=true
         setAnimation(0)
