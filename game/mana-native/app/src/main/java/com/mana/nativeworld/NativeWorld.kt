@@ -124,12 +124,21 @@ class NativeWorld {
         }
         if(health<=0f){playerX=2000f;playerZ=2000f;playerVertical=0f;health=20f;hunger=10f;inventory["food"]=((inventory["food"]?:0)/2)}
     }
+    private fun canOccupy(x:Float,z:Float):Boolean {
+        return visibleThings().none{t->
+            val radius=when{t.type=="build_house"->4.1f;t.type=="resource_rock"||t.type=="create_rock"->1.35f;t.type=="resource_tree"||t.type=="create_tree"->.95f;t.type.startsWith("placed_")->1.0f;t.type.startsWith("spawn_")->.65f;else->0f}
+            radius>0f&&sqrt((t.x-x).pow(2)+(t.z-z).pow(2))<radius
+        }
+    }
     fun move(forward: Float, strafe: Float, delta: Float) {
+        if(inBoat&&!isWater(playerX,playerZ))inBoat=false
         val waterFactor=if(isWater(playerX,playerZ)) .58f else 1f
         val speed = (if(creativeMode) 18f else if(inBoat&&isWater(playerX,playerZ)) 14f else if(sprinting && stamina>0f && hunger>0f) 12f else 7f) * delta * waterFactor
         val sin = sin(playerYaw); val cos = cos(playerYaw)
-        playerX = (playerX + (-sin * forward + cos * strafe) * speed).coerceIn(1f, WORLD_SIZE-1f)
-        playerZ = (playerZ + (-cos * forward - sin * strafe) * speed).coerceIn(1f, WORLD_SIZE-1f)
+        val nextX=(playerX+(-sin*forward+cos*strafe)*speed).coerceIn(1f,WORLD_SIZE-1f)
+        val nextZ=(playerZ+(-cos*forward-sin*strafe)*speed).coerceIn(1f,WORLD_SIZE-1f)
+        if(canOccupy(nextX,playerZ))playerX=nextX
+        if(canOccupy(playerX,nextZ))playerZ=nextZ
     }
     fun jump():Boolean { if(creativeMode){playerVertical=(playerVertical+2f).coerceAtMost(80f);return true};if(!grounded || stamina<2f)return false;verticalVelocity=8.5f;grounded=false;stamina=(stamina-2f).coerceAtLeast(0f);return true }
     fun flyDown(){if(creativeMode)playerVertical=(playerVertical-2f).coerceAtLeast(0f)}
