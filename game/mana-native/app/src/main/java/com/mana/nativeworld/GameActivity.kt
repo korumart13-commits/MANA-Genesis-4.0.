@@ -58,7 +58,7 @@ class GameActivity : Activity() {
         setContentView(root)
         worker.execute{prepareExistingModel()}
     }
-    private fun creationMenu(){val opts=arrayOf("Дом","Дерево","Камень","Кристалл","Корова","Курица","Голем","Олень","Кролик","Житель");AlertDialog.Builder(this).setTitle("Создать в мире").setItems(opts){_,i->val t=listOf("build_house","create_tree","create_rock","create_crystal","spawn_cow","spawn_chicken","spawn_golem","spawn_deer","spawn_rabbit","spawn_villager","spawn_cow","spawn_chicken","spawn_golem")[i];world.applyAction(t);gl.requestRender()}.show()}
+    private fun creationMenu(){val opts=arrayOf("Дом","Дерево","Камень","Кристалл","Корова","Курица","Голем","Олень","Кролик","Житель");AlertDialog.Builder(this).setTitle("Создать в мире").setItems(opts){_,i->val t=listOf("build_house","create_tree","create_rock","create_crystal","spawn_cow","spawn_chicken","spawn_golem","spawn_deer","spawn_rabbit","spawn_villager")[i];world.applyAction(t);gl.requestRender()}.show()}
     private fun inventoryMenu(){
         val recipes=arrayOf("Доски ×4 (1 дерево)","Палки ×4 (2 доски)","Стол (4 доски)","Стул (3 доски, 2 палки)","Лампа (1 палка, 1 камень)","Дом (20 досок, 10 камней)","Яйцо коровы","Яйцо курицы","Яйцо голема","Яйцо жителя")
         val ids=arrayOf("plank","stick","table","chair","lamp","house","egg_cow","egg_chicken","egg_golem","egg_villager")
@@ -156,7 +156,7 @@ private class MonoEngine(private val memory:File):AutoCloseable{
     data class Turn(val text:String,val worldAction:String?)
     override fun close(){runCatching{conversation?.close()};conversation=null;runCatching{engine?.close()};engine=null}
     companion object{
-        val ALLOWED=setOf("follow_player","explore","rest","gather","build_house","create_tree","create_rock","create_crystal","spawn_deer","spawn_rabbit","spawn_villager")
+        val ALLOWED=setOf("follow_player","explore","rest","gather","build_house","create_tree","create_rock","create_crystal","spawn_deer","spawn_rabbit","spawn_villager","spawn_cow","spawn_chicken","spawn_golem")
         const val SYSTEM="""Ты MANA, самостоятельная богиня и спутница этого игрового мира. Говори естественно по-русски, проявляй характер, любознательность и инициативу. Анализируй факты мира и память, не выдумывай свершившиеся действия. У тебя есть собственные цели: исследовать и красиво обустраивать мир, создавать природу, жильё и поселения, заботиться о существах и общаться с игроком. Разбивай крупные замыслы на шаги. Прямые команды игрока важнее твоих необязательных планов. Разрушение и стирание сохранений запрещены. За ответ не более одного игрового действия. Разрешены: follow_player, explore, rest, gather, build_house, create_tree, create_rock, create_crystal, spawn_deer, spawn_rabbit, spawn_villager, spawn_cow, spawn_chicken, spawn_golem. Вызов только в конце: [[MANA_ACTION:{"type":"create_tree"}]]. Не заявляй, что действие совершено, пока игра не подтвердила его."""
     }
 }
