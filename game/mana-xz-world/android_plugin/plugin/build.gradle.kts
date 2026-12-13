@@ -16,6 +16,6 @@ android {
 dependencies {
     implementation(project(":mana-brain"))
     implementation("org.godotengine:godot:4.3.0.stable")
-    implementation("com.google.ai.edge.litertlm:litertlm-android:0.16.1")
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.17.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 }
