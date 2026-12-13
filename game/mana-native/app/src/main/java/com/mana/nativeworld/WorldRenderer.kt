@@ -30,8 +30,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         GLES20.glClearColor(.36f,.55f,.72f,1f)
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
-        GLES20.glEnable(GLES20.GL_CULL_FACE)
-        GLES20.glCullFace(GLES20.GL_BACK)
+        GLES20.glDisable(GLES20.GL_CULL_FACE)
         val vs = """
             attribute vec3 aPosition; attribute vec3 aColor;
             uniform mat4 uMvp; varying vec3 vColor;
@@ -70,6 +69,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         GLES20.glUseProgram(program)
         for(c in chunks.values) draw(c.vertices,c.indices,c.count)
         thingBuffer?.let { drawArrays(it,thingCount) }
+        drawAvatars()
     }
     private fun updateChunks(cx:Int,cz:Int){
         val wanted=HashSet<Long>()
@@ -112,6 +112,32 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
             for(i in pts.indices step 3){v.add(t.x+pts[i]);v.add(y+pts[i+1]);v.add(t.z+pts[i+2]);v.addAll(col.toList())}
         }
         val b=ByteBuffer.allocateDirect(v.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer();v.forEach{b.put(it)};b.position(0);thingBuffer=b;thingCount=v.size/6
+    }
+    private fun drawAvatars(){
+        val v=ArrayList<Float>(36*6*2)
+        val py=world.height(world.playerX,world.playerZ)
+        val my=world.height(world.manaX,world.manaZ)
+        val playerSkin=floatArrayOf(.78f,.58f,.45f)
+        val manaSkin=floatArrayOf(.91f,.77f,.70f)
+        val dark=floatArrayOf(.035f,.055f,.09f)
+        appendBox(v,world.playerX,py+.12f,world.playerZ,.34f,.65f,.30f,floatArrayOf(.16f,.28f,.42f))
+        appendBox(v,world.playerX,py+.82f,world.playerZ,.48f,.72f,.28f,floatArrayOf(.18f,.34f,.52f))
+        appendBox(v,world.playerX,py+1.42f,world.playerZ,.34f,.38f,.34f,playerSkin)
+        appendBox(v,world.playerX,py+1.60f,world.playerZ,.38f,.16f,.38f,dark)
+        appendBox(v,world.manaX,my+.12f,world.manaZ,.34f,.65f,.30f,dark)
+        appendBox(v,world.manaX,my+.82f,world.manaZ,.48f,.72f,.28f,floatArrayOf(.035f,.09f,.18f))
+        appendBox(v,world.manaX,my+1.42f,world.manaZ,.34f,.38f,.34f,manaSkin)
+        appendBox(v,world.manaX,my+1.60f,world.manaZ,.40f,.20f,.40f,floatArrayOf(.025f,.03f,.05f))
+        appendBox(v,world.manaX-.27f,my+.82f,world.manaZ,.16f,.62f,.18f,dark)
+        appendBox(v,world.manaX+.27f,my+.82f,world.manaZ,.16f,.62f,.18f,dark)
+        val b=ByteBuffer.allocateDirect(v.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer();v.forEach{b.put(it)};b.position(0)
+        drawArrays(b,v.size/6)
+    }
+    private fun appendBox(out:MutableList<Float>,x:Float,y:Float,z:Float,w:Float,h:Float,d:Float,color:FloatArray){
+        val x0=x-w/2;val x1=x+w/2;val y0=y;val y1=y+h;val z0=z-d/2;val z1=z+d/2
+        val p=floatArrayOf(x0,y0,z0,x1,y0,z0,x1,y1,z0,x0,y1,z0,x0,y0,z1,x1,y0,z1,x1,y1,z1,x0,y1,z1)
+        val faces=intArrayOf(0,1,2,0,2,3,5,4,7,5,7,6,4,0,3,4,3,7,1,5,6,1,6,2,3,2,6,3,6,7,4,5,1,4,1,0)
+        for(i in faces){val j=faces[i];out.add(p[j*3]);out.add(p[j*3+1]);out.add(p[j*3+2]);out.add(color[0]);out.add(color[1]);out.add(color[2])}
     }
     private fun draw(v:FloatBuffer,i:ShortBuffer,count:Int){
         GLES20.glUniformMatrix4fv(uMvp,1,false,vp,0)
