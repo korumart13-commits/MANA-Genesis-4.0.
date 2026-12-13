@@ -69,7 +69,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         val px=world.playerX; val pz=world.playerZ; val yaw=world.playerYaw
         val eyeX=px+sin(yaw)*10f; val eyeZ=pz+cos(yaw)*10f
-        Matrix.setLookAtM(view,0,eyeX,world.height(px,pz)+10f,eyeZ,px,world.height(px,pz)+1.4f,pz,0f,1f,0f)
+        Matrix.setLookAtM(view,0,eyeX,world.height(px,pz)+world.playerVertical+10f,eyeZ,px,world.height(px,pz)+world.playerVertical+1.4f,pz,0f,1f,0f)
         Matrix.multiplyMM(vp,0,projection,0,view,0)
         GLES20.glUseProgram(program)
         drawBackground(daylight,weatherDim,snowLift)
@@ -143,6 +143,8 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
             if(t.type=="placed_door"){appendBox(v,t.x,y+1f,t.z,.9f,2f,.12f,floatArrayOf(.38f,.22f,.12f));continue}
             if(t.type=="placed_fence"){appendBox(v,t.x,y+.6f,t.z,.15f,1.2f,.15f,floatArrayOf(.42f,.25f,.12f));appendBox(v,t.x,y+.35f,t.z,.15f,.12f,1.8f,floatArrayOf(.42f,.25f,.12f));appendBox(v,t.x,y+.9f,t.z,.15f,.12f,1.8f,floatArrayOf(.42f,.25f,.12f));continue}
             if(t.type=="placed_furnace"){appendBox(v,t.x,y+.6f,t.z,1.2f,1.2f,1.2f,floatArrayOf(.34f,.36f,.40f));appendBox(v,t.x,y+.25f,t.z-.62f,.48f,.28f,.05f,floatArrayOf(.18f,.09f,.04f));continue}
+            if(t.type=="placed_torch"){appendBox(v,t.x,y+.55f,t.z,.10f,1.1f,.10f,floatArrayOf(.35f,.20f,.10f));appendEllipsoid(v,t.x,y+1.18f,t.z,.16f,.20f,.16f,floatArrayOf(1f,.68f,.18f));continue}
+            if(t.type=="placed_boat"){appendBox(v,t.x,y+.18f,t.z,2.4f,.30f,1.1f,floatArrayOf(.38f,.22f,.10f));appendBox(v,t.x,y+.40f,t.z-.42f,2.2f,.18f,.10f,floatArrayOf(.55f,.34f,.16f));continue}
             if(t.type=="placed_bed"){appendBox(v,t.x,y+.3f,t.z,1.2f,.35f,2f,floatArrayOf(.68f,.12f,.18f));appendBox(v,t.x,y+.48f,t.z-.72f,1.1f,.12f,.48f,floatArrayOf(.90f,.88f,.82f));continue}
             if(t.type=="crop"){val h=(t.growth/45f).coerceIn(.15f,1.1f);appendBox(v,t.x,y+h/2,t.z,.12f,h,.12f,floatArrayOf(.30f,.62f,.20f));appendBox(v,t.x+.16f,y+h*.7f,t.z,.32f,.08f,.08f,floatArrayOf(.62f,.55f,.18f));continue}
             if(t.type=="build_house"){
@@ -187,7 +189,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
     private fun drawAvatars(){
         val v=ArrayList<Float>(36*6*2)
         val py=world.height(world.playerX,world.playerZ)
-        val my=world.height(world.manaX,world.manaZ)
+        val my=world.height(world.manaX,world.manaZ)+sin(frameCounter*.08f)*.035f
         val playerSkin=floatArrayOf(.78f,.58f,.45f)
         val manaSkin=floatArrayOf(.91f,.77f,.70f)
         val dark=floatArrayOf(.035f,.055f,.09f)
