@@ -39,6 +39,8 @@ class NativeWorld {
     var manaMood = "curious"
     var manaGoal = "explore"
     var manaAffinity = 50f
+    var manaEnergy = 85f
+    var manaSilence = 0f
     var dayTime = 0.4f
     var day = 1
     var weather = "clear"
@@ -102,6 +104,10 @@ class NativeWorld {
         if(hunger>0f && health<20f)health=(health+.015f*delta).coerceAtMost(20f)
         if(sprinting && stamina>0f){stamina=(stamina-5f*delta).coerceAtLeast(0f);if(stamina==0f)sprinting=false}
         else stamina=(stamina+3f*delta).coerceAtMost(20f)
+        manaSilence+=delta
+        val manaDistance=sqrt((manaX-playerX).pow(2)+(manaZ-playerZ).pow(2))
+        if(manaDistance<8f&&manaMood=="lonely")manaMood="happy" else if(manaSilence>150f&&manaMood!="tired")manaMood="lonely"
+        if(manaEnergy<18f)manaMood="tired"
         hostileAttackTimer+=delta
         hostileSpawnTimer+=delta
         if(dayTime>.72f&&hostileSpawnTimer>38f){val a=Random((playerX*17+playerZ*31+day.toFloat()).toLong());synchronized(things){things.add(WorldThing(if(a.nextBoolean())"spawn_zombie" else "spawn_spider",(playerX+35f+a.nextFloat()*25f).coerceIn(1f,WORLD_SIZE-1f),(playerZ-35f-a.nextFloat()*25f).coerceIn(1f,WORLD_SIZE-1f)))};hostileSpawnTimer=0f}
@@ -183,7 +189,7 @@ class NativeWorld {
         synchronized(things){things.add(WorldThing(type,x,z))};return "Размещено: $id"
     }
     fun setSprint(enabled:Boolean){sprinting=enabled&&stamina>0f&&hunger>0f}
-    fun recordConversation(){manaAffinity=(manaAffinity+0.35f).coerceAtMost(100f);if(manaMood=="lonely")manaMood="happy"}
+    fun recordConversation(){manaSilence=0f;manaAffinity=(manaAffinity+0.35f).coerceAtMost(100f);manaEnergy=(manaEnergy+2f).coerceAtMost(100f);if(manaMood=="lonely"||manaMood=="tired")manaMood="happy"}
     fun attackNearby():String {
         val target=synchronized(things){things.filter{it.type.startsWith("spawn_")}.minByOrNull{sqrt((it.x-playerX).pow(2)+(it.z-playerZ).pow(2))}}?:return "Поблизости нет существ"
         val distance=sqrt((target.x-playerX).pow(2)+(target.z-playerZ).pow(2))
@@ -302,9 +308,9 @@ class NativeWorld {
         val x = (manaX - sin(playerYaw) * 7f).coerceIn(1f, WORLD_SIZE-1f)
         val z = (manaZ - cos(playerYaw) * 7f).coerceIn(1f, WORLD_SIZE-1f)
         when(type) {
-            "follow_player" -> { manaX=playerX+2.2f; manaZ=playerZ+2.2f; manaMood="happy"; manaGoal="companion" }
-            "explore" -> { manaX=(manaX+16f).coerceIn(1f,WORLD_SIZE-1f); manaMood="curious"; manaGoal="explore" }
-            "rest" -> { manaMood="relaxed"; manaGoal="rest" }
+            "follow_player" -> { manaX=playerX+2.2f; manaZ=playerZ+2.2f; manaEnergy=(manaEnergy-2f).coerceAtLeast(0f);manaMood="happy"; manaGoal="companion" }
+            "explore" -> { manaX=(manaX+16f).coerceIn(1f,WORLD_SIZE-1f); manaEnergy=(manaEnergy-7f).coerceAtLeast(0f);manaMood="curious"; manaGoal="explore" }
+            "rest" -> { manaEnergy=(manaEnergy+28f).coerceAtMost(100f);manaMood="relaxed"; manaGoal="rest" }
             "gather" -> {
                 val nearest=things.filter{it.type=="resource_tree"||it.type=="resource_rock"}.minByOrNull{sqrt((it.x-manaX).pow(2)+(it.z-manaZ).pow(2))}
                 if(nearest!=null){
@@ -314,8 +320,8 @@ class NativeWorld {
                 }
                 manaGoal="gather"
             }
-            "create_forest" -> { repeat(14){i->val a=i*2.399f;val r=5f+(i%4)*3f;things.add(WorldThing("create_tree",x+cos(a)*r,z+sin(a)*r))};manaMood="inspired";manaGoal="restore nature" }
-            "build_village" -> { repeat(5){i->val a=i*1.256f;val r=12f;things.add(WorldThing("build_house",x+cos(a)*r,z+sin(a)*r));things.add(WorldThing("spawn_villager",x+cos(a)*r+3f,z+sin(a)*r+3f))};manaMood="proud";manaGoal="create settlement" }
+            "create_forest" -> { repeat(14){i->val a=i*2.399f;val r=5f+(i%4)*3f;things.add(WorldThing("create_tree",x+cos(a)*r,z+sin(a)*r))};manaEnergy=(manaEnergy-12f).coerceAtLeast(0f);manaMood="inspired";manaGoal="restore nature" }
+            "build_village" -> { repeat(5){i->val a=i*1.256f;val r=12f;things.add(WorldThing("build_house",x+cos(a)*r,z+sin(a)*r));things.add(WorldThing("spawn_villager",x+cos(a)*r+3f,z+sin(a)*r+3f))};manaEnergy=(manaEnergy-18f).coerceAtLeast(0f);manaMood="proud";manaGoal="create settlement" }
             "create_lake" -> { synchronized(terrainEdits){terrainEdits.add(TerrainEdit(x,z,16f,-4f));terrainRevision++};synchronized(things){things.add(WorldThing("create_lake",x,z))};manaMood="inspired";manaGoal="shape landscape" }
             "raise_land" -> {synchronized(terrainEdits){terrainEdits.add(TerrainEdit(x,z,24f,10f));terrainRevision++};manaMood="focused";manaGoal="shape terrain"}
             "lower_land" -> {synchronized(terrainEdits){terrainEdits.add(TerrainEdit(x,z,24f,-10f));terrainRevision++};manaMood="focused";manaGoal="shape terrain"}
@@ -332,7 +338,7 @@ class NativeWorld {
     }
     fun inventorySummary():String = inventory.filterValues{it>0}.entries.joinToString("\n"){ it.key + ": " + it.value }.ifBlank{"Пусто"}
     fun save(context:Context) {
-        val root=JSONObject().put("x",playerX).put("z",playerZ).put("yaw",playerYaw).put("playerVertical",playerVertical).put("verticalVelocity",verticalVelocity).put("health",health).put("hunger",hunger).put("stamina",stamina).put("creativeMode",creativeMode).put("inBoat",inBoat).put("weather",weather).put("manaX",manaX).put("manaZ",manaZ).put("manaMood",manaMood).put("manaGoal",manaGoal).put("manaAffinity",manaAffinity).put("time",dayTime).put("day",day)
+        val root=JSONObject().put("x",playerX).put("z",playerZ).put("yaw",playerYaw).put("playerVertical",playerVertical).put("verticalVelocity",verticalVelocity).put("health",health).put("hunger",hunger).put("stamina",stamina).put("creativeMode",creativeMode).put("inBoat",inBoat).put("weather",weather).put("manaX",manaX).put("manaZ",manaZ).put("manaMood",manaMood).put("manaGoal",manaGoal).put("manaAffinity",manaAffinity).put("manaEnergy",manaEnergy).put("manaSilence",manaSilence).put("time",dayTime).put("day",day)
         val items=JSONObject();inventory.forEach{(k,v)->items.put(k,v)};root .put("inventory",items)
         val edits=JSONArray();synchronized(terrainEdits){terrainEdits.forEach{e->edits.put(JSONObject().put("x",e.x).put("z",e.z).put("radius",e.radius).put("delta",e.delta))}};root.put("terrainEdits",edits)
         val objects=JSONArray()
@@ -345,7 +351,7 @@ class NativeWorld {
         runCatching {
             val root=JSONObject(raw)
             playerX=root.optDouble("x",2000.0).toFloat();playerZ=root.optDouble("z",2000.0).toFloat()
-            playerYaw=root.optDouble("yaw",0.0).toFloat();playerVertical=root.optDouble("playerVertical",0.0).toFloat();verticalVelocity=root.optDouble("verticalVelocity",0.0).toFloat();health=root.optDouble("health",20.0).toFloat();hunger=root.optDouble("hunger",20.0).toFloat();stamina=root.optDouble("stamina",20.0).toFloat();creativeMode=root.optBoolean("creativeMode",false);inBoat=root.optBoolean("inBoat",false);weather=root.optString("weather","clear");manaX=root.optDouble("manaX",playerX+4.0).toFloat();manaZ=root.optDouble("manaZ",playerZ+4.0).toFloat();manaMood=root.optString("manaMood","curious");manaGoal=root.optString("manaGoal","explore");manaAffinity=root.optDouble("manaAffinity",50.0).toFloat();dayTime=root.optDouble("time",.4).toFloat();day=root.optInt("day",1)
+            playerYaw=root.optDouble("yaw",0.0).toFloat();playerVertical=root.optDouble("playerVertical",0.0).toFloat();verticalVelocity=root.optDouble("verticalVelocity",0.0).toFloat();health=root.optDouble("health",20.0).toFloat();hunger=root.optDouble("hunger",20.0).toFloat();stamina=root.optDouble("stamina",20.0).toFloat();creativeMode=root.optBoolean("creativeMode",false);inBoat=root.optBoolean("inBoat",false);weather=root.optString("weather","clear");manaX=root.optDouble("manaX",playerX+4.0).toFloat();manaZ=root.optDouble("manaZ",playerZ+4.0).toFloat();manaMood=root.optString("manaMood","curious");manaGoal=root.optString("manaGoal","explore");manaAffinity=root.optDouble("manaAffinity",50.0).toFloat();manaEnergy=root.optDouble("manaEnergy",85.0).toFloat();manaSilence=root.optDouble("manaSilence",0.0).toFloat();dayTime=root.optDouble("time",.4).toFloat();day=root.optInt("day",1)
             val items=root.optJSONObject("inventory");if(items!=null)inventory.keys.forEach{k->inventory[k]=items.optInt(k,0)}
             val edits=root.optJSONArray("terrainEdits");if(edits!=null)for(i in 0 until edits.length()){val e=edits.getJSONObject(i);terrainEdits.add(TerrainEdit(e.optDouble("x",0.0).toFloat(),e.optDouble("z",0.0).toFloat(),e.optDouble("radius",10.0).toFloat(),e.optDouble("delta",0.0).toFloat()))};terrainRevision=terrainEdits.size
             val objects=root.optJSONArray("things")
@@ -365,6 +371,6 @@ class NativeWorld {
         val entitySnapshot=visibleThings()
         val nearby=entitySnapshot.map{t->Triple(t,sqrt((t.x-playerX).pow(2)+(t.z-playerZ).pow(2)),t.type)}.filter{it.second<180f}.sortedBy{it.second}.take(14)
             .joinToString("; "){it.third+" на "+it.second.toInt()+"м"}
-        return "Мир 4×4 км, чанки 64м. Игрок %.1f, %.1f; MANA %.1f, %.1f; высота %.1f; настроение %s; цель %s; связь с игроком %.0f/100; погода %s; день %d, время %.2f; здоровье %.0f/20; сытость %.0f/20; выносливость %.0f/20; творческий режим %s; объектов %d; рядом: %s; инвентарь: %s".format(playerX,playerZ,manaX,manaZ,height(playerX,playerZ),manaMood,manaGoal,manaAffinity,weather,day,dayTime,health,hunger,stamina,creativeMode,entitySnapshot.size,nearby,inventorySummary())
+        return "Мир 4×4 км, чанки 64м. Игрок %.1f, %.1f; MANA %.1f, %.1f; высота %.1f; настроение %s; цель %s; связь с игроком %.0f/100; энергия MANA %.0f/100; погода %s; день %d, время %.2f; здоровье %.0f/20; сытость %.0f/20; выносливость %.0f/20; творческий режим %s; объектов %d; рядом: %s; инвентарь: %s".format(playerX,playerZ,manaX,manaZ,height(playerX,playerZ),manaMood,manaGoal,manaAffinity,manaEnergy,weather,day,dayTime,health,hunger,stamina,creativeMode,entitySnapshot.size,nearby,inventorySummary())
     }
 }
