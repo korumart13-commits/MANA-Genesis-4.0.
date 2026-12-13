@@ -360,7 +360,8 @@ class NativeWorld {
     }
     fun visibleThings():List<WorldThing> = synchronized(things){things.toList()}
     fun snapshot(): String {
-        val nearby=things.map{t->Triple(t,sqrt((t.x-playerX).pow(2)+(t.z-playerZ).pow(2)),t.type)}.filter{it.second<180f}.sortedBy{it.second}.take(14)
+        val entitySnapshot=visibleThings()
+        val nearby=entitySnapshot.map{t->Triple(t,sqrt((t.x-playerX).pow(2)+(t.z-playerZ).pow(2)),t.type)}.filter{it.second<180f}.sortedBy{it.second}.take(14)
             .joinToString("; "){it.third+" на "+it.second.toInt()+"м"}
         return "Мир 4×4 км, чанки 64м. Игрок %.1f, %.1f; MANA %.1f, %.1f; высота %.1f; настроение %s; цель %s; связь с игроком %.0f/100; погода %s; день %d, время %.2f; здоровье %.0f/20; сытость %.0f/20; выносливость %.0f/20; творческий режим %s; объектов %d; рядом: %s; инвентарь: %s".format(playerX,playerZ,manaX,manaZ,height(playerX,playerZ),manaMood,manaGoal,manaAffinity,weather,day,dayTime,health,hunger,stamina,creativeMode,entitySnapshot.size,nearby,inventorySummary())
     }
