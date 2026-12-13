@@ -47,13 +47,16 @@ class LanMultiplayer(private val world:NativeWorld):AutoCloseable {
                                 if(thingsArray!=null){
                                     val peerThings=ArrayList<WorldThing>()
                                     for(i in 0 until thingsArray.length()){val t=thingsArray.getJSONObject(i);peerThings.add(WorldThing(t.optString("type"),t.optDouble("x",0.0).toFloat(),t.optDouble("z",0.0).toFloat(),t.optDouble("growth",0.0).toFloat()))}
-                                    world.remoteWorldThings[peer]=peerThings
+                                    val oldThings=world.remoteWorldThings[peer].orEmpty()
+                                    world.remoteWorldThings[peer]=(oldThings+peerThings).distinctBy{"${it.type}:${it.x.toInt()}:${it.z.toInt()}"} .takeLast(3000)
                                 }
                                 val editsArray=data.optJSONArray("edits")
                                 if(editsArray!=null){
                                     val peerEdits=ArrayList<TerrainEdit>()
                                     for(i in 0 until editsArray.length()){val e=editsArray.getJSONObject(i);peerEdits.add(TerrainEdit(e.optDouble("x",0.0).toFloat(),e.optDouble("z",0.0).toFloat(),e.optDouble("radius",10.0).toFloat(),e.optDouble("delta",0.0).toFloat()))}
-                                    if(world.remoteTerrainEdits[peer]!=peerEdits){world.remoteTerrainEdits[peer]=peerEdits;world.terrainRevision++;world.refreshTerrainCache()}
+                                    val oldEdits=world.remoteTerrainEdits[peer].orEmpty()
+                                    val combinedEdits=(oldEdits+peerEdits).distinct()
+                                    if(oldEdits!=combinedEdits){world.remoteTerrainEdits[peer]=combinedEdits.takeLast(120);world.terrainRevision++;world.refreshTerrainCache()}
                                 }
                             }
                         }catch(_:SocketTimeoutException){}
