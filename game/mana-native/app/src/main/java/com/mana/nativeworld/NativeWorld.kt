@@ -118,7 +118,7 @@ class NativeWorld {
                 }
                 manaGoal="gather"
             }
-            "create_tree", "create_rock", "create_crystal", "build_house", "spawn_deer", "spawn_rabbit", "spawn_villager" -> { things.add(WorldThing(type, x, z)); manaMood="inspired"; manaGoal="create" }
+            "create_tree", "create_rock", "create_crystal", "build_house", "spawn_deer", "spawn_rabbit", "spawn_villager", "spawn_cow", "spawn_chicken", "spawn_golem" -> { things.add(WorldThing(type, x, z)); manaMood="inspired"; manaGoal="create" }
             else -> return false
         }
         return true
