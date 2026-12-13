@@ -55,10 +55,28 @@ jobs:
             adb shell monkey -p com.mana.virtualworld 1
             sleep 35
             adb logcat -d > native-logcat.txt
-            python3 -c 'import sys; d=open("native-logcat.txt", encoding="utf-8", errors="replace").read(); bad=("FATAL EXCEPTION" in d and "com.mana.virtualworld" in d) or "ANR in com.mana.virtualworld" in d; print("Native game crash/ANR:", bad); sys.exit(1 if bad else 0)'
+            python3 - <<'PY'
+            import sys
+            log = open("native-logcat.txt", encoding="utf-8", errors="replace").read()
+            bad = ("FATAL EXCEPTION" in log and "com.mana.virtualworld" in log) or "ANR in com.mana.virtualworld" in log
+            avatar_ready = "MANA_AVATAR" in log
+            print("Native game crash/ANR:", bad, "Animated MANA model ready:", avatar_ready)
+            if bad or not avatar_ready:
+                sys.exit(1)
+            PY
             adb shell screencap -p /sdcard/mana-native.png
             adb pull /sdcard/mana-native.png mana-native.png
-            python3 -c 'import os,sys; n=os.path.getsize("mana-native.png"); print("Native game screenshot bytes:",n); sys.exit(1 if n<8000 else 0)'
+            python3 - <<'PY'
+            import os, sys
+            from PIL import Image, ImageStat
+            path = "mana-native.png"
+            size = os.path.getsize(path)
+            image = Image.open(path).convert("RGB")
+            variance = max(ImageStat.Stat(image).stddev)
+            print("Screenshot bytes:", size, "maximum channel deviation:", variance)
+            if size < 8000 or variance < 4:
+                sys.exit(1)
+            PY
       - name: Publish standalone APK
         uses: actions/upload-artifact@v4
         with:
