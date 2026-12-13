@@ -1,0 +1,131 @@
+package com.mana.nativeworld
+
+import android.opengl.GLES20
+import android.opengl.GLSurfaceView
+import android.opengl.Matrix
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import java.nio.ShortBuffer
+import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.opengles.GL10
+import kotlin.math.*
+
+class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
+    private data class Chunk(val key: Long, val vertices: FloatBuffer, val indices: ShortBuffer, val count: Int)
+    private val chunks = HashMap<Long, Chunk>()
+    private var program = 0
+    private var aPos = 0; private var aColor = 0; private var uMvp = 0
+    private val projection = FloatArray(16)
+    private val view = FloatArray(16)
+    private val vp = FloatArray(16)
+    private val mvp = FloatArray(16)
+    private var width = 1; private var height = 1
+    private var lastChunkX = -1; private var lastChunkZ = -1
+    private var lastTime = System.nanoTime()
+    private var lastThings = 0
+    private var thingBuffer: FloatBuffer? = null
+    private var thingCount = 0
+
+    override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+        GLES20.glClearColor(.36f,.55f,.72f,1f)
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+        GLES20.glEnable(GLES20.GL_CULL_FACE)
+        GLES20.glCullFace(GLES20.GL_BACK)
+        val vs = """
+            attribute vec3 aPosition; attribute vec3 aColor;
+            uniform mat4 uMvp; varying vec3 vColor;
+            void main(){ gl_Position=uMvp*vec4(aPosition,1.0); vColor=aColor; }
+        """
+        val fs = """
+            precision mediump float; varying vec3 vColor;
+            void main(){ gl_FragColor=vec4(vColor,1.0); }
+        """
+        program = link(vs,fs)
+        aPos = GLES20.glGetAttribLocation(program,"aPosition")
+        aColor = GLES20.glGetAttribLocation(program,"aColor")
+        uMvp = GLES20.glGetUniformLocation(program,"uMvp")
+        chunks.clear(); lastChunkX=-1
+    }
+    override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) {
+        width=w.coerceAtLeast(1); height=h.coerceAtLeast(1)
+        GLES20.glViewport(0,0,width,height)
+        Matrix.perspectiveM(projection,0,65f,width.toFloat()/height,0.5f,1200f)
+    }
+    override fun onDrawFrame(gl: GL10?) {
+        val now=System.nanoTime()
+        val delta=((now-lastTime)/1e9).toFloat().coerceIn(0f,.05f); lastTime=now
+        world.tick(delta)
+        val cx=(world.playerX/NativeWorld.CHUNK_SIZE).toInt()
+        val cz=(world.playerZ/NativeWorld.CHUNK_SIZE).toInt()
+        if(cx!=lastChunkX || cz!=lastChunkZ){ updateChunks(cx,cz); lastChunkX=cx; lastChunkZ=cz }
+        if(world.things.size!=lastThings){ buildThings(); lastThings=world.things.size }
+        val daylight=(sin((world.dayTime-.25f)*2f*PI.toFloat())*.5f+.5f).coerceIn(.08f,1f)
+        GLES20.glClearColor(.025f+.34f*daylight,.04f+.49f*daylight,.10f+.61f*daylight,1f)
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+        val px=world.playerX; val pz=world.playerZ; val yaw=world.playerYaw
+        val eyeX=px+sin(yaw)*10f; val eyeZ=pz+cos(yaw)*10f
+        Matrix.setLookAtM(view,0,eyeX,world.height(px,pz)+10f,eyeZ,px,world.height(px,pz)+1.4f,pz,0f,1f,0f)
+        Matrix.multiplyMM(vp,0,projection,0,view,0)
+        GLES20.glUseProgram(program)
+        for(c in chunks.values) draw(c.vertices,c.indices,c.count)
+        thingBuffer?.let { drawArrays(it,thingCount) }
+    }
+    private fun updateChunks(cx:Int,cz:Int){
+        val wanted=HashSet<Long>()
+        for(dz in -NativeWorld.VIEW_RADIUS..NativeWorld.VIEW_RADIUS) for(dx in -NativeWorld.VIEW_RADIUS..NativeWorld.VIEW_RADIUS){
+            val x=cx+dx; val z=cz+dz
+            if(x !in 0 until NativeWorld.CHUNKS_PER_SIDE || z !in 0 until NativeWorld.CHUNKS_PER_SIDE) continue
+            val key=(x.toLong() shl 32) or (z.toLong() and 0xffffffffL); wanted.add(key)
+            if(!chunks.containsKey(key)) chunks[key]=buildChunk(x,z,key)
+        }
+        chunks.keys.retainAll(wanted)
+    }
+    private fun buildChunk(cx:Int,cz:Int,key:Long):Chunk{
+        val res=33; val step=NativeWorld.CHUNK_SIZE/(res-1)
+        val verts=ArrayList<Float>(res*res*6)
+        for(z in 0 until res) for(x in 0 until res){
+            val wx=cx*NativeWorld.CHUNK_SIZE+x*step; val wz=cz*NativeWorld.CHUNK_SIZE+z*step
+            val y=world.height(wx,wz)
+            val color=when { y<1.5f -> floatArrayOf(.72f,.66f,.48f); y<30f -> floatArrayOf(.20f,.48f,.23f); y<48f -> floatArrayOf(.34f,.39f,.32f); else -> floatArrayOf(.78f,.80f,.82f) }
+            verts.add(wx); verts.add(y); verts.add(wz); verts.addAll(color.toList())
+        }
+        val indices=ArrayList<Short>((res-1)*(res-1)*6)
+        for(z in 0 until res-1) for(x in 0 until res-1){
+            val a=(z*res+x).toShort(); val b=(a.toInt()+1).toShort(); val c=(a.toInt()+res).toShort(); val d=(c.toInt()+1).toShort()
+            indices.add(a);indices.add(c);indices.add(b);indices.add(b);indices.add(c);indices.add(d)
+        }
+        val vb=ByteBuffer.allocateDirect(verts.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer(); verts.forEach{vb.put(it)};vb.position(0)
+        val ib=ByteBuffer.allocateDirect(indices.size*2).order(ByteOrder.nativeOrder()).asShortBuffer();indices.forEach{ib.put(it)};ib.position(0)
+        return Chunk(key,vb,ib,indices.size)
+    }
+    private fun buildThings(){
+        val v=ArrayList<Float>()
+        for(t in world.things){
+            val y=world.height(t.x,t.z)
+            val col=when(t.type){"create_tree"->floatArrayOf(.12f,.42f,.18f);"create_rock"->floatArrayOf(.40f,.42f,.45f);"create_crystal"->floatArrayOf(.18f,.72f,.92f);"build_house"->floatArrayOf(.65f,.43f,.28f);else->floatArrayOf(.72f,.66f,.58f)}
+            val r=if(t.type=="build_house") 3f else 1.2f
+            val top=if(t.type=="create_tree") 5f else if(t.type=="build_house") 3f else 2f
+            // A colored upright triangular prism/pyramid gives a visible 3D world object.
+            val pts=floatArrayOf(-r,0f,-r, r,0f,-r, 0f,top,0f, r,0f,-r, r,0f,r, 0f,top,0f, r,0f,r, -r,0f,r, 0f,top,0f, -r,0f,r, -r,0f,-r, 0f,top,0f)
+            for(i in pts.indices step 3){v.add(t.x+pts[i]);v.add(y+pts[i+1]);v.add(t.z+pts[i+2]);v.addAll(col.toList())}
+        }
+        val b=ByteBuffer.allocateDirect(v.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer();v.forEach{b.put(it)};b.position(0);thingBuffer=b;thingCount=v.size/6
+    }
+    private fun draw(v:FloatBuffer,i:ShortBuffer,count:Int){
+        GLES20.glUniformMatrix4fv(uMvp,1,false,vp,0)
+        v.position(0);GLES20.glEnableVertexAttribArray(aPos);GLES20.glVertexAttribPointer(aPos,3,GLES20.GL_FLOAT,false,24,v)
+        v.position(3);GLES20.glEnableVertexAttribArray(aColor);GLES20.glVertexAttribPointer(aColor,3,GLES20.GL_FLOAT,false,24,v)
+        i.position(0);GLES20.glDrawElements(GLES20.GL_TRIANGLES,count,GLES20.GL_UNSIGNED_SHORT,i)
+    }
+    private fun drawArrays(v:FloatBuffer,count:Int){
+        GLES20.glUniformMatrix4fv(uMvp,1,false,vp,0)
+        v.position(0);GLES20.glEnableVertexAttribArray(aPos);GLES20.glVertexAttribPointer(aPos,3,GLES20.GL_FLOAT,false,24,v)
+        v.position(3);GLES20.glEnableVertexAttribArray(aColor);GLES20.glVertexAttribPointer(aColor,3,GLES20.GL_FLOAT,false,24,v)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,count)
+    }
+    private fun link(vs:String,fs:String):Int{
+        fun compile(type:Int,src:String):Int{val s=GLES20.glCreateShader(type);GLES20.glShaderSource(s,src);GLES20.glCompileShader(s);check(GLES20.glGetShaderiv(s,GLES20.GL_COMPILE_STATUS,IntArray(1),0)==1){GLES20.glGetShaderInfoLog(s)};return s}
+        val p=GLES20.glCreateProgram();GLES20.glAttachShader(p,compile(GLES20.GL_VERTEX_SHADER,vs));GLES20.glAttachShader(p,compile(GLES20.GL_FRAGMENT_SHADER,fs));GLES20.glLinkProgram(p);val ok=IntArray(1);GLES20.glGetProgramiv(p,GLES20.GL_LINK_STATUS,ok,0);check(ok[0]==1){GLES20.glGetProgramInfoLog(p)};return p
+    }
+}
