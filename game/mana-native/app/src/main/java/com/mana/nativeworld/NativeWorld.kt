@@ -26,6 +26,7 @@ class NativeWorld {
     var hunger = 20f
     var stamina = 20f
     var sprinting = false
+    var creativeMode = false
     var selectedSlot = 0
     var elapsedSurvival = 0f
     var manaX = 2004f
@@ -75,9 +76,7 @@ class NativeWorld {
     fun tick(delta: Float) {
         dayTime += delta / DAY_LENGTH_SECONDS
         if (dayTime >= 1f) { dayTime -= 1f; day++ }
-        verticalVelocity -= 22f * delta
-        playerVertical += verticalVelocity * delta
-        if(playerVertical <= 0f){playerVertical=0f;verticalVelocity=0f;grounded=true}
+        if(creativeMode){verticalVelocity=0f}else{verticalVelocity -= 22f * delta;playerVertical += verticalVelocity * delta;if(playerVertical <= 0f){playerVertical=0f;verticalVelocity=0f;grounded=true}}
         elapsedSurvival += delta
         if(elapsedSurvival >= 30f){hunger=(hunger-.12f).coerceAtLeast(0f);elapsedSurvival=0f}
         if(hunger>0f && health<20f)health=(health+.015f*delta).coerceAtMost(20f)
@@ -93,12 +92,30 @@ class NativeWorld {
         }
     }
     fun move(forward: Float, strafe: Float, delta: Float) {
-        val speed = (if(sprinting && stamina>0f && hunger>0f) 12f else 7f) * delta
+        val speed = (if(creativeMode) 18f else if(sprinting && stamina>0f && hunger>0f) 12f else 7f) * delta
         val sin = sin(playerYaw); val cos = cos(playerYaw)
         playerX = (playerX + (-sin * forward + cos * strafe) * speed).coerceIn(1f, WORLD_SIZE-1f)
         playerZ = (playerZ + (-cos * forward - sin * strafe) * speed).coerceIn(1f, WORLD_SIZE-1f)
     }
-    fun jump():Boolean { if(!grounded || stamina<2f)return false;verticalVelocity=8.5f;grounded=false;stamina=(stamina-2f).coerceAtLeast(0f);return true }
+    fun jump():Boolean { if(creativeMode){playerVertical=(playerVertical+2f).coerceAtMost(80f);return true};if(!grounded || stamina<2f)return false;verticalVelocity=8.5f;grounded=false;stamina=(stamina-2f).coerceAtLeast(0f);return true }
+    fun flyDown(){if(creativeMode)playerVertical=(playerVertical-2f).coerceAtLeast(0f)}
+    fun setCreativeMode(enabled:Boolean){creativeMode=enabled;if(enabled){inventory.keys.forEach{inventory[it]=999};health=20f;hunger=20f;stamina=20f}}
+    fun breakNearby():String {
+        val target=things.minByOrNull{sqrt((it.x-playerX).pow(2)+(it.z-playerZ).pow(2))}?:return "Рядом нечего добывать"
+        if(sqrt((target.x-playerX).pow(2)+(target.z-playerZ).pow(2))>7f)return "Подойди ближе"
+        things.remove(target)
+        val drop=when{target.type.contains("tree")->"wood";target.type.contains("rock")->"stone";target.type.startsWith("spawn_")->"food";target.type=="build_house"->"plank";else->null}
+        if(drop!=null)inventory[drop]=(inventory[drop]?:0)+if(creativeMode)0 else 1
+        return "Объект удалён"+if(drop!=null&& !creativeMode)"; получено: $drop" else ""
+    }
+    fun placeFromInventory(id:String):String {
+        if(id=="table"||id=="chair"||id=="lamp")return placeFurniture(id)
+        val cost=when(id){"plank"->"plank";"stone"->"stone";else->return "Этот предмет нельзя разместить"}
+        if(!creativeMode&&(inventory[cost]?:0)<=0)return "Предмет закончился"
+        if(!creativeMode)inventory[cost]=(inventory[cost]?:0)-1
+        val x=(playerX-sin(playerYaw)*3f).coerceIn(1f,WORLD_SIZE-1f);val z=(playerZ-cos(playerYaw)*3f).coerceIn(1f,WORLD_SIZE-1f)
+        things.add(WorldThing(if(id=="plank")"placed_plank" else "placed_stone",x,z));return "Размещено: $id"
+    }
     fun setSprint(enabled:Boolean){sprinting=enabled&&stamina>0f&&hunger>0f}
     fun attackNearby():String {
         val target=things.filter{it.type.startsWith("spawn_")}.minByOrNull{sqrt((it.x-playerX).pow(2)+(it.z-playerZ).pow(2))}?:return "Поблизости нет существ"
@@ -146,8 +163,8 @@ class NativeWorld {
             "egg_villager" to (mapOf("plank" to 3,"stone" to 1) to 1)
         )
         val recipe=recipes[id]?:return "Неизвестный рецепт"
-        if(recipe.first.any{(k,v)->(inventory[k]?:0)<v})return "Не хватает ресурсов"
-        recipe.first.forEach{(k,v)->inventory[k]=(inventory[k]?:0)-v}
+        if(!creativeMode&&recipe.first.any{(k,v)->(inventory[k]?:0)<v})return "Не хватает ресурсов"
+        if(!creativeMode)recipe.first.forEach{(k,v)->inventory[k]=(inventory[k]?:0)-v}
         inventory[id]=(inventory[id]?:0)+recipe.second
         return "Создано: " + id + " ×" + recipe.second
     }
@@ -180,7 +197,7 @@ class NativeWorld {
     }
     fun inventorySummary():String = inventory.filterValues{it>0}.entries.joinToString("\n"){ it.key + ": " + it.value }.ifBlank{"Пусто"}
     fun save(context:Context) {
-        val root=JSONObject().put("x",playerX).put("z",playerZ).put("yaw",playerYaw).put("playerVertical",playerVertical).put("verticalVelocity",verticalVelocity).put("health",health).put("hunger",hunger).put("stamina",stamina).put("weather",weather).put("manaX",manaX).put("manaZ",manaZ).put("manaMood",manaMood).put("manaGoal",manaGoal).put("time",dayTime).put("day",day)
+        val root=JSONObject().put("x",playerX).put("z",playerZ).put("yaw",playerYaw).put("playerVertical",playerVertical).put("verticalVelocity",verticalVelocity).put("health",health).put("hunger",hunger).put("stamina",stamina).put("creativeMode",creativeMode).put("weather",weather).put("manaX",manaX).put("manaZ",manaZ).put("manaMood",manaMood).put("manaGoal",manaGoal).put("time",dayTime).put("day",day)
         val items=JSONObject();inventory.forEach{(k,v)->items.put(k,v)};root.put("inventory",items)
         val objects=JSONArray()
         synchronized(things){things.takeLast(6000).forEach{t->objects.put(JSONObject().put("type",t.type).put("x",t.x).put("z",t.z))}}
@@ -192,7 +209,7 @@ class NativeWorld {
         runCatching {
             val root=JSONObject(raw)
             playerX=root.optDouble("x",2000.0).toFloat();playerZ=root.optDouble("z",2000.0).toFloat()
-            playerYaw=root.optDouble("yaw",0.0).toFloat();playerVertical=root.optDouble("playerVertical",0.0).toFloat();verticalVelocity=root.optDouble("verticalVelocity",0.0).toFloat();health=root.optDouble("health",20.0).toFloat();hunger=root.optDouble("hunger",20.0).toFloat();stamina=root.optDouble("stamina",20.0).toFloat();weather=root.optString("weather","clear");manaX=root.optDouble("manaX",playerX+4.0).toFloat();manaZ=root.optDouble("manaZ",playerZ+4.0).toFloat();manaMood=root.optString("manaMood","curious");manaGoal=root.optString("manaGoal","explore");dayTime=root.optDouble("time",.4).toFloat();day=root.optInt("day",1)
+            playerYaw=root.optDouble("yaw",0.0).toFloat();playerVertical=root.optDouble("playerVertical",0.0).toFloat();verticalVelocity=root.optDouble("verticalVelocity",0.0).toFloat();health=root.optDouble("health",20.0).toFloat();hunger=root.optDouble("hunger",20.0).toFloat();stamina=root.optDouble("stamina",20.0).toFloat();creativeMode=root.optBoolean("creativeMode",false);weather=root.optString("weather","clear");manaX=root.optDouble("manaX",playerX+4.0).toFloat();manaZ=root.optDouble("manaZ",playerZ+4.0).toFloat();manaMood=root.optString("manaMood","curious");manaGoal=root.optString("manaGoal","explore");dayTime=root.optDouble("time",.4).toFloat();day=root.optInt("day",1)
             val items=root.optJSONObject("inventory");if(items!=null)inventory.keys.forEach{k->inventory[k]=items.optInt(k,0)}
             val objects=root.optJSONArray("things")
             if(objects!=null)for(i in 0 until objects.length()){
