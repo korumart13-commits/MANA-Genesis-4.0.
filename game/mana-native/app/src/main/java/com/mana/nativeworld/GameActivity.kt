@@ -37,6 +37,7 @@ class GameActivity : Activity() {
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
         world=NativeWorld()
+        world.load(this)
         gl=GLSurfaceView(this).apply{setEGLContextClientVersion(2);renderer=WorldRenderer(world);setRenderer(renderer);renderMode=GLSurfaceView.RENDERMODE_CONTINUOUSLY}
         val root=FrameLayout(this);root.addView(gl)
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(16,12,16,12);setBackgroundColor(0x99081726.toInt())}
@@ -120,7 +121,7 @@ class GameActivity : Activity() {
     }
     private fun digest(f:File):String{val d=MessageDigest.getInstance("SHA-256");f.inputStream().buffered().use{val b=ByteArray(1024*1024);while(true){val n=it.read(b);if(n<0)break;d.update(b,0,n)}};return d.digest().joinToString(""){"%02x".format(it)}}
     override fun onResume(){super.onResume();if(::gl.isInitialized)gl.onResume()}
-    override fun onPause(){if(::gl.isInitialized)gl.onPause();super.onPause()}
+    override fun onPause(){world.save(this);if(::gl.isInitialized)gl.onPause();super.onPause()}
     override fun onDestroy(){handler.removeCallbacksAndMessages(null);mono?.close();worker.shutdown();super.onDestroy()}
 }
 
@@ -144,7 +145,12 @@ private class MonoEngine(private val memory:File):AutoCloseable{
         val match=Regex("""\[\[MANA_ACTION:(\{.*?\})\]\]""").find(raw)
         val action=match?.groupValues?.get(1)?.let{runCatching{val j=JSONObject(it);if(j.length()==1&&j.optString("type") in ALLOWED)j.toString()else null}.getOrNull()}
         val answer=raw.replace(Regex("""\[\[MANA_ACTION:.*?\]\]"""),"").trim()
-        memory.parentFile?.mkdirs();memory.appendText("Игрок: $message\nMANA: $answer\n---\n")
+        memory.parentFile?.mkdirs()
+        val previous=if(memory.isFile)memory.readText().takeLast(48_000)else ""
+        val combined=(previous+"Игрок: $message\nMANA: $answer\n---\n").takeLast(64_000)
+        val temp=File(memory.parentFile,"world-memory.tmp")
+        temp.writeText(combined)
+        if(!temp.renameTo(memory)){memory.writeText(combined);temp.delete()}
         return Turn(answer,action)
     }
     data class Turn(val text:String,val worldAction:String?)
