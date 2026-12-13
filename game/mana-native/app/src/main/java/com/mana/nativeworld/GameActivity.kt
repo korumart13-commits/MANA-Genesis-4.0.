@@ -154,8 +154,23 @@ class GameActivity : Activity() {
                     require(android.os.StatFs(filesDir.path).availableBytes>3_000_000_000L){"Нужно не менее 3 ГБ свободного места"}
                     val url=URL("https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/95d108359598714b42933b5efff29987823e688b/gemma-4-E2B-it.litertlm")
                     val c=url.openConnection() as HttpURLConnection;c.connectTimeout=30000;c.readTimeout=180000;c.connect()
-                    val tmp=File(dir,"model.partial");c.inputStream.use{src->tmp.outputStream().use{src.copyTo(it)}};c.disconnect()
-                    require(digest(tmp)==sha){"Проверка модели не пройдена"};tmp.renameTo(target)
+                    val tmp=File(dir,"model.partial")
+                    val total=c.contentLengthLong
+                    var copied=0L
+                    try{
+                        c.inputStream.buffered().use{src->tmp.outputStream().buffered().use{dst->
+                            val buffer=ByteArray(1024*1024);var lastPercent=-1
+                            while(true){
+                                val count=src.read(buffer);if(count<0)break
+                                dst.write(buffer,0,count);copied+=count
+                                val percent=if(total>0)(copied*100/total).toInt() else -1
+                                if(percent>=0&&percent!=lastPercent){lastPercent=percent;runOnUiThread{status.text="MANA · загрузка локального мозга: $percent%"}}
+                            }
+                        }}
+                    }finally{c.disconnect()}
+                    require(digest(tmp)==sha){"Проверка модели не пройдена"}
+                    if(target.exists())target.delete()
+                    require(tmp.renameTo(target)){"Не удалось сохранить файл модели"}
                 }
                 mono=MonoEngine(File(filesDir,"mana/world-memory.txt")).also{it.loadModel(target)}
                 runOnUiThread{status.text="MANA · локальный интеллект готов";Toast.makeText(this,"MANA готова",Toast.LENGTH_LONG).show();startAutonomy()}
