@@ -276,7 +276,7 @@ private class MonoEngine(private val memory:File):AutoCloseable{
         brain=ManaBrain(provider,emptyList())
     }
     fun respond(message:String,state:String):Turn{
-        val c=conversation?:error("Локальная модель не загружена")
+        if(conversation==null)error("Локальная модель не загружена")
         val history=if(memory.exists())memory.readText().takeLast(5000)else ""
         val prompt="МИР: $state\nПАМЯТЬ: $history\nИГРОК: $message"
         val router=brain?:error("MANA Brain не инициализирован")
