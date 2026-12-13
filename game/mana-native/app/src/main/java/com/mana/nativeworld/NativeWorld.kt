@@ -119,11 +119,13 @@ class NativeWorld {
     }
     fun placeFromInventory(id:String):String {
         if(id=="table"||id=="chair"||id=="lamp")return placeFurniture(id)
-        val cost=when(id){"plank"->"plank";"stone"->"stone";else->return "Этот предмет нельзя разместить"}
+        val placeTypes=mapOf("plank" to "placed_plank","stone" to "placed_stone","torch" to "placed_torch","chest" to "placed_chest","door" to "placed_door","fence" to "placed_fence","furnace" to "placed_furnace","bed" to "placed_bed")
+        val type=placeTypes[id]?:return "Этот предмет нельзя разместить"
+        val cost=id
         if(!creativeMode&&(inventory[cost]?:0)<=0)return "Предмет закончился"
         if(!creativeMode)inventory[cost]=(inventory[cost]?:0)-1
         val x=(playerX-sin(playerYaw)*3f).coerceIn(1f,WORLD_SIZE-1f);val z=(playerZ-cos(playerYaw)*3f).coerceIn(1f,WORLD_SIZE-1f)
-        things.add(WorldThing(if(id=="plank")"placed_plank" else "placed_stone",x,z));return "Размещено: $id"
+        things.add(WorldThing(type,x,z));return "Размещено: $id"
     }
     fun setSprint(enabled:Boolean){sprinting=enabled&&stamina>0f&&hunger>0f}
     fun recordConversation(){manaAffinity=(manaAffinity+0.35f).coerceAtMost(100f);if(manaMood=="lonely")manaMood="happy"}
@@ -154,7 +156,7 @@ class NativeWorld {
         val d=sqrt((nearest.x-x).pow(2)+(nearest.z-z).pow(2))
         if(d>9f)return "Ресурсы слишком далеко"
         things.remove(nearest)
-        val item=if(nearest.type=="resource_tree")"wood" else "stone"
+        val item=when(nearest.type){"resource_tree"->"wood";"resource_iron"->"iron_ore";"resource_wheat"->"seeds";else->"stone"}
         inventory[item]=(inventory[item]?:0)+1
         return if(item=="wood")"Получено дерево" else "Получен камень"
     }
@@ -170,7 +172,22 @@ class NativeWorld {
             "egg_cow" to (mapOf("plank" to 2,"stone" to 1) to 1),
             "egg_chicken" to (mapOf("plank" to 1,"stone" to 1) to 1),
             "egg_golem" to (mapOf("stone" to 8,"plank" to 2) to 1),
-            "egg_villager" to (mapOf("plank" to 3,"stone" to 1) to 1)
+            "egg_villager" to (mapOf("plank" to 3,"stone" to 1) to 1),
+            "sword" to (mapOf("plank" to 2,"stick" to 1,"stone" to 2) to 1),
+            "pickaxe" to (mapOf("plank" to 3,"stick" to 2,"stone" to 3) to 1),
+            "axe" to (mapOf("plank" to 3,"stick" to 2,"stone" to 2) to 1),
+            "bow" to (mapOf("stick" to 3,"wheat" to 2) to 1),
+            "arrow" to (mapOf("stick" to 1,"stone" to 1) to 4),
+            "torch" to (mapOf("stick" to 1,"plank" to 1) to 4),
+            "furnace" to (mapOf("stone" to 8) to 1),
+            "bed" to (mapOf("plank" to 8,"wheat" to 3) to 1),
+            "chest" to (mapOf("plank" to 8) to 1),
+            "door" to (mapOf("plank" to 6) to 1),
+            "fence" to (mapOf("plank" to 4,"stick" to 2) to 4),
+            "boat" to (mapOf("plank" to 5) to 1),
+            "bucket" to (mapOf("iron_ingot" to 3) to 1),
+            "armor" to (mapOf("iron_ingot" to 12) to 1),
+            "bread" to (mapOf("wheat" to 3) to 1)
         )
         val recipe=recipes[id]?:return "Неизвестный рецепт"
         if(!creativeMode&&recipe.first.any{(k,v)->(inventory[k]?:0)<v})return "Не хватает ресурсов"
