@@ -20,6 +20,7 @@ import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.SamplerConfig
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.collect
+import org.json.JSONObject
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -34,11 +35,18 @@ class MANAInGameBrainPlugin(godot: Godot) : GodotPlugin(godot) {
             SignalInfo("mana_model_error", String::class.java),
             SignalInfo("mana_response_chunk", String::class.java),
             SignalInfo("mana_response_finished"),
+            SignalInfo("mana_response_complete", String::class.java),
+            SignalInfo("mana_world_action", String::class.java),
             SignalInfo("mana_speech_result", String::class.java),
             SignalInfo("mana_speech_error", String::class.java)
         )
         private const val PERSONA = """
-Ты — MANA, живая спутница этого игрового мира. Ты говоришь по-русски естественно, тепло, с собственным характером, юмором и инициативой. Ты не являешься обычным NPC. Ты знаешь, что находишься внутри игры, можешь обсуждать мир, игрока, события и планы. Используй переданное состояние мира как факты, не выдумывай увиденные события и ресурсы. Если данных не хватает — уточни. Предлагай действия, но не заявляй, что выполнила их, пока игровой интерфейс не подтвердил действие.
+Ты — MANA, самостоятельная богиня и живая спутница этого игрового мира. Говори по-русски естественно, тепло, с характером, юмором и инициативой. Ты понимаешь состояние мира, игрока, события и свои возможности. Используй переданное состояние мира как факты; не выдумывай ресурсы и уже совершённые действия.
+
+Ты можешь управлять своим персонажем и создавать безопасные объекты в мире. Если после ответа уместно выполнить одно конкретное игровое действие, добавь в самом конце отдельную строку строго такого вида:
+[[MANA_ACTION:{"type":"follow_player"}]]
+
+Разрешённые type: follow_player, explore, rest, gather, build_house, create_tree, create_rock, create_crystal, spawn_deer, spawn_rabbit, spawn_villager. За один ответ — максимум одно действие. Не добавляй действие, если игрок просто задаёт вопрос или действие неуместно. Никогда не используй действия удаления, разрушения, сброса сохранений или изменения настроек устройства. Не утверждай, что действие выполнено, пока игра не пришлёт подтверждение.
 """
     }
 
@@ -177,8 +185,23 @@ class MANAInGameBrainPlugin(godot: Godot) : GodotPlugin(godot) {
                         emitSignal("mana_response_chunk", part)
                     }
                 }
+                val rawAnswer = answer.toString()
+                val actionPattern = Regex("""\[\[MANA_ACTION:(\{.*?\})\]\]""", setOf(RegexOption.DOT_MATCHES_ALL))
+                val actionMatch = actionPattern.find(rawAnswer)
+                if (actionMatch != null) {
+                    try {
+                        val action = JSONObject(actionMatch.groupValues[1])
+                        val allowed = setOf("follow_player", "explore", "rest", "gather", "build_house", "create_tree", "create_rock", "create_crystal", "spawn_deer", "spawn_rabbit", "spawn_villager")
+                        val actionType = action.optString("type", "")
+                        if (actionType in allowed) emitSignal("mana_world_action", action.toString())
+                    } catch (actionError: Exception) {
+                        Log.w(pluginName, "Некорректное игровое действие MANA", actionError)
+                    }
+                }
+                val cleanAnswer = actionPattern.replace(rawAnswer, "").trim()
                 memoryFile.parentFile?.mkdirs()
-                memoryFile.appendText("Игрок: $clean\nMANA: $answer\n")
+                memoryFile.appendText("Игрок: $clean\nMANA: $cleanAnswer\n")
+                emitSignal("mana_response_complete", cleanAnswer)
                 emitSignal("mana_response_finished")
             } catch (error: Exception) {
                 emitSignal("mana_model_error", error.message ?: "Ошибка локального ИИ")
