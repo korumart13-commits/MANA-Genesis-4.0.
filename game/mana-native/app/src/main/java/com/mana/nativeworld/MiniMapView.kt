@@ -24,6 +24,7 @@ class MiniMapView(context: Context, private val world: NativeWorld) : View(conte
         }
         val snapshot=world.visibleThings()
         snapshot.take(300).forEach{t->val color=when{t.type=="build_house"->0xffffc27a.toInt();t.type.contains("tree")->0xff63c76a.toInt();t.type.startsWith("spawn_")->0xfff0d7a2.toInt();else->0xff9aa7b8.toInt()};dot(t.x,t.z,color,2.2f)}
+        world.remotePlayers.values.forEach{dot(it.x,it.z,0xffffd36a.toInt(),3.4f)}
         dot(world.manaX,world.manaZ,0xff54c8f5.toInt(),4.4f)
         paint.color=0xffffffff.toInt();canvas.drawCircle(cx,cy,4.2f*scale,paint)
         paint.color=0xff54c8f5.toInt();canvas.drawCircle(cx,cy,2.2f*scale,paint)
