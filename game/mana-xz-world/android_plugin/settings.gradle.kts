@@ -5,4 +5,5 @@ dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_P
         mavenCentral()
     } }
 rootProject.name = "ManaInGameBrain"
-include(":plugin")
+include(":plugin", ":mana-brain")
+project(":mana-brain").projectDir = file("../../../engine/mana-brain")
