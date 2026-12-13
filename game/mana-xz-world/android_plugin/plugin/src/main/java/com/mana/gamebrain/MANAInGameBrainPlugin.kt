@@ -53,13 +53,10 @@ class MANAInGameBrainPlugin(godot: Godot) : GodotPlugin(godot) {
     override fun getPluginName() = BuildConfig.GODOT_PLUGIN_NAME
     override fun getPluginSignals(): MutableSet<SignalInfo> = SIGNALS
 
-    private val worker = Executors.newSingleThreadExecutor { task -> Thread(task, "MANA-Game-Brain") }
+    private val worker = Executors.newSingleThreadExecutor { task -> Thread(task, "MANA-MonoEngine") }
     private val closed = AtomicBoolean(false)
-    @Volatile private var engine: Engine? = null
-    @Volatile private var conversation: Conversation? = null
-    @Volatile private var modelName: String? = null
+    private var monoEngine: MonoEngine? = null
     private var tts: TextToSpeech? = null
-    private val memoryFile: File by lazy { File(activity!!.filesDir, "mana_game_memory.txt") }
 
     override fun onMainCreate(activity: Activity?): View? {
         tts = activity?.let { host ->
@@ -103,57 +100,27 @@ class MANAInGameBrainPlugin(godot: Godot) : GodotPlugin(godot) {
                 target.outputStream().use { output -> input.copyTo(output) }
             }
             require(target.length() > 1024L * 1024L) { "Файл слишком мал для модели LiteRT-LM" }
-            loadModel(target)
+            val host = activity ?: error("Android Activity недоступна")
+            val localEngine = monoEngine ?: MonoEngine(File(host.filesDir, "mana/game-memory.txt")).also { monoEngine = it }
+            localEngine.loadModel(target)
+            emitSignal("mana_model_ready", localEngine.modelName())
         } catch (error: Exception) {
             emitSignal("mana_model_error", error.message ?: "Не удалось загрузить модель")
         }
     }
 
     private fun loadModel(file: File) {
-        closeModel()
-        var candidate: Engine? = null
-        try {
-            candidate = Engine(EngineConfig(
-                modelPath = file.absolutePath,
-                backend = Backend.GPU(),
-                cacheDir = File(file.parentFile, "cache").absolutePath
-            ))
-            candidate.initialize()
-        } catch (gpuError: Exception) {
-            Log.w(pluginName, "GPU недоступен, переключаюсь на CPU", gpuError)
-            try { candidate?.close() } catch (_: Exception) {}
-            candidate = Engine(EngineConfig(
-                modelPath = file.absolutePath,
-                backend = Backend.CPU(threadCount = Runtime.getRuntime().availableProcessors().coerceIn(2, 6)),
-                cacheDir = File(file.parentFile, "cache").absolutePath
-            ))
-            candidate.initialize()
-        } catch (gpuLinkageError: LinkageError) {
-            Log.w(pluginName, "GPU runtime недоступен, переключаюсь на CPU", gpuLinkageError)
-            try { candidate?.close() } catch (_: Exception) {}
-            candidate = Engine(EngineConfig(
-                modelPath = file.absolutePath,
-                backend = Backend.CPU(threadCount = Runtime.getRuntime().availableProcessors().coerceIn(2, 6)),
-                cacheDir = File(file.parentFile, "cache").absolutePath
-            ))
-            candidate.initialize()
-        }
-        val readyEngine = requireNotNull(candidate)
-        val session = readyEngine.createConversation(ConversationConfig(
-            systemInstruction = Contents.of(PERSONA),
-            samplerConfig = SamplerConfig(topK = 40, topP = 0.92, temperature = 0.72)
-        ))
-        engine = readyEngine
-        conversation = session
-        modelName = file.name
-        emitSignal("mana_model_ready", file.name)
+        val host = activity ?: error("Android Activity недоступна")
+        val localEngine = monoEngine ?: MonoEngine(File(host.filesDir, "mana/game-memory.txt")).also { monoEngine = it }
+        localEngine.loadModel(file)
+        emitSignal("mana_model_ready", localEngine.modelName())
     }
 
     @UsedByGodot
-    fun isModelReady(): Boolean = conversation != null && !closed.get()
+    fun isModelReady(): Boolean = monoEngine?.isReady() == true && !closed.get()
 
     @UsedByGodot
-    fun getModelName(): String = modelName ?: ""
+    fun getModelName(): String = monoEngine?.modelName().orEmpty()
 
     @UsedByGodot
     fun sendMessage(message: String, worldState: String) {
@@ -165,43 +132,12 @@ class MANAInGameBrainPlugin(godot: Godot) : GodotPlugin(godot) {
         if (clean.isEmpty()) return
         worker.execute {
             try {
-                val session = conversation ?: error("Сначала выбери локальную модель .litertlm")
-                val recent = if (memoryFile.isFile) memoryFile.readLines().takeLast(24).joinToString("\n") else ""
-                val prompt = buildString {
-                    append("СОСТОЯНИЕ ИГРОВОГО МИРА:\n")
-                    append(worldState.take(6000))
-                    if (recent.isNotBlank()) {
-                        append("\n\nНЕДАВНИЙ ДИАЛОГ (локальная память):\n")
-                        append(recent.takeLast(8000))
-                    }
-                    append("\n\nСООБЩЕНИЕ ИГРОКА:\n")
-                    append(clean)
+                val localEngine = monoEngine ?: error("Сначала выбери локальную модель .litertlm")
+                val turn = localEngine.respond(clean, worldState) { part ->
+                    emitSignal("mana_response_chunk", part)
                 }
-                val answer = StringBuilder()
-                runBlocking {
-                    session.sendMessageAsync(prompt).collect { chunk ->
-                        val part = chunk.toString()
-                        answer.append(part)
-                        emitSignal("mana_response_chunk", part)
-                    }
-                }
-                val rawAnswer = answer.toString()
-                val actionPattern = Regex("""\[\[MANA_ACTION:(\{.*?\})\]\]""", setOf(RegexOption.DOT_MATCHES_ALL))
-                val actionMatch = actionPattern.find(rawAnswer)
-                if (actionMatch != null) {
-                    try {
-                        val action = JSONObject(actionMatch.groupValues[1])
-                        val allowed = setOf("follow_player", "explore", "rest", "gather", "build_house", "create_tree", "create_rock", "create_crystal", "spawn_deer", "spawn_rabbit", "spawn_villager")
-                        val actionType = action.optString("type", "")
-                        if (actionType in allowed) emitSignal("mana_world_action", action.toString())
-                    } catch (actionError: Exception) {
-                        Log.w(pluginName, "Некорректное игровое действие MANA", actionError)
-                    }
-                }
-                val cleanAnswer = actionPattern.replace(rawAnswer, "").trim()
-                memoryFile.parentFile?.mkdirs()
-                memoryFile.appendText("Игрок: $clean\nMANA: $cleanAnswer\n")
-                emitSignal("mana_response_complete", cleanAnswer)
+                turn.worldAction?.let { emitSignal("mana_world_action", it) }
+                emitSignal("mana_response_complete", turn.text)
                 emitSignal("mana_response_finished")
             } catch (error: Exception) {
                 emitSignal("mana_model_error", error.message ?: "Ошибка локального ИИ")
@@ -234,11 +170,8 @@ class MANAInGameBrainPlugin(godot: Godot) : GodotPlugin(godot) {
     }
 
     private fun closeModel() {
-        try { conversation?.close() } catch (_: Exception) {}
-        conversation = null
-        try { engine?.close() } catch (_: Exception) {}
-        engine = null
-        modelName = null
+        try { monoEngine?.close() } catch (_: Exception) {}
+        monoEngine = null
     }
 
     override fun onMainDestroy() {
