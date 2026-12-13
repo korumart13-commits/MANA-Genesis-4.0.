@@ -47,6 +47,8 @@ class NativeWorld {
     var weather = "clear"
     val things = mutableListOf<WorldThing>()
     val remotePlayers = ConcurrentHashMap<String,RemotePlayer>()
+    val remoteWorldThings = ConcurrentHashMap<String,List<WorldThing>>()
+    val remoteTerrainEdits = ConcurrentHashMap<String,List<TerrainEdit>>()
     val terrainEdits = mutableListOf<TerrainEdit>()
     var terrainRevision = 0
     val inventory = linkedMapOf("wood" to 0, "stone" to 0, "iron_ore" to 0, "iron_ingot" to 0, "plank" to 0, "stick" to 0, "table" to 0, "chair" to 0, "lamp" to 0, "food" to 0, "bread" to 0, "seeds" to 0, "wheat" to 0, "sword" to 0, "pickaxe" to 0, "axe" to 0, "bow" to 0, "arrow" to 0, "torch" to 0, "furnace" to 0, "bed" to 0, "chest" to 0, "door" to 0, "fence" to 0, "boat" to 0, "bucket" to 0, "bucket_water" to 0, "armor" to 0, "house" to 0, "placed_plank" to 0, "placed_stone" to 0, "egg_cow" to 0, "egg_chicken" to 0, "egg_golem" to 0, "egg_villager" to 0, "egg_cat" to 0, "egg_dog" to 0, "egg_horse" to 0, "egg_wolf" to 0)
@@ -59,7 +61,7 @@ class NativeWorld {
         val h = n.pow(2.2f) * 70f + detail
         val d = sqrt((x - WORLD_SIZE * .5f).pow(2) + (z - WORLD_SIZE * .5f).pow(2))
         val base=6f + (h - 6f) * ((d - 25f) / 120f).coerceIn(0f, 1f)
-        val edits=synchronized(terrainEdits){terrainEdits.toList()}
+        val edits=synchronized(terrainEdits){terrainEdits.toList()}+remoteTerrainEdits.values.flatten()
         val sculpt=edits.sumOf{edit->val distance=sqrt((x-edit.x).pow(2)+(z-edit.z).pow(2));if(distance>=edit.radius)0.0 else (edit.delta*(1f-distance/edit.radius).pow(2)).toDouble()}.toFloat()
         return (base+sculpt).coerceIn(-4f,180f)
     }
@@ -389,8 +391,15 @@ class NativeWorld {
         }
     }
     fun visibleThings():List<WorldThing> = synchronized(things){things.toList()}
+    fun renderThings():List<WorldThing>{
+        val local=visibleThings()
+        val keys=local.map{"${it.type}:${it.x.toInt()}:${it.z.toInt()}"}.toHashSet()
+        val remote=remoteWorldThings.values.flatten().filterNot{"${it.type}:${it.x.toInt()}:${it.z.toInt()}" in keys}
+        return local+remote
+    }
+    fun terrainEditsNear(x:Float,z:Float,radius:Float):List<TerrainEdit> = synchronized(terrainEdits){terrainEdits.filter{sqrt((it.x-x).pow(2)+(it.z-z).pow(2))<radius}}
     fun snapshot(): String {
-        val entitySnapshot=visibleThings()
+        val entitySnapshot=renderThings()
         val peerSummary=remotePlayers.values.joinToString("; "){it.id}
         val nearby=entitySnapshot.map{t->Triple(t,sqrt((t.x-playerX).pow(2)+(t.z-playerZ).pow(2)),t.type)}.filter{it.second<180f}.sortedBy{it.second}.take(14)
             .joinToString("; "){it.third+" на "+it.second.toInt()+"м"}
