@@ -3,6 +3,8 @@ package com.mana.nativeworld
 import android.app.Activity
 import android.app.AlertDialog
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -24,7 +26,9 @@ class GameActivity : Activity() {
     private lateinit var gl: GLSurfaceView
     private lateinit var renderer: WorldRenderer
     private val worker=Executors.newSingleThreadExecutor()
+    private val handler=Handler(Looper.getMainLooper())
     private var mono: MonoEngine?=null
+    private var autonomyStarted=false
     private lateinit var status: TextView
     private var downX=0f; private var downY=0f
     private var lastX=0f; private var lastY=0f
@@ -41,8 +45,9 @@ class GameActivity : Activity() {
         val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
         fun button(label:String, action:()->Unit){val b=Button(this).apply{text=label;setOnClickListener{action()}};row.addView(b,LinearLayout.LayoutParams(0,52,1f))}
         button("MANA"){chat()}
-        button("Инвентарь"){Toast.makeText(this,"Крафт и инвентарь подключаются следующим модулем",Toast.LENGTH_SHORT).show()}
+        button("Инвентарь / крафт"){inventoryMenu()}
         button("Создать"){creationMenu()}
+        button("Собрать"){Toast.makeText(this,world.gatherNearby(),Toast.LENGTH_SHORT).show()}
         panel.addView(row)
         val pp=FrameLayout.LayoutParams(-1,-2,Gravity.TOP);root.addView(panel,pp)
         val move=TextView(this).apply{text="◀   ▲   ▶\nДВИЖЕНИЕ";gravity=Gravity.CENTER;textSize=15f;setTextColor(0xffeaf4ff.toInt());setBackgroundColor(0x88305070.toInt())}
@@ -53,6 +58,11 @@ class GameActivity : Activity() {
         worker.execute{prepareExistingModel()}
     }
     private fun creationMenu(){val opts=arrayOf("Дом","Дерево","Камень","Кристалл","Олень","Кролик","Житель");AlertDialog.Builder(this).setTitle("Создать в мире").setItems(opts){_,i->val t=listOf("build_house","create_tree","create_rock","create_crystal","spawn_deer","spawn_rabbit","spawn_villager")[i];world.applyAction(t);gl.requestRender()}.show()}
+    private fun inventoryMenu(){
+        val recipes=arrayOf("Доски ×4 (1 дерево)","Палки ×4 (2 доски)","Стол (4 доски)","Стул (3 доски, 2 палки)","Лампа (1 палка, 1 камень)","Дом (20 досок, 10 камней)","Яйцо коровы","Яйцо курицы","Яйцо голема","Яйцо жителя")
+        val ids=arrayOf("plank","stick","table","chair","lamp","house","egg_cow","egg_chicken","egg_golem","egg_villager")
+        AlertDialog.Builder(this).setTitle("Рюкзак и крафт без верстака\n\n"+world.inventorySummary()).setItems(recipes){_,i->Toast.makeText(this,world.craft(ids[i]),Toast.LENGTH_LONG).show()}.setNegativeButton("Закрыть",null).show()
+    }
     private fun chat(){
         val input=EditText(this).apply{hint="Напиши MANA…"}
         val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(20,8,20,8);addView(input)}
@@ -71,7 +81,7 @@ class GameActivity : Activity() {
     }
     private fun prepareExistingModel(){
         val file=File(filesDir,"mana/models/mana-local-model.litertlm")
-        if(file.exists()&&file.length()>2_000_000_000L)runCatching{mono=MonoEngine(File(filesDir,"mana/world-memory.txt")).also{it.loadModel(file)};runOnUiThread{status.text="MANA · локальная модель готова"}}
+        if(file.exists()&&file.length()>2_000_000_000L)runCatching{mono=MonoEngine(File(filesDir,"mana/world-memory.txt")).also{it.loadModel(file)};runOnUiThread{status.text="MANA · локальная модель готова";startAutonomy()}}
     }
     private fun downloadModel(){
         status.text="Подготовка локального ИИ…"
@@ -88,14 +98,30 @@ class GameActivity : Activity() {
                     require(digest(tmp)==sha){"Проверка модели не пройдена"};tmp.renameTo(target)
                 }
                 mono=MonoEngine(File(filesDir,"mana/world-memory.txt")).also{it.loadModel(target)}
-                runOnUiThread{status.text="MANA · локальный интеллект готов";Toast.makeText(this,"MANA готова",Toast.LENGTH_LONG).show()}
+                runOnUiThread{status.text="MANA · локальный интеллект готов";Toast.makeText(this,"MANA готова",Toast.LENGTH_LONG).show();startAutonomy()}
             }catch(e:Exception){runOnUiThread{status.text="MANA · модель не загружена";Toast.makeText(this,e.message?: "Ошибка загрузки",Toast.LENGTH_LONG).show()}}
         }
+    }
+    private fun startAutonomy(){
+        if(autonomyStarted)return
+        autonomyStarted=true
+        handler.postDelayed(object:Runnable{
+            override fun run(){
+                val brain=mono
+                if(brain!=null)worker.execute{
+                    runCatching{
+                        val turn=brain.respond("Осмотрись вокруг. Выбери один полезный самостоятельный шаг для развития и обустройства мира. Если сейчас нечего делать — просто поговори со мной или продолжай наблюдать.",world.snapshot())
+                        turn.worldAction?.let{json->runOnUiThread{world.applyAction(JSONObject(json).optString("type"));gl.requestRender()}}
+                    }
+                }
+                handler.postDelayed(this,90_000L)
+            }
+        },90_000L)
     }
     private fun digest(f:File):String{val d=MessageDigest.getInstance("SHA-256");f.inputStream().buffered().use{val b=ByteArray(1024*1024);while(true){val n=it.read(b);if(n<0)break;d.update(b,0,n)}};return d.digest().joinToString(""){"%02x".format(it)}}
     override fun onResume(){super.onResume();if(::gl.isInitialized)gl.onResume()}
     override fun onPause(){if(::gl.isInitialized)gl.onPause();super.onPause()}
-    override fun onDestroy(){mono?.close();worker.shutdown();super.onDestroy()}
+    override fun onDestroy(){handler.removeCallbacksAndMessages(null);mono?.close();worker.shutdown();super.onDestroy()}
 }
 
 /** Small self-contained game-specific MonoEngine profile for the native app. */
