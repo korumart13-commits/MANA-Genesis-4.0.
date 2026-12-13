@@ -44,7 +44,7 @@ class GameActivity : Activity() {
     private var lastX=0f; private var lastY=0f
     private var moving=false
     private val avatarUpdater=object:Runnable{
-        override fun run(){if(::manaAvatar.isInitialized)updateManaAvatarProjection();handler.postDelayed(this,50L)}
+        override fun run(){if(::manaAvatar.isInitialized){world.manaModelReady=manaAvatar.isModelReady;updateManaAvatarProjection()};handler.postDelayed(this,50L)}
     }
 
     override fun onCreate(savedInstanceState:Bundle?){
