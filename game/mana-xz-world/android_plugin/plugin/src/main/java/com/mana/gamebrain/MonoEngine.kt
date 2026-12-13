@@ -132,7 +132,7 @@ class MonoEngine(private val memoryFile: File) : AutoCloseable {
         }
         val answer = ACTION_PATTERN.replace(raw, "").trim()
         memoryFile.parentFile?.mkdirs()
-        memoryFile.appendText("Игрок: \${clean.take(4000)}\nMANA: \${answer.take(8000)}\n", Charsets.UTF_8)
+        memoryFile.appendText("Игрок: ${clean.take(4000)}\nMANA: ${answer.take(8000)}\n", Charsets.UTF_8)
         return Turn(answer, action)
     }
     @Synchronized override fun close() {
