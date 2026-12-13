@@ -137,7 +137,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         val x0=x-w/2;val x1=x+w/2;val y0=y;val y1=y+h;val z0=z-d/2;val z1=z+d/2
         val p=floatArrayOf(x0,y0,z0,x1,y0,z0,x1,y1,z0,x0,y1,z0,x0,y0,z1,x1,y0,z1,x1,y1,z1,x0,y1,z1)
         val faces=intArrayOf(0,1,2,0,2,3,5,4,7,5,7,6,4,0,3,4,3,7,1,5,6,1,6,2,3,2,6,3,6,7,4,5,1,4,1,0)
-        for(i in faces){val j=faces[i];out.add(p[j*3]);out.add(p[j*3+1]);out.add(p[j*3+2]);out.add(color[0]);out.add(color[1]);out.add(color[2])}
+        for(j in faces){out.add(p[j*3]);out.add(p[j*3+1]);out.add(p[j*3+2]);out.add(color[0]);out.add(color[1]);out.add(color[2])}
     }
     private fun draw(v:FloatBuffer,i:ShortBuffer,count:Int){
         GLES20.glUniformMatrix4fv(uMvp,1,false,vp,0)
