@@ -90,7 +90,7 @@ class GameActivity : Activity() {
         val density=resources.displayMetrics.density
         val mp=FrameLayout.LayoutParams((190*density).toInt(),(100*density).toInt(),Gravity.BOTTOM or Gravity.LEFT);mp.setMargins((20*density).toInt(),0,0,(20*density).toInt());root.addView(move,mp)
         move.setOnTouchListener{_,e->when(e.action){MotionEvent.ACTION_DOWN,MotionEvent.ACTION_MOVE->{val dx=(e.x-move.width/2)/ (move.width/2);val dy=(move.height/2-e.y)/(move.height/2);world.move(dy.coerceIn(-1f,1f),dx.coerceIn(-1f,1f),.08f);true};else->true}}
-        gl.setOnTouchListener{_,e->if(e.action==MotionEvent.ACTION_DOWN){downX=e.x;downY=e.y;lastX=e.x;lastY=e.y;true}else if(e.action==MotionEvent.ACTION_MOVE){val dx=e.x-lastX;world.playerYaw+=dx*.004f;lastX=e.x;true}else true}
+        gl.setOnTouchListener{_,e->if(e.action==MotionEvent.ACTION_DOWN){downX=e.x;downY=e.y;lastX=e.x;lastY=e.y;true}else if(e.action==MotionEvent.ACTION_MOVE){val dx=e.x-lastX;if(world.observationMode)world.manaYaw+=dx*.004f else world.playerYaw+=dx*.004f;lastX=e.x;true}else true}
         setContentView(root)
         handler.post(avatarUpdater)
         handler.post(object:Runnable{
