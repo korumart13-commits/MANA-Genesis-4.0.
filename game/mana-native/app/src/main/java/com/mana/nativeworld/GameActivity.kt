@@ -151,7 +151,7 @@ class GameActivity : Activity() {
         val fx=-sinYaw*10f/len;val fy=-8.6f/len;val fz=-cosYaw*10f/len
         val rx=cosYaw;val rz=-sinYaw
         val ux=-sinYaw*8.6f/len;val uy=10f/len;val uz=-cosYaw*8.6f/len
-        val mx=world.manaX-eyeX;val my=world.height(world.manaX,world.manaZ)+1.55f-eyeY;val mz=world.manaZ-eyeZ
+        val mx=world.manaX-eyeX;val my=world.height(world.manaX,world.manaZ)+.9f-eyeY;val mz=world.manaZ-eyeZ
         val depth=mx*fx+my*fy+mz*fz
         if(depth<1f){manaAvatar.visibility=View.INVISIBLE;return}
         val screenRight=mx*rx+mz*rz
