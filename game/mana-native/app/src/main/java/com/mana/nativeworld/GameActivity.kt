@@ -53,7 +53,7 @@ class GameActivity : Activity() {
         world=NativeWorld()
         world.load(this)
         lan=LanMultiplayer(world).also{it.start()}
-        tts=TextToSpeech(this){if(it==TextToSpeech.SUCCESS)tts?.setLanguage(java.util.Locale("ru","RU"))}
+        tts=TextToSpeech(this){if(it==TextToSpeech.SUCCESS){tts?.setLanguage(java.util.Locale("ru","RU"));tts?.setPitch(.92f);tts?.setSpeechRate(.96f)}}
         gl=GLSurfaceView(this).apply{setEGLContextClientVersion(2);renderer=WorldRenderer(world);setRenderer(renderer);renderMode=GLSurfaceView.RENDERMODE_CONTINUOUSLY}
         val root=FrameLayout(this);root.addView(gl)
         manaAvatar=ManaFilamentAvatar(this).apply{visibility=View.INVISIBLE;isClickable=false}
