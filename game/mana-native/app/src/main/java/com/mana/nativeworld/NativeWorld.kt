@@ -4,6 +4,7 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Random
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.*
 
 data class WorldThing(val type: String, var x: Float, var z: Float, var growth: Float = 0f)
@@ -42,6 +43,7 @@ class NativeWorld {
     var day = 1
     var weather = "clear"
     val things = mutableListOf<WorldThing>()
+    val remotePlayers = ConcurrentHashMap<String,RemotePlayer>()
     val terrainEdits = mutableListOf<TerrainEdit>()
     var terrainRevision = 0
     val inventory = linkedMapOf("wood" to 0, "stone" to 0, "iron_ore" to 0, "iron_ingot" to 0, "plank" to 0, "stick" to 0, "table" to 0, "chair" to 0, "lamp" to 0, "food" to 0, "bread" to 0, "seeds" to 0, "wheat" to 0, "sword" to 0, "pickaxe" to 0, "axe" to 0, "bow" to 0, "arrow" to 0, "torch" to 0, "furnace" to 0, "bed" to 0, "chest" to 0, "door" to 0, "fence" to 0, "boat" to 0, "bucket" to 0, "armor" to 0, "house" to 0, "placed_plank" to 0, "placed_stone" to 0, "egg_cow" to 0, "egg_chicken" to 0, "egg_golem" to 0, "egg_villager" to 0, "egg_cat" to 0, "egg_dog" to 0, "egg_horse" to 0, "egg_wolf" to 0)
