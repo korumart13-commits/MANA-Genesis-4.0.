@@ -7,6 +7,8 @@ var transcript: RichTextLabel
 var input: LineEdit
 var status: Label
 var current_answer := ""
+var ai_busy := false
+var autonomous_timer: Timer
 
 func _ready() -> void:
     ai = ManaGameAI.new()
@@ -17,7 +19,13 @@ func _ready() -> void:
     ai.status_changed.connect(_on_status)
     ai.speech_received.connect(_on_speech_received)
     _build_ui()
-    _on_status("МАНА рядом. Для локального диалога загрузи модель.")
+    _on_status("MonoEngine MANA готов к локальной модели.")
+    autonomous_timer = Timer.new()
+    autonomous_timer.wait_time = 60.0
+    autonomous_timer.one_shot = false
+    autonomous_timer.timeout.connect(_request_autonomous_turn)
+    add_child(autonomous_timer)
+    autonomous_timer.start()
 
 func _build_ui() -> void:
     var toggle := Button.new()
@@ -65,9 +73,13 @@ func _build_ui() -> void:
 
 func _send_text(value: String) -> void:
     var message := value.strip_edges()
-    if message.is_empty():
+    if message.is_empty() or ai_busy:
+        return
+    if not ai.is_model_ready():
+        _on_status("Сначала подготовь локальную модель MANA.")
         return
     input.clear()
+    ai_busy = true
     transcript.append_text("\n[b]Ты:[/b] " + message.c_escape() + "\n[b]MANA:[/b] ")
     current_answer = ""
     ai.ask(message, _world_context())
@@ -86,7 +98,17 @@ func _on_world_action(action: Dictionary) -> void:
         world.apply_mana_ai_action(action)
 
 func _on_response_finished() -> void:
+    ai_busy = false
     transcript.append_text("\n")
+
+func _request_autonomous_turn() -> void:
+    if ai_busy or not ai.is_model_ready() or world == null:
+        return
+    ai_busy = true
+    ai.ask(
+        "Проведи самостоятельный обзор мира и своего состояния. Вспомни недавние события, оцени потребности и выбери максимум одно полезное безопасное действие в мире. Не повторяй недавние действия без причины. Если действовать не нужно, просто коротко сформулируй наблюдение.",
+        _world_context()
+    )
 
 func _on_status(value: String) -> void:
     if is_instance_valid(status):
