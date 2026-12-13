@@ -22,6 +22,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
     private val mvp = FloatArray(16)
     private var width = 1; private var height = 1
     private var lastChunkX = -1; private var lastChunkZ = -1
+    private var lastManaChunkX = -1; private var lastManaChunkZ = -1
     private var lastTerrainRevision = -1
     private var lastTime = System.nanoTime()
     private var lastThings = 0
@@ -59,8 +60,13 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         world.tick(delta)
         val cx=(world.playerX/NativeWorld.CHUNK_SIZE).toInt()
         val cz=(world.playerZ/NativeWorld.CHUNK_SIZE).toInt()
-        if(world.terrainRevision!=lastTerrainRevision){chunks.clear();lastChunkX=-1;lastChunkZ=-1;lastTerrainRevision=world.terrainRevision}
-        if(cx!=lastChunkX || cz!=lastChunkZ){ updateChunks(cx,cz); lastChunkX=cx; lastChunkZ=cz }
+        val mcx=(world.manaX/NativeWorld.CHUNK_SIZE).toInt()
+        val mcz=(world.manaZ/NativeWorld.CHUNK_SIZE).toInt()
+        if(world.terrainRevision!=lastTerrainRevision){chunks.clear();lastChunkX=-1;lastChunkZ=-1;lastManaChunkX=-1;lastManaChunkZ=-1;lastTerrainRevision=world.terrainRevision}
+        if(cx!=lastChunkX || cz!=lastChunkZ || mcx!=lastManaChunkX || mcz!=lastManaChunkZ){
+            updateChunks(cx,cz,mcx,mcz)
+            lastChunkX=cx;lastChunkZ=cz;lastManaChunkX=mcx;lastManaChunkZ=mcz
+        }
         frameCounter++
         val entityCount=world.renderThings().size
         if(entityCount!=lastThings || frameCounter%8==0){ buildThings(); lastThings=entityCount }
@@ -69,9 +75,13 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         val snowLift=if(world.weather=="snow") .12f else 0f
         GLES20.glClearColor((.025f+.34f*daylight)*weatherDim+snowLift,(.04f+.49f*daylight)*weatherDim+snowLift,(.10f+.61f*daylight)*weatherDim+snowLift,1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
-        val px=world.playerX; val pz=world.playerZ; val yaw=world.playerYaw
-        val eyeX=px+sin(yaw)*10f; val eyeZ=pz+cos(yaw)*10f
-        Matrix.setLookAtM(view,0,eyeX,world.height(px,pz)+world.playerVertical+10f,eyeZ,px,world.height(px,pz)+world.playerVertical+1.4f,pz,0f,1f,0f)
+        val focusX=if(world.observationMode)world.manaX else world.playerX
+        val focusZ=if(world.observationMode)world.manaZ else world.playerZ
+        val cameraYaw=if(world.observationMode)world.manaYaw else world.playerYaw
+        val cameraVertical=if(world.observationMode)0f else world.playerVertical
+        val eyeX=focusX+sin(cameraYaw)*10f; val eyeZ=focusZ+cos(cameraYaw)*10f
+        val focusHeight=world.height(focusX,focusZ)+cameraVertical
+        Matrix.setLookAtM(view,0,eyeX,focusHeight+10f,eyeZ,focusX,focusHeight+1.4f,focusZ,0f,1f,0f)
         Matrix.multiplyMM(vp,0,projection,0,view,0)
         GLES20.glUseProgram(program)
         drawBackground(daylight,weatherDim,snowLift)
@@ -98,13 +108,15 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         b.position(3);GLES20.glEnableVertexAttribArray(aColor);GLES20.glVertexAttribPointer(aColor,3,GLES20.GL_FLOAT,false,24,b)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,6);GLES20.glEnable(GLES20.GL_DEPTH_TEST)
     }
-    private fun updateChunks(cx:Int,cz:Int){
+    private fun updateChunks(cx:Int,cz:Int,manaCx:Int,manaCz:Int){
         val wanted=HashSet<Long>()
-        for(dz in -NativeWorld.VIEW_RADIUS..NativeWorld.VIEW_RADIUS) for(dx in -NativeWorld.VIEW_RADIUS..NativeWorld.VIEW_RADIUS){
-            val x=cx+dx; val z=cz+dz
-            if(x !in 0 until NativeWorld.CHUNKS_PER_SIDE || z !in 0 until NativeWorld.CHUNKS_PER_SIDE) continue
-            val key=(x.toLong() shl 32) or (z.toLong() and 0xffffffffL); wanted.add(key)
-            if(!chunks.containsKey(key)) { world.ensureChunkResources(x,z); chunks[key]=buildChunk(x,z,key) }
+        for(center in listOf(cx to cz,manaCx to manaCz)){
+            for(dz in -1..2)for(dx in -1..2){
+                val x=center.first+dx;val z=center.second+dz
+                if(x !in 0 until NativeWorld.CHUNKS_PER_SIDE || z !in 0 until NativeWorld.CHUNKS_PER_SIDE)continue
+                val key=(x.toLong() shl 32) or (z.toLong() and 0xffffffffL);wanted.add(key)
+                if(!chunks.containsKey(key)){world.ensureChunkResources(x,z);chunks[key]=buildChunk(x,z,key)}
+            }
         }
         chunks.keys.retainAll(wanted)
     }
