@@ -7,8 +7,8 @@ var character_name := "MANA"
 var player_skin_tone := "light"
 var player_outfit_style := "blue"
 const SAVE_PATH := "user://mana_virtual_world.cfg"
-const WORLD_SIZE := 180.0 # Dense starter region around MANA's home.
-const WORLD_EXTENT := 190000.0 # 190 km landmass, generated progressively in streamed chunks.
+const WORLD_SIZE := 48.0 # Compact room-first starter region.
+const WORLD_EXTENT := 2400.0 # Compact prototype bounds; expansion is MANA-led.
 const STREAM_CHUNK_SIZE := 180.0
 const STREAM_RADIUS := 1
 const RESOURCE_COUNT := 24
@@ -39,7 +39,8 @@ var wildlife_targets: Dictionary = {}
 var remote_players: Dictionary = {}
 var network_send_timer := 0.0
 var house_nodes: Array[Node3D] = []
-var creative := false
+var creative := true
+var mana_world_creation_started := false
 var day_time := 0.32
 var autosave_timer := 0.0
 var hud_label: Label
@@ -82,6 +83,7 @@ func _build_world_in_stages() -> void:
     await get_tree().process_frame
     _set_startup_status("Формируем рельеф…")
     _make_terrain()
+    _make_starting_room()
     await get_tree().process_frame
     _make_water_bodies()
     await get_tree().process_frame
@@ -103,7 +105,7 @@ func _build_world_in_stages() -> void:
     get_tree().create_timer(2.0).timeout.connect(func():
         if is_instance_valid(startup_label): startup_label.get_parent().queue_free()
     )
-    call_deferred("_build_world_decoration_in_background")
+    get_tree().create_timer(8.0).timeout.connect(_mana_begin_world_creation)
 
 
 func _build_world_decoration_in_background() -> void:
@@ -240,6 +242,101 @@ func _water_material(color: Color, transparency: float = 0.18) -> StandardMateri
     material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
     material.cull_mode = BaseMaterial3D.CULL_DISABLED
     return material
+
+func _make_starting_room() -> void:
+    var wall := _material(Color("#17263b"))
+    var floor := _material(Color("#26364a"))
+    _room_box("RoomFloor", Vector3(0, -0.18, 0), Vector3(28, 0.36, 22), floor)
+    _room_box("RoomBackWall", Vector3(0, 2.6, -11), Vector3(28, 5.2, 0.35), wall)
+    _room_box("RoomLeftWall", Vector3(-14, 2.6, 0), Vector3(0.35, 5.2, 22), wall)
+    _room_box("RoomRightWall", Vector3(14, 2.6, 0), Vector3(0.35, 5.2, 22), wall)
+    _room_box("RoomFrontLeft", Vector3(-10.5, 2.6, 11), Vector3(7, 5.2, 0.35), wall)
+    _room_box("RoomFrontRight", Vector3(10.5, 2.6, 11), Vector3(7, 5.2, 0.35), wall)
+    _room_box("RoomLight", Vector3(0, 5.18, 0), Vector3(8, 0.08, 0.18), _material(Color("#54c8f5")))
+    _room_box("Bed", Vector3(-8.5, 0.32, -5.5), Vector3(4.5, 0.55, 6), _material(Color("#33445e")))
+    _room_box("Desk", Vector3(7, 0.72, -7.5), Vector3(4, 0.18, 1.8), _material(Color("#493b35")))
+
+func _room_box(label: String, at: Vector3, dimensions: Vector3, material: Material) -> void:
+    var body := StaticBody3D.new()
+    body.name = label
+    body.position = at
+    var visual := MeshInstance3D.new()
+    var mesh := BoxMesh.new()
+    mesh.size = dimensions
+    visual.mesh = mesh
+    visual.material_override = material
+    body.add_child(visual)
+    var collision := CollisionShape3D.new()
+    var shape := BoxShape3D.new()
+    shape.size = dimensions
+    collision.shape = shape
+    body.add_child(collision)
+    add_child(body)
+
+func _mana_begin_world_creation() -> void:
+    if mana_world_creation_started:
+        return
+    mana_world_creation_started = true
+    _say("MANA пробуждает мир за пределами комнаты…")
+    _build_world_decoration_in_background()
+
+func _show_goddess_creation() -> void:
+    var dialog := AcceptDialog.new()
+    dialog.title = "Сила MANA — создание мира"
+    dialog.dialog_text = "Опиши, что MANA должна материализовать в мире."
+    dialog.min_size = Vector2i(460, 180)
+    var input := LineEdit.new()
+    input.placeholder_text = "Например: дом, лес, озеро, олень, житель…"
+    input.custom_minimum_size = Vector2(420, 44)
+    dialog.add_child(input)
+    dialog.confirmed.connect(func(): _create_goddess_object(input.text.strip_edges()))
+    add_child(dialog)
+    dialog.popup_centered()
+
+func _create_goddess_object(request: String) -> void:
+    var prompt := request.to_lower()
+    if prompt.is_empty():
+        return
+    creative = true
+    var at := player.global_position + (-player.global_transform.basis.z * 6.0)
+    at.y = _terrain_height(at.x, at.z)
+    if prompt.contains("мир") or prompt.contains("ландшафт"):
+        _mana_begin_world_creation()
+        return
+    if prompt.contains("дом") or prompt.contains("здани") or prompt.contains("башн"):
+        _make_house(at)
+        _say("MANA создала постройку")
+    elif prompt.contains("дерев") or prompt.contains("лес"):
+        _make_tree(at)
+        _say("MANA создала дерево")
+    elif prompt.contains("кам") or prompt.contains("кристалл"):
+        _make_rock(at, prompt.contains("кристалл"))
+        _say("MANA создала ресурс")
+    elif prompt.contains("олень") or prompt.contains("кролик") or prompt.contains("жител"):
+        var kind := "deer" if prompt.contains("олень") else ("rabbit" if prompt.contains("кролик") else "villager")
+        _spawn_creature(kind)
+    elif prompt.contains("озер") or prompt.contains("вод") :
+        var lake := MeshInstance3D.new()
+        var lake_mesh := CylinderMesh.new()
+        lake_mesh.top_radius = 7.0
+        lake_mesh.bottom_radius = 7.0
+        lake_mesh.height = 0.08
+        lake.mesh = lake_mesh
+        lake.position = at + Vector3(0, -0.35, 0)
+        lake.material_override = _water_material(Color("#2386a8"), 0.14)
+        add_child(lake)
+        _say("MANA создала водоём")
+    else:
+        var artifact := MeshInstance3D.new()
+        var crystal := SphereMesh.new()
+        crystal.radius = 1.0
+        crystal.height = 2.0
+        artifact.mesh = crystal
+        artifact.position = at + Vector3(0, 1.0, 0)
+        artifact.material_override = _material(Color("#54c8f5"))
+        add_child(artifact)
+        _say("Создан временный объект-прототип: " + request)
+    _save_world()
 
 func _make_water_bodies() -> void:
     # Ocean surrounds the island; it is deliberately outside the land-area boundary.
@@ -1108,7 +1205,7 @@ func _make_village() -> void:
 func _make_player() -> void:
     player = CharacterBody3D.new()
     player.name = "Player"
-    player.position = Vector3(0, 3, 10)
+    player.position = Vector3(0, 1.0, 5.0)
     var capsule := CapsuleMesh.new()
     capsule.radius = 0.42
     capsule.height = 1.8
@@ -1179,7 +1276,7 @@ func _make_mana() -> void:
         head.position.y = 1.82
         head.material_override = _material(Color("#e8c9bc"))
         mana.add_child(head)
-    mana.position = Vector3(2, 0, 7)
+    mana.position = Vector3(2, 0, 1.5)
     mana.scale = Vector3.ONE * 0.85
     add_child(mana)
     mana_target = mana.position
@@ -1482,6 +1579,7 @@ func _make_hud() -> void:
     _action_button(layer, "Дневник MANA", Vector2(-190, -518), _show_mana_diary)
     _action_button(layer, "Устройства", Vector2(-190, -576), _show_device_link)
     _action_button(layer, "Мой аватар", Vector2(-190, -634), _show_player_appearance)
+    _action_button(layer, "Сила MANA", Vector2(-190, -692), _show_goddess_creation)
     _make_minimap(layer)
     var mana_chat := preload("res://scripts/mana_game_chat.gd").new()
     mana_chat.world = self
