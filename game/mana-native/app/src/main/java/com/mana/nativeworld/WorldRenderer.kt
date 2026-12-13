@@ -62,7 +62,9 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         frameCounter++
         if(world.things.size!=lastThings || frameCounter%8==0){ buildThings(); lastThings=world.things.size }
         val daylight=(sin((world.dayTime-.25f)*2f*PI.toFloat())*.5f+.5f).coerceIn(.08f,1f)
-        GLES20.glClearColor(.025f+.34f*daylight,.04f+.49f*daylight,.10f+.61f*daylight,1f)
+        val weatherDim=if(world.weather=="rain") .72f else if(world.weather=="snow") .88f else 1f
+        val snowLift=if(world.weather=="snow") .12f else 0f
+        GLES20.glClearColor((.025f+.34f*daylight)*weatherDim+snowLift,(.04f+.49f*daylight)*weatherDim+snowLift,(.10f+.61f*daylight)*weatherDim+snowLift,1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         val px=world.playerX; val pz=world.playerZ; val yaw=world.playerYaw
         val eyeX=px+sin(yaw)*10f; val eyeZ=pz+cos(yaw)*10f
@@ -106,13 +108,26 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         for(t in world.things){
             if(kotlin.math.sqrt((t.x-world.playerX)*(t.x-world.playerX)+(t.z-world.playerZ)*(t.z-world.playerZ))>NativeWorld.VIEW_RADIUS*NativeWorld.CHUNK_SIZE+80f) continue
             val y=world.height(t.x,t.z)
+            if(t.type=="create_lake"){appendBox(v,t.x,y+.02f,t.z,22f,.08f,22f,floatArrayOf(.08f,.36f,.62f));continue}
+            if(t.type=="create_road"){appendBox(v,t.x,y+.04f,t.z,2.1f,.10f,2.1f,floatArrayOf(.34f,.34f,.36f));continue}
+            if(t.type=="placed_table"){appendBox(v,t.x,y+.75f,t.z,1.4f,.12f,1.0f,floatArrayOf(.36f,.20f,.10f));appendBox(v,t.x,y,t.z,1.2f,.75f,.8f,floatArrayOf(.30f,.16f,.08f));continue}
+            if(t.type=="placed_chair"){appendBox(v,t.x,y+.5f,t.z,.9f,.12f,.9f,floatArrayOf(.36f,.20f,.10f));appendBox(v,t.x,y+.5f,t.z+.35f,.9f,.9f,.12f,floatArrayOf(.30f,.16f,.08f));continue}
+            if(t.type=="placed_lamp"){appendBox(v,t.x,y+.8f,t.z,.12f,1.6f,.12f,floatArrayOf(.28f,.22f,.12f));appendBox(v,t.x,y+1.65f,t.z,.38f,.38f,.38f,floatArrayOf(.98f,.80f,.30f));continue}
             if(t.type=="build_house"){
                 appendBox(v,t.x,y,t.z,6f,3f,6f,floatArrayOf(.62f,.49f,.36f))
                 val roof=floatArrayOf(-3.5f,3f,-3.5f,3.5f,3f,-3.5f,0f,5.5f,0f,3.5f,3f,-3.5f,3.5f,3f,3.5f,0f,5.5f,0f,3.5f,3f,3.5f,-3.5f,3f,3.5f,0f,5.5f,0f,-3.5f,3f,3.5f,-3.5f,3f,-3.5f,0f,5.5f,0f)
                 for(i in roof.indices step 3){v.add(t.x+roof[i]);v.add(y+roof[i+1]);v.add(t.z+roof[i+2]);v.add(.30f);v.add(.12f);v.add(.12f)}
                 continue
             }
-            if(t.type=="resource_tree"||t.type=="create_tree") appendBox(v,t.x,y,t.z,.55f,3f,.55f,floatArrayOf(.30f,.18f,.09f))
+            if(t.type=="resource_tree"||t.type=="create_tree") {appendBox(v,t.x,y,t.z,.55f,3f,.55f,floatArrayOf(.30f,.18f,.09f));appendBox(v,t.x,y+2.6f,t.z,.25f,2.8f,.25f,floatArrayOf(.08f,.32f,.14f));continue}
+            if(t.type.startsWith("spawn_")){
+                val body=when(t.type){"spawn_cow"->floatArrayOf(.82f,.80f,.72f);"spawn_chicken"->floatArrayOf(.94f,.78f,.24f);"spawn_golem"->floatArrayOf(.38f,.42f,.46f);"spawn_villager"->floatArrayOf(.72f,.48f,.34f);"spawn_deer","spawn_horse"->floatArrayOf(.48f,.28f,.16f);"spawn_rabbit"->floatArrayOf(.88f,.84f,.78f);"spawn_wolf"->floatArrayOf(.42f,.44f,.48f);"spawn_bear"->floatArrayOf(.28f,.16f,.10f);else->floatArrayOf(.20f,.18f,.26f)}
+                val scale=if(t.type=="spawn_golem"||t.type=="spawn_bear")1.6f else if(t.type=="spawn_chicken"||t.type=="spawn_rabbit"||t.type=="spawn_cat") .55f else 1f
+                appendBox(v,t.x,y+.35f*scale,t.z,.9f*scale,.65f*scale,.48f*scale,body)
+                appendBox(v,t.x,y+.82f*scale,t.z-.30f*scale,.38f*scale,.42f*scale,.38f*scale,body)
+                if(t.type=="spawn_villager"||t.type=="spawn_golem") appendBox(v,t.x,y+1.25f*scale,t.z,.58f*scale,.58f*scale,.34f*scale,body)
+                continue
+            }
             val col=when(t.type){"create_tree","resource_tree"->floatArrayOf(.12f,.42f,.18f);"create_rock","resource_rock"->floatArrayOf(.40f,.42f,.45f);"create_crystal"->floatArrayOf(.18f,.72f,.92f);"spawn_cow"->floatArrayOf(.82f,.80f,.72f);"spawn_chicken"->floatArrayOf(.92f,.72f,.22f);"spawn_golem"->floatArrayOf(.38f,.42f,.46f);"spawn_villager"->floatArrayOf(.70f,.48f,.34f);"spawn_deer"->floatArrayOf(.52f,.30f,.17f);"spawn_rabbit"->floatArrayOf(.85f,.82f,.75f);else->floatArrayOf(.72f,.66f,.58f)}
             val r=when(t.type){"resource_tree","create_tree"->1.5f;"resource_rock","create_rock"->1.0f;else->1.2f}
             val top=when(t.type){"create_tree","resource_tree"->6f;"resource_rock","create_rock"->1.3f;else->2f}
