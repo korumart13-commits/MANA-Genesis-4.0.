@@ -131,7 +131,7 @@ class GameActivity : Activity() {
         worker.execute{
             try{
                 val engine=mono?:error("Сначала нажми «Подготовить локальный ИИ»")
-                val turn=engine.respond(message,world.snapshot()){}
+                val turn=engine.respond(message,world.snapshot())
                 turn.worldAction?.let{json->val type=JSONObject(json).optString("type");runOnUiThread{val ok=world.applyAction(type);mono?.recordOutcome(type,ok,world.snapshot());gl.requestRender()}}
                 runOnUiThread{val answer=turn.text.ifBlank{"Я обдумываю следующий шаг…"};AlertDialog.Builder(this).setTitle("MANA").setMessage(answer).setPositiveButton("Хорошо",null).show();tts?.speak(answer,TextToSpeech.QUEUE_FLUSH,null,"mana-reply")}
             }catch(e:Exception){runOnUiThread{Toast.makeText(this,e.message?: "Ошибка MANA",Toast.LENGTH_LONG).show()}}
