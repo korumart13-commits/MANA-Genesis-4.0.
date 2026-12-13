@@ -1,0 +1,130 @@
+package com.mana.nativeworld
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.os.Bundle
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.widget.*
+import android.opengl.GLSurfaceView
+import com.google.ai.edge.litertlm.*
+import com.mana.brain.*
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+import java.util.concurrent.Executors
+
+class GameActivity : Activity() {
+    private lateinit var world: NativeWorld
+    private lateinit var gl: GLSurfaceView
+    private lateinit var renderer: WorldRenderer
+    private val worker=Executors.newSingleThreadExecutor()
+    private var mono: MonoEngine?=null
+    private lateinit var status: TextView
+    private var downX=0f; private var downY=0f
+    private var lastX=0f; private var lastY=0f
+    private var moving=false
+
+    override fun onCreate(savedInstanceState:Bundle?){
+        super.onCreate(savedInstanceState)
+        world=NativeWorld()
+        gl=GLSurfaceView(this).apply{setEGLContextClientVersion(2);renderer=WorldRenderer(world);setRenderer(renderer);renderMode=GLSurfaceView.RENDERMODE_CONTINUOUSLY}
+        val root=FrameLayout(this);root.addView(gl)
+        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(16,12,16,12);setBackgroundColor(0x99081726.toInt())}
+        status=TextView(this).apply{text="MANA WORLD · 4×4 км · чанки 64 м";setTextColor(0xffeaf4ff.toInt());textSize=13f}
+        panel.addView(status)
+        val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+        fun button(label:String, action:()->Unit){val b=Button(this).apply{text=label;setOnClickListener{action()}};row.addView(b,LinearLayout.LayoutParams(0,52,1f))}
+        button("MANA"){chat()}
+        button("Инвентарь"){Toast.makeText(this,"Крафт и инвентарь подключаются следующим модулем",Toast.LENGTH_SHORT).show()}
+        button("Создать"){creationMenu()}
+        panel.addView(row)
+        val pp=FrameLayout.LayoutParams(-1,-2,Gravity.TOP);root.addView(panel,pp)
+        val move=TextView(this).apply{text="◀   ▲   ▶\nДВИЖЕНИЕ";gravity=Gravity.CENTER;textSize=15f;setTextColor(0xffeaf4ff.toInt());setBackgroundColor(0x88305070.toInt())}
+        val mp=FrameLayout.LayoutParams(190,100,Gravity.BOTTOM or Gravity.LEFT);mp.setMargins(20,0,0,20);root.addView(move,mp)
+        move.setOnTouchListener{_,e->when(e.action){MotionEvent.ACTION_DOWN,MotionEvent.ACTION_MOVE->{val dx=(e.x-move.width/2)/ (move.width/2);val dy=(move.height/2-e.y)/(move.height/2);world.move(dy.coerceIn(-1f,1f),dx.coerceIn(-1f,1f),.08f);true};else->true}}
+        gl.setOnTouchListener{_,e->if(e.action==MotionEvent.ACTION_DOWN){downX=e.x;downY=e.y;lastX=e.x;lastY=e.y;true}else if(e.action==MotionEvent.ACTION_MOVE){val dx=e.x-lastX;world.playerYaw+=dx*.004f;lastX=e.x;true}else true}
+        setContentView(root)
+        worker.execute{prepareExistingModel()}
+    }
+    private fun creationMenu(){val opts=arrayOf("Дом","Дерево","Камень","Кристалл","Олень","Кролик","Житель");AlertDialog.Builder(this).setTitle("Создать в мире").setItems(opts){_,i->val t=listOf("build_house","create_tree","create_rock","create_crystal","spawn_deer","spawn_rabbit","spawn_villager")[i];world.applyAction(t);gl.requestRender()}.show()}
+    private fun chat(){
+        val input=EditText(this).apply{hint="Напиши MANA…"}
+        val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(20,8,20,8);addView(input)}
+        AlertDialog.Builder(this).setTitle("Разговор с MANA").setView(box).setPositiveButton("Отправить"){_,_->sendToMana(input.text.toString())}.setNeutralButton("Подготовить локальный ИИ"){_,_->downloadModel()}.setNegativeButton("Закрыть",null).show()
+    }
+    private fun sendToMana(message:String){
+        if(message.isBlank())return
+        worker.execute{
+            try{
+                val engine=mono?:error("Сначала нажми «Подготовить локальный ИИ»")
+                val turn=engine.respond(message,world.snapshot()){}
+                turn.worldAction?.let{json->val type=JSONObject(json).optString("type");runOnUiThread{world.applyAction(type);gl.requestRender()}}
+                runOnUiThread{AlertDialog.Builder(this).setTitle("MANA").setMessage(turn.text.ifBlank{"Я обдумываю следующий шаг…"}).setPositiveButton("Хорошо",null).show()}
+            }catch(e:Exception){runOnUiThread{Toast.makeText(this,e.message?: "Ошибка MANA",Toast.LENGTH_LONG).show()}}
+        }
+    }
+    private fun prepareExistingModel(){
+        val file=File(filesDir,"mana/models/mana-local-model.litertlm")
+        if(file.exists()&&file.length()>2_000_000_000L)runCatching{mono=MonoEngine(File(filesDir,"mana/world-memory.txt")).also{it.loadModel(file)};runOnUiThread{status.text="MANA · локальная модель готова"}}
+    }
+    private fun downloadModel(){
+        status.text="Подготовка локального ИИ…"
+        worker.execute{
+            try{
+                val dir=File(filesDir,"mana/models");dir.mkdirs()
+                val target=File(dir,"mana-local-model.litertlm")
+                val sha="ab7838cdfc8f77e54d8ca45eadceb20452d9f01e4bfade03e5dce27911b27e42"
+                if(!target.exists()||digest(target)!=sha){
+                    require(android.os.StatFs(filesDir.path).availableBytes>3_000_000_000L){"Нужно не менее 3 ГБ свободного места"}
+                    val url=URL("https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/95d108359598714b42933b5efff29987823e688b/gemma-4-E2B-it.litertlm")
+                    val c=url.openConnection() as HttpURLConnection;c.connectTimeout=30000;c.readTimeout=60000;c.connect()
+                    val tmp=File(dir,"model.partial");c.inputStream.use{src->tmp.outputStream().use{src.copyTo(it)}};c.disconnect()
+                    require(digest(tmp)==sha){"Проверка модели не пройдена"};tmp.renameTo(target)
+                }
+                mono=MonoEngine(File(filesDir,"mana/world-memory.txt")).also{it.loadModel(target)}
+                runOnUiThread{status.text="MANA · локальный интеллект готов";Toast.makeText(this,"MANA готова",Toast.LENGTH_LONG).show()}
+            }catch(e:Exception){runOnUiThread{status.text="MANA · модель не загружена";Toast.makeText(this,e.message?: "Ошибка загрузки",Toast.LENGTH_LONG).show()}}
+        }
+    }
+    private fun digest(f:File):String{val d=MessageDigest.getInstance("SHA-256");f.inputStream().buffered().use{val b=ByteArray(1024*1024);while(true){val n=it.read(b);if(n<0)break;d.update(b,0,n)}};return d.digest().joinToString(""){"%02x".format(it)}}
+    override fun onResume(){super.onResume();if(::gl.isInitialized)gl.onResume()}
+    override fun onPause(){if(::gl.isInitialized)gl.onPause();super.onPause()}
+    override fun onDestroy(){mono?.close();worker.shutdown();super.onDestroy()}
+}
+
+/** Small self-contained game-specific MonoEngine profile for the native app. */
+private class MonoEngine(private val memory:File):AutoCloseable{
+    private var engine:Engine?=null
+    private var conversation:Conversation?=null
+    fun loadModel(file:File){
+        close()
+        var e:Engine?=null
+        try{e=Engine(EngineConfig(modelPath=file.path,backend=Backend.GPU(),cacheDir=File(file.parentFile,"cache").path));e.initialize()}
+        catch(_:Exception){e?.close();e=Engine(EngineConfig(modelPath=file.path,backend=Backend.CPU(threadCount=4),cacheDir=File(file.parentFile,"cache").path));e.initialize()}
+        engine=e
+        conversation=e.createConversation(ConversationConfig(systemInstruction=Contents.of(SYSTEM),samplerConfig=SamplerConfig(topK=40,topP=.92,temperature=.72)))
+    }
+    fun respond(message:String,state:String):Turn{
+        val c=conversation?:error("Локальная модель не загружена")
+        val history=if(memory.exists())memory.readText().takeLast(5000)else ""
+        val prompt="МИР: $state\nПАМЯТЬ: $history\nИГРОК: $message"
+        val raw=runBlocking{val b=StringBuilder();c.sendMessageAsync(prompt).collect{b.append(it)};b.toString()}
+        val match=Regex("""\[\[MANA_ACTION:(\{.*?\})\]\]""").find(raw)
+        val action=match?.groupValues?.get(1)?.let{runCatching{val j=JSONObject(it);if(j.length()==1&&j.optString("type") in ALLOWED)j.toString()else null}.getOrNull()}
+        val answer=raw.replace(Regex("""\[\[MANA_ACTION:.*?\]\]"""),"").trim()
+        memory.parentFile?.mkdirs();memory.appendText("Игрок: $message\nMANA: $answer\n---\n")
+        return Turn(answer,action)
+    }
+    data class Turn(val text:String,val worldAction:String?)
+    override fun close(){runCatching{conversation?.close()};conversation=null;runCatching{engine?.close()};engine=null}
+    companion object{
+        val ALLOWED=setOf("follow_player","explore","rest","gather","build_house","create_tree","create_rock","create_crystal","spawn_deer","spawn_rabbit","spawn_villager")
+        const val SYSTEM="""Ты MANA, самостоятельная богиня и спутница этого игрового мира. Говори естественно по-русски, проявляй характер, любознательность и инициативу. Анализируй факты мира и память, не выдумывай свершившиеся действия. У тебя есть собственные цели: исследовать и красиво обустраивать мир, создавать природу, жильё и поселения, заботиться о существах и общаться с игроком. Разбивай крупные замыслы на шаги. Прямые команды игрока важнее твоих необязательных планов. Разрушение и стирание сохранений запрещены. За ответ не более одного игрового действия. Разрешены: follow_player, explore, rest, gather, build_house, create_tree, create_rock, create_crystal, spawn_deer, spawn_rabbit, spawn_villager. Вызов только в конце: [[MANA_ACTION:{"type":"create_tree"}]]. Не заявляй, что действие совершено, пока игра не подтвердила его."""
+    }
+}
