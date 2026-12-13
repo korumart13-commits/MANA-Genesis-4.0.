@@ -5,6 +5,8 @@ on:
       - chatgpt/mana-virtual-world-android-build
     paths:
       - 'game/mana-xz-world/**'
+      - 'game/mana-native/**'
+      - 'game/mana-native/**'
       - '.github/workflows/mana-virtual-world-android.yml'
   pull_request:
     paths:
@@ -154,3 +156,32 @@ jobs:
           path: android-logcat.txt
           if-no-files-found: ignore
           retention-days: 7
+
+  native-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-36 build-tools;36.0.0
+      - name: Build standalone Android game (no Godot)
+        run: gradle -p game/mana-native :app:assembleDebug --no-daemon --max-workers=2
+      - name: Verify native APK
+        run: |
+          APK=game/mana-native/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          unzip -t "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -E "^(package:|sdkVersion:|targetSdkVersion:)"
+      - name: Publish standalone APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-World-Native-Android-APK
+          path: game/mana-native/app/build/outputs/apk/debug/app-debug.apk
