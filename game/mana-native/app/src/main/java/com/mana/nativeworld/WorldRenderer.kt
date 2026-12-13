@@ -143,8 +143,10 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
     }
     private fun buildThings(){
         val v=ArrayList<Float>()
+        val focusX=if(world.observationMode)world.manaX else world.playerX
+        val focusZ=if(world.observationMode)world.manaZ else world.playerZ
         for(t in world.renderThings()){
-            if(kotlin.math.sqrt((t.x-world.playerX)*(t.x-world.playerX)+(t.z-world.playerZ)*(t.z-world.playerZ))>NativeWorld.VIEW_RADIUS*NativeWorld.CHUNK_SIZE+80f) continue
+            if(kotlin.math.sqrt((t.x-focusX)*(t.x-focusX)+(t.z-focusZ)*(t.z-focusZ))>NativeWorld.VIEW_RADIUS*NativeWorld.CHUNK_SIZE+80f) continue
             val y=world.height(t.x,t.z)
             if(t.type=="create_lake"){appendBox(v,t.x,y+.02f,t.z,22f,.08f,22f,floatArrayOf(.08f,.36f,.62f));continue}
             if(t.type=="create_road"){appendBox(v,t.x,y+.04f,t.z,2.1f,.10f,2.1f,floatArrayOf(.34f,.34f,.36f));continue}
