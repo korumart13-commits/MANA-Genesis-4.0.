@@ -17,6 +17,7 @@ func _ready() -> void:
         _plugin = Engine.get_singleton(PLUGIN_NAME)
         _plugin.mana_model_ready.connect(_on_model_ready)
         _plugin.mana_model_error.connect(_on_model_error)
+        _plugin.mana_model_download_progress.connect(_on_model_download_progress)
         _plugin.mana_response_chunk.connect(_on_response_chunk)
         _plugin.mana_response_finished.connect(_on_response_finished)
         _plugin.mana_response_complete.connect(_on_response_complete)
@@ -39,6 +40,12 @@ func choose_model() -> void:
     else:
         status_changed.emit("Нативный игровой ИИ не подключён")
 
+func download_default_model() -> void:
+    if _plugin != null:
+        _plugin.downloadDefaultModel()
+    else:
+        status_changed.emit("Нативный MonoEngine доступен в Android-сборке")
+
 func ask(message: String, world_state: String) -> void:
     _last_response = ""
     if _plugin == null:
@@ -57,7 +64,10 @@ func listen() -> void:
         _plugin.startListening()
 
 func _on_model_ready(name: String) -> void:
-    status_changed.emit("Локальная модель готова: " + name)
+    status_changed.emit("MonoEngine запущен · " + name)
+
+func _on_model_download_progress(message: String) -> void:
+    status_changed.emit(message)
 
 func _on_model_error(message: String) -> void:
     status_changed.emit(message)
