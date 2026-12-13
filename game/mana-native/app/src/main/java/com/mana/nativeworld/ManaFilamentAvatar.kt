@@ -101,12 +101,12 @@ class ManaFilamentAvatar(context:Context):TextureView(context) {
     fun setMood(mood:String,goal:String){
         if(System.currentTimeMillis()<manualAnimationUntil)return
         val animation=when{
-            goal=="explore"||goal=="gather"->7
+            mood=="tired"||mood=="relaxed"->12
+            mood=="lonely"->4
             mood=="happy"->2
             mood=="playful"->3
             mood=="inspired"||mood=="proud"->6
-            mood=="lonely"->4
-            mood=="tired"||mood=="relaxed"->12
+            goal=="explore"||goal=="gather"->7
             mood=="curious"->5
             else->0
         }
