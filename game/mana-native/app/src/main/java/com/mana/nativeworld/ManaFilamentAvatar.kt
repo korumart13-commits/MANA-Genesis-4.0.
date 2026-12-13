@@ -1,0 +1,101 @@
+package com.mana.nativeworld
+
+import android.content.Context
+import android.graphics.Color
+import android.view.Choreographer
+import android.view.TextureView
+import com.google.android.filament.Camera
+import com.google.android.filament.View as FilamentView
+import com.google.android.filament.android.UiHelper
+import com.google.android.filament.utils.ModelViewer
+import com.google.android.filament.utils.Utils
+import java.nio.ByteBuffer
+
+class ManaFilamentAvatar(context:Context):TextureView(context) {
+    companion object { init { Utils.init() } }
+    private var viewer:ModelViewer?=null
+    private var activeAnimation=-1
+    private val choreographer=Choreographer.getInstance()
+    private var frameRunning=false
+    private val frameCallback=object:Choreographer.FrameCallback{
+        override fun doFrame(frameTimeNanos:Long){
+            val current=viewer?:return
+            current.render(frameTimeNanos)
+            if(frameRunning)choreographer.postFrameCallback(this)
+        }
+    }
+    init{
+        isOpaque=false
+        setBackgroundColor(Color.TRANSPARENT)
+        setLayerType(LAYER_TYPE_HARDWARE,null)
+        surfaceTextureListener=object:SurfaceTextureListener{
+            override fun onSurfaceTextureAvailable(surface:android.graphics.SurfaceTexture,width:Int,height:Int){initializeRenderer(width,height)}
+            override fun onSurfaceTextureSizeChanged(surface:android.graphics.SurfaceTexture,width:Int,height:Int){resizeCamera(width,height)}
+            override fun onSurfaceTextureUpdated(surface:android.graphics.SurfaceTexture){}
+            override fun onSurfaceTextureDestroyed(surface:android.graphics.SurfaceTexture):Boolean{disposeRenderer();return true}
+        }
+    }
+    private fun initializeRenderer(width:Int,height:Int){
+        if(viewer!=null)return
+        val helper=UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK).apply{isOpaque=false}
+        val v=ModelViewer(this,uiHelper=helper,manipulator=null)
+        viewer=v
+        v.view.blendMode=FilamentView.BlendMode.TRANSLUCENT
+        val clear=v.renderer.clearOptions
+        clear.clear=true
+        clear.clearColor=doubleArrayOf(0.0,0.0,0.0,0.0)
+        v.renderer.clearOptions=clear
+        v.scene.skybox=null
+        v.view.antiAliasing=FilamentView.AntiAliasing.FXAA
+        v.view.ambientOcclusionOptions=v.view.ambientOcclusionOptions.apply{enabled=true}
+        v.camera.lookAt(0.0,0.25,0.0,0.0,0.0,-4.0,0.0,1.0,0.0)
+        resizeCamera(width,height)
+        val model=context.assets.open("mana_avatar_genesis.gltf").use{it.readBytes()}
+        v.loadModelGltf(ByteBuffer.wrap(model)){_ -> null}
+        v.transformToUnitCube()
+        v.autoPlayAnimations=true
+        setAnimation(0)
+        frameRunning=true
+        choreographer.postFrameCallback(frameCallback)
+    }
+    private fun resizeCamera(width:Int,height:Int){
+        val v=viewer?:return
+        if(width<=0||height<=0)return
+        v.camera.setProjection(42.0,width.toDouble()/height.toDouble(),0.05,100.0,Camera.Fov.VERTICAL)
+    }
+    fun setAnimation(index:Int){
+        val v=viewer?:return
+        val count=v.animator?.animationCount?:0
+        if(count<=0)return
+        val safe=index.coerceIn(0,count-1)
+        if(safe==activeAnimation)return
+        activeAnimation=safe
+        v.activeAnimationIndex=safe
+        v.autoPlayAnimations=true
+    }
+    fun setMood(mood:String,goal:String){
+        val animation=when{
+            goal=="explore"||goal=="gather"->7
+            mood=="happy"->2
+            mood=="playful"->3
+            mood=="inspired"||mood=="proud"->6
+            mood=="lonely"->4
+            mood=="tired"||mood=="relaxed"->12
+            mood=="curious"->5
+            else->0
+        }
+        setAnimation(animation)
+    }
+    fun speak(){setAnimation(1)}
+    fun listen(){setAnimation(4)}
+    fun think(){setAnimation(5)}
+    fun wave(){setAnimation(6)}
+    private fun disposeRenderer(){
+        frameRunning=false
+        choreographer.removeFrameCallback(frameCallback)
+        viewer?.destroy()
+        viewer=null
+        activeAnimation=-1
+    }
+    fun dispose(){disposeRenderer()}
+}
