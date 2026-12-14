@@ -21,6 +21,7 @@ object ManaEngineProcessOwner {
     @Volatile private var avatarEmotionJournal: ManaDiaryService? = null
     private var serviceOwners = 0
     private var modelLoadRequested = false
+    private var modelLoadGeneration = 0L
 
     fun prepare(
         brainBridge: ManaBrainBridge,
@@ -74,44 +75,116 @@ object ManaEngineProcessOwner {
         callback: ((Result<String>) -> Unit)? = null
     ) {
         val app = context.applicationContext
-        val local = synchronized(lock) {
+        val load = synchronized(lock) {
             val runtime = inference ?: return
             if (runtime.isReady() || modelLoadRequested) return
             modelLoadRequested = true
-            runtime
+            modelLoadGeneration += 1
+            modelLoadGeneration to runtime
         }
+        val generation = load.first
+        val local = load.second
+
+        fun isCurrentLoad(): Boolean = synchronized(lock) {
+            inference === local && modelLoadGeneration == generation && modelLoadRequested
+        }
+        fun finishCurrentLoad(onCommit: (() -> Unit)? = null): Boolean = synchronized(lock) {
+            if (inference !== local || modelLoadGeneration != generation || !modelLoadRequested) {
+                false
+            } else {
+                // Commit the selected filename while the generation is still protected.
+                // A concurrent shutdown/restart cannot let a stale callback overwrite it.
+                runCatching { onCommit?.invoke() }
+                    .onFailure { android.util.Log.w("MANA-Model", "Could not persist selected local model marker.", it) }
+                modelLoadRequested = false
+                true
+            }
+        }
+        fun notifyLoadResult(result: Result<String>) {
+            runCatching { callback?.invoke(result) }
+                .onFailure { android.util.Log.w("MANA-Model", "Model-load observer callback failed.", it) }
+        }
+
         Thread({
             try {
+                if (!isCurrentLoad()) return@Thread
                 val catalog = ManaModelCatalog(app)
                 val modelDirectory = java.io.File(app.filesDir, "mana-models").canonicalFile
-                val selectedName = java.io.File(modelDirectory, "selected-model.active")
-                    .takeIf { it.isFile && it.canRead() }
-                    ?.readText()
-                    ?.trim()
-                    ?.takeIf { it.matches(Regex("[A-Za-z0-9._-]{1,128}")) }
-                val explicitlySelected = selectedName?.let { name ->
-                    java.io.File(modelDirectory, name).canonicalFile.takeIf {
-                        it.parentFile == modelDirectory && it.isFile && it.canRead() &&
-                            (it.extension.equals("gguf", true) || it.extension.equals("litertlm", true))
-                    }
-                }
-                val model = explicitlySelected
-                    ?: catalog.verifiedSavedModel()
-                    ?: java.io.File(modelDirectory, "selected-model.litertlm")
-                        .takeIf { it.isFile && it.canRead() }
-                    ?: java.io.File(modelDirectory, "selected-model.gguf")
-                        .takeIf { it.isFile && it.canRead() }
-                if (model == null) {
-                    synchronized(lock) { modelLoadRequested = false }
+                modelDirectory.mkdirs()
+                val inventory = com.mana.os.core.ManaLocalModelInventory()
+                // Recover a completed DownloadManager item here, at the service-owned
+                // Engine boundary. Activity onResume may run before its Binder/UI is ready.
+                val newlyDownloadedModel = runCatching {
+                    catalog.completedPendingDownload()
+                }.getOrNull()
+                val verifiedCatalogModel = newlyDownloadedModel ?: runCatching {
+                    catalog.verifiedSavedModel() ?: catalog.verifyCompletedDownload()
+                }.getOrNull()
+                val selectedName = newlyDownloadedModel?.name
+                    ?: inventory.readSelectedFileName(java.io.File(modelDirectory, "selected-model.active"))
+                val orderedCandidates = inventory.candidates(
+                    modelDirectory = modelDirectory,
+                    selectedFileName = selectedName,
+                    verifiedCatalogModel = verifiedCatalogModel
+                )
+                if (orderedCandidates.isEmpty()) {
+                    if (finishCurrentLoad()) notifyLoadResult(Result.failure(
+                        IllegalStateException("Нет установленной локальной модели. Импортируй GGUF/LiteRT-LM или установи проверенную модель.")
+                    ))
                     return@Thread
                 }
-                local.load(model) { result ->
-                    synchronized(lock) { modelLoadRequested = false }
-                    callback?.invoke(result)
+
+                fun tryCandidate(index: Int, failures: List<Throwable>) {
+                    if (!isCurrentLoad()) return
+                    if (index >= orderedCandidates.size) {
+                        val failure = IllegalStateException(
+                            "Все доступные локальные модели MANA завершили проверку загрузки с ошибкой."
+                        )
+                        failures.forEach(failure::addSuppressed)
+                        if (finishCurrentLoad()) notifyLoadResult(Result.failure(failure))
+                        return
+                    }
+                    val candidate = orderedCandidates[index]
+                    val settled = java.util.concurrent.atomic.AtomicBoolean(false)
+                    try {
+                        local.load(candidate) modelCallback@{ result ->
+                            // Some native adapters may report completion more than once.
+                            // Accept only the first terminal result for this candidate.
+                            if (!settled.compareAndSet(false, true) || !isCurrentLoad()) {
+                                return@modelCallback
+                            }
+                            result.fold(
+                                onSuccess = { loaded ->
+                                    val committed = finishCurrentLoad {
+                                        // Persist only the filename, never an arbitrary external path.
+                                        persistSelectedModel(modelDirectory, candidate.name)
+                                    }
+                                    if (committed) notifyLoadResult(Result.success(loaded))
+                                },
+                                onFailure = { error ->
+                                    android.util.Log.w(
+                                        "MANA-Model",
+                                        "Local model failed to initialize; trying the next installed backend: ${candidate.name}",
+                                        error
+                                    )
+                                    tryCandidate(index + 1, failures + error)
+                                }
+                            )
+                        }
+                    } catch (error: Exception) {
+                        if (settled.compareAndSet(false, true) && isCurrentLoad()) {
+                            android.util.Log.w(
+                                "MANA-Model",
+                                "Local model backend threw while starting candidate: ${candidate.name}",
+                                error
+                            )
+                            tryCandidate(index + 1, failures + error)
+                        }
+                    }
                 }
+                tryCandidate(0, emptyList())
             } catch (error: Exception) {
-                synchronized(lock) { modelLoadRequested = false }
-                callback?.invoke(Result.failure(error))
+                if (finishCurrentLoad()) notifyLoadResult(Result.failure(error))
             }
         }, "MANA-Model-Bootstrap").apply {
             isDaemon = true
@@ -215,7 +288,17 @@ object ManaEngineProcessOwner {
         }
     }
 
+    /** Atomically persist the selected filename through the shared model-inventory contract. */
+    private fun persistSelectedModel(modelDirectory: java.io.File, fileName: String) {
+        com.mana.os.core.ManaLocalModelInventory().writeSelectedFileName(
+            java.io.File(modelDirectory, "selected-model.active"),
+            fileName
+        )
+    }
+
     private fun shutdownResourcesLocked() {
+        // Invalidate any asynchronous model-load callbacks before releasing runtimes.
+        modelLoadGeneration += 1
         runCatching { engine?.close() }
         engine = null
         brain?.shutdown()

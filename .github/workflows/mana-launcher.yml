@@ -241,9 +241,9 @@ jobs:
             fi
           done
           sha256sum "$APK" > app/build/outputs/apk/release/SHA256SUMS.txt
-      # Gemma is an optional model backend, not MANA Engine. Its multi-gigabyte download
-      # and emulator inference are opt-in so OS-core changes do not pay this cost.
-      - name: Download and verify optional Gemma 4 E2B LiteRT-LM model
+      # Gemma is the primary LiteRT-LM model profile. Its multi-gigabyte artifact
+      # download and emulator inference are opt-in so routine source checks stay bounded.
+      - name: Download and verify primary Gemma 4 E2B LiteRT-LM model
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_model_smoke }}
         timeout-minutes: 60
         run: |
@@ -287,7 +287,7 @@ jobs:
           (cd release/offline && sha256sum MANA-Martynova-Genesis-4.0.apk MANA-Martynova-AI-Gemma4-E2B.litertlm MANA-Genesis-4.0-source-project.zip > SHA256SUMS.txt)
           (cd release/offline && zip -0 -q ../MANA-Martynova-FULL-PACKAGE.zip MANA-Martynova-Genesis-4.0.apk MANA-Martynova-AI-Gemma4-E2B.litertlm MANA-Genesis-4.0-source-project.zip README-FIRST-RU.txt SHA256SUMS.txt)
           sha256sum release/MANA-Martynova-FULL-PACKAGE.zip > release/MANA-Martynova-FULL-PACKAGE.zip.sha256
-      - name: Verify optional local model inference on Pixel 6 / Android 16
+      - name: Verify primary Gemma local inference on Pixel 6 / Android 16
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_model_smoke }}
         uses: reactivecircus/android-emulator-runner@v2
         env:

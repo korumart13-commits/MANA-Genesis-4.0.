@@ -5,6 +5,7 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -27,6 +28,11 @@ data class ManaDiaryEntry(
 interface ManaDiaryStore {
     fun readAll(): List<ManaDiaryEntry>
     fun writeAll(entries: List<ManaDiaryEntry>)
+
+    /** Atomically applies a read-modify-write transaction to the complete backing store. */
+    fun updateAll(transform: (List<ManaDiaryEntry>) -> List<ManaDiaryEntry>) {
+        synchronized(this) { writeAll(transform(readAll())) }
+    }
 }
 
 fun interface ManaSecretKeyProvider {
@@ -42,14 +48,62 @@ class EncryptedFileManaDiaryStore(
     private val keys: ManaSecretKeyProvider,
     private val keyAlias: String = KEY_ALIAS
 ) : ManaDiaryStore {
-    private val lock = Any()
+    // Canonicalize both the JVM lock key and OS lock-file path so aliases/symlinks
+    // to the same backing file cannot accidentally use different process locks.
+    private val canonicalFile: File = file.canonicalFile
+    private val lock: Any = fileLocks.computeIfAbsent(canonicalFile.path) { Any() }
+    private val lockFile: File get() = File(canonicalFile.parentFile, canonicalFile.name + ".lock")
+    private val lockDepth = ThreadLocal.withInitial { 0 }
     private val random = SecureRandom()
+
+    /**
+     * Serializes access across both service instances in this process and other
+     * processes sharing the same app-private file. Thread-local depth keeps the
+     * read/modify/write helpers re-entrant while the JVM monitor remains held.
+     */
+    private fun <T> withExclusiveFileLock(block: () -> T): T = synchronized(lock) {
+        if (lockDepth.get() > 0) return@synchronized block()
+        val parent = file.absoluteFile.parentFile ?: error("Diary path has no parent")
+        require(parent.exists() || parent.mkdirs()) { "Cannot create diary directory" }
+        java.nio.channels.FileChannel.open(
+            lockFile.toPath(),
+            java.nio.file.StandardOpenOption.CREATE,
+            java.nio.file.StandardOpenOption.WRITE
+        ).use { channel ->
+            channel.lock().use {
+                lockDepth.set(1)
+                try {
+                    block()
+                } finally {
+                    lockDepth.remove()
+                }
+            }
+        }
+    }
     private val magic = byteArrayOf(0x4d, 0x41, 0x4e, 0x41, 0x44, 0x31)
 
-    override fun readAll(): List<ManaDiaryEntry> = synchronized(lock) {
-        if (!file.isFile) return@synchronized emptyList()
-        require(file.length() <= MAX_FILE_BYTES) { "Diary file exceeds the safe size limit" }
-        val payload = file.readBytes()
+    private val previousFile: File get() = File(canonicalFile.parentFile, canonicalFile.name + ".previous")
+
+    override fun readAll(): List<ManaDiaryEntry> = withExclusiveFileLock {
+        if (!file.isFile && !previousFile.isFile) return@withExclusiveFileLock emptyList()
+        val primary = runCatching { decode(file) }
+        if (primary.isSuccess) return@withExclusiveFileLock primary.getOrThrow()
+        val primaryFailure = requireNotNull(primary.exceptionOrNull())
+        val recovered = runCatching { decode(previousFile) }
+        if (recovered.isSuccess) {
+            // Keep the damaged primary untouched. The caller can continue from the
+            // last authenticated snapshot while diagnostics/recovery preserve evidence.
+            return@withExclusiveFileLock recovered.getOrThrow()
+        }
+        throw IllegalStateException(
+            "Neither the current encrypted diary nor its previous checkpoint can be opened.",
+            primaryFailure
+        ).also { recovered.exceptionOrNull()?.let(it::addSuppressed) }
+    }
+
+    private fun decode(source: File): List<ManaDiaryEntry> {
+        require(source.isFile && source.length() <= MAX_FILE_BYTES) { "Diary file is missing or exceeds the safe size limit" }
+        val payload = source.readBytes()
         require(payload.size > magic.size + 12 + 16) { "Diary file is truncated" }
         require(payload.copyOfRange(0, magic.size).contentEquals(magic)) { "Unknown diary file format" }
         val nonce = payload.copyOfRange(magic.size, magic.size + 12)
@@ -58,25 +112,38 @@ class EncryptedFileManaDiaryStore(
         cipher.init(Cipher.DECRYPT_MODE, keys.getOrCreate(keyAlias), GCMParameterSpec(128, nonce))
         cipher.updateAAD(magic)
         val clear = cipher.doFinal(encrypted)
-        DataInputStream(ByteArrayInputStream(clear)).use { input ->
+        return DataInputStream(ByteArrayInputStream(clear)).use { input ->
             val count = input.readInt()
             require(count in 0..MAX_ENTRIES) { "Diary entry count is invalid" }
             List(count) {
                 val id = input.readUTF()
+                require(id.isNotBlank() && id.length <= 128) { "Diary entry ID is invalid" }
                 val title = input.readUTF()
                 val body = input.readUTF()
                 val tagCount = input.readInt()
                 require(tagCount in 0..MAX_TAGS) { "Diary tag count is invalid" }
-                val tags = buildSet { repeat(tagCount) { add(input.readUTF()) } }
+                val tagList = List(tagCount) { input.readUTF() }
+                require(tagList.toSet().size == tagList.size) { "Diary entry contains duplicate tags" }
+                require(tagList.all { it.length <= MAX_TAG_LENGTH }) { "Diary tag is too long" }
+                val tags = tagList.toSet()
                 val created = Instant.ofEpochMilli(input.readLong())
                 val updated = Instant.ofEpochMilli(input.readLong())
                 ManaDiaryEntry(id, title, body, tags, created, updated)
-            }.also { require(input.available() == 0) { "Unexpected trailing diary data" } }
+            }.also { entries ->
+                require(entries.map { it.id }.toSet().size == entries.size) { "Diary entry IDs must be unique" }
+                require(input.available() == 0) { "Unexpected trailing diary data" }
+            }
         }
     }
 
-    override fun writeAll(entries: List<ManaDiaryEntry>) = synchronized(lock) {
+    override fun updateAll(transform: (List<ManaDiaryEntry>) -> List<ManaDiaryEntry>) = withExclusiveFileLock {
+        writeAll(transform(readAll()))
+    }
+
+    override fun writeAll(entries: List<ManaDiaryEntry>) = withExclusiveFileLock {
         require(entries.size <= MAX_ENTRIES) { "Diary entry limit exceeded" }
+        require(entries.all { it.id.isNotBlank() }) { "Diary entry IDs cannot be blank" }
+        require(entries.map { it.id }.toSet().size == entries.size) { "Diary entry IDs must be unique" }
         val clearBytes = ByteArrayOutputStream().use { bytes ->
             DataOutputStream(bytes).use { output ->
                 output.writeInt(entries.size)
@@ -104,6 +171,24 @@ class EncryptedFileManaDiaryStore(
         val encrypted = cipher.doFinal(clearBytes)
         val parent = file.absoluteFile.parentFile ?: error("Diary path has no parent")
         require(parent.exists() || parent.mkdirs()) { "Cannot create diary directory" }
+
+        // Refresh the previous snapshot only when the current one authenticates.
+        // A corrupt current file must never overwrite a known-good recovery copy.
+        if (runCatching { decode(file) }.isSuccess) {
+            val backupTemp = File.createTempFile("mana-diary-backup-", ".part", parent)
+            try {
+                FileInputStream(file).use { input ->
+                    FileOutputStream(backupTemp).use { output ->
+                        input.copyTo(output)
+                        output.fd.sync()
+                    }
+                }
+                moveAtomically(backupTemp, previousFile)
+            } finally {
+                if (backupTemp.exists()) backupTemp.delete()
+            }
+        }
+
         val temp = File.createTempFile("mana-diary-", ".part", parent)
         try {
             FileOutputStream(temp).use { output ->
@@ -112,18 +197,22 @@ class EncryptedFileManaDiaryStore(
                 output.write(encrypted)
                 output.fd.sync()
             }
-            try {
-                Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
-                Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            }
+            moveAtomically(temp, file)
         } finally {
             if (temp.exists()) temp.delete()
         }
         Unit
     }
 
+    private fun moveAtomically(source: File, target: File) {
+        try {
+            Files.move(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+            Files.move(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
     companion object {
+        private val fileLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
         private const val KEY_ALIAS = "mana.diary.v1"
         private const val MAX_ENTRIES = 1000
         private const val MAX_TAGS = 32
@@ -135,28 +224,53 @@ class EncryptedFileManaDiaryStore(
 
 class ManaDiaryService(private val store: ManaDiaryStore) {
     private val lock = Any()
-    private val entries = store.readAll().associateByTo(linkedMapOf()) { it.id }
+    private val entries = linkedMapOf<String, ManaDiaryEntry>()
+
+    init { refreshFromStore() }
+
+    private fun isDiaryEntry(entry: ManaDiaryEntry): Boolean =
+        entry.tags.none { it.startsWith("mana:") || it.startsWith("mana.") }
+
+    private fun requireUserDiaryTags(tags: Set<String>) {
+        require(tags.none { it.startsWith("mana:") || it.startsWith("mana.") }) {
+            "Tags beginning with reserved MANA domain prefixes cannot be assigned to diary entries."
+        }
+        require(tags.size <= 32 && tags.all { it.length <= 256 }) { "Diary tags exceed storage limits." }
+    }
+
+    private fun refreshFromStore() {
+        entries.clear()
+        store.readAll().filter(::isDiaryEntry).forEach { entries[it.id] = it }
+    }
 
     fun create(title: String, body: String, tags: Set<String> = emptySet(), now: Instant = Instant.now()): ManaDiaryEntry =
         synchronized(lock) {
             require(title.isNotBlank() && body.isNotBlank())
+            requireUserDiaryTags(tags)
             val entry = ManaDiaryEntry(java.util.UUID.randomUUID().toString(), title, body, tags, now, now)
-            entries[entry.id] = entry
-            persist()
+            persist(upsert = entry)
             entry
         }
 
     fun update(id: String, title: String, body: String, tags: Set<String>, now: Instant = Instant.now()): ManaDiaryEntry =
         synchronized(lock) {
-            val previous = entries[id] ?: error("Diary entry not found")
             require(title.isNotBlank() && body.isNotBlank())
-            val updated = previous.copy(title = title, body = body, tags = tags, updatedAt = now)
-            entries[id] = updated
-            persist()
-            updated
+            requireUserDiaryTags(tags)
+            var updated: ManaDiaryEntry? = null
+            store.updateAll { current ->
+                val diaryEntries = current.filter(::isDiaryEntry)
+                val previous = diaryEntries.firstOrNull { it.id == id }
+                    ?: error("Diary entry not found")
+                updated = previous.copy(title = title, body = body, tags = tags, updatedAt = now)
+                current.filterNot(::isDiaryEntry) +
+                    diaryEntries.filterNot { it.id == id } + requireNotNull(updated)
+            }
+            refreshFromStore()
+            requireNotNull(updated)
         }
 
     fun search(query: String): List<ManaDiaryEntry> = synchronized(lock) {
+        refreshFromStore()
         val term = query.trim()
         if (term.isEmpty()) entries.values.sortedByDescending { it.updatedAt }
         else entries.values.filter { entry ->
@@ -166,6 +280,7 @@ class ManaDiaryService(private val store: ManaDiaryStore) {
     }
 
     fun exportText(): String = synchronized(lock) {
+        refreshFromStore()
         entries.values.sortedBy { it.createdAt }.joinToString("\n\n") { entry ->
             buildString {
                 append("# ").append(entry.title).append('\n')
@@ -178,11 +293,28 @@ class ManaDiaryService(private val store: ManaDiaryStore) {
 
     fun delete(id: String, approvedByUser: Boolean) = synchronized(lock) {
         require(approvedByUser) { "Explicit owner approval is required to delete a diary entry" }
-        require(entries.remove(id) != null) { "Diary entry not found" }
-        persist()
+        store.updateAll { current ->
+            require(current.any { isDiaryEntry(it) && it.id == id }) { "Diary entry not found" }
+            current.filterNot { isDiaryEntry(it) && it.id == id }
+        }
+        refreshFromStore()
     }
 
-    private fun persist() = store.writeAll(entries.values.toList())
+    /** Apply only this diary mutation, never a stale snapshot of the whole diary domain. */
+    private fun persist(upsert: ManaDiaryEntry? = null, deleteId: String? = null) {
+        require(upsert == null || deleteId == null)
+        store.updateAll { current ->
+            val otherDomains = current.filterNot(::isDiaryEntry)
+            val diaryEntries = current.filter(::isDiaryEntry)
+            val updatedDiary = when {
+                upsert != null -> diaryEntries.filterNot { it.id == upsert.id } + upsert
+                deleteId != null -> diaryEntries.filterNot { it.id == deleteId }
+                else -> diaryEntries
+            }
+            otherDomains + updatedDiary
+        }
+        refreshFromStore()
+    }
 }
 
 data class ManaMemoryItem(
@@ -198,6 +330,9 @@ data class ManaMemoryItem(
 interface ManaMemoryStore {
     fun readAll(): List<ManaMemoryItem>
     fun writeAll(items: List<ManaMemoryItem>)
+    fun updateAll(transform: (List<ManaMemoryItem>) -> List<ManaMemoryItem>) {
+        synchronized(this) { writeAll(transform(readAll())) }
+    }
 }
 
 /** Encrypted file-backed memory store using the same authenticated AES-GCM envelope. */
@@ -219,28 +354,42 @@ class EncryptedFileManaMemoryStore(private val diaryStore: ManaDiaryStore) : Man
         )
     }
 
-    override fun writeAll(items: List<ManaMemoryItem>) {
-        diaryStore.writeAll(items.map { item ->
-            ManaDiaryEntry(
-                id = item.id,
-                title = item.category,
-                body = item.content,
-                tags = setOf(
-                    "mana:memory",
-                    "sensitivity:${item.sensitivity.name}",
-                    "pinned:${item.pinned}",
-                    "expires:${item.expiresAt?.toEpochMilli() ?: "none"}"
-                ),
-                createdAt = item.createdAt,
-                updatedAt = item.createdAt
-            )
-        })
+    override fun writeAll(items: List<ManaMemoryItem>) = updateAll { items }
+
+    override fun updateAll(transform: (List<ManaMemoryItem>) -> List<ManaMemoryItem>) {
+        diaryStore.updateAll { current ->
+            val memoryItems = current.filter { "mana:memory" in it.tags }.map { entry ->
+                val tags = entry.tags
+                val sensitivity = tags.firstOrNull { it.startsWith("sensitivity:") }
+                    ?.removePrefix("sensitivity:")?.let { runCatching { DataSensitivity.valueOf(it) }.getOrNull() }
+                    ?: DataSensitivity.PERSONAL
+                val expiry = tags.firstOrNull { it.startsWith("expires:") }?.removePrefix("expires:")?.toLongOrNull()
+                ManaMemoryItem(entry.id, entry.title, entry.body, sensitivity, entry.createdAt,
+                    expiry?.let(Instant::ofEpochMilli), "pinned:true" in tags)
+            }
+            val updated = transform(memoryItems)
+            require(updated.size <= 10000) { "Memory item limit exceeded" }
+            val memoryEntries = updated.map { item ->
+                ManaDiaryEntry(
+                    id = item.id,
+                    title = item.category,
+                    body = item.content,
+                    tags = setOf(
+                        "mana:memory",
+                        "sensitivity:${item.sensitivity.name}",
+                        "pinned:${item.pinned}",
+                        "expires:${item.expiresAt?.toEpochMilli() ?: "none"}"
+                    ),
+                    createdAt = item.createdAt,
+                    updatedAt = item.createdAt
+                )
+            }
+            current.filterNot { "mana:memory" in it.tags } + memoryEntries
+        }
     }
 }
 
 class ManaMemoryService(private val store: ManaMemoryStore) {
-    private val items = store.readAll().associateByTo(linkedMapOf()) { it.id }
-
     @Synchronized fun remember(
         category: String,
         content: String,
@@ -251,29 +400,30 @@ class ManaMemoryService(private val store: ManaMemoryStore) {
     ): ManaMemoryItem {
         require(category.isNotBlank() && content.isNotBlank())
         val item = ManaMemoryItem(java.util.UUID.randomUUID().toString(), category, content, sensitivity, now, expiresAt, pinned)
-        items[item.id] = item
-        persist()
+        store.updateAll { current -> current + item }
         return item
     }
 
     @Synchronized fun recall(query: String = "", now: Instant = Instant.now()): List<ManaMemoryItem> {
         val term = query.trim()
-        return items.values.filter { item ->
+        return store.readAll().filter { item ->
             (item.expiresAt == null || now.isBefore(item.expiresAt)) &&
                 (term.isEmpty() || item.category.contains(term, true) || item.content.contains(term, true))
         }.sortedByDescending { it.createdAt }
     }
 
     @Synchronized fun expiredCandidates(now: Instant = Instant.now()): List<ManaMemoryItem> =
-        items.values.filter { !it.pinned && it.expiresAt != null && !now.isBefore(it.expiresAt) }
+        store.readAll().filter { !it.pinned && it.expiresAt != null && !now.isBefore(it.expiresAt) }
 
     @Synchronized fun forget(id: String, approvedByUser: Boolean) {
         require(approvedByUser) { "Explicit owner approval is required to forget a memory" }
-        require(items.remove(id) != null) { "Memory item not found" }
-        persist()
+        var removed = false
+        store.updateAll { current ->
+            val updated = current.filterNot { it.id == id }.also { removed = it.size != current.size }
+            updated
+        }
+        require(removed) { "Memory item not found" }
     }
-
-    private fun persist() = store.writeAll(items.values.toList())
 }
 
 data class ManaLifeTask(
@@ -287,6 +437,9 @@ data class ManaLifeTask(
 interface ManaLifeTaskStore {
     fun readAll(): List<ManaLifeTask>
     fun writeAll(tasks: List<ManaLifeTask>)
+    fun updateAll(transform: (List<ManaLifeTask>) -> List<ManaLifeTask>) {
+        synchronized(this) { writeAll(transform(readAll())) }
+    }
 }
 
 /** Reuses the encrypted diary file format with a separate file/key alias per data domain. */
@@ -303,46 +456,67 @@ class EncryptedFileManaLifeTaskStore(private val diaryStore: ManaDiaryStore) : M
         )
     }
 
-    override fun writeAll(tasks: List<ManaLifeTask>) {
-        diaryStore.writeAll(tasks.map { task ->
-            ManaDiaryEntry(
-                id = task.id,
-                title = "MANA Life Task",
-                body = task.title,
-                tags = setOf(
-                    "mana:life-task",
-                    "completed:${task.completed}",
-                    "confirm:${task.requiresConfirmation}",
-                    "due:${task.dueAt?.toEpochMilli() ?: "none"}"
-                ),
-                createdAt = Instant.now(),
-                updatedAt = Instant.now()
-            )
-        })
+    override fun writeAll(tasks: List<ManaLifeTask>) = updateAll { tasks }
+
+    override fun updateAll(transform: (List<ManaLifeTask>) -> List<ManaLifeTask>) {
+        diaryStore.updateAll { current ->
+            val tasks = current.filter { "mana:life-task" in it.tags }.map { entry ->
+                val due = entry.tags.firstOrNull { it.startsWith("due:") }?.removePrefix("due:")?.toLongOrNull()
+                ManaLifeTask(entry.id, entry.body, due?.let(Instant::ofEpochMilli),
+                    "completed:true" in entry.tags, "confirm:true" in entry.tags)
+            }
+            val taskEntries = transform(tasks).map { task ->
+                val timestamp = Instant.now()
+                ManaDiaryEntry(
+                    id = task.id,
+                    title = "MANA Life Task",
+                    body = task.title,
+                    tags = setOf(
+                        "mana:life-task",
+                        "completed:${task.completed}",
+                        "confirm:${task.requiresConfirmation}",
+                        "due:${task.dueAt?.toEpochMilli() ?: "none"}"
+                    ),
+                    createdAt = timestamp,
+                    updatedAt = timestamp
+                )
+            }
+            current.filterNot { "mana:life-task" in it.tags } + taskEntries
+        }
     }
 }
 
 class ManaLifeManagerService(private val store: ManaLifeTaskStore? = null) {
-    private val tasks = store?.readAll()?.associateByTo(linkedMapOf()) { it.id } ?: linkedMapOf()
+    private val localTasks = linkedMapOf<String, ManaLifeTask>()
 
     @Synchronized fun add(title: String, dueAt: Instant? = null, requiresConfirmation: Boolean = false): ManaLifeTask {
         require(title.isNotBlank())
         val task = ManaLifeTask(java.util.UUID.randomUUID().toString(), title, dueAt, requiresConfirmation = requiresConfirmation)
-        tasks[task.id] = task
-        persist()
+        if (store == null) localTasks[task.id] = task else store.updateAll { it + task }
         return task
     }
 
     @Synchronized fun complete(id: String, approvedByUser: Boolean): ManaLifeTask {
-        val task = tasks[id] ?: error("Task not found")
-        if (task.requiresConfirmation) require(approvedByUser) { "Owner confirmation is required for this task" }
-        return task.copy(completed = true).also { tasks[id] = it; persist() }
+        var result: ManaLifeTask? = null
+        if (store == null) {
+            val task = localTasks[id] ?: error("Task not found")
+            if (task.requiresConfirmation) require(approvedByUser) { "Owner confirmation is required for this task" }
+            result = task.copy(completed = true)
+            localTasks[id] = result!!
+        } else {
+            store.updateAll { current ->
+                val task = current.firstOrNull { it.id == id } ?: error("Task not found")
+                if (task.requiresConfirmation) require(approvedByUser) { "Owner confirmation is required for this task" }
+                result = task.copy(completed = true)
+                current.map { if (it.id == id) result!! else it }
+            }
+        }
+        return result!!
     }
 
     @Synchronized fun list(includeCompleted: Boolean = false): List<ManaLifeTask> =
-        tasks.values.filter { includeCompleted || !it.completed }.sortedBy { it.dueAt ?: Instant.MAX }
-
-    private fun persist() { store?.writeAll(tasks.values.toList()) }
+        (store?.readAll() ?: localTasks.values.toList())
+            .filter { includeCompleted || !it.completed }.sortedBy { it.dueAt ?: Instant.MAX }
 }
 
 data class ManaReceptionistSettings(
@@ -407,6 +581,9 @@ data class ManaUpdateIdea(val id: String, val description: String, val stage: Ma
 interface ManaFutureUpdateStore {
     fun readAll(): List<ManaUpdateIdea>
     fun writeAll(ideas: List<ManaUpdateIdea>)
+    fun updateAll(transform: (List<ManaUpdateIdea>) -> List<ManaUpdateIdea>) {
+        synchronized(this) { writeAll(transform(readAll())) }
+    }
 }
 
 /** Stores future-update ideas in a dedicated encrypted diary-format file. */
@@ -419,55 +596,81 @@ class EncryptedFileManaFutureUpdateStore(private val backing: ManaDiaryStore) : 
             ManaUpdateIdea(entry.id, entry.body, ManaUpdateStage.valueOf(stageName), entry.updatedAt)
         }
 
-    override fun writeAll(ideas: List<ManaUpdateIdea>) {
-        backing.writeAll(ideas.map { idea ->
-            ManaDiaryEntry(
-                id = idea.id,
-                title = "MANA Future Update",
-                body = idea.description,
-                tags = setOf("mana.future-update", "stage:${idea.stage.name}"),
-                createdAt = idea.updatedAt,
-                updatedAt = idea.updatedAt
-            )
-        })
+    override fun writeAll(ideas: List<ManaUpdateIdea>) = updateAll { ideas }
+
+    override fun updateAll(transform: (List<ManaUpdateIdea>) -> List<ManaUpdateIdea>) {
+        backing.updateAll { current ->
+            val ideas = current.filter { "mana.future-update" in it.tags }.map { entry ->
+                val stageName = entry.tags.firstOrNull { it.startsWith("stage:") }?.removePrefix("stage:")
+                    ?: ManaUpdateStage.IDEA.name
+                ManaUpdateIdea(entry.id, entry.body, ManaUpdateStage.valueOf(stageName), entry.updatedAt)
+            }
+            val updateEntries = transform(ideas).map { idea ->
+                ManaDiaryEntry(
+                    id = idea.id,
+                    title = "MANA Future Update",
+                    body = idea.description,
+                    tags = setOf("mana.future-update", "stage:${idea.stage.name}"),
+                    createdAt = idea.updatedAt,
+                    updatedAt = idea.updatedAt
+                )
+            }
+            current.filterNot { "mana.future-update" in it.tags } + updateEntries
+        }
     }
 }
 
 class ManaFutureUpdateService(private val store: ManaFutureUpdateStore? = null) {
-    private val ideas = linkedMapOf<String, ManaUpdateIdea>()
-
-    init { store?.readAll()?.forEach { ideas[it.id] = it } }
-
-    private fun persist() { store?.writeAll(ideas.values.toList()) }
+    private val localIdeas = linkedMapOf<String, ManaUpdateIdea>()
 
     @Synchronized fun capture(description: String, now: Instant = Instant.now()): ManaUpdateIdea {
         require(description.isNotBlank())
-        return ManaUpdateIdea(java.util.UUID.randomUUID().toString(), description, ManaUpdateStage.IDEA, now)
-            .also { ideas[it.id] = it; persist() }
+        val idea = ManaUpdateIdea(java.util.UUID.randomUUID().toString(), description, ManaUpdateStage.IDEA, now)
+        if (store == null) localIdeas[idea.id] = idea else store.updateAll { it + idea }
+        return idea
     }
 
     @Synchronized fun advance(id: String, target: ManaUpdateStage, ownerApproved: Boolean = false, now: Instant = Instant.now()): ManaUpdateIdea {
-        val idea = ideas[id] ?: error("Update idea not found")
-        val allowed = when (idea.stage) {
-            ManaUpdateStage.IDEA -> target == ManaUpdateStage.PLANNED || target == ManaUpdateStage.REJECTED
-            ManaUpdateStage.PLANNED -> target == ManaUpdateStage.BUILDING || target == ManaUpdateStage.REJECTED
-            ManaUpdateStage.BUILDING -> target == ManaUpdateStage.TESTED || target == ManaUpdateStage.REJECTED
-            ManaUpdateStage.TESTED -> target == ManaUpdateStage.OWNER_APPROVED || target == ManaUpdateStage.REJECTED
-            ManaUpdateStage.OWNER_APPROVED -> target == ManaUpdateStage.INSTALLED || target == ManaUpdateStage.REJECTED
-            ManaUpdateStage.INSTALLED, ManaUpdateStage.REJECTED -> false
+        fun transition(idea: ManaUpdateIdea): ManaUpdateIdea {
+            val allowed = when (idea.stage) {
+                ManaUpdateStage.IDEA -> target == ManaUpdateStage.PLANNED || target == ManaUpdateStage.REJECTED
+                ManaUpdateStage.PLANNED -> target == ManaUpdateStage.BUILDING || target == ManaUpdateStage.REJECTED
+                ManaUpdateStage.BUILDING -> target == ManaUpdateStage.TESTED || target == ManaUpdateStage.REJECTED
+                ManaUpdateStage.TESTED -> target == ManaUpdateStage.OWNER_APPROVED || target == ManaUpdateStage.REJECTED
+                ManaUpdateStage.OWNER_APPROVED -> target == ManaUpdateStage.INSTALLED || target == ManaUpdateStage.REJECTED
+                ManaUpdateStage.INSTALLED, ManaUpdateStage.REJECTED -> false
+            }
+            require(allowed) { "Invalid update lifecycle transition: ${idea.stage} -> $target" }
+            if (target == ManaUpdateStage.OWNER_APPROVED || target == ManaUpdateStage.INSTALLED || target == ManaUpdateStage.REJECTED) {
+                require(ownerApproved) { "Explicit owner approval is required for this transition" }
+            }
+            return idea.copy(stage = target, updatedAt = now)
         }
-        require(allowed) { "Invalid update lifecycle transition: ${idea.stage} -> $target" }
-        if (target == ManaUpdateStage.OWNER_APPROVED || target == ManaUpdateStage.INSTALLED || target == ManaUpdateStage.REJECTED) {
-            require(ownerApproved) { "Explicit owner approval is required for this transition" }
+
+        if (store == null) {
+            val current = localIdeas[id] ?: error("Update idea not found")
+            return transition(current).also { localIdeas[id] = it }
         }
-        return idea.copy(stage = target, updatedAt = now).also { ideas[id] = it; persist() }
+
+        var result: ManaUpdateIdea? = null
+        store.updateAll { current ->
+            val idea = current.firstOrNull { it.id == id } ?: error("Update idea not found")
+            val next = transition(idea)
+            result = next
+            current.map { if (it.id == id) next else it }
+        }
+        return result ?: error("Update transition did not produce a result")
     }
 
     @Synchronized fun delete(id: String, ownerApproved: Boolean = false) {
         require(ownerApproved) { "Explicit owner approval is required to delete an update idea" }
-        require(ideas.remove(id) != null) { "Update idea not found" }
-        persist()
+        if (store == null) require(localIdeas.remove(id) != null) { "Update idea not found" }
+        else {
+            var removed = false
+            store.updateAll { current -> current.filterNot { it.id == id }.also { removed = it.size != current.size } }
+            require(removed) { "Update idea not found" }
+        }
     }
 
-    @Synchronized fun list(): List<ManaUpdateIdea> = ideas.values.toList()
+    @Synchronized fun list(): List<ManaUpdateIdea> = store?.readAll() ?: localIdeas.values.toList()
 }

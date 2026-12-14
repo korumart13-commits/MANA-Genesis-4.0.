@@ -12,6 +12,8 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.Binder
+import android.os.Handler
+import android.os.Looper
 
 /**
  * Owns MANA Engine initialization and exposes a narrow local Binder API to app clients.
@@ -42,6 +44,18 @@ class ManaEngineService : Service() {
     }
 
     private val localBinder = LocalBinder()
+    private val healthHandler = Handler(Looper.getMainLooper())
+    private val stableHealthCheck = Runnable {
+        if (ManaEngineProcessOwner.isRunning()) {
+            ManaEngineRecoveryScheduler.resetAfterStableHealth(this)
+            android.util.Log.i("MANA-Recovery", "Engine remained healthy; retry budget reset.")
+        } else {
+            val error = IllegalStateException("MANA Engine did not reach READY during its startup health window")
+            runCatching { ManaEngineRecoveryScheduler.scheduleRetry(this, error) }
+                .onFailure { recoveryError -> android.util.Log.e("MANA-Recovery", "Unable to persist Engine recovery request", recoveryError) }
+            stopSelf()
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -70,16 +84,20 @@ class ManaEngineService : Service() {
             .setOngoing(true)
             .build()
 
-        if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
         try {
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
             ManaEngineProcessOwner.acquire(this, ManaAndroidKeyProvider())
             startGenesisBootstrapJobs()
+            healthHandler.removeCallbacks(stableHealthCheck)
+            healthHandler.postDelayed(stableHealthCheck, 60_000L)
         } catch (error: Exception) {
             android.util.Log.e("MANA", "Unable to initialize MANA Engine in service", error)
+            runCatching { ManaEngineRecoveryScheduler.scheduleRetry(this, error) }
+                .onFailure { recoveryError -> android.util.Log.e("MANA-Recovery", "Unable to persist Engine recovery request", recoveryError) }
             stopSelf()
         }
     }
@@ -122,6 +140,7 @@ class ManaEngineService : Service() {
     override fun onBind(intent: Intent?): IBinder = localBinder
 
     override fun onDestroy() {
+        healthHandler.removeCallbacks(stableHealthCheck)
         ManaEngineProcessOwner.release()
         super.onDestroy()
     }

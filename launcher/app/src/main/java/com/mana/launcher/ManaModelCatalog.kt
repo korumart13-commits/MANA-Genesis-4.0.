@@ -56,7 +56,20 @@ class ManaModelCatalog(context: Context) {
         return file.canonicalFile
     }
 
+    /**
+     * Returns only a newly completed DownloadManager item.
+     *
+     * Startup restoration uses verifiedSavedModel(); it must not be treated as a fresh
+     * download on every Activity resume, or an already-loaded model would be reloaded.
+     */
+    @Synchronized
+    fun completedPendingDownload(): File? {
+        if (prefs.getLong(KEY_DOWNLOAD_ID, -1L) < 0L) return null
+        return verifyCompletedDownload()
+    }
+
     /** Returns null while queued/running; throws for a failed or invalid completed download. */
+    @Synchronized
     fun verifyCompletedDownload(): File? {
         val id = prefs.getLong(KEY_DOWNLOAD_ID, -1L)
         if (id < 0L) {
