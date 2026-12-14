@@ -169,7 +169,7 @@ class GameActivity : Activity() {
             worldLongPressTriggered=true
             if(!world.observationMode){
                 val ray=cameraRay(worldTouchX,worldTouchY)
-                val eyeY=world.height(world.playerX,world.playerZ)+world.playerVertical+if(world.playerCrouching)1.12f else 1.62f
+                val eyeY=world.height(world.playerX,world.playerZ)+world.playerVertical+(if(world.playerCrouching)1.12f else 1.62f)
                 val result=world.breakAlongRay(world.playerX,eyeY,world.playerZ,ray[0],ray[1],ray[2])
                 Toast.makeText(this,result,Toast.LENGTH_SHORT).show()
                 gl.requestRender()
@@ -287,7 +287,7 @@ class GameActivity : Activity() {
     private fun groundTargetOnRay(screenX:Float,screenY:Float):Pair<Float,Float>{
         val ray=cameraRay(screenX,screenY)
         val originX=world.playerX
-        val originY=world.height(originX,world.playerZ)+world.playerVertical+if(world.playerCrouching)1.12f else 1.62f
+        val originY=world.height(originX,world.playerZ)+world.playerVertical+(if(world.playerCrouching)1.12f else 1.62f)
         val originZ=world.playerZ
         if(ray[1]<-.015f){
             for(step in 1..160){
@@ -300,8 +300,9 @@ class GameActivity : Activity() {
             }
         }
         val distance=6f
-        return (originX+ray[0]*distance).coerceIn(1f,NativeWorld.WORLD_SIZE-1f) to
-            (originZ+ray[2]*distance).coerceIn(1f,NativeWorld.WORLD_SIZE-1f)
+        val targetX=(originX+ray[0]*distance).coerceIn(1f,NativeWorld.WORLD_SIZE-1f)
+        val targetZ=(originZ+ray[2]*distance).coerceIn(1f,NativeWorld.WORLD_SIZE-1f)
+        return targetX to targetZ
     }
     private fun updateManaAvatarProjection(){
         if(!::manaAvatar.isInitialized||gl.width<=0||gl.height<=0)return
