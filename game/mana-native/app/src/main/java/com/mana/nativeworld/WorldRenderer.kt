@@ -79,7 +79,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
             lastChunkX=cx;lastChunkZ=cz;lastManaChunkX=mcx;lastManaChunkZ=mcz
         }
         frameCounter++
-        val entityCount=world.renderThings().size
+        val entityCount=world.renderThingCount()
         if(entityCount!=lastThings || frameCounter%8==0){ buildThings(); lastThings=entityCount }
         val daylight=(sin((world.dayTime-.25f)*2f*PI.toFloat())*.5f+.5f).coerceIn(.08f,1f)
         val weatherDim=when(world.weather){"rain"->.72f;"snow"->.88f;"thunder"->.55f;else->1f}
