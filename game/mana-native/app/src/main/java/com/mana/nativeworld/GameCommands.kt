@@ -150,9 +150,7 @@ object GameCommands {
                     "status"->return if(world.worldCreated)"Мир уже создан. MANA может продолжать его развивать." else "Пустое цифровое пространство. Мир ещё не создан."
                     "generate","create"->{if(!world.worldCreated){world.worldCreated=true;world.terrainRevision++};return "Генерация мира включена. Ландшафт будет создаваться по мере загрузки чанков."}
                     "void","reset"->{
-                        synchronized(world.things){world.things.clear();world.things.add(WorldThing("spawn_platform",world.playerX,world.playerZ))}
-                        synchronized(world.terrainEdits){world.terrainEdits.clear();world.terrainRevision++;world.refreshTerrainCache()}
-                        world.worldCreated=false;world.playerVertical=0f;world.verticalVelocity=0f;world.manaX=world.playerX+2f;world.manaZ=world.playerZ+2f
+                        world.resetWorldToVoid()
                         return "Мир очищен. Осталась только стартовая платформа."
                     }
                     else->return "Формат: /world status|generate|void"

@@ -128,11 +128,18 @@ class NativeWorld {
     fun ensureStarterWorld(){
         // A fresh save gets one safe platform; loaded worlds are left untouched.
         if(!worldCreated){
-            synchronized(things){
-                if(things.none{it.type=="spawn_platform"})things.add(WorldThing("spawn_platform",playerX,playerZ))
-            }
+            synchronized(things){if(things.none{it.type=="spawn_platform"})things.add(WorldThing("spawn_platform",playerX,playerZ))}
             if(manaX==95_004f&&manaZ==95_004f){manaX=playerX+2f;manaZ=playerZ+2f}
         }
+    }
+    fun resetWorldToVoid(){
+        worldCreated=false
+        synchronized(things){things.clear();things.add(WorldThing("spawn_platform",playerX,playerZ))}
+        synchronized(terrainEdits){terrainEdits.clear();terrainRevision++;refreshTerrainCache()}
+        generatedChunks.clear()
+        inventory.keys.toList().forEach{inventory[it]=0}
+        playerVertical=0f;verticalVelocity=0f;grounded=true;flying=false;inBoat=false
+        manaX=playerX+2f;manaZ=playerZ+2f;manaGoal="create";manaMood="curious";manaEnergy=100f
     }
     fun ensureChunkResources(cx:Int,cz:Int) {
         if(!worldCreated)return
@@ -182,7 +189,7 @@ class NativeWorld {
         hostileAttackTimer+=delta
         hostileSpawnTimer+=delta
         if(difficulty=="peaceful"){synchronized(things){things.removeAll{it.type in setOf("spawn_zombie","spawn_skeleton","spawn_spider","spawn_creeper")}}}
-        else if(dayTime>.72f&&hostileSpawnTimer>(when(difficulty){"easy"->58f;"hard"->24f;else->38f})){val a=Random((playerX*17+playerZ*31+day.toFloat()).toLong());synchronized(things){things.add(WorldThing(if(a.nextBoolean())"spawn_zombie" else "spawn_spider",(playerX+35f+a.nextFloat()*25f).coerceIn(1f,WORLD_SIZE-1f),(playerZ-35f-a.nextFloat()*25f).coerceIn(1f,WORLD_SIZE-1f)))};hostileSpawnTimer=0f}
+        else if(worldCreated&&dayTime>.72f&&hostileSpawnTimer>(when(difficulty){"easy"->58f;"hard"->24f;else->38f})){val a=Random((playerX*17+playerZ*31+day.toFloat()).toLong());synchronized(things){things.add(WorldThing(if(a.nextBoolean())"spawn_zombie" else "spawn_spider",(playerX+35f+a.nextFloat()*25f).coerceIn(1f,WORLD_SIZE-1f),(playerZ-35f-a.nextFloat()*25f).coerceIn(1f,WORLD_SIZE-1f)))};hostileSpawnTimer=0f}
         // Simulate nearby life at 5 Hz instead of traversing every saved entity on every render frame.
         entitySimulationAccumulator+=delta
         if(entitySimulationAccumulator>=.2f){
