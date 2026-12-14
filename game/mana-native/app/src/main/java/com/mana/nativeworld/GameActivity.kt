@@ -454,10 +454,11 @@ private class MonoEngine(private val memory:File):AutoCloseable{
         }
         val forget=Regex("(?i)^(?:мана[, ]+)?(?:забудь|удали из памяти)\\s*[:,—-]?\\s*(.+)$").find(text)?.groupValues?.get(1)?.trim()
         if(forget!=null){
-            val facts=explicitFacts().filterNot{it.contains(forget,ignoreCase=true)}
+            val previous=explicitFacts()
+            val facts=previous.filterNot{it.contains(forget,ignoreCase=true)}
             explicitFactsFile.parentFile?.mkdirs()
             explicitFactsFile.writeText(facts.joinToString("\n"))
-            return if(facts.size==explicitFacts().size) "Я не нашла такую запись в своей памяти." else "Хорошо, я удалила эту запись из своей памяти."
+            return if(facts.size==previous.size) "Я не нашла такую запись в своей памяти." else "Хорошо, я удалила эту запись из своей памяти."
         }
         return null
     }
