@@ -35,6 +35,9 @@ class GameActivity : Activity() {
     private lateinit var renderer: WorldRenderer
     private lateinit var manaAvatar:ManaFilamentAvatar
     private val worker=Executors.newSingleThreadExecutor()
+    private val saveWorker=Executors.newSingleThreadExecutor()
+    private val saveQueued=java.util.concurrent.atomic.AtomicBoolean(false)
+    private val saveAgain=java.util.concurrent.atomic.AtomicBoolean(false)
     private val handler=Handler(Looper.getMainLooper())
     private var mono: MonoEngine?=null
     private lateinit var lan:LanMultiplayer
@@ -258,7 +261,7 @@ class GameActivity : Activity() {
                 status.text="MANA WORLD 190×190 км  ·  HP ${world.health.toInt()}/20  ·  Еда ${world.hunger.toInt()}/20  ·  Стамина ${world.stamina.toInt()}/20  ·  Игроки ${world.remotePlayers.size+1}  ·  День ${world.day}  ·  ${if(world.observationMode)"КАМЕРА: MANA" else "КАМЕРА: ИГРОК"}  ·  ${if(world.flying)"ПОЛЁТ" else ""} ${if(world.godMode)"БЕССМЕРТИЕ" else ""}  ·  $aiStatus"
                 mini.invalidate()
                 refreshQuickSlots()
-                world.save(this@GameActivity)
+                saveWorldAsync()
                 handler.postDelayed(this,5000L)
             }
         })
@@ -268,6 +271,25 @@ class GameActivity : Activity() {
             override fun onError(utteranceId:String?){runOnUiThread{if(::manaAvatar.isInitialized)manaAvatar.finishSpeaking(world.manaMood,world.manaGoal)}}
         })
         worker.execute{prepareExistingModel()}
+    }
+    private fun saveWorldAsync(){
+        if(!saveQueued.compareAndSet(false,true)){
+            saveAgain.set(true)
+            return
+        }
+        runCatching{
+            saveWorker.execute{
+                try{
+                    do{
+                        saveAgain.set(false)
+                        world.save(this@GameActivity)
+                    }while(saveAgain.getAndSet(false))
+                }finally{
+                    saveQueued.set(false)
+                    if(saveAgain.get())saveWorldAsync()
+                }
+            }
+        }.onFailure{saveQueued.set(false)}
     }
     private fun creationMenu(){
         if(!world.creativeMode){Toast.makeText(this,"Свободное создание откроется после команды «маст»",Toast.LENGTH_LONG).show();return}
@@ -433,7 +455,7 @@ class GameActivity : Activity() {
                 world.playerEyeColor=when(eyes.selectedItemPosition){1->floatArrayOf(.12f,.78f,.42f);2->floatArrayOf(.60f,.30f,.96f);3->floatArrayOf(.95f,.56f,.12f);else->floatArrayOf(.12f,.35f,.85f)}
                 world.playerTattoo=tattoo.isChecked
                 getSharedPreferences("mana_character",MODE_PRIVATE).edit().putBoolean("created",true).putFloat("height",world.playerHeightScale).putFloat("build",world.playerBuild).putString("gender",world.playerGender).putString("eyes",arrayOf("blue","green","violet","amber")[eyes.selectedItemPosition]).putBoolean("tattoo",world.playerTattoo).apply()
-                world.save(this);gl.requestRender()
+                saveWorldAsync();gl.requestRender()
             }.setCancelable(false).show()
     }
     private fun commandMenu(){
@@ -555,7 +577,7 @@ class GameActivity : Activity() {
     private fun digest(f:File):String{val d=MessageDigest.getInstance("SHA-256");f.inputStream().buffered().use{val b=ByteArray(1024*1024);while(true){val n=it.read(b);if(n<0)break;d.update(b,0,n)}};return d.digest().joinToString(""){"%02x".format(it)}}
     override fun onPause(){world.save(this);if(::manaAvatar.isInitialized)manaAvatar.pause();if(::gl.isInitialized)gl.onPause();super.onPause()}
     override fun onResume(){super.onResume();if(::gl.isInitialized)gl.onResume();if(::manaAvatar.isInitialized)manaAvatar.resume()}
-    override fun onDestroy(){handler.removeCallbacksAndMessages(null);if(::manaAvatar.isInitialized)manaAvatar.dispose();lan.close();mono?.close();worker.shutdown();tts?.stop();tts?.shutdown();super.onDestroy()}
+    override fun onDestroy(){handler.removeCallbacksAndMessages(null);if(::manaAvatar.isInitialized)manaAvatar.dispose();lan.close();mono?.close();worker.shutdown();saveWorker.shutdown();tts?.stop();tts?.shutdown();super.onDestroy()}
 }
 
 /** Small self-contained game-specific MonoEngine profile for the native app. */
