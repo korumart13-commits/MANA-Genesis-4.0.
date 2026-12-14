@@ -41,6 +41,7 @@ jobs:
           unzip -t "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -E "^(package:|sdkVersion:|targetSdkVersion:)"
+      # Startup smoke test verifies the native process and captures the rendered frame.
       - name: Install and launch in Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         env:
