@@ -50,8 +50,8 @@ jobs:
           target: default
           arch: x86_64
           disable-animations: true
-          emulator-boot-timeout: 300
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -cores 2
           script: |
             set -eu
             adb wait-for-device
@@ -90,6 +90,7 @@ jobs:
                 sys.exit(1)
             PY
       - name: Publish standalone APK
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: MANA-World-Native-Android-APK
