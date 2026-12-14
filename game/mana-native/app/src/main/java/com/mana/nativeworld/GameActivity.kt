@@ -52,6 +52,7 @@ class GameActivity : Activity() {
         window.decorView.systemUiVisibility=(View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
         world=NativeWorld()
         world.load(this)
+        loadCharacterAppearance()
         world.ensureStarterWorld()
         lan=LanMultiplayer(world).also{it.start()}
         tts=TextToSpeech(this){if(it==TextToSpeech.SUCCESS){tts?.setLanguage(java.util.Locale("ru","RU"));tts?.setPitch(.92f);tts?.setSpeechRate(.96f)}}
@@ -94,6 +95,7 @@ class GameActivity : Activity() {
         move.setOnTouchListener{_,e->when(e.action){MotionEvent.ACTION_DOWN,MotionEvent.ACTION_MOVE->{val dx=(e.x-move.width/2)/ (move.width/2);val dy=(move.height/2-e.y)/(move.height/2);world.move(dy.coerceIn(-1f,1f),dx.coerceIn(-1f,1f),.08f);true};else->true}}
         gl.setOnTouchListener{_,e->if(e.action==MotionEvent.ACTION_DOWN){downX=e.x;downY=e.y;lastX=e.x;lastY=e.y;true}else if(e.action==MotionEvent.ACTION_MOVE){val dx=e.x-lastX;if(world.observationMode)world.manaYaw+=dx*.004f else world.playerYaw+=dx*.004f;lastX=e.x;true}else true}
         setContentView(root)
+        if(!getSharedPreferences("mana_character",MODE_PRIVATE).getBoolean("created",false))handler.postDelayed({showCharacterCreator()},450L)
         handler.post(avatarUpdater)
         handler.post(object:Runnable{
             override fun run(){
@@ -123,7 +125,7 @@ class GameActivity : Activity() {
         AlertDialog.Builder(this).setTitle("Рюкзак · крафт без верстака\n\n"+world.inventorySummary()).setItems(labels){_,i->
             val result=when(ids[i]){"use_seeds"->world.plantSeeds();"harvest"->world.harvestCrop();"smelt"->world.smeltOre();"sleep"->world.sleep();"fish"->world.fish();"breed"->world.breedNearby();"use_food"->world.useInventoryItem("food");"use_bread"->world.useInventoryItem("bread");"use_boat"->world.useInventoryItem("boat");"use_bucket"->world.useInventoryItem("bucket");"use_bucket_water"->world.useInventoryItem("bucket_water");"interact"->world.interactNearby();"use_house"->world.useInventoryItem("house");else->if(ids[i].startsWith("egg_"))world.useInventoryItem(ids[i]) else if(ids[i].startsWith("place_"))world.placeFromInventory(ids[i].removePrefix("place_")) else world.craft(ids[i])}
             Toast.makeText(this,result,Toast.LENGTH_LONG).show();gl.requestRender()
-        }.setNegativeButton("Закрыть",null).show()
+        }.setNeutralButton("Персонаж"){_,_->showCharacterCreator()}.setNegativeButton("Закрыть",null).show()
     }
     private fun voiceChat(){
         if(::manaAvatar.isInitialized)manaAvatar.listen()
@@ -177,6 +179,64 @@ class GameActivity : Activity() {
         manaAvatar.y=screenY-manaAvatar.height/2f
         manaAvatar.visibility=View.VISIBLE
         manaAvatar.setMood(world.manaMood,world.manaGoal)
+    }
+    private fun loadCharacterAppearance(){
+        val p=getSharedPreferences("mana_character",MODE_PRIVATE)
+        world.playerHeightScale=p.getFloat("height",1f).coerceIn(.85f,1.15f)
+        world.playerBuild=p.getFloat("build",.5f).coerceIn(0f,1f)
+        world.playerGender=p.getString("gender","neutral")?: "neutral"
+        world.playerTattoo=p.getBoolean("tattoo",false)
+        world.playerEyeColor=when(p.getString("eyes","blue")){
+            "green"->floatArrayOf(.12f,.78f,.42f)
+            "violet"->floatArrayOf(.60f,.30f,.96f)
+            "amber"->floatArrayOf(.95f,.56f,.12f)
+            else->floatArrayOf(.12f,.35f,.85f)
+        }
+    }
+    private fun showCharacterCreator(){
+        val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(24,12,24,8)}
+        fun label(text:String){box.addView(TextView(this).apply{this.text=text;textSize=16f;setTextColor(0xffeaf4ff.toInt());setPadding(0,12,0,4)})}
+        val heightBar=SeekBar(this).apply{max=30;progress=((world.playerHeightScale-.85f)/.01f).toInt().coerceIn(0,30)}
+        val heightValue=TextView(this).apply{text="Рост: %.2f".format(world.playerHeightScale);setTextColor(0xffeaf4ff.toInt())}
+        label("Рост")
+        box.addView(heightValue);box.addView(heightBar)
+        heightBar.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+            override fun onProgressChanged(s:SeekBar?,value:Int,fromUser:Boolean){heightValue.text="Рост: %.2f".format(.85f+value*.01f)}
+            override fun onStartTrackingTouch(s:SeekBar?){}
+            override fun onStopTrackingTouch(s:SeekBar?){}
+        })
+        val buildBar=SeekBar(this).apply{max=100;progress=(world.playerBuild*100).toInt()}
+        val buildValue=TextView(this).apply{text="Телосложение: ${(world.playerBuild*100).toInt()}%";setTextColor(0xffeaf4ff.toInt())}
+        label("Телосложение: худой — полный")
+        box.addView(buildValue);box.addView(buildBar)
+        buildBar.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+            override fun onProgressChanged(s:SeekBar?,value:Int,fromUser:Boolean){buildValue.text="Телосложение: $value%"}
+            override fun onStartTrackingTouch(s:SeekBar?){}
+            override fun onStopTrackingTouch(s:SeekBar?){}
+        })
+        label("Внешность")
+        val gender=RadioGroup(this).apply{orientation=RadioGroup.HORIZONTAL}
+        val genders=listOf("Женский" to "female","Мужской" to "male","Нейтральный" to "neutral")
+        var selectedGender=world.playerGender
+        genders.forEachIndexed{i,pair->val b=RadioButton(this).apply{id=i+1;text=pair.first;setTextColor(0xffeaf4ff.toInt());isChecked=pair.second==world.playerGender};gender.addView(b);if(b.isChecked)selectedGender=pair.second}
+        val eyes=Spinner(this).apply{
+            adapter=ArrayAdapter(this@GameActivity,android.R.layout.simple_spinner_dropdown_item,arrayOf("Синие","Зелёные","Фиолетовые","Янтарные"))
+            setSelection(when(world.playerEyeColor[1]){in .70f..1f->1;in .25f.. .45f->0;else->2})
+        }
+        label("Цвет глаз")
+        box.addView(gender);box.addView(eyes)
+        val tattoo=CheckBox(this).apply{text="Светящаяся татуировка на руке";setTextColor(0xffeaf4ff.toInt());isChecked=world.playerTattoo}
+        box.addView(tattoo)
+        AlertDialog.Builder(this).setTitle("Создание персонажа").setView(box)
+            .setPositiveButton("Готово"){_,_->
+                world.playerHeightScale=.85f+heightBar.progress*.01f
+                world.playerBuild=buildBar.progress/100f
+                world.playerGender=genders.getOrNull((gender.checkedRadioButtonId-1).coerceAtLeast(0))?.second?:selectedGender
+                world.playerEyeColor=when(eyes.selectedItemPosition){1->floatArrayOf(.12f,.78f,.42f);2->floatArrayOf(.60f,.30f,.96f);3->floatArrayOf(.95f,.56f,.12f);else->floatArrayOf(.12f,.35f,.85f)}
+                world.playerTattoo=tattoo.isChecked
+                getSharedPreferences("mana_character",MODE_PRIVATE).edit().putBoolean("created",true).putFloat("height",world.playerHeightScale).putFloat("build",world.playerBuild).putString("gender",world.playerGender).putString("eyes",arrayOf("blue","green","violet","amber")[eyes.selectedItemPosition]).putBoolean("tattoo",world.playerTattoo).apply()
+                world.save(this);gl.requestRender()
+            }.setCancelable(false).show()
     }
     private fun commandMenu(){
         val input=EditText(this).apply{hint="/help · /tp · /time · /gamemode · /give · /fly · /god";setSingleLine(true)}
