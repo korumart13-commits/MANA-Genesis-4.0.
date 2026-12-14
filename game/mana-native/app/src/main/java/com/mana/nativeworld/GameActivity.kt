@@ -158,6 +158,38 @@ class GameActivity : Activity() {
         utility("Удар"){Toast.makeText(this,world.attackNearby(),Toast.LENGTH_SHORT).show()}
         utility("Рюкзак"){inventoryMenu()}
         utility("MANA"){chat()}
+        val quickSlots=LinearLayout(this).apply{
+            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER;setPadding(4,4,4,4)
+            background=android.graphics.drawable.GradientDrawable().apply{setColor(0x99101d35.toInt());cornerRadius=14f*density}
+        }
+        val quickButtons=mutableListOf<Button>()
+        val quickItems=listOf(4 to ("Доски" to "plank"),5 to ("Камень" to "stone"),6 to ("Факел" to "torch"))
+        fun refreshQuickSlots(){
+            quickItems.forEachIndexed{index,entry->
+                val (slot,item)=entry
+                val (label,key)=item
+                val button=quickButtons[index]
+                val count=if(world.creativeMode)"∞" else (world.inventory[key]?:0).toString()
+                button.text="$label\\n$count"
+                button.background=android.graphics.drawable.GradientDrawable().apply{
+                    setColor(if(world.selectedSlot==slot)0xff1765a8.toInt() else 0xdd102b50.toInt())
+                    cornerRadius=11f*density
+                    setStroke((if(world.selectedSlot==slot)2f else 1f)*density,if(world.selectedSlot==slot)0xff54c8f5.toInt() else 0xff54718c.toInt())
+                }
+            }
+        }
+        quickItems.forEach{entry->
+            val slot=entry.first
+            val label=entry.second.first
+            val button=controlButton(label)
+            button.textSize=10f
+            button.setOnClickListener{world.selectedSlot=slot;refreshQuickSlots()}
+            quickButtons.add(button)
+            quickSlots.addView(button,LinearLayout.LayoutParams(0,(46*density).toInt(),1f).apply{setMargins(3,0,3,0)})
+        }
+        refreshQuickSlots()
+        val quickParams=FrameLayout.LayoutParams((resources.displayMetrics.widthPixels*.48f).toInt(),-2,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+        quickParams.setMargins(0,0,0,(60*density).toInt());root.addView(quickSlots,quickParams)
         val utilityParams=FrameLayout.LayoutParams((resources.displayMetrics.widthPixels*.64f).toInt(),-2,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
         utilityParams.setMargins(0,0,0,(12*density).toInt());root.addView(utilityRow,utilityParams)
 
@@ -219,6 +251,7 @@ class GameActivity : Activity() {
             override fun run(){
                 status.text="MANA WORLD 190×190 км  ·  HP ${world.health.toInt()}/20  ·  Еда ${world.hunger.toInt()}/20  ·  Стамина ${world.stamina.toInt()}/20  ·  Игроки ${world.remotePlayers.size+1}  ·  День ${world.day}  ·  ${if(world.observationMode)"КАМЕРА: MANA" else "КАМЕРА: ИГРОК"}  ·  ${if(world.flying)"ПОЛЁТ" else ""} ${if(world.godMode)"БЕССМЕРТИЕ" else ""}  ·  $aiStatus"
                 mini.invalidate()
+                refreshQuickSlots()
                 world.save(this@GameActivity)
                 handler.postDelayed(this,5000L)
             }
