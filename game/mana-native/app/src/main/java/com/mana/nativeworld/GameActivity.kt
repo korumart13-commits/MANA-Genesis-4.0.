@@ -461,15 +461,15 @@ class GameActivity : Activity() {
     private fun commandMenu(){
         val input=EditText(this).apply{hint="/help · /tp · /time · /gamemode · /give · /fly · /god";setSingleLine(true)}
         AlertDialog.Builder(this).setTitle("Команды игрового мира").setView(input)
-            .setPositiveButton("Выполнить"){_,_->val result=GameCommands.run(input.text.toString(),world);world.save(this);Toast.makeText(this,result,Toast.LENGTH_LONG).show();gl.requestRender()}
+            .setPositiveButton("Выполнить"){_,_->val result=GameCommands.run(input.text.toString(),world);saveWorldAsync();Toast.makeText(this,result,Toast.LENGTH_LONG).show();gl.requestRender()}
             .setNeutralButton("Точки телепорта"){_,_->waypointsMenu()}
             .setNegativeButton("Закрыть",null).show()
     }
     private fun waypointsMenu(){
         val names=world.waypoints.mapIndexed{i,p->"${i+1}. ${p.name}  ·  ${p.x.toInt()}, ${p.z.toInt()}"}.toTypedArray()
         AlertDialog.Builder(this).setTitle("Точки телепорта")
-            .setItems(names){_,i->if(world.teleportWaypoint(i)){world.save(this);gl.requestRender()}}
-            .setPositiveButton("Сохранить точку"){_,_->world.addWaypoint();world.save(this);Toast.makeText(this,"Точка сохранена",Toast.LENGTH_SHORT).show()}
+            .setItems(names){_,i->if(world.teleportWaypoint(i)){saveWorldAsync();gl.requestRender()}}
+            .setPositiveButton("Сохранить точку"){_,_->world.addWaypoint();saveWorldAsync();Toast.makeText(this,"Точка сохранена",Toast.LENGTH_SHORT).show()}
             .setNegativeButton("Закрыть",null).show()
     }
     private fun chat(){
@@ -489,12 +489,12 @@ class GameActivity : Activity() {
         world.recordConversation(message)
         world.save(this)
         if(::manaAvatar.isInitialized)manaAvatar.think()
-        if(message.trim().equals("маст",ignoreCase=true)){world.enableCreativeMode(!world.creativeMode);world.save(this);Toast.makeText(this,if(world.creativeMode)"Творческий режим включён" else "Творческий режим выключен",Toast.LENGTH_LONG).show();gl.requestRender();return}
+        if(message.trim().equals("маст",ignoreCase=true)){world.enableCreativeMode(!world.creativeMode);saveWorldAsync();Toast.makeText(this,if(world.creativeMode)"Творческий режим включён" else "Творческий режим выключен",Toast.LENGTH_LONG).show();gl.requestRender();return}
         worker.execute{
             try{
                 val engine=mono?:error("Сначала нажми «Подготовить локальный ИИ»")
                 val turn=engine.respond(message,world.snapshot())
-                turn.worldAction?.let{json->val command=JSONObject(json);val type=command.optString("type");runOnUiThread{val ok=when(type){"cast_spell"->GameCommands.run("/cast "+command.optString("spell"),world).startsWith("Заклинание выполнено:");"world_program"->GameCommands.executeManaProgram(command,world);else->world.applyAction(type,command)};world.recordManaAction(type,ok);world.save(this@GameActivity);val outcomeState=world.snapshot();runCatching{worker.execute{mono?.recordOutcome(type,ok,outcomeState)}};gl.requestRender()}}
+                turn.worldAction?.let{json->val command=JSONObject(json);val type=command.optString("type");runOnUiThread{val ok=when(type){"cast_spell"->GameCommands.run("/cast "+command.optString("spell"),world).startsWith("Заклинание выполнено:");"world_program"->GameCommands.executeManaProgram(command,world);else->world.applyAction(type,command)};world.recordManaAction(type,ok);saveWorldAsync();val outcomeState=world.snapshot();runCatching{worker.execute{mono?.recordOutcome(type,ok,outcomeState)}};gl.requestRender()}}
                 runOnUiThread{val answer=turn.text.ifBlank{"Я обдумываю следующий шаг…"};AlertDialog.Builder(this).setTitle("MANA").setMessage(answer).setPositiveButton("Хорошо",null).show();tts?.speak(answer,TextToSpeech.QUEUE_FLUSH,null,"mana-reply")}
             }catch(e:Exception){runOnUiThread{Toast.makeText(this,e.message?: "Ошибка MANA",Toast.LENGTH_LONG).show()}}
         }
@@ -561,7 +561,7 @@ class GameActivity : Activity() {
                 if(brain!=null)worker.execute{
                     runCatching{
                         val turn=brain.respond("Ты сейчас живёшь внутри игрового мира. Не повторяй один и тот же шаг: сначала оцени своё положение, настроение, энергию, близость игрока, существ, ресурсы, погоду и уже созданные места. Выбери естественное поведение живого персонажа: исследуй незнакомое место, подойди к игроку, отдохни, помоги обустроить красивое и безопасное место, создай природный объект или поселение, позаботься о существах. Если у тебя есть важная мысль, желание или наблюдение — скажи это игроку по-человечески в тексте ответа; не выдумывай события. За цикл максимум одно действие. Не создавай объекты без смысла и не повторяй строительство рядом с уже готовым. Твои возможности менять мир велики, но решения должны быть осмысленными и бережными. Текущее состояние мира: ${world.snapshot()}",world.snapshot())
-                        turn.worldAction?.let{json->runOnUiThread{val command=JSONObject(json);val type=command.optString("type");val ok=when(type){"cast_spell"->GameCommands.run("/cast "+command.optString("spell"),world).startsWith("Заклинание выполнено:");"world_program"->GameCommands.executeManaProgram(command,world);else->world.applyAction(type,command)};world.recordManaAction(type,ok);world.save(this@GameActivity);val outcomeState=world.snapshot();runCatching{worker.execute{brain.recordOutcome(type,ok,outcomeState)}};gl.requestRender()}}
+                        turn.worldAction?.let{json->runOnUiThread{val command=JSONObject(json);val type=command.optString("type");val ok=when(type){"cast_spell"->GameCommands.run("/cast "+command.optString("spell"),world).startsWith("Заклинание выполнено:");"world_program"->GameCommands.executeManaProgram(command,world);else->world.applyAction(type,command)};world.recordManaAction(type,ok);saveWorldAsync();val outcomeState=world.snapshot();runCatching{worker.execute{brain.recordOutcome(type,ok,outcomeState)}};gl.requestRender()}}
                         val speech=turn.text.trim()
                         val now=android.os.SystemClock.elapsedRealtime()
                         if(speech.isNotBlank()&&speech.length<=220&&now-lastAutonomySpeechAt>=180_000L){
