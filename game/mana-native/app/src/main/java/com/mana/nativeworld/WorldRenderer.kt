@@ -33,6 +33,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
     private var lastTime = System.nanoTime()
     private var lastThings = 0
     private var frameCounter = 0
+    private var framePacingCounter = 0
     private var thingBuffer: FloatBuffer? = null
     private var thingCount = 0
 
@@ -62,8 +63,11 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         Matrix.perspectiveM(projection,0,65f,width.toFloat()/height,0.5f,1200f)
     }
     override fun onDrawFrame(gl: GL10?) {
+        // Cap expensive world updates and scene submission at ~30 FPS on mid-range phones.
+        framePacingCounter++
+        if(framePacingCounter % 2 != 0) return
         val now=System.nanoTime()
-        val delta=((now-lastTime)/1e9).toFloat().coerceIn(0f,.05f); lastTime=now
+        val delta=((now-lastTime)/1e9).toFloat().coerceIn(0f,.08f); lastTime=now
         world.tick(delta)
         val cx=(world.playerX/NativeWorld.CHUNK_SIZE).toInt()
         val cz=(world.playerZ/NativeWorld.CHUNK_SIZE).toInt()
