@@ -135,40 +135,6 @@ class GameActivity : Activity() {
             }else event.action==MotionEvent.ACTION_DOWN || event.action==MotionEvent.ACTION_CANCEL
         }
         rightControls.addView(jumpButton,LinearLayout.LayoutParams((112*density).toInt(),(66*density).toInt()).apply{setMargins(3,3,3,6)})
-        val actionButton=controlButton("Действие\\nтап / удержать")
-        actionButton.textSize=11f
-        var longBreakTriggered=false
-        val longBreak=Runnable{
-            longBreakTriggered=true
-            Toast.makeText(this,world.breakNearby(),Toast.LENGTH_SHORT).show()
-            gl.requestRender()
-        }
-        actionButton.setOnTouchListener{_,event->
-            when(event.action){
-                MotionEvent.ACTION_DOWN->{
-                    longBreakTriggered=false
-                    handler.removeCallbacks(longBreak)
-                    handler.postDelayed(longBreak,450L)
-                    true
-                }
-                MotionEvent.ACTION_UP->{
-                    handler.removeCallbacks(longBreak)
-                    if(!longBreakTriggered){
-                        val item=when(world.selectedSlot){4->"plank";5->"stone";6->"torch";else->""}
-                        val result=if(item.isEmpty())"Выбери предмет в быстром слоте для установки" else world.placeFromInventory(item)
-                        Toast.makeText(this,result,Toast.LENGTH_SHORT).show()
-                        gl.requestRender()
-                    }
-                    true
-                }
-                MotionEvent.ACTION_CANCEL->{
-                    handler.removeCallbacks(longBreak)
-                    true
-                }
-                else->true
-            }
-        }
-        rightControls.addView(actionButton,LinearLayout.LayoutParams((112*density).toInt(),(62*density).toInt()).apply{setMargins(3,2,3,2)})
         val rightParams=FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM or Gravity.RIGHT)
         rightParams.setMargins(0,0,(12*density).toInt(),(16*density).toInt());root.addView(rightControls,rightParams)
 
@@ -181,7 +147,59 @@ class GameActivity : Activity() {
         val utilityParams=FrameLayout.LayoutParams((resources.displayMetrics.widthPixels*.64f).toInt(),-2,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
         utilityParams.setMargins(0,0,0,(12*density).toInt());root.addView(utilityRow,utilityParams)
 
-        gl.setOnTouchListener{_,e->if(e.action==MotionEvent.ACTION_DOWN){downX=e.x;downY=e.y;lastX=e.x;lastY=e.y;true}else if(e.action==MotionEvent.ACTION_MOVE){val dx=e.x-lastX;val dy=e.y-lastY;if(world.observationMode)world.manaYaw+=dx*.004f else world.playerYaw+=dx*.004f;renderer.cameraPitch=(renderer.cameraPitch-dy*.004f).coerceIn(-1.15f,1.15f);lastX=e.x;lastY=e.y;true}else true}
+        var worldTouchMoved=false
+        var worldLongPressTriggered=false
+        var worldTouchX=0f
+        var worldTouchY=0f
+        val worldLongPress=Runnable{
+            worldLongPressTriggered=true
+            val nx=(worldTouchX/gl.width.toFloat().coerceAtLeast(1f)-.5f)*1.1345f
+            val targetYaw=world.playerYaw+nx
+            val tx=world.playerX-sin(targetYaw)*5f
+            val tz=world.playerZ-cos(targetYaw)*5f
+            Toast.makeText(this,world.breakNearby(tx,tz),Toast.LENGTH_SHORT).show()
+            gl.requestRender()
+        }
+        gl.setOnTouchListener{_,e->
+            when(e.action){
+                MotionEvent.ACTION_DOWN->{
+                    downX=e.x;downY=e.y;lastX=e.x;lastY=e.y
+                    worldTouchX=e.x;worldTouchY=e.y
+                    worldTouchMoved=false;worldLongPressTriggered=false
+                    handler.removeCallbacks(worldLongPress)
+                    handler.postDelayed(worldLongPress,500L)
+                    true
+                }
+                MotionEvent.ACTION_MOVE->{
+                    val dx=e.x-lastX;val dy=e.y-lastY
+                    if(abs(e.x-downX)>12f||abs(e.y-downY)>12f){
+                        worldTouchMoved=true
+                        handler.removeCallbacks(worldLongPress)
+                    }
+                    if(worldTouchMoved){
+                        if(world.observationMode)world.manaYaw+=dx*.004f else world.playerYaw+=dx*.004f
+                        renderer.cameraPitch=(renderer.cameraPitch-dy*.004f).coerceIn(-1.15f,1.15f)
+                    }
+                    lastX=e.x;lastY=e.y;true
+                }
+                MotionEvent.ACTION_UP->{
+                    handler.removeCallbacks(worldLongPress)
+                    if(!worldTouchMoved&&!worldLongPressTriggered&&!world.observationMode){
+                        val nx=(e.x/gl.width.toFloat().coerceAtLeast(1f)-.5f)*1.1345f
+                        val targetYaw=world.playerYaw+nx
+                        val tx=world.playerX-sin(targetYaw)*5f
+                        val tz=world.playerZ-cos(targetYaw)*5f
+                        val item=when(world.selectedSlot){4->"plank";5->"stone";6->"torch";else->""}
+                        val result=if(item.isEmpty())"Выбери предмет в быстром слоте для установки" else world.placeFromInventory(item,tx,tz)
+                        Toast.makeText(this,result,Toast.LENGTH_SHORT).show()
+                        gl.requestRender()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL->{handler.removeCallbacks(worldLongPress);true}
+                else->true
+            }
+        }
         setContentView(root)
         if(!getSharedPreferences("mana_character",MODE_PRIVATE).getBoolean("created",false))handler.postDelayed({showCharacterCreator()},450L)
         handler.post(avatarUpdater)
