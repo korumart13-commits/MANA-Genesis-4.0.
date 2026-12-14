@@ -1,6 +1,7 @@
 package com.mana.nativeworld
 
 import kotlin.math.sqrt
+import kotlin.math.pow
 
 object GameCommands {
     private const val HELP = "/tp x y z · /time day|night|set 0-24 · /weather clear|rain|snow|thunder · /difficulty peaceful|easy|normal|hard · /gamemode creative|survival · /gamerule keepInventory true|false · /spawnpoint · /setworldspawn · /locate village · /give id [n] · /god · /fly · /summon · /kill · /clear · /waypoint add|list|tp номер"
