@@ -18,8 +18,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   native-android:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
