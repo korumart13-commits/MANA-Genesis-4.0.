@@ -6,7 +6,7 @@ import kotlin.math.sqrt
 import kotlin.math.pow
 
 object GameCommands {
-    private const val HELP = "/tp x y z · /time day|night|set 0-24 · /weather clear|rain|snow|thunder · /difficulty peaceful|easy|normal|hard · /gamemode creative|survival · /gamerule keepInventory true|false · /spawnpoint · /setworldspawn · /locate village · /give id [n] · /god · /fly · /summon · /cast spell · /kill · /clear · /waypoint add|list|tp номер"
+    private const val HELP = "/world status|generate|void · /tp x y z · /time day|night|set 0-24 · /weather clear|rain|snow|thunder · /difficulty peaceful|easy|normal|hard · /gamemode creative|survival · /gamerule keepInventory true|false · /spawnpoint · /setworldspawn · /locate village · /give id [n] · /god · /fly · /summon · /cast spell · /kill · /clear · /waypoint add|list|tp номер"
 
     private fun castSpell(args:List<String>,world:NativeWorld):String {
         if(args.isEmpty())return "Заклинания: heal, shield, flight, blink, day, night, rain, storm, clear, forest, lake, river, mountain, village, tree, crystal, wolf, deer, cat, dog, rabbit, golem"
@@ -145,6 +145,19 @@ object GameCommands {
         when(parts[0].lowercase()){
             "cast","spell"->return castSpell(parts.drop(1),world)
             "help"->return HELP
+            "world"->{
+                when(parts.getOrNull(1)?.lowercase()){
+                    "status"->return if(world.worldCreated)"Мир уже создан. MANA может продолжать его развивать." else "Пустое цифровое пространство. Мир ещё не создан."
+                    "generate","create"->{world.worldCreated=true;return "Генерация мира включена. Ландшафт будет создаваться по мере загрузки чанков."}
+                    "void","reset"->{
+                        synchronized(world.things){world.things.clear();world.things.add(WorldThing("spawn_platform",world.playerX,world.playerZ))}
+                        synchronized(world.terrainEdits){world.terrainEdits.clear();world.terrainRevision++;world.refreshTerrainCache()}
+                        world.worldCreated=false;world.playerVertical=0f;world.verticalVelocity=0f;world.manaX=world.playerX+2f;world.manaZ=world.playerZ+2f
+                        return "Мир очищен. Осталась только стартовая платформа."
+                    }
+                    else->return "Формат: /world status|generate|void"
+                }
+            }
             "tp"->{
                 if(parts.size<4)return "Формат: /tp x y z"
                 val x=coordinate(parts[1],world.playerX)

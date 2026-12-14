@@ -106,15 +106,15 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         drawCircusSet()
         val worldLight=(.34f+.66f*daylight)*weatherDim
         GLES20.glUniform1f(uLight,worldLight.coerceIn(.18f,1f))
-        for(c in chunks.values) draw(c.vertices,c.indices,c.count)
+        for(c in chunks.values) if(c.count>0)draw(c.vertices,c.indices,c.count)
         thingBuffer?.let { drawArrays(it,thingCount) }
         drawAvatars()
         GLES20.glUniform1f(uLight,1f)
         drawPrecipitation()
     }
     private fun drawBackground(daylight:Float,weatherDim:Float,snowLift:Float){
-        val top=floatArrayOf((.10f+.12f*daylight)*weatherDim+snowLift,(.035f+.08f*daylight)*weatherDim+snowLift,(.22f+.24f*daylight)*weatherDim+snowLift)
-        val horizon=floatArrayOf((.34f+.30f*daylight)*weatherDim+snowLift,(.10f+.20f*daylight)*weatherDim+snowLift,(.38f+.28f*daylight)*weatherDim+snowLift)
+        val top=if(world.worldCreated)floatArrayOf((.10f+.12f*daylight)*weatherDim+snowLift,(.035f+.08f*daylight)*weatherDim+snowLift,(.22f+.24f*daylight)*weatherDim+snowLift) else floatArrayOf(.006f,.008f,.025f)
+        val horizon=if(world.worldCreated)floatArrayOf((.34f+.30f*daylight)*weatherDim+snowLift,(.10f+.20f*daylight)*weatherDim+snowLift,(.38f+.28f*daylight)*weatherDim+snowLift) else floatArrayOf(.018f,.035f,.09f)
         val values=floatArrayOf(
             -1f,-1f,0f,horizon[0],horizon[1],horizon[2],
              1f,-1f,0f,horizon[0],horizon[1],horizon[2],
@@ -162,6 +162,11 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         }
     }
     private fun buildChunk(cx:Int,cz:Int,key:Long):Chunk{
+        if(!world.worldCreated){
+            val vertices=ByteBuffer.allocateDirect(0).order(ByteOrder.nativeOrder()).asFloatBuffer()
+            val indices=ByteBuffer.allocateDirect(0).order(ByteOrder.nativeOrder()).asShortBuffer()
+            return Chunk(key,vertices,indices,0)
+        }
         val res=17; val step=NativeWorld.CHUNK_SIZE/(res-1)
         val verts=ArrayList<Float>(res*res*6)
         for(z in 0 until res) for(x in 0 until res){
@@ -208,6 +213,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         for(t in world.renderThings()){
             if(kotlin.math.sqrt((t.x-focusX)*(t.x-focusX)+(t.z-focusZ)*(t.z-focusZ))>NativeWorld.VIEW_RADIUS*NativeWorld.CHUNK_SIZE+80f) continue
             val y=world.height(t.x,t.z)
+            if(t.type=="spawn_platform"){appendBox(v,t.x,y-.28f,t.z,12f,.55f,12f,floatArrayOf(.055f,.12f,.24f));appendBox(v,t.x,y+.02f,t.z,11.6f,.08f,11.6f,floatArrayOf(.08f,.42f,.62f));continue}
             if(t.type=="create_lake"){val r=if(t.growth>0f)t.growth else 11f;val waterY=y+(if(t.growth>0f)3.2f else .02f);appendBox(v,t.x,waterY,t.z,r*2f,.08f,r*2f,floatArrayOf(.08f,.36f,.62f));continue}
             if(t.type=="create_road"){val r=if(t.growth>0f)t.growth else 1.05f;appendBox(v,t.x,y+.04f,t.z,r*2f,.10f,r*2f,floatArrayOf(.34f,.34f,.36f));continue}
             if(t.type=="placed_table"){appendBox(v,t.x,y+.75f,t.z,1.4f,.12f,1.0f,floatArrayOf(.36f,.20f,.10f));appendBox(v,t.x,y,t.z,1.2f,.75f,.8f,floatArrayOf(.30f,.16f,.08f));continue}
@@ -291,6 +297,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
     // A permanent AI-hosted digital-circus landmark around the world spawn.
     // Geometry is procedural and deliberately lightweight for mid-range Android GPUs.
     private fun drawCircusSet(){
+        if(!world.worldCreated)return
         val sx=NativeWorld.WORLD_SIZE*.5f
         val sz=NativeWorld.WORLD_SIZE*.5f
         val fx=if(world.observationMode)world.manaX else world.playerX

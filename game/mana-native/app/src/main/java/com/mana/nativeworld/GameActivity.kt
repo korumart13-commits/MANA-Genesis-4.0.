@@ -72,7 +72,7 @@ class GameActivity : Activity() {
         gl=GLSurfaceView(this).apply{setEGLContextClientVersion(2);renderer=WorldRenderer(world);setRenderer(renderer);renderMode=GLSurfaceView.RENDERMODE_CONTINUOUSLY}
         val root=FrameLayout(this);root.addView(gl)
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(16,12,16,12);setBackgroundColor(0x99081726.toInt())}
-        status=TextView(this).apply{text="MANA WORLD · 190×190 км · окно 4×4 чанка";setTextColor(0xffeaf4ff.toInt());textSize=13f}
+        status=TextView(this).apply{text="MANA WORLD · ПУСТОТА · мир создаёт MANA";setTextColor(0xffeaf4ff.toInt());textSize=13f}
         panel.addView(status)
         val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
         fun button(label:String, action:()->Unit){val b=Button(this).apply{text=label;textSize=10f;minWidth=0;setPadding(1,0,1,0);setTextColor(0xffeaf4ff.toInt());background=android.graphics.drawable.GradientDrawable().apply{setColor(0xff28134b.toInt());cornerRadius=12f*resources.displayMetrics.density;setStroke((1f*resources.displayMetrics.density).toInt(),0xff54c8f5.toInt())};setOnClickListener{action()}};row.addView(b,LinearLayout.LayoutParams(0,52,1f))}
