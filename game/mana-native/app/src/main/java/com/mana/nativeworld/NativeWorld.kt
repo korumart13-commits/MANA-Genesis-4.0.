@@ -45,7 +45,7 @@ class NativeWorld {
     var spawnZ = 95_000f
     var flying = false
     var inBoat = false
-    var selectedSlot = 0
+    var selectedSlot = 4
     var elapsedSurvival = 0f
     var hostileAttackTimer = 0f
     var hostileSpawnTimer = 0f
