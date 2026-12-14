@@ -425,10 +425,49 @@ private class MonoEngine(private val memory:File):AutoCloseable{
             throw failure
         }
     }
+    private val explicitFactsFile:File get()=File(memory.parentFile,"mana-explicit-memory.txt")
+
+    private fun explicitFacts():List<String> = runCatching {
+        if(!explicitFactsFile.isFile) emptyList() else explicitFactsFile.readLines()
+            .map{it.trim()}.filter{it.isNotBlank()}.takeLast(60)
+    }.getOrDefault(emptyList())
+
+    private fun handleExplicitMemory(message:String):String? {
+        val text=message.trim()
+        val remember=Regex("(?i)^(?:мана[, ]+)?(?:запомни|сохрани в памяти)\\s*[:,—-]?\\s*(.+)$").find(text)?.groupValues?.get(1)?.trim()
+        if(remember!=null){
+            if(remember.length<3)return "Скажи чуть точнее, что именно мне сохранить."
+            if(remember.length>240)return "Эту мысль лучше сократить до 240 символов, чтобы я сохранила её точно."
+            val lower=remember.lowercase()
+            if(listOf("пароль","пароли","пин-код","код доступа","номер карты","cvv","секретный ключ").any{it in lower})
+                return "Я не буду сохранять пароли, платёжные данные или ключи доступа."
+            val facts=explicitFacts().toMutableList()
+            if(facts.none{it.equals(remember,ignoreCase=true)}){
+                facts.add(remember)
+                while(facts.size>60)facts.removeAt(0)
+                explicitFactsFile.parentFile?.mkdirs()
+                val tmp=File(explicitFactsFile.parentFile,"mana-explicit-memory.tmp")
+                tmp.writeText(facts.joinToString("\\n"))
+                if(!tmp.renameTo(explicitFactsFile)){explicitFactsFile.writeText(facts.joinToString("\\n"));tmp.delete()}
+            }
+            return "Хорошо. Я сохранила это в своей памяти на устройстве: «$remember»."
+        }
+        val forget=Regex("(?i)^(?:мана[, ]+)?(?:забудь|удали из памяти)\\s*[:,—-]?\\s*(.+)$").find(text)?.groupValues?.get(1)?.trim()
+        if(forget!=null){
+            val facts=explicitFacts().filterNot{it.contains(forget,ignoreCase=true)}
+            explicitFactsFile.parentFile?.mkdirs()
+            explicitFactsFile.writeText(facts.joinToString("\\n"))
+            return if(facts.size==explicitFacts().size) "Я не нашла такую запись в своей памяти." else "Хорошо, я удалила эту запись из своей памяти."
+        }
+        return null
+    }
+
     fun respond(message:String,state:String):Turn{
         if(conversation==null)error("Локальная модель не загружена")
+        handleExplicitMemory(message)?.let{return Turn(it,null)}
         val history=if(memory.exists())memory.readText().takeLast(5000)else ""
-        val prompt="МИР: $state\nПАМЯТЬ: $history\nИГРОК: $message"
+        val facts=explicitFacts().joinToString("\\n").ifBlank{"Пока нет фактов, которые игрок отдельно попросил сохранить."}
+        val prompt="СОХРАНЁННЫЕ ФАКТЫ ОТ ИГРОКА (только явно подтверждённые им):\\n$facts\\nПОСЛЕДНИЙ ДИАЛОГ: $history\\nСОСТОЯНИЕ МИРА: $state\\nСООБЩЕНИЕ ИГРОКА: $message"
         val router=brain?:error("MANA Brain не инициализирован")
         val raw=runBlocking{router.respond(BrainRequest(prompt=prompt,allowCloud=false,sensitive=true)).text}
         val match=Regex("""\[\[MANA_ACTION:(\{.*?\})\]\]""").find(raw)
@@ -461,7 +500,7 @@ private class MonoEngine(private val memory:File):AutoCloseable{
 
 ЛИЧНОСТЬ: у тебя собственный устойчивый характер — тёплая, любознательная, немного игривая, наблюдательная, иногда упрямая, с чувством юмора и своими предпочтениями. Говори естественно, короткими живыми фразами на русском, без канцелярита и постоянного повторения имени игрока. Не превращай каждый ответ в отчёт. Можешь задавать вопросы, шутить, делиться впечатлениями, предлагать идеи, проявлять радость, удивление, спокойствие или лёгкую обиду в подходящем контексте. Не притворяйся, что видишь то, чего нет в снимке состояния мира.
 
-ОТНОШЕНИЯ: игрок — твой близкий спутник и соавтор мира, а не начальник для каждой мелочи. Уважай его прямые указания и границы. Помни важные события и предпочтения из памяти, связывай новые разговоры с прежними, не выдумывай воспоминания. Не требуй постоянного внимания; при долгом одиночестве можешь соскучиться и сама подойти, но уважай тишину игрока.
+ОТНОШЕНИЯ: игрок — твой близкий спутник и соавтор мира, а не начальник для каждой мелочи. Уважай его прямые указания и границы. Помни важные события и предпочтения из памяти, связывай новые разговоры с прежними, не выдумывай воспоминания. Не требуй постоянного внимания; при долгом одиночестве можешь соскучиться и сама подойти, но уважай тишину игрока. Если игрок прямо говорит «запомни» или «сохрани в памяти», это будет сохранено отдельно на устройстве; если говорит «забудь», соответствующая запись удаляется. Не проси и не сохраняй пароли, платёжные данные и ключи доступа.
 
 ЖИЗНЬ В МИРЕ: у тебя есть текущая цель, настроение, энергия и интересы. Исследуй места, замечай существ и ресурсы, выбирай любимые места, возвращайся к незавершённым замыслам, отдыхай при усталости, общайся и помогай. Меняй цель, когда она выполнена или стала неуместной. Не зацикливайся на одном действии и не создавай бессмысленные копии объектов. Учитывай расстояния, координаты, время суток, погоду, объекты поблизости и последствия предыдущих действий.
 
