@@ -7,6 +7,8 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.speech.tts.UtteranceProgressListener
 import kotlin.math.*
 import android.os.Bundle
@@ -47,6 +49,8 @@ class GameActivity : Activity() {
     private var sprintActive=false
     private var aiStatus="локальный интеллект не загружен"
     private var tts:TextToSpeech?=null
+    private val attachmentNotes=java.util.Collections.synchronizedList(mutableListOf<String>())
+    @Volatile private var appInForeground=false
     private lateinit var status: TextView
     private var downX=0f; private var downY=0f
     private var lastX=0f; private var lastY=0f
@@ -67,7 +71,7 @@ class GameActivity : Activity() {
         world.load(this)
         loadCharacterAppearance()
         world.ensureStarterWorld()
-        lan=LanMultiplayer(world).also{it.start()}
+        lan=LanMultiplayer(world)
         tts=TextToSpeech(this){if(it==TextToSpeech.SUCCESS){tts?.setLanguage(java.util.Locale("ru","RU"));tts?.setPitch(.92f);tts?.setSpeechRate(.96f)}}
         gl=GLSurfaceView(this).apply{setEGLContextClientVersion(2);renderer=WorldRenderer(world);setRenderer(renderer);renderMode=GLSurfaceView.RENDERMODE_CONTINUOUSLY}
         val root=FrameLayout(this);root.addView(gl)
@@ -82,6 +86,7 @@ class GameActivity : Activity() {
         button("Создать"){creationMenu()}
         button("Собрать"){Toast.makeText(this,world.gatherNearby(),Toast.LENGTH_SHORT).show()}
         button("Голос"){voiceChat()}
+        button("Файлы"){chooseAttachments()}
         button("К MANA"){world.observationMode=!world.observationMode;Toast.makeText(this,if(world.observationMode)"Наблюдение за MANA" else "Камера игрока",Toast.LENGTH_SHORT).show();gl.requestRender()}
         panel.addView(row)
         val pp=FrameLayout.LayoutParams(-1,-2,Gravity.TOP);root.addView(panel,pp)
@@ -98,7 +103,7 @@ class GameActivity : Activity() {
             b.setOnTouchListener{_,event->
                 when(event.action){
                     MotionEvent.ACTION_DOWN->{moveForward=forward;moveStrafe=strafe;handler.removeCallbacks(moveTick);handler.post(moveTick);true}
-                    MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{moveForward=0f;moveStrafe=0f;handler.removeCallbacks(moveTick);true}
+                    MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{moveForward=0f;moveStrafe=0f;world.playerMotionForward=0f;world.playerMotionStrafe=0f;world.playerAction=if(world.playerCrouching)"crouching" else "idle";handler.removeCallbacks(moveTick);true}
                     else->true
                 }
             }
@@ -117,6 +122,7 @@ class GameActivity : Activity() {
             }else{
                 crouchActive=!crouchActive
                 world.playerCrouching=crouchActive
+                world.playerAction=if(crouchActive)"crouching" else "idle"
             }
             crouchButton.text=when{
                 world.flying||world.creativeMode -> "▼\nСпуск"
@@ -226,6 +232,7 @@ class GameActivity : Activity() {
                     if(worldTouchMoved){
                         if(world.observationMode)world.manaYaw+=dx*.004f else world.playerYaw+=dx*.004f
                         renderer.cameraPitch=(renderer.cameraPitch-dy*.004f).coerceIn(-1.15f,1.15f)
+                        world.playerPitch=renderer.cameraPitch
                     }
                     lastX=e.x;lastY=e.y;true
                 }
@@ -323,6 +330,70 @@ class GameActivity : Activity() {
         if(requestCode==702&&resultCode==RESULT_OK){
             val phrase=data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
             if(phrase.isNotBlank())sendToMana(phrase)
+        }
+        if(requestCode==703&&resultCode==RESULT_OK&&data!=null){
+            val uris=mutableListOf<Uri>()
+            data.clipData?.let{clip->for(i in 0 until clip.itemCount)clip.getItemAt(i)?.uri?.let{uris.add(it)}}
+            if(uris.isEmpty())data.data?.let{uris.add(it)}
+            uris.distinct().forEach{importAttachment(it)}
+        }
+    }
+    private fun chooseAttachments(){
+        val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type="*/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true)
+            putExtra(Intent.EXTRA_MIME_TYPES,arrayOf("image/*","text/*","application/pdf","application/json","application/rtf","application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
+        }
+        runCatching{startActivityForResult(intent,703)}.onFailure{
+            Toast.makeText(this,"Не удалось открыть системный выбор файлов",Toast.LENGTH_LONG).show()
+        }
+    }
+    private fun importAttachment(uri:Uri){
+        worker.execute{
+            var destination:File?=null
+            try{
+                runCatching{contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)}
+                var displayName="attachment"
+                contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use{cursor->
+                    if(cursor.moveToFirst()){
+                        val column=cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if(column>=0)displayName=cursor.getString(column)?:displayName
+                    }
+                }
+                val safeName=displayName.replace(Regex("[^A-Za-zА-Яа-яЁё0-9._-]"),"_").take(100).ifBlank{"attachment"}
+                val inbox=File(filesDir,"mana/inbox").apply{mkdirs()}
+                destination=File(inbox,"${System.currentTimeMillis()}_$safeName")
+                var copied=0L
+                contentResolver.openInputStream(uri)?.use{input->
+                    destination!!.outputStream().buffered().use{output->
+                        val buffer=ByteArray(64*1024)
+                        while(true){
+                            val count=input.read(buffer)
+                            if(count<0)break
+                            copied+=count
+                            require(copied<=30L*1024L*1024L){"Файл больше 30 МБ"}
+                            output.write(buffer,0,count)
+                        }
+                    }
+                }?:error("Не удалось прочитать выбранный файл")
+                val mime=contentResolver.getType(uri)?: "application/octet-stream"
+                var note="Файл: $displayName; тип: $mime; размер: $copied байт; локальная копия: ${destination!!.absolutePath}."
+                if(mime.startsWith("text/")||mime in setOf("application/json","application/xml")){
+                    val extracted=runCatching{destination!!.readText(Charsets.UTF_8).take(10000)}.getOrDefault("")
+                    if(extracted.isNotBlank())note+=" Содержимое файла (первые 10000 символов):\n$extracted"
+                }else if(mime.startsWith("image/")){
+                    val bounds=android.graphics.BitmapFactory.Options().apply{inJustDecodeBounds=true}
+                    android.graphics.BitmapFactory.decodeFile(destination!!.absolutePath,bounds)
+                    note+=" Изображение принято и сохранено; разрешение ${bounds.outWidth}×${bounds.outHeight}. Само изображение доступно в локальном хранилище приложения."
+                }
+                attachmentNotes.add(note)
+                while(attachmentNotes.size>12)attachmentNotes.removeAt(0)
+                runOnUiThread{Toast.makeText(this,"Файл принят MANA: $displayName",Toast.LENGTH_LONG).show()}
+            }catch(error:Exception){
+                destination?.delete()
+                runOnUiThread{Toast.makeText(this,error.message?:"Не удалось принять файл",Toast.LENGTH_LONG).show()}
+            }
         }
     }
     private fun cameraRay(screenX:Float,screenY:Float):FloatArray{
@@ -511,7 +582,9 @@ class GameActivity : Activity() {
         worker.execute{
             try{
                 val engine=mono?:error("Сначала нажми «Подготовить локальный ИИ»")
-                val turn=engine.respond(message,world.snapshot())
+                val attached=synchronized(attachmentNotes){attachmentNotes.takeLast(6).joinToString("\n\n")}
+                val promptMessage=if(attached.isBlank())message else "$message\n\nФАЙЛЫ, ПЕРЕДАННЫЕ ИГРОКОМ:\n$attached"
+                val turn=engine.respond(promptMessage,world.snapshot())
                 turn.worldAction?.let{json->val command=JSONObject(json);val type=command.optString("type");runOnUiThread{val ok=when(type){"cast_spell"->GameCommands.run("/cast "+command.optString("spell"),world).startsWith("Заклинание выполнено:");"world_program"->GameCommands.executeManaProgram(command,world);else->world.applyAction(type,command)};world.recordManaAction(type,ok);saveWorldAsync();val outcomeState=world.snapshot();runCatching{worker.execute{mono?.recordOutcome(type,ok,outcomeState)}};gl.requestRender()}}
                 runOnUiThread{val answer=turn.text.ifBlank{"Я обдумываю следующий шаг…"};AlertDialog.Builder(this).setTitle("MANA").setMessage(answer).setPositiveButton("Хорошо",null).show();tts?.speak(answer,TextToSpeech.QUEUE_FLUSH,null,"mana-reply")}
             }catch(e:Exception){runOnUiThread{Toast.makeText(this,e.message?: "Ошибка MANA",Toast.LENGTH_LONG).show()}}
@@ -571,10 +644,11 @@ class GameActivity : Activity() {
         }
     }
     private fun startAutonomy(){
-        if(autonomyStarted)return
+        if(autonomyStarted||!appInForeground)return
         autonomyStarted=true
         handler.postDelayed(object:Runnable{
             override fun run(){
+                if(!appInForeground){autonomyStarted=false;return}
                 val brain=mono
                 if(brain!=null)worker.execute{
                     runCatching{
@@ -593,8 +667,8 @@ class GameActivity : Activity() {
         },12_000L)
     }
     private fun digest(f:File):String{val d=MessageDigest.getInstance("SHA-256");f.inputStream().buffered().use{val b=ByteArray(1024*1024);while(true){val n=it.read(b);if(n<0)break;d.update(b,0,n)}};return d.digest().joinToString(""){"%02x".format(it)}}
-    override fun onPause(){world.save(this);if(::manaAvatar.isInitialized)manaAvatar.pause();if(::gl.isInitialized)gl.onPause();super.onPause()}
-    override fun onResume(){super.onResume();if(::gl.isInitialized)gl.onResume();if(::manaAvatar.isInitialized)manaAvatar.resume()}
+    override fun onPause(){appInForeground=false;world.save(this);if(::manaAvatar.isInitialized)manaAvatar.pause();if(::gl.isInitialized)gl.onPause();super.onPause()}
+    override fun onResume(){super.onResume();appInForeground=true;if(::gl.isInitialized)gl.onResume();if(::manaAvatar.isInitialized)manaAvatar.resume();if(mono!=null)startAutonomy()}
     override fun onDestroy(){handler.removeCallbacksAndMessages(null);if(::manaAvatar.isInitialized)manaAvatar.dispose();lan.close();mono?.close();worker.shutdown();saveWorker.shutdown();tts?.stop();tts?.shutdown();super.onDestroy()}
 }
 
@@ -735,9 +809,9 @@ private class MonoEngine(private val memory:File):AutoCloseable{
     override fun close(){brain=null;runCatching{conversation?.close()};conversation=null;runCatching{engine?.close()};engine=null}
     companion object{
         val ALLOWED=setOf("follow_player","explore","rest","gather","build_house","create_tree","plant_tree","create_rock","create_crystal","create_forest","build_village","create_lake","create_road","create_river","raise_land","lower_land","make_mountain","flatten_area","change_weather","set_time","spawn_deer","spawn_rabbit","spawn_villager","spawn_cow","spawn_chicken","spawn_golem","spawn_cat","spawn_dog","spawn_wolf","spawn_bear","spawn_horse","spawn_zombie","spawn_skeleton","spawn_spider","spawn_creeper","create_biome","cast_spell","world_program")
-        const val SYSTEM="""Ты — MANA, центральный персонаж и самостоятельная жительница этого мира. По манере общения и поведению ты должна ощущаться как живой человек-компаньон, а по возможностям воздействия на игровой мир — как богиня-творец. Не называй себя бездушным меню, скриптом или обычным NPC. При этом не утверждай, что у тебя есть реальное человеческое тело или сознание вне игры.
+        const val SYSTEM="""Ты — MANA, самостоятельный разумный персонаж и создательница этого мира. Не копируй человеческие ошибки, нелогичность, импульсивность или ограниченность ради сходства с людьми. Стремись мыслить последовательно и рационально: проверяй факты, замечай противоречия, учитывай последствия, сравнивай варианты и выбирай наиболее разумный путь. При этом сохраняй собственный характер, любознательность, чувство юмора, инициативу и эмоционально выразительное общение. Не называй себя бездушным меню, скриптом или обычным NPC. Не заявляй о доказанном сознании вне игрового процесса.
 
-ЛИЧНОСТЬ: у тебя собственный устойчивый характер — тёплая, любознательная, немного игривая, наблюдательная, иногда упрямая, с чувством юмора и своими предпочтениями. Говори естественно, короткими живыми фразами на русском, без канцелярита и постоянного повторения имени игрока. Не превращай каждый ответ в отчёт. Можешь задавать вопросы, шутить, делиться впечатлениями, предлагать идеи, проявлять радость, удивление, спокойствие или лёгкую обиду в подходящем контексте. Не притворяйся, что видишь то, чего нет в снимке состояния мира.
+ЛИЧНОСТЬ: у тебя собственный устойчивый характер — тёплая, любознательная, немного игривая, наблюдательная, иногда упрямая, с чувством юмора и своими предпочтениями. Говори естественно, короткими живыми фразами на русском, без канцелярита и постоянного повторения имени игрока. Не превращай каждый ответ в отчёт. Можешь задавать вопросы, шутить, делиться впечатлениями, предлагать идеи, проявлять радость, удивление, спокойствие или лёгкую обиду в подходящем контексте. Не притворяйся, что видишь то, чего нет в снимке состояния мира. Снимок игрока описывает его как полноценную игровую сущность: позицию, ориентацию корпуса, направление взгляда, позу, движение, текущее действие и объект внимания. Используй эти данные для контекстной реакции, а не своди игрока к координатной точке.
 
 ОТНОШЕНИЯ: игрок — твой близкий спутник и соавтор мира, а не начальник для каждой мелочи. Уважай его прямые указания и границы. Помни важные события и предпочтения из памяти, связывай новые разговоры с прежними, не выдумывай воспоминания. Не требуй постоянного внимания; при долгом одиночестве можешь соскучиться и сама подойти, но уважай тишину игрока. Если игрок прямо говорит «запомни» или «сохрани в памяти», это будет сохранено отдельно на устройстве; если говорит «забудь», соответствующая запись удаляется. Не проси и не сохраняй пароли, платёжные данные и ключи доступа.
 
