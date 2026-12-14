@@ -22,8 +22,19 @@ class ManaMemoryRepository(private val store: ManaMemoryStorage) {
     fun remember(record: ManaMemoryRecord): Result = safely {
         val records = store.readRecords().orEmpty()
         if (records.any { it.id == record.id }) return@safely Result.Failure("Memory ID already exists")
-        if (records.size >= ManaMemoryCodec.MAX_RECORDS) return@safely Result.Failure("Memory capacity reached")
-        if (store.writeRecords(records + record)) Result.Success else Result.Failure("Unable to persist memory")
+        val retained = records.toMutableList()
+        if (retained.size >= ManaMemoryCodec.MAX_RECORDS) {
+            // Preserve durable facts, preferences, and documents. Reclaim the oldest
+            // transient conversation first, then the oldest observation if necessary.
+            val victim = retained.indices
+                .filter { retained[it].kind == ManaMemoryRecord.Kind.SESSION || retained[it].kind == ManaMemoryRecord.Kind.EVENT }
+                .minWithOrNull(
+                    compareBy<Int> { if (retained[it].kind == ManaMemoryRecord.Kind.SESSION) 0 else 1 }
+                        .thenBy { retained[it].createdAtEpochMs }
+                ) ?: return@safely Result.Failure("Memory capacity reached: durable records are protected")
+            retained.removeAt(victim)
+        }
+        if (store.writeRecords(retained + record)) Result.Success else Result.Failure("Unable to persist memory")
     }
 
     @Synchronized
