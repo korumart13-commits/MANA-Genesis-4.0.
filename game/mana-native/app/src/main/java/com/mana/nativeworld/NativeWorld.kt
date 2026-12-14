@@ -383,7 +383,7 @@ class NativeWorld {
     }
     private fun hasNearbyThing(type:String,x:Float,z:Float,distance:Float):Boolean =
         synchronized(things){things.any{it.type==type&&hypot(it.x-x,it.z-z)<distance}}
-    private fun creationWouldDuplicate(type:String,x:Float,z:Float,radius:Float):Boolean = when(type){
+    private fun creationWouldDuplicate(type:String,x:Float,z:Float,radius:Float,biome:String?=null):Boolean = when(type){
         "create_tree","plant_tree" -> hasNearbyThing("create_tree",x,z,5f)
         "create_rock" -> hasNearbyThing("create_rock",x,z,5f)
         "create_crystal" -> hasNearbyThing("create_crystal",x,z,5f)
@@ -392,7 +392,9 @@ class NativeWorld {
         "create_forest" -> synchronized(things){things.count{it.type=="create_tree"&&hypot(it.x-x,it.z-z)<radius*1.35f}>=max(5,(radius/5f).toInt())}
         "build_village" -> synchronized(things){things.count{it.type=="build_house"&&hypot(it.x-x,it.z-z)<radius*1.7f}>=3}
         "create_road" -> hasNearbyThing("create_road",x,z,3f)
-        "create_biome" -> false
+        "create_biome" -> synchronized(biomePatches){
+            biomePatches.any{patch->patch.biome==biome&&hypot(patch.x-x,patch.z-z)<minOf(patch.radius,radius)*0.8f}
+        }
         else -> if(type.startsWith("spawn_"))hasNearbyThing(type,x,z,4f) else false
     }
     fun attackNearby():String {
@@ -536,11 +538,13 @@ class NativeWorld {
         val radius=(command?.optDouble("radius",12.0)?:12.0).toFloat().coerceIn(2f,80f)
         val count=(command?.optInt("count",14)?:14).coerceIn(1,40)
         val heightDelta=(command?.optDouble("height",58.0)?:58.0).toFloat().coerceIn(-20f,80f)
-        if(creationWouldDuplicate(type,x,z,radius))return false
+        val biomeName=if(type=="create_biome")command?.optString("biome","crystal_grove")?.lowercase()?.takeIf{it in setOf("crystal_grove","volcanic","mushroom_forest","bioluminescent","autumn_forest","swamp","lavender_fields","canyon","coral_coast","glass_desert","frozen_lake","starfall","circus")}else null
+        if(type=="create_biome"&&(biomeName==null||manaEnergy<10f))return false
+        if(creationWouldDuplicate(type,x,z,radius,biomeName))return false
         if(type in setOf("create_forest","build_village","create_lake","raise_land","lower_land","make_mountain","flatten_area","create_river","create_road","create_biome")&&!worldCreated){worldCreated=true;terrainRevision++}
         when(type) {
             "create_biome" -> {
-                val biome=command?.optString("biome","crystal_grove")?.lowercase()?.takeIf{it in setOf("crystal_grove","volcanic","mushroom_forest","bioluminescent","autumn_forest","swamp","lavender_fields","canyon","coral_coast","glass_desert","frozen_lake","starfall","circus") }?:return false
+                val biome=biomeName?:return false
                 synchronized(biomePatches){biomePatches.add(WorldBiomePatch(biome,x,z,radius));if(biomePatches.size>128)biomePatches.removeAt(0)}
                 manaEnergy=(manaEnergy-10f).coerceAtLeast(0f);manaMood="inspired";manaGoal="create $biome biome"
             }
