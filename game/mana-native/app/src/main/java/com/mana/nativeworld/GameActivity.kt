@@ -38,6 +38,7 @@ class GameActivity : Activity() {
     private var mono: MonoEngine?=null
     private lateinit var lan:LanMultiplayer
     private var autonomyStarted=false
+    @Volatile private var lastAutonomySpeechAt=0L
     @Volatile private var modelDownloadStarted=false
     private var sprintActive=false
     private var aiStatus="локальный интеллект не загружен"
@@ -269,14 +270,14 @@ class GameActivity : Activity() {
             gl.requestRender()
             return
         }
-        world.recordConversation()
+        world.recordConversation(message)
         if(::manaAvatar.isInitialized)manaAvatar.think()
         if(message.trim().equals("маст",ignoreCase=true)){world.enableCreativeMode(!world.creativeMode);world.save(this);Toast.makeText(this,if(world.creativeMode)"Творческий режим включён" else "Творческий режим выключен",Toast.LENGTH_LONG).show();gl.requestRender();return}
         worker.execute{
             try{
                 val engine=mono?:error("Сначала нажми «Подготовить локальный ИИ»")
                 val turn=engine.respond(message,world.snapshot())
-                turn.worldAction?.let{json->val type=JSONObject(json).optString("type");runOnUiThread{val ok=world.applyAction(type,JSONObject(json));val outcomeState=world.snapshot();runCatching{worker.execute{mono?.recordOutcome(type,ok,outcomeState)}};gl.requestRender()}}
+                turn.worldAction?.let{json->val type=JSONObject(json).optString("type");runOnUiThread{val ok=world.applyAction(type,JSONObject(json));world.recordManaAction(type,ok);world.save(this@GameActivity);val outcomeState=world.snapshot();runCatching{worker.execute{mono?.recordOutcome(type,ok,outcomeState)}};gl.requestRender()}}
                 runOnUiThread{val answer=turn.text.ifBlank{"Я обдумываю следующий шаг…"};AlertDialog.Builder(this).setTitle("MANA").setMessage(answer).setPositiveButton("Хорошо",null).show();tts?.speak(answer,TextToSpeech.QUEUE_FLUSH,null,"mana-reply")}
             }catch(e:Exception){runOnUiThread{Toast.makeText(this,e.message?: "Ошибка MANA",Toast.LENGTH_LONG).show()}}
         }
@@ -343,7 +344,13 @@ class GameActivity : Activity() {
                 if(brain!=null)worker.execute{
                     runCatching{
                         val turn=brain.respond("Ты сейчас живёшь внутри игрового мира. Не повторяй один и тот же шаг: сначала оцени своё положение, настроение, энергию, близость игрока, существ, ресурсы, погоду и уже созданные места. Выбери естественное поведение живого персонажа: исследуй незнакомое место, подойди к игроку, отдохни, помоги обустроить красивое и безопасное место, создай природный объект или поселение, позаботься о существах. Если у тебя есть важная мысль, желание или наблюдение — скажи это игроку по-человечески в тексте ответа; не выдумывай события. За цикл максимум одно действие. Не создавай объекты без смысла и не повторяй строительство рядом с уже готовым. Твои возможности менять мир велики, но решения должны быть осмысленными и бережными. Текущее состояние мира: ${world.snapshot()}",world.snapshot())
-                        turn.worldAction?.let{json->runOnUiThread{val type=JSONObject(json).optString("type");val ok=world.applyAction(type,JSONObject(json));val outcomeState=world.snapshot();runCatching{worker.execute{brain.recordOutcome(type,ok,outcomeState)}};gl.requestRender()}}
+                        turn.worldAction?.let{json->runOnUiThread{val type=JSONObject(json).optString("type");val ok=world.applyAction(type,JSONObject(json));world.recordManaAction(type,ok);world.save(this@GameActivity);val outcomeState=world.snapshot();runCatching{worker.execute{brain.recordOutcome(type,ok,outcomeState)}};gl.requestRender()}}
+                        val speech=turn.text.trim()
+                        val now=android.os.SystemClock.elapsedRealtime()
+                        if(speech.isNotBlank()&&speech.length<=220&&now-lastAutonomySpeechAt>=180_000L){
+                            lastAutonomySpeechAt=now
+                            runOnUiThread{if(::manaAvatar.isInitialized)manaAvatar.think();tts?.speak(speech,TextToSpeech.QUEUE_FLUSH,null,"mana-autonomy")}
+                        }
                     }
                 }
                 handler.postDelayed(this,45_000L)
