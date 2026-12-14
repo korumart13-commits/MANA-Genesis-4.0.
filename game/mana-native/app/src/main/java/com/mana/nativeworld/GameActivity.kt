@@ -771,12 +771,12 @@ class GameActivity : Activity() {
                     try{
                         runCatching{
                             val turn=brain.respond("Самостоятельный цикл MANA: оцени состояние мира и выбери следующий осмысленный шаг.",world.snapshot(),autonomous=true)
-                            turn.worldAction?.let{json->runOnUiThread{val command=JSONObject(json);val type=command.optString("type");val ok=when(type){"cast_spell"->GameCommands.run("/cast "+command.optString("spell"),world).startsWith("Заклинание выполнено:");"world_program"->GameCommands.executeManaProgram(command,world);else->world.applyAction(type,command)};world.recordManaAction(type,ok);saveWorldAsync();val outcomeState=world.snapshot();runCatching{worker.execute{brain.recordOutcome(type,ok,outcomeState)}};gl.requestRender()}}
+                            turn.worldAction?.let{json->runOnUiThread{if(!appInForeground)return@runOnUiThread;val command=JSONObject(json);val type=command.optString("type");val ok=when(type){"cast_spell"->GameCommands.run("/cast "+command.optString("spell"),world).startsWith("Заклинание выполнено:");"world_program"->GameCommands.executeManaProgram(command,world);else->world.applyAction(type,command)};world.recordManaAction(type,ok);saveWorldAsync();val outcomeState=world.snapshot();runCatching{worker.execute{brain.recordOutcome(type,ok,outcomeState)}};gl.requestRender()}}
                             val speech=turn.text.trim()
                             val now=android.os.SystemClock.elapsedRealtime()
                             if(speech.isNotBlank()&&speech.length<=220&&now-lastAutonomySpeechAt>=180_000L){
                                 lastAutonomySpeechAt=now
-                                runOnUiThread{if(::manaAvatar.isInitialized)manaAvatar.think();tts?.speak(speech,TextToSpeech.QUEUE_FLUSH,null,"mana-autonomy")}
+                                runOnUiThread{if(!appInForeground)return@runOnUiThread;if(::manaAvatar.isInitialized)manaAvatar.think();tts?.speak(speech,TextToSpeech.QUEUE_FLUSH,null,"mana-autonomy")}
                             }
                         }
                     }finally{autonomyInFlight.set(false)}
