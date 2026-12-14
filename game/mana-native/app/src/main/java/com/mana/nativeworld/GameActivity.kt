@@ -233,6 +233,7 @@ class GameActivity : Activity() {
                         val item=when(world.selectedSlot){4->"plank";5->"stone";6->"torch";else->""}
                         val result=if(item.isEmpty())"Выбери предмет в быстром слоте для установки" else world.placeFromInventory(item,target.first,target.second)
                         Toast.makeText(this,result,Toast.LENGTH_SHORT).show()
+                        refreshQuickSlots()
                         gl.requestRender()
                     }
                     true
