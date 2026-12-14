@@ -6,7 +6,7 @@ import kotlin.math.sqrt
 import kotlin.math.pow
 
 object GameCommands {
-    private const val HELP = "/world status|generate|void · /tp x y z · /time day|night|set 0-24 · /weather clear|rain|snow|thunder · /difficulty peaceful|easy|normal|hard · /gamemode creative|survival · /gamerule keepInventory true|false · /spawnpoint · /setworldspawn · /locate village · /give id [n] · /god · /fly · /summon · /cast spell · /kill · /clear · /waypoint add|list|tp номер"
+    private const val HELP = "/world status|generate|void · /tp x y z · /time day|night|set 0-24 · /weather clear|rain|snow|thunder · /difficulty peaceful|easy|normal|hard · /gamemode creative|survival · /gamerule keepInventory true|false · /spawnpoint · /setworldspawn · /locate village · /give id [n] · /god · /overlord · /heal · /checkpoint · /mana revive · /fly · /summon · /cast spell · /kill · /clear · /waypoint add|list|tp номер"
 
     private fun castSpell(args:List<String>,world:NativeWorld):String {
         if(args.isEmpty())return "Заклинания: heal, shield, flight, blink, day, night, rain, storm, clear, forest, lake, river, mountain, village, tree, crystal, wolf, deer, cat, dog, rabbit, golem"
@@ -212,6 +212,10 @@ object GameCommands {
                 return "Выдано: $id ×$count"
             }
             "god"->{world.godMode=!world.godMode;return "Бессмертие: "+if(world.godMode)"включено" else "выключено"}
+            "overlord"->{world.overlordMode=!world.overlordMode;if(world.overlordMode){world.health=20f;world.hunger=20f;world.stamina=20f};return "Режим бессмертного Повелителя: "+if(world.overlordMode)"ВКЛЮЧЁН — неуязвимость и сила трёх ударов" else "выключен"}
+            "heal"->{world.health=20f;world.hunger=20f;world.stamina=20f;return "Здоровье, сытость и выносливость восстановлены"}
+            "checkpoint"->{world.addWaypoint("Точка сохранения");world.setSpawnPoint();return "Точка сохранения создана и назначена точкой возрождения"}
+            "mana"->{if(parts.getOrNull(1)?.lowercase()=="revive")return world.reviveMana();return "Формат: /mana revive"}
             "fly"->{val enabled=world.toggleFlight();return "Полёт: "+if(enabled)"включён" else "выключен"}
             "summon"->{
                 val kind=parts.getOrNull(1)?.lowercase()?:return "Формат: /summon cow|chicken|golem|villager"

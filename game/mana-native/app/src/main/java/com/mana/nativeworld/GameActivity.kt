@@ -459,8 +459,26 @@ class GameActivity : Activity() {
             }.setCancelable(false).show()
     }
     private fun commandMenu(){
-        val input=EditText(this).apply{hint="/help · /tp · /time · /gamemode · /give · /fly · /god";setSingleLine(true)}
-        AlertDialog.Builder(this).setTitle("Команды игрового мира").setView(input)
+        val input=EditText(this).apply{hint="/help · /tp · /time · /gamemode · /give · /overlord";setSingleLine(true)}
+        val presets=arrayOf(
+            "Ясная погода" to "/weather clear","Дождь" to "/weather rain","Снег" to "/weather snow","Гроза" to "/weather thunder",
+            "День" to "/time day","Ночь" to "/time night","Полдень" to "/time set 12",
+            "Создать точку сохранения" to "/checkpoint","Установить точку возрождения" to "/spawnpoint",
+            "Сохранить именованную точку" to "/waypoint add Моя точка",
+            "Творческий режим" to "/gamemode creative","Режим выживания" to "/gamemode survival",
+            "Выдать меч" to "/give sword 1","Выдать факелы ×32" to "/give torch 32",
+            "Восстановить здоровье" to "/heal","Обычное бессмертие" to "/god",
+            "Режим бессмертного Повелителя" to "/overlord","Включить / выключить полёт" to "/fly",
+            "Статус мира" to "/world status","Начать создание мира" to "/world generate","Вернуть MANA" to "/mana revive"
+        )
+        val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(18,8,18,4);addView(input)}
+        val presetsButton=Button(this).apply{text="Заготовки чит-команд";setOnClickListener{
+            AlertDialog.Builder(this@GameActivity).setTitle("Выбери готовую команду").setItems(presets.map{it.first}.toTypedArray()){_,i->
+                input.setText(presets[i].second);input.setSelection(input.text.length)
+            }.setNegativeButton("Назад",null).show()
+        }}
+        box.addView(presetsButton)
+        AlertDialog.Builder(this).setTitle("Команды игрового мира").setView(box)
             .setPositiveButton("Выполнить"){_,_->val result=GameCommands.run(input.text.toString(),world);saveWorldAsync();Toast.makeText(this,result,Toast.LENGTH_LONG).show();gl.requestRender()}
             .setNeutralButton("Точки телепорта"){_,_->waypointsMenu()}
             .setNegativeButton("Закрыть",null).show()
