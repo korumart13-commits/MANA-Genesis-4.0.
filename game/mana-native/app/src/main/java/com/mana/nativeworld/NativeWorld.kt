@@ -210,9 +210,9 @@ class NativeWorld {
     fun teleportWaypoint(index:Int):Boolean{val point=waypoints.getOrNull(index)?:return false;teleport(point.x,point.y+2f,point.z);return true}
     fun leaveBoat(){inBoat=false}
     fun enableCreativeMode(enabled:Boolean){creativeMode=enabled;if(enabled){health=20f;hunger=20f;stamina=20f}}
-    fun breakNearby():String {
-        val target=synchronized(things){things.minByOrNull{sqrt((it.x-playerX).pow(2)+(it.z-playerZ).pow(2))}}?:return "Рядом нечего добывать"
-        if(sqrt((target.x-playerX).pow(2)+(target.z-playerZ).pow(2))>7f)return "Подойди ближе"
+    fun breakNearby(targetX:Float=playerX,targetZ:Float=playerZ):String {
+        val target=synchronized(things){things.minByOrNull{sqrt((it.x-targetX).pow(2)+(it.z-targetZ).pow(2))}}?:return "Здесь нечего добывать"
+        if(sqrt((target.x-targetX).pow(2)+(target.z-targetZ).pow(2))>5f)return "Наведись на объект ближе"
         synchronized(things){things.remove(target)}
         val drop=when{target.type.contains("tree")->"wood";target.type.contains("rock")->"stone";target.type=="resource_iron"->"iron_ore";target.type=="resource_wheat"->"seeds";target.type=="crop"->"wheat";target.type.startsWith("spawn_")->"food";target.type=="build_house"->"plank";else->null}
         if(drop!=null)inventory[drop]=(inventory[drop]?:0)+if(creativeMode)0 else 1
@@ -259,14 +259,14 @@ class NativeWorld {
         if(sqrt((villager.x-playerX).pow(2)+(villager.z-playerZ).pow(2))>6f)return "Подойди к жителю"
         manaAffinity=(manaAffinity+.2f).coerceAtMost(100f);return "Житель приветствует тебя"
     }
-    fun placeFromInventory(id:String):String {
+    fun placeFromInventory(id:String,targetX:Float=(playerX-sin(playerYaw)*3f),targetZ:Float=(playerZ-cos(playerYaw)*3f)):String {
         if(id=="table"||id=="chair"||id=="lamp")return placeFurniture(id)
         val placeTypes=mapOf("plank" to "placed_plank","stone" to "placed_stone","torch" to "placed_torch","chest" to "placed_chest","door" to "placed_door","fence" to "placed_fence","furnace" to "placed_furnace","bed" to "placed_bed","boat" to "placed_boat","house" to "build_house")
         val type=placeTypes[id]?:return "Этот предмет нельзя разместить"
         val cost=id
         if(!creativeMode&&(inventory[cost]?:0)<=0)return "Предмет закончился"
         if(!creativeMode)inventory[cost]=(inventory[cost]?:0)-1
-        val x=(playerX-sin(playerYaw)*3f).coerceIn(1f,WORLD_SIZE-1f);val z=(playerZ-cos(playerYaw)*3f).coerceIn(1f,WORLD_SIZE-1f)
+        val x=targetX.coerceIn(1f,WORLD_SIZE-1f);val z=targetZ.coerceIn(1f,WORLD_SIZE-1f)
         synchronized(things){things.add(WorldThing(type,x,z))};return "Размещено: $id"
     }
     fun setSprint(enabled:Boolean){sprinting=enabled&&stamina>0f&&hunger>0f}
