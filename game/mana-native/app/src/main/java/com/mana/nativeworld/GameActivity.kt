@@ -5,8 +5,8 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.speech.tts.UtteranceProgressListener
@@ -26,6 +26,10 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.BufferedInputStream
+import java.util.zip.ZipInputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
@@ -50,6 +54,9 @@ class GameActivity : Activity() {
     private var aiStatus="локальный интеллект не загружен"
     private var tts:TextToSpeech?=null
     private val attachmentNotes=java.util.Collections.synchronizedList(mutableListOf<String>())
+    private var voiceInput:ManaVoiceInput?=null
+    @Volatile private var voiceListening=false
+    @Volatile private var voiceModelLoading=false
     @Volatile private var appInForeground=false
     private lateinit var status: TextView
     private var downX=0f; private var downY=0f
@@ -273,9 +280,9 @@ class GameActivity : Activity() {
             }
         })
         tts?.setOnUtteranceProgressListener(object:UtteranceProgressListener(){
-            override fun onStart(utteranceId:String?){runOnUiThread{if(::manaAvatar.isInitialized)manaAvatar.speak()}}
-            override fun onDone(utteranceId:String?){runOnUiThread{if(::manaAvatar.isInitialized)manaAvatar.finishSpeaking(world.manaMood,world.manaGoal)}}
-            override fun onError(utteranceId:String?){runOnUiThread{if(::manaAvatar.isInitialized)manaAvatar.finishSpeaking(world.manaMood,world.manaGoal)}}
+            override fun onStart(utteranceId:String?){runOnUiThread{voiceInput?.pause();if(::manaAvatar.isInitialized)manaAvatar.speak()}}
+            override fun onDone(utteranceId:String?){runOnUiThread{if(::manaAvatar.isInitialized)manaAvatar.finishSpeaking(world.manaMood,world.manaGoal);if(appInForeground&&voiceListening)voiceInput?.resume()}}
+            override fun onError(utteranceId:String?){runOnUiThread{if(::manaAvatar.isInitialized)manaAvatar.finishSpeaking(world.manaMood,world.manaGoal);if(appInForeground&&voiceListening)voiceInput?.resume()}}
         })
         worker.execute{prepareExistingModel()}
     }
@@ -314,23 +321,93 @@ class GameActivity : Activity() {
         }.setNeutralButton("Персонаж"){_,_->showCharacterCreator()}.setNegativeButton("Закрыть",null).show()
     }
     private fun voiceChat(){
-        if(::manaAvatar.isInitialized)manaAvatar.listen()
-        try{
-            val intent=Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply{
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE,"ru-RU")
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true)
-                putExtra(RecognizerIntent.EXTRA_PROMPT,"Скажи что-нибудь Мане")
+        if(voiceListening){
+            voiceListening=false
+            voiceInput?.stop()
+            voiceInput=null
+            aiStatus="голосовой диалог выключен"
+            Toast.makeText(this,"Голосовой диалог выключен",Toast.LENGTH_SHORT).show()
+            return
+        }
+        if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO),704)
+            return
+        }
+        voiceListening=true
+        ensureVoskModelAndStart()
+    }
+    override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){
+        super.onRequestPermissionsResult(requestCode,permissions,grantResults)
+        if(requestCode==704){
+            if(grantResults.firstOrNull()==PackageManager.PERMISSION_GRANTED){voiceListening=true;ensureVoskModelAndStart()}
+            else{voiceListening=false;Toast.makeText(this,"Для голосового диалога нужен доступ к микрофону",Toast.LENGTH_LONG).show()}
+        }
+    }
+    private fun ensureVoskModelAndStart(){
+        if(!voiceListening||!appInForeground||voiceModelLoading)return
+        val base=File(filesDir,"mana/voice")
+        val modelDir=File(base,"vosk-model-small-ru-0.22")
+        if(File(modelDir,"am/final.mdl").isFile&&File(modelDir,"conf/model.conf").isFile){startVoskRecognizer(modelDir);return}
+        voiceModelLoading=true
+        aiStatus="загрузка локального русского распознавания речи (~45 МБ)…"
+        worker.execute{
+            val archive=File(base,"vosk-model-small-ru-0.22.zip")
+            try{
+                base.mkdirs()
+                val connection=URL("https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip").openConnection() as HttpURLConnection
+                connection.connectTimeout=30000
+                connection.readTimeout=180000
+                connection.connect()
+                require(connection.responseCode in 200..299){"Не удалось загрузить русский голосовой модуль"}
+                connection.inputStream.use{input->archive.outputStream().buffered().use{output->
+                    val buffer=ByteArray(128*1024);var total=0L
+                    while(true){val count=input.read(buffer);if(count<0)break;total+=count;require(total<=120L*1024L*1024L){"Архив голосовой модели слишком большой"};output.write(buffer,0,count)}
+                }}
+                ZipInputStream(BufferedInputStream(FileInputStream(archive))).use{zip->
+                    while(true){
+                        val entry=zip.nextEntry?:break
+                        val target=File(base,entry.name)
+                        val basePath=base.canonicalPath+File.separator
+                        require(target.canonicalPath.startsWith(basePath)){"Недопустимый путь внутри архива"}
+                        if(entry.isDirectory)target.mkdirs() else{
+                            target.parentFile?.mkdirs()
+                            FileOutputStream(target).use{output->zip.copyTo(output)}
+                        }
+                        zip.closeEntry()
+                    }
+                }
+                archive.delete()
+                require(File(modelDir,"am/final.mdl").isFile&&File(modelDir,"conf/model.conf").isFile){"В архиве отсутствуют файлы русской модели"}
+                runOnUiThread{voiceModelLoading=false;if(voiceListening&&appInForeground)startVoskRecognizer(modelDir)}
+            }catch(error:Exception){
+                archive.delete()
+                runOnUiThread{voiceModelLoading=false;voiceListening=false;aiStatus="голосовой модуль не загружен";Toast.makeText(this,error.message?:"Ошибка голосового модуля",Toast.LENGTH_LONG).show()}
             }
-            startActivityForResult(intent,702)
-        }catch(e:Exception){Toast.makeText(this,"Голосовой ввод недоступен на устройстве",Toast.LENGTH_LONG).show()}
+        }
+    }
+    private fun startVoskRecognizer(modelDir:File){
+        if(!voiceListening||!appInForeground)return
+        worker.execute{
+            var input:ManaVoiceInput?=null
+            try{
+                input=ManaVoiceInput(this,modelDir,
+                    onPartial={partial->runOnUiThread{if(voiceListening&&appInForeground)aiStatus="слышу: ${partial.take(48)}"}},
+                    onText={text->runOnUiThread{if(voiceListening&&appInForeground&&text.isNotBlank()){aiStatus="голосовой диалог активен";sendToMana(text)}}},
+                    onError={message->runOnUiThread{if(voiceListening&&appInForeground)Toast.makeText(this,message,Toast.LENGTH_SHORT).show()}}
+                )
+                input.start()
+                runOnUiThread{
+                    if(voiceListening&&appInForeground){voiceInput?.stop();voiceInput=input;aiStatus="голосовой диалог активен"}
+                    else input.stop()
+                }
+            }catch(error:Exception){
+                input?.stop()
+                runOnUiThread{voiceListening=false;aiStatus="ошибка голосового ввода";Toast.makeText(this,error.message?:"Не удалось запустить микрофон",Toast.LENGTH_LONG).show()}
+            }
+        }
     }
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
         super.onActivityResult(requestCode,resultCode,data)
-        if(requestCode==702&&resultCode==RESULT_OK){
-            val phrase=data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
-            if(phrase.isNotBlank())sendToMana(phrase)
-        }
         if(requestCode==703&&resultCode==RESULT_OK&&data!=null){
             val uris=mutableListOf<Uri>()
             data.clipData?.let{clip->for(i in 0 until clip.itemCount)clip.getItemAt(i)?.uri?.let{uris.add(it)}}
@@ -667,9 +744,9 @@ class GameActivity : Activity() {
         },12_000L)
     }
     private fun digest(f:File):String{val d=MessageDigest.getInstance("SHA-256");f.inputStream().buffered().use{val b=ByteArray(1024*1024);while(true){val n=it.read(b);if(n<0)break;d.update(b,0,n)}};return d.digest().joinToString(""){"%02x".format(it)}}
-    override fun onPause(){appInForeground=false;world.save(this);if(::manaAvatar.isInitialized)manaAvatar.pause();if(::gl.isInitialized)gl.onPause();super.onPause()}
-    override fun onResume(){super.onResume();appInForeground=true;if(::gl.isInitialized)gl.onResume();if(::manaAvatar.isInitialized)manaAvatar.resume();if(mono!=null)startAutonomy()}
-    override fun onDestroy(){handler.removeCallbacksAndMessages(null);if(::manaAvatar.isInitialized)manaAvatar.dispose();lan.close();mono?.close();worker.shutdown();saveWorker.shutdown();tts?.stop();tts?.shutdown();super.onDestroy()}
+    override fun onPause(){appInForeground=false;voiceInput?.stop();voiceInput=null;world.save(this);if(::manaAvatar.isInitialized)manaAvatar.pause();if(::gl.isInitialized)gl.onPause();super.onPause()}
+    override fun onResume(){super.onResume();appInForeground=true;if(::gl.isInitialized)gl.onResume();if(::manaAvatar.isInitialized)manaAvatar.resume();if(mono!=null)startAutonomy();if(voiceListening)ensureVoskModelAndStart()}
+    override fun onDestroy(){handler.removeCallbacksAndMessages(null);if(::manaAvatar.isInitialized)manaAvatar.dispose();voiceInput?.stop();voiceInput=null;lan.close();mono?.close();worker.shutdown();saveWorker.shutdown();tts?.stop();tts?.shutdown();super.onDestroy()}
 }
 
 /** Small self-contained game-specific MonoEngine profile for the native app. */
