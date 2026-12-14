@@ -81,7 +81,6 @@ class GameActivity : Activity() {
         button("Инвентарь / крафт"){inventoryMenu()}
         button("Создать"){creationMenu()}
         button("Собрать"){Toast.makeText(this,world.gatherNearby(),Toast.LENGTH_SHORT).show()}
-        button("Ломать"){Toast.makeText(this,world.breakNearby(),Toast.LENGTH_SHORT).show();gl.requestRender()}
         button("Голос"){voiceChat()}
         button("К MANA"){world.observationMode=!world.observationMode;Toast.makeText(this,if(world.observationMode)"Наблюдение за MANA" else "Камера игрока",Toast.LENGTH_SHORT).show();gl.requestRender()}
         panel.addView(row)
@@ -136,18 +135,40 @@ class GameActivity : Activity() {
             }else event.action==MotionEvent.ACTION_DOWN || event.action==MotionEvent.ACTION_CANCEL
         }
         rightControls.addView(jumpButton,LinearLayout.LayoutParams((112*density).toInt(),(66*density).toInt()).apply{setMargins(3,3,3,6)})
-        val breakPlace=dpadRow()
-        val breakButton=controlButton("⛏\\nСломать")
-        breakButton.setOnClickListener{Toast.makeText(this,world.breakNearby(),Toast.LENGTH_SHORT).show();gl.requestRender()}
-        val placeButton=controlButton("▧\\nПоставить")
-        placeButton.setOnClickListener{
-            val item=when(world.selectedSlot){4->"plank";5->"stone";6->"torch";else->""}
-            val result=if(item.isEmpty())"Выбери в быстром слоте блок для установки" else world.placeFromInventory(item)
-            Toast.makeText(this,result,Toast.LENGTH_SHORT).show();gl.requestRender()
+        val actionButton=controlButton("Действие\\nтап / удержать")
+        actionButton.textSize=11f
+        var longBreakTriggered=false
+        val longBreak=Runnable{
+            longBreakTriggered=true
+            Toast.makeText(this,world.breakNearby(),Toast.LENGTH_SHORT).show()
+            gl.requestRender()
         }
-        breakPlace.addView(breakButton,LinearLayout.LayoutParams((76*density).toInt(),(62*density).toInt()).apply{setMargins(3,2,3,2)})
-        breakPlace.addView(placeButton,LinearLayout.LayoutParams((76*density).toInt(),(62*density).toInt()).apply{setMargins(3,2,3,2)})
-        rightControls.addView(breakPlace)
+        actionButton.setOnTouchListener{_,event->
+            when(event.action){
+                MotionEvent.ACTION_DOWN->{
+                    longBreakTriggered=false
+                    handler.removeCallbacks(longBreak)
+                    handler.postDelayed(longBreak,450L)
+                    true
+                }
+                MotionEvent.ACTION_UP->{
+                    handler.removeCallbacks(longBreak)
+                    if(!longBreakTriggered){
+                        val item=when(world.selectedSlot){4->"plank";5->"stone";6->"torch";else->""}
+                        val result=if(item.isEmpty())"Выбери предмет в быстром слоте для установки" else world.placeFromInventory(item)
+                        Toast.makeText(this,result,Toast.LENGTH_SHORT).show()
+                        gl.requestRender()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL->{
+                    handler.removeCallbacks(longBreak)
+                    true
+                }
+                else->true
+            }
+        }
+        rightControls.addView(actionButton,LinearLayout.LayoutParams((112*density).toInt(),(62*density).toInt()).apply{setMargins(3,2,3,2)})
         val rightParams=FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM or Gravity.RIGHT)
         rightParams.setMargins(0,0,(12*density).toInt(),(16*density).toInt());root.addView(rightControls,rightParams)
 
