@@ -3,7 +3,7 @@ package com.mana.nativeworld
 import kotlin.math.sqrt
 
 object GameCommands {
-    private const val HELP = "/tp x y z  ·  /time day|night|set 0-24  ·  /gamemode creative|survival  ·  /give id [n]  ·  /god  ·  /fly  ·  /summon cow|chicken|golem|villager  ·  /kill  ·  /clear  ·  /waypoint add|list|tp номер"
+    private const val HELP = "/tp x y z · /time day|night|set 0-24 · /weather clear|rain|snow|thunder · /difficulty peaceful|easy|normal|hard · /gamemode creative|survival · /gamerule keepInventory true|false · /spawnpoint · /setworldspawn · /locate village · /give id [n] · /god · /fly · /summon · /kill · /clear · /waypoint add|list|tp номер"
 
     private fun coordinate(raw:String,current:Float):Float {
         if(raw=="~")return current
@@ -32,6 +32,29 @@ object GameCommands {
                     else->return "Формат: /time day|night|set 0-24"
                 }
                 return "Время изменено"
+            }
+            "weather"->{
+                val mode=parts.getOrNull(1)?.lowercase()?:return "Формат: /weather clear|rain|snow|thunder"
+                if(mode !in setOf("clear","rain","snow","thunder"))return "Неизвестная погода"
+                world.weather=mode;return "Погода изменена: $mode"
+            }
+            "difficulty"->{
+                val mode=parts.getOrNull(1)?.lowercase()?:return "Формат: /difficulty peaceful|easy|normal|hard"
+                if(mode !in setOf("peaceful","easy","normal","hard"))return "Неизвестная сложность"
+                world.difficulty=mode;return "Сложность: $mode"
+            }
+            "gamerule"->{
+                if(parts.getOrNull(1)!="keepInventory")return "Доступно: /gamerule keepInventory true|false"
+                val value=parts.getOrNull(2)?.toBooleanStrictOrNull()?:return "Укажи true или false"
+                world.keepInventory=value;return "Сохранение инвентаря после смерти: $value"
+            }
+            "spawnpoint"->{world.setSpawnPoint();return "Точка возрождения установлена"}
+            "setworldspawn"->{world.setSpawnPoint();return "Точка появления мира установлена"}
+            "locate"->{
+                val target=parts.getOrNull(1)?.lowercase()?:return "Формат: /locate village"
+                if(target!="village")return "Пока доступно: village"
+                val village=synchronized(world.things){world.things.filter{it.type=="build_house"}.minByOrNull{sqrt((it.x-world.playerX).pow(2)+(it.z-world.playerZ).pow(2))}}?:return "Посёлок ещё не найден"
+                return "Ближайший дом: X ${village.x.toInt()}, Z ${village.z.toInt()}"
             }
             "gamemode"->{
                 val mode=parts.getOrNull(1)?.lowercase()?:return "Формат: /gamemode creative|survival"
