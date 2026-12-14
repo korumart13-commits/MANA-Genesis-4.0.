@@ -66,6 +66,7 @@ class GameActivity : Activity() {
         val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
         fun button(label:String, action:()->Unit){val b=Button(this).apply{text=label;textSize=10f;minWidth=0;setPadding(1,0,1,0);setOnClickListener{action()}};row.addView(b,LinearLayout.LayoutParams(0,52,1f))}
         button("MANA"){chat()}
+        button("Команды"){commandMenu()}
         button("Инвентарь / крафт"){inventoryMenu()}
         button("Создать"){creationMenu()}
         button("Собрать"){Toast.makeText(this,world.gatherNearby(),Toast.LENGTH_SHORT).show()}
@@ -96,7 +97,7 @@ class GameActivity : Activity() {
         handler.post(avatarUpdater)
         handler.post(object:Runnable{
             override fun run(){
-                status.text="MANA WORLD 190×190 км  ·  HP ${world.health.toInt()}/20  ·  Еда ${world.hunger.toInt()}/20  ·  Стамина ${world.stamina.toInt()}/20  ·  Игроки ${world.remotePlayers.size+1}  ·  День ${world.day}  ·  ${if(world.observationMode)"КАМЕРА: MANA" else "КАМЕРА: ИГРОК"}  ·  $aiStatus"
+                status.text="MANA WORLD 190×190 км  ·  HP ${world.health.toInt()}/20  ·  Еда ${world.hunger.toInt()}/20  ·  Стамина ${world.stamina.toInt()}/20  ·  Игроки ${world.remotePlayers.size+1}  ·  День ${world.day}  ·  ${if(world.observationMode)"КАМЕРА: MANA" else "КАМЕРА: ИГРОК"}  ·  ${if(world.flying)"ПОЛЁТ" else ""} ${if(world.godMode)"БЕССМЕРТИЕ" else ""}  ·  $aiStatus"
                 mini.invalidate()
                 world.save(this@GameActivity)
                 handler.postDelayed(this,5000L)
