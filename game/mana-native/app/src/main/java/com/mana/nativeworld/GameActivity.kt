@@ -702,7 +702,7 @@ class GameActivity : Activity() {
                 val promptMessage=if(attached.isBlank())message else "$message\n\nФАЙЛЫ, ПЕРЕДАННЫЕ ИГРОКОМ:\n$attached"
                 val images=synchronized(attachmentImages){attachmentImages.toList().also{attachmentImages.clear()}}
                 val turn=engine.respond(promptMessage,world.snapshot(),images)
-                turn.worldAction?.let{json->val command=JSONObject(json);val type=command.optString("type");runOnUiThread{val ok=when(type){"cast_spell"->GameCommands.run("/cast "+command.optString("spell"),world).startsWith("Заклинание выполнено:");"world_program"->GameCommands.executeManaProgram(command,world);else->world.applyAction(type,command)};world.recordManaAction(type,ok);saveWorldAsync();val outcomeState=world.snapshot();runCatching{worker.execute{mono?.recordOutcome(type,ok,outcomeState)}};gl.requestRender()}}
+                turn.worldAction?.let{json->val command=JSONObject(json);val type=command.optString("type");runOnUiThread{val ok=when(type){"cast_spell"->castManaSpell(command.optString("spell"));"world_program"->GameCommands.executeManaProgram(command,world);else->world.applyAction(type,command)};world.recordManaAction(type,ok);saveWorldAsync();val outcomeState=world.snapshot();runCatching{worker.execute{mono?.recordOutcome(type,ok,outcomeState)}};gl.requestRender()}}
                 runOnUiThread{val answer=turn.text.ifBlank{"Я обдумываю следующий шаг…"};AlertDialog.Builder(this).setTitle("MANA").setMessage(answer).setPositiveButton("Хорошо",null).show();tts?.speak(answer,TextToSpeech.QUEUE_FLUSH,null,"mana-reply")}
             }catch(e:Exception){runOnUiThread{Toast.makeText(this,e.message?: "Ошибка MANA",Toast.LENGTH_LONG).show()}}
         }
@@ -760,6 +760,24 @@ class GameActivity : Activity() {
             }catch(e:Exception){runOnUiThread{modelDownloadStarted=false;aiStatus="модель не загружена";Toast.makeText(this,e.message?: "Ошибка загрузки",Toast.LENGTH_LONG).show()}}
         }
     }
+    private fun castManaSpell(spell:String):Boolean {
+        val normalized=spell.trim().lowercase()
+        val cost=when(normalized){
+            "heal","лечить","исцеление"->6f
+            "shield","щит"->8f
+            "flight","полёт","полет"->6f
+            "blink","телепорт"->5f
+            "day","sunrise","рассвет","night","ночь"->2f
+            "rain","дождь","storm","гроза","clear","солнце"->4f
+            else->0f // World-creation spells charge through NativeWorld.applyAction.
+        }
+        if(world.manaEnergy<cost)return false
+        val result=GameCommands.run("/cast $normalized",world)
+        val success=result.startsWith("Заклинание выполнено:")
+        if(success&&cost>0f)world.manaEnergy=(world.manaEnergy-cost).coerceAtLeast(0f)
+        return success
+    }
+
     private fun startAutonomy(){
         if(autonomyStarted||!appInForeground)return
         autonomyStarted=true
@@ -771,7 +789,7 @@ class GameActivity : Activity() {
                     try{
                         runCatching{
                             val turn=brain.respond("Самостоятельный цикл MANA: оцени состояние мира и выбери следующий осмысленный шаг.",world.snapshot(),autonomous=true)
-                            turn.worldAction?.let{json->runOnUiThread{if(!appInForeground)return@runOnUiThread;val command=JSONObject(json);val type=command.optString("type");val ok=when(type){"cast_spell"->GameCommands.run("/cast "+command.optString("spell"),world).startsWith("Заклинание выполнено:");"world_program"->GameCommands.executeManaProgram(command,world);else->world.applyAction(type,command)};world.recordManaAction(type,ok);saveWorldAsync();val outcomeState=world.snapshot();runCatching{worker.execute{brain.recordOutcome(type,ok,outcomeState)}};gl.requestRender()}}
+                            turn.worldAction?.let{json->runOnUiThread{if(!appInForeground)return@runOnUiThread;val command=JSONObject(json);val type=command.optString("type");val ok=when(type){"cast_spell"->castManaSpell(command.optString("spell"));"world_program"->GameCommands.executeManaProgram(command,world);else->world.applyAction(type,command)};world.recordManaAction(type,ok);saveWorldAsync();val outcomeState=world.snapshot();runCatching{worker.execute{brain.recordOutcome(type,ok,outcomeState)}};gl.requestRender()}}
                             val speech=turn.text.trim()
                             val now=android.os.SystemClock.elapsedRealtime()
                             if(speech.isNotBlank()&&speech.length<=220&&now-lastAutonomySpeechAt>=180_000L){
