@@ -128,30 +128,34 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
     }
     private fun updateChunks(cx:Int,cz:Int,manaCx:Int,manaCz:Int){
         val wanted=HashSet<Long>()
+        val coordinates=ArrayList<Triple<Int,Int,Long>>()
         for(center in listOf(cx to cz,manaCx to manaCz)){
             for(dz in -1..1)for(dx in -1..1){
                 val x=center.first+dx;val z=center.second+dz
                 if(x !in 0 until NativeWorld.CHUNKS_PER_SIDE || z !in 0 until NativeWorld.CHUNKS_PER_SIDE)continue
                 val key=(x.toLong() shl 32) or (z.toLong() and 0xffffffffL)
                 wanted.add(key)
-                if(!chunks.containsKey(key) && pendingChunks.add(key)){
-                    // Resource mutation stays on the GL thread; expensive mesh generation moves off it.
-                    world.ensureChunkResources(x,z)
-                    chunkBuilder.execute {
-                        try {
-                            val built=buildChunk(x,z,key)
-                            if(key in desiredChunkKeys) chunks[key]=built
-                        } finally {
-                            pendingChunks.remove(key)
-                        }
-                    }
-                }
+                coordinates.add(Triple(x,z,key))
             }
         }
         desiredChunkKeys.clear()
         desiredChunkKeys.addAll(wanted)
         chunks.keys.removeIf { it !in wanted }
         world.retainResourceChunks(wanted)
+        for((x,z,key) in coordinates){
+            if(!chunks.containsKey(key) && pendingChunks.add(key)){
+                // Resource mutation stays on the GL thread; expensive mesh generation moves off it.
+                world.ensureChunkResources(x,z)
+                chunkBuilder.execute {
+                    try {
+                        val built=buildChunk(x,z,key)
+                        if(key in desiredChunkKeys) chunks[key]=built
+                    } finally {
+                        pendingChunks.remove(key)
+                    }
+                }
+            }
+        }
     }
     private fun buildChunk(cx:Int,cz:Int,key:Long):Chunk{
         val res=17; val step=NativeWorld.CHUNK_SIZE/(res-1)
