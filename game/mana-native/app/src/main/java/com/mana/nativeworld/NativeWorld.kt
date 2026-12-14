@@ -551,7 +551,7 @@ class NativeWorld {
             "change_weather"->4f
             "set_time"->2f
             "create_tree","plant_tree","create_rock","create_crystal","build_house"->3f
-            "spawn_deer","spawn_rabbit","spawn_villager","spawn_cow","spawn_chicken","spawn_golem","spawn_cat","spawn_dog","spawn_wolf","spawn_bear","spawn_horse"->4f
+            "spawn_deer","spawn_rabbit","spawn_villager","spawn_cow","spawn_chicken","spawn_golem","spawn_cat","spawn_dog","spawn_wolf","spawn_bear","spawn_horse","spawn_zombie","spawn_skeleton","spawn_spider","spawn_creeper"->4f
             "explore"->7f
             "gather"->5f
             "follow_player"->2f
