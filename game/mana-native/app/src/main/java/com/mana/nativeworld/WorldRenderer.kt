@@ -124,7 +124,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
     private fun updateChunks(cx:Int,cz:Int,manaCx:Int,manaCz:Int){
         val wanted=HashSet<Long>()
         for(center in listOf(cx to cz,manaCx to manaCz)){
-            for(dz in -1..2)for(dx in -1..2){
+            for(dz in -1..1)for(dx in -1..1){
                 val x=center.first+dx;val z=center.second+dz
                 if(x !in 0 until NativeWorld.CHUNKS_PER_SIDE || z !in 0 until NativeWorld.CHUNKS_PER_SIDE)continue
                 val key=(x.toLong() shl 32) or (z.toLong() and 0xffffffffL);wanted.add(key)
@@ -135,7 +135,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         world.retainResourceChunks(wanted)
     }
     private fun buildChunk(cx:Int,cz:Int,key:Long):Chunk{
-        val res=33; val step=NativeWorld.CHUNK_SIZE/(res-1)
+        val res=17; val step=NativeWorld.CHUNK_SIZE/(res-1)
         val verts=ArrayList<Float>(res*res*6)
         for(z in 0 until res) for(x in 0 until res){
             val wx=cx*NativeWorld.CHUNK_SIZE+x*step; val wz=cz*NativeWorld.CHUNK_SIZE+z*step
