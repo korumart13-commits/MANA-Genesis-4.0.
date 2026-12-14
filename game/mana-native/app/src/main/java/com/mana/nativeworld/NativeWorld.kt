@@ -182,6 +182,7 @@ class NativeWorld {
             }
         }else if(manaEnergy<18f){
             manaEnergy=(manaEnergy+.45f*delta).coerceAtMost(100f)
+            if(manaEnergy>=18f&&manaMood=="tired")manaMood="curious"
         }
         val manaDistance=sqrt((manaX-playerX).pow(2)+(manaZ-playerZ).pow(2))
         if(manaDistance<8f&&manaMood=="lonely")manaMood="happy" else if(manaSilence>150f&&manaMood!="tired")manaMood="lonely"
