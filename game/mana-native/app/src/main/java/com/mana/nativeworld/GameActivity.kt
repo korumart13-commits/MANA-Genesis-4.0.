@@ -68,9 +68,6 @@ class GameActivity : Activity() {
         tts=TextToSpeech(this){if(it==TextToSpeech.SUCCESS){tts?.setLanguage(java.util.Locale("ru","RU"));tts?.setPitch(.92f);tts?.setSpeechRate(.96f)}}
         gl=GLSurfaceView(this).apply{setEGLContextClientVersion(2);renderer=WorldRenderer(world);setRenderer(renderer);renderMode=GLSurfaceView.RENDERMODE_CONTINUOUSLY}
         val root=FrameLayout(this);root.addView(gl)
-        manaAvatar=ManaFilamentAvatar(this).apply{visibility=View.VISIBLE;isClickable=false}
-        val avatarParams=FrameLayout.LayoutParams((250*resources.displayMetrics.density).toInt(),(420*resources.displayMetrics.density).toInt())
-        root.addView(manaAvatar,avatarParams)
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(16,12,16,12);setBackgroundColor(0x99081726.toInt())}
         status=TextView(this).apply{text="MANA WORLD · 190×190 км · окно 4×4 чанка";setTextColor(0xffeaf4ff.toInt());textSize=13f}
         panel.addView(status)
@@ -245,6 +242,14 @@ class GameActivity : Activity() {
             }
         }
         setContentView(root)
+        // Let the playable scene and controls appear before initializing Filament's native renderer.
+        handler.postDelayed({
+            if(!isFinishing&&!isDestroyed&&!::manaAvatar.isInitialized){
+                manaAvatar=ManaFilamentAvatar(this).apply{visibility=View.VISIBLE;isClickable=false}
+                val avatarParams=FrameLayout.LayoutParams((250*resources.displayMetrics.density).toInt(),(420*resources.displayMetrics.density).toInt())
+                root.addView(manaAvatar,1,avatarParams)
+            }
+        },1_200L)
         if(!getSharedPreferences("mana_character",MODE_PRIVATE).getBoolean("created",false))handler.postDelayed({showCharacterCreator()},450L)
         handler.post(avatarUpdater)
         handler.post(object:Runnable{
