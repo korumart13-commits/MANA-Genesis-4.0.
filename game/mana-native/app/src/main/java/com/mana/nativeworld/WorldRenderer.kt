@@ -295,6 +295,18 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         }
         appendBox(v,sx,base+39f,sz,1.4f,10f,1.4f,gold)
         appendEllipsoid(v,sx,base+45f,sz,3f,3f,3f,pink)
+        // Three animated-looking orbit bands make the circus skyline feel like a living digital simulation.
+        for(ring in 0 until 3){
+            val orbitRadius=43f+ring*9f
+            val orbitHeight=base+58f+ring*8f
+            val phase=world.dayTime*2f*PI.toFloat()*(if(ring==1)-.65f else 1f)+ring*.9f
+            val tint=when(ring){0->cyan;1->pink;else->gold}
+            for(k in 0 until 32){
+                val a=phase+k*2f*PI.toFloat()/32f
+                val wobble=sin(a*3f+world.dayTime*8f)*1.8f
+                appendEllipsoid(v,sx+cos(a)*orbitRadius,orbitHeight+wobble,sz+sin(a)*orbitRadius,.72f,.72f,.72f,tint)
+            }
+        }
         // Floating mini-realms around the main tent: islands are visual gateways to AI-created regions.
         val islands=arrayOf(
             floatArrayOf(-105f,54f,-72f),floatArrayOf(105f,66f,-72f),
