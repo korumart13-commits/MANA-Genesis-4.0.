@@ -87,4 +87,53 @@ class ManaShogunHydraTest {
         assertEquals(1, calls)
         assertEquals(1, report.results.size)
     }
+
+    @Test fun legacyTaskRequiresFreshOwnerApprovalForGrantedDeleteCapability() {
+        val security = ManaSecurityService()
+        val capability = SecurityCapability("owner", "system", SecurityAction.DELETE)
+        security.grant(SecurityGrant(capability))
+        val hydra = ManaHydraRegistry(security)
+        var executions = 0
+        hydra.register(object : ManaHydraTool {
+            override val id = "system.delete"
+            override val capability = capability
+            override fun execute(input: String): String { executions++; return "deleted" }
+        })
+
+        val report = ManaShogun(hydra).execute(
+            ShogunTask("task-5", "delete old data", listOf(ManaHydraCall("system.delete", "owner", "old-data"))),
+            ManaDenyAllActionApprovals
+        )
+
+        assertFalse(report.completed)
+        assertEquals(0, executions)
+        assertTrue(report.failure.orEmpty().contains("Fresh owner approval"))
+    }
+
+    @Test fun legacyTaskExecutesHighImpactActionOnlyAfterExplicitOwnerApproval() {
+        val security = ManaSecurityService()
+        val capability = SecurityCapability("owner", "system", SecurityAction.DELETE)
+        security.grant(SecurityGrant(capability))
+        val hydra = ManaHydraRegistry(security)
+        var executions = 0
+        var approvals = 0
+        hydra.register(object : ManaHydraTool {
+            override val id = "system.delete"
+            override val capability = capability
+            override fun execute(input: String): String { executions++; return "deleted:$input" }
+        })
+
+        val report = ManaShogun(hydra).execute(
+            ShogunTask("task-6", "delete approved data", listOf(ManaHydraCall("system.delete", "owner", "approved-data"))),
+            ManaActionApprovalPort { action ->
+                approvals++
+                action.toolId == "system.delete" && action.principal == "owner"
+            }
+        )
+
+        assertTrue(report.completed)
+        assertEquals(1, approvals)
+        assertEquals(1, executions)
+        assertEquals("deleted:approved-data", report.results.single().output)
+    }
 }
