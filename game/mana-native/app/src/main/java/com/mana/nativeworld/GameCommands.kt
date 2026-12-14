@@ -54,9 +54,9 @@ object GameCommands {
         "create_tree","plant_tree","create_rock","create_crystal","build_house","spawn_deer",
         "spawn_rabbit","spawn_villager","spawn_cow","spawn_chicken","spawn_golem","spawn_cat",
         "spawn_dog","spawn_wolf","spawn_bear","spawn_horse","spawn_zombie","spawn_skeleton",
-        "spawn_spider","spawn_creeper","set_weather","set_time","clear_area","reset_terrain"
+        "spawn_spider","spawn_creeper","set_weather","set_time","clear_area","reset_terrain","pattern"
     )
-    private val programStepKeys=setOf("op","x","z","dx","dz","radius","count","height","weather","time")
+    private val programStepKeys=setOf("op","x","z","dx","dz","radius","count","height","weather","time","entity","shape","spacing")
 
     /** Validate a bounded, typed in-game program. No source code or reflection is executed. */
     fun validateManaProgram(program:JSONObject):Boolean {
@@ -75,6 +75,11 @@ object GameCommands {
             if(step.has("radius")&&(!step.optDouble("radius",Double.NaN).isFinite()||step.optDouble("radius") !in 2.0..80.0))return false
             if(step.has("count")&&step.optInt("count",-1) !in 1..40)return false
             if(step.has("height")&&(!step.optDouble("height",Double.NaN).isFinite()||step.optDouble("height") !in -20.0..80.0))return false
+            if(op=="pattern"&&step.optString("entity") !in setOf("create_tree","create_rock","create_crystal","build_house","create_road","create_lake","spawn_deer","spawn_rabbit","spawn_villager","spawn_cow","spawn_chicken","spawn_golem","spawn_cat","spawn_dog","spawn_wolf","spawn_bear","spawn_horse","spawn_zombie","spawn_skeleton","spawn_spider","spawn_creeper"))return false
+            if(op=="pattern"&&step.optString("shape") !in setOf("line","circle","spiral","grid","scatter"))return false
+            if(op=="pattern"&&(!step.has("count")||!step.has("radius")))return false
+            if(step.has("spacing")&&(!step.optDouble("spacing",Double.NaN).isFinite()||step.optDouble("spacing") !in 2.0..30.0))return false
+            if(op=="pattern"&&keys.any{it !in setOf("op","entity","shape","x","z","dx","dz","radius","count","spacing")})return false
             if(op=="set_weather"&&step.optString("weather") !in setOf("clear","rain","snow","thunder"))return false
             if(op=="set_time"&&(!step.has("time")||!step.optDouble("time",Double.NaN).isFinite()||step.optDouble("time") !in 0.0..1.0))return false
             if(op=="set_weather"&&keys!=setOf("op","weather"))return false
@@ -99,6 +104,26 @@ object GameCommands {
             val count=step.optInt("count",1).coerceIn(1,40)
             val height=step.optDouble("height",24.0).toFloat().coerceIn(-20f,80f)
             val ok=when(op){
+                "pattern"->{
+                    val entity=step.getString("entity")
+                    val shape=step.getString("shape")
+                    val spacing=step.optDouble("spacing",6.0).toFloat().coerceIn(2f,30f)
+                    val rng=java.util.Random((x.toLong()*31L+z.toLong()*17L+world.day.toLong()*101L+i).toLong())
+                    val positions=ArrayList<Pair<Float,Float>>(count)
+                    for(n in 0 until count){
+                        val angle=n*2.3999632f
+                        val point=when(shape){
+                            "line"->{val d=(n-(count-1)/2f)*spacing; x+kotlin.math.cos(world.manaYaw)*d to z+kotlin.math.sin(world.manaYaw)*d}
+                            "circle"->{val a=2f*kotlin.math.PI.toFloat()*n/count; x+kotlin.math.cos(a)*radius to z+kotlin.math.sin(a)*radius}
+                            "spiral"->{val r=radius*kotlin.math.sqrt((n+.5f)/count);x+kotlin.math.cos(angle)*r to z+kotlin.math.sin(angle)*r}
+                            "grid"->{val cols=kotlin.math.ceil(kotlin.math.sqrt(count.toDouble())).toInt().coerceAtLeast(1);val d=(n%cols-(cols-1)/2f)*spacing;val e=(n/cols-(cols-1)/2f)*spacing;x+d to z+e}
+                            else->{val a=rng.nextFloat()*2f*kotlin.math.PI.toFloat();val r=radius*kotlin.math.sqrt(rng.nextFloat());x+kotlin.math.cos(a)*r to z+kotlin.math.sin(a)*r}
+                        }
+                        positions.add(point.first.coerceIn(1f,NativeWorld.WORLD_SIZE-1f) to point.second.coerceIn(1f,NativeWorld.WORLD_SIZE-1f))
+                    }
+                    synchronized(world.things){positions.forEach{(px,pz)->world.things.add(WorldThing(entity,px,pz,if(entity=="create_lake")spacing else 0f))}}
+                    true
+                }
                 "clear_area"->{synchronized(world.things){world.things.removeAll{t->kotlin.math.hypot(t.x-x,t.z-z)<=radius}};true}
                 "reset_terrain"->{synchronized(world.terrainEdits){world.terrainEdits.removeAll{e->kotlin.math.hypot(e.x-x,e.z-z)<=radius};world.terrainRevision++;world.refreshTerrainCache()};true}
                 else->world.applyAction(op,JSONObject().put("x",x).put("z",z).put("radius",radius).put("count",count).put("height",height))
