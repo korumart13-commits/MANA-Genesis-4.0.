@@ -47,7 +47,6 @@ class ManaFilamentAvatar(context:Context):TextureView(context) {
     }
     init{
         isOpaque=false
-        setBackgroundColor(Color.TRANSPARENT)
         setLayerType(LAYER_TYPE_HARDWARE,null)
         surfaceTextureListener=object:SurfaceTextureListener{
             override fun onSurfaceTextureAvailable(surface:android.graphics.SurfaceTexture,width:Int,height:Int){initializeRenderer(width,height)}
