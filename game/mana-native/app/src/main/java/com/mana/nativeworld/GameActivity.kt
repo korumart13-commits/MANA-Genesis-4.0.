@@ -346,9 +346,9 @@ class GameActivity : Activity() {
                         turn.worldAction?.let{json->runOnUiThread{val type=JSONObject(json).optString("type");val ok=world.applyAction(type,JSONObject(json));brain.recordOutcome(type,ok,world.snapshot());gl.requestRender()}}
                     }
                 }
-                handler.postDelayed(this,90_000L)
+                handler.postDelayed(this,45_000L)
             }
-        },90_000L)
+        },12_000L)
     }
     private fun digest(f:File):String{val d=MessageDigest.getInstance("SHA-256");f.inputStream().buffered().use{val b=ByteArray(1024*1024);while(true){val n=it.read(b);if(n<0)break;d.update(b,0,n)}};return d.digest().joinToString(""){"%02x".format(it)}}
     override fun onPause(){world.save(this);if(::manaAvatar.isInitialized)manaAvatar.pause();if(::gl.isInitialized)gl.onPause();super.onPause()}
