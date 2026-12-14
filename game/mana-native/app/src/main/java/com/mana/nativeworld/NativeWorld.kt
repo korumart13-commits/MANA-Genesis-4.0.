@@ -14,7 +14,7 @@ class NativeWorld {
     companion object {
         const val WORLD_SIZE = 190_000f
         const val CHUNK_SIZE = 64f
-        const val CHUNKS_PER_SIDE = 63
+        const val CHUNKS_PER_SIDE = 2_969
         const val VIEW_RADIUS = 2
         const val DAY_LENGTH_SECONDS = 600f
     }
@@ -424,6 +424,6 @@ class NativeWorld {
             Triple(t,minOf(playerDistance,manaDistance),t.type)
         }.filter{it.second<180f}.sortedBy{it.second}.take(18)
             .joinToString("; "){it.third+" на "+it.second.toInt()+"м"}
-        return "Мир 4×4 км, чанки 64м. Игрок %.1f, %.1f; MANA %.1f, %.1f; высота %.1f; настроение %s; цель %s; связь с игроком %.0f/100; энергия MANA %.0f/100; погода %s; день %d, время %.2f; здоровье %.0f/20; сытость %.0f/20; выносливость %.0f/20; творческий режим %s; игроков рядом %d [%s]; объектов %d; рядом: %s; инвентарь: %s".format(playerX,playerZ,manaX,manaZ,height(playerX,playerZ),manaMood,manaGoal,manaAffinity,manaEnergy,weather,day,dayTime,health,hunger,stamina,creativeMode,remotePlayers.size,peerSummary,entitySnapshot.size,nearby,inventorySummary())
+        return "Мир 190×190 км, чанки 64м. Игрок %.1f, %.1f; MANA %.1f, %.1f; высота %.1f; настроение %s; цель %s; связь с игроком %.0f/100; энергия MANA %.0f/100; погода %s; день %d, время %.2f; здоровье %.0f/20; сытость %.0f/20; выносливость %.0f/20; творческий режим %s; игроков рядом %d [%s]; объектов %d; рядом: %s; инвентарь: %s".format(playerX,playerZ,manaX,manaZ,height(playerX,playerZ),manaMood,manaGoal,manaAffinity,manaEnergy,weather,day,dayTime,health,hunger,stamina,creativeMode,remotePlayers.size,peerSummary,entitySnapshot.size,nearby,inventorySummary())
     }
 }
