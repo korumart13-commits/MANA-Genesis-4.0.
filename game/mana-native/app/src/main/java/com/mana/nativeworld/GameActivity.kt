@@ -57,7 +57,7 @@ class GameActivity : Activity() {
     private var lastJumpTapAt=0L
     private val moveTick=object:Runnable{override fun run(){if(moveForward!=0f||moveStrafe!=0f){world.move(moveForward,moveStrafe,.05f);gl.requestRender();handler.postDelayed(this,50L)}}}
     private val avatarUpdater=object:Runnable{
-        override fun run(){if(::manaAvatar.isInitialized){world.manaModelReady=manaAvatar.isModelReady;updateManaAvatarProjection()};handler.postDelayed(this,50L)}
+        override fun run(){if(::manaAvatar.isInitialized){world.manaModelReady=manaAvatar.isModelReady;updateManaAvatarProjection()};handler.postDelayed(this,100L)}
     }
 
     override fun onCreate(savedInstanceState:Bundle?){
