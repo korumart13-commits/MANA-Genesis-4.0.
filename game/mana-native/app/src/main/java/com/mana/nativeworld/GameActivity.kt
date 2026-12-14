@@ -924,7 +924,7 @@ private class MonoEngine(private val memory:File):AutoCloseable{
             is ManaMemoryRepository.SearchResult.Failure->""
         }
         val autonomyGuidance=if(autonomous) AUTONOMY_GUIDANCE else ""
-        val prompt="ДОЛГОВРЕМЕННАЯ ПАМЯТЬ (релевантные записи, могут содержать устаревшие сведения — сверяй с текущим контекстом):\\n$retrieved\\nСПРАВОЧНЫЕ ЗНАНИЯ (если релевантны):\\n$knowledge\\nСОХРАНЁННЫЕ ФАКТЫ ОТ ИГРОКА (только явно подтверждённые им):\\n$facts\\nПОСЛЕДНИЙ ДИАЛОГ: $history\\nПРАВИЛА АВТОНОМНОГО ПОВЕДЕНИЯ: $autonomyGuidance\\nСОСТОЯНИЕ МИРА: $state\\n${if(autonomous)"ЗАДАЧА АВТОНОМНОГО ЦИКЛА" else "СООБЩЕНИЕ ИГРОКА"}: $message"
+        val prompt="ДОЛГОВРЕМЕННАЯ ПАМЯТЬ (релевантные записи, могут содержать устаревшие сведения — сверяй с текущим контекстом):\n$retrieved\nСПРАВОЧНЫЕ ЗНАНИЯ (если релевантны):\n$knowledge\nСОХРАНЁННЫЕ ФАКТЫ ОТ ИГРОКА (только явно подтверждённые им):\n$facts\nПОСЛЕДНИЙ ДИАЛОГ: $history\nПРАВИЛА АВТОНОМНОГО ПОВЕДЕНИЯ: $autonomyGuidance\nСОСТОЯНИЕ МИРА: $state\n${if(autonomous)"ЗАДАЧА АВТОНОМНОГО ЦИКЛА" else "СООБЩЕНИЕ ИГРОКА"}: $message"
         val router=brain?:error("MANA Brain не инициализирован")
         val raw=runBlocking{
             val validImages=imagePaths.filter{File(it).isFile}.take(4)
@@ -958,12 +958,12 @@ private class MonoEngine(private val memory:File):AutoCloseable{
         val answer=raw.replace(Regex("""\[\[MANA_ACTION:.*?\]\]"""),"").trim()
         memory.parentFile?.mkdirs()
         val previous=if(memory.isFile)memory.readText().takeLast(48_000)else ""
-        val historyEntry=if(autonomous)"MANA (самостоятельное наблюдение): $answer\\n---\\n" else "Игрок: $message\\nMANA: $answer\\n---\\n"
+        val historyEntry=if(autonomous)"MANA (самостоятельное наблюдение): $answer\n---\n" else "Игрок: $message\nMANA: $answer\n---\n"
         val combined=(previous+historyEntry).takeLast(64_000)
         val temp=File(memory.parentFile,"world-memory.tmp")
         temp.writeText(combined)
         if(!temp.renameTo(memory)){memory.writeText(combined);temp.delete()}
-        saveMemory(if(autonomous)ManaMemoryRecord.Kind.EVENT else ManaMemoryRecord.Kind.SESSION,if(autonomous)"Самостоятельное наблюдение MANA: $answer" else "Игрок: $message\\nMANA: $answer",if(autonomous)"autonomy-observation" else "game-dialogue",0.95f)
+        saveMemory(if(autonomous)ManaMemoryRecord.Kind.EVENT else ManaMemoryRecord.Kind.SESSION,if(autonomous)"Самостоятельное наблюдение MANA: $answer" else "Игрок: $message\nMANA: $answer",if(autonomous)"autonomy-observation" else "game-dialogue",0.95f)
         return Turn(answer,action)
     }
     fun recordOutcome(action:String,success:Boolean,state:String){
