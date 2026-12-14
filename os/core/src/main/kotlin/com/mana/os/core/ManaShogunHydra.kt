@@ -1,5 +1,6 @@
 package com.mana.os.core
 
+import java.time.Clock
 import java.time.Instant
 
 data class ManaHydraCall(
@@ -83,7 +84,8 @@ data class ShogunTaskReport(
 
 /**
  * Deterministic Shogun execution coordinator. Planning is supplied as typed calls;
- * no generated shell/code is executed. Each Hydra call independently passes authorization.
+ * no generated shell/code is executed. Every Hydra call independently passes
+ * authorization, and high-impact tools additionally require fresh owner approval.
  */
 class ManaShogun(private val hydra: ManaHydraRegistry) {
     fun availableCapabilities(): List<String> = hydra.registeredTools()
@@ -91,15 +93,44 @@ class ManaShogun(private val hydra: ManaHydraRegistry) {
     fun execute(
         plan: ManaExecutionPlan,
         approvalPort: ManaActionApprovalPort = ManaDenyAllActionApprovals,
-        clock: java.time.Clock = java.time.Clock.systemUTC(),
+        clock: Clock = Clock.systemUTC(),
         maximumActions: Int = ManaExecutionPlan.DEFAULT_MAX_ACTIONS
     ): ManaExecutionReport = ManaExecutionPlanExecutor(hydra, clock, maximumActions).execute(plan, approvalPort)
 
-    fun execute(task: ShogunTask): ShogunTaskReport {
+    /**
+     * Compatibility path for older typed tasks. It deliberately shares the same
+     * trusted Hydra approval metadata as the newer execution-plan path; a capability
+     * grant alone is not treated as fresh confirmation for high-impact operations.
+     */
+    fun execute(
+        task: ShogunTask,
+        approvalPort: ManaActionApprovalPort = ManaDenyAllActionApprovals,
+        clock: Clock = Clock.systemUTC()
+    ): ShogunTaskReport {
         val results = mutableListOf<ManaHydraResult>()
-        for (call in task.calls) {
+        for ((index, call) in task.calls.withIndex()) {
             try {
-                results += hydra.invoke(call)
+                val approvalRequired = hydra.requiresOwnerApproval(call.toolId)
+                if (approvalRequired) {
+                    val action = ManaPlannedAction(
+                        id = "task-action-$index",
+                        toolId = call.toolId,
+                        principal = call.principal,
+                        input = call.input,
+                        sensitivity = call.sensitivity,
+                        requiresOwnerApproval = true
+                    )
+                    val approved = runCatching { approvalPort.approve(action) }.getOrDefault(false)
+                    if (!approved) {
+                        return ShogunTaskReport(
+                            taskId = task.id,
+                            results = results.toList(),
+                            completed = false,
+                            failure = "Fresh owner approval was not granted for ${call.toolId}."
+                        )
+                    }
+                }
+                results += hydra.invoke(call, clock.instant())
             } catch (failure: Exception) {
                 return ShogunTaskReport(
                     taskId = task.id,
