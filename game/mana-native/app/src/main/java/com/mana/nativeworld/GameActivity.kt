@@ -271,6 +271,7 @@ class GameActivity : Activity() {
             return
         }
         world.recordConversation(message)
+        world.save(this)
         if(::manaAvatar.isInitialized)manaAvatar.think()
         if(message.trim().equals("маст",ignoreCase=true)){world.enableCreativeMode(!world.creativeMode);world.save(this);Toast.makeText(this,if(world.creativeMode)"Творческий режим включён" else "Творческий режим выключен",Toast.LENGTH_LONG).show();gl.requestRender();return}
         worker.execute{
