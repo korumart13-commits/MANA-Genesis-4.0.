@@ -3,6 +3,8 @@ package com.mana.nativeworld
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -36,6 +38,7 @@ class GameActivity : Activity() {
     private var mono: MonoEngine?=null
     private lateinit var lan:LanMultiplayer
     private var autonomyStarted=false
+    @Volatile private var modelDownloadStarted=false
     private var sprintActive=false
     private var aiStatus="локальный интеллект не загружен"
     private var tts:TextToSpeech?=null
@@ -280,10 +283,24 @@ class GameActivity : Activity() {
     }
     private fun prepareExistingModel(){
         val file=File(filesDir,"mana/models/mana-local-model.litertlm")
-        if(file.exists()&&file.length()>2_000_000_000L)runCatching{mono=MonoEngine(File(filesDir,"mana/world-memory.txt")).also{it.loadModel(file)};runOnUiThread{aiStatus="локальный мозг готов";startAutonomy()}}
+        if(file.exists()&&file.length()>2_000_000_000L){
+            runCatching{mono=MonoEngine(File(filesDir,"mana/world-memory.txt")).also{it.loadModel(file)};runOnUiThread{aiStatus="локальный мозг готов";startAutonomy()}}
+            return
+        }
+        val connectivity=getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network=connectivity.activeNetwork
+        val capabilities=network?.let{connectivity.getNetworkCapabilities(it)}
+        val unmetered=capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)==true&&capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+        val enoughSpace=android.os.StatFs(filesDir.path).availableBytes>3_000_000_000L
+        runOnUiThread{
+            if(unmetered&&enoughSpace){aiStatus="подготовка локального мозга по Wi-Fi…";downloadModel()}
+            else aiStatus=if(!enoughSpace)"для локального мозга нужно 3 ГБ свободного места" else "локальный мозг готовится после подключения к Wi-Fi"
+        }
     }
     private fun downloadModel(){
-        aiStatus="подготовка локального мозга…"
+        if(modelDownloadStarted||mono!=null)return
+        modelDownloadStarted=true
+        runOnUiThread{aiStatus="подготовка локального мозга…"}
         worker.execute{
             try{
                 val dir=File(filesDir,"mana/models");dir.mkdirs()
@@ -313,7 +330,7 @@ class GameActivity : Activity() {
                 }
                 mono=MonoEngine(File(filesDir,"mana/world-memory.txt")).also{it.loadModel(target)}
                 runOnUiThread{aiStatus="локальный мозг готов";Toast.makeText(this,"MANA готова",Toast.LENGTH_LONG).show();startAutonomy()}
-            }catch(e:Exception){runOnUiThread{aiStatus="модель не загружена";Toast.makeText(this,e.message?: "Ошибка загрузки",Toast.LENGTH_LONG).show()}}
+            }catch(e:Exception){runOnUiThread{modelDownloadStarted=false;aiStatus="модель не загружена";Toast.makeText(this,e.message?: "Ошибка загрузки",Toast.LENGTH_LONG).show()}}
         }
     }
     private fun startAutonomy(){
