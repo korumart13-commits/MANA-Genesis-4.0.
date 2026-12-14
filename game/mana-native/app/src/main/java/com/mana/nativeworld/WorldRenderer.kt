@@ -7,6 +7,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.nio.ShortBuffer
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.*
@@ -14,7 +16,10 @@ import kotlin.math.*
 class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
     @Volatile var cameraPitch = 0f
     private data class Chunk(val key: Long, val vertices: FloatBuffer, val indices: ShortBuffer, val count: Int)
-    private val chunks = HashMap<Long, Chunk>()
+    private val chunks = ConcurrentHashMap<Long, Chunk>()
+    private val pendingChunks = ConcurrentHashMap.newKeySet<Long>()
+    private val desiredChunkKeys = ConcurrentHashMap.newKeySet<Long>()
+    private val chunkBuilder = Executors.newSingleThreadExecutor { task -> Thread(task, "MANA-chunk-builder").apply { isDaemon = true } }
     private var program = 0
     private var aPos = 0; private var aColor = 0; private var uMvp = 0; private var uLight = 0
     private val projection = FloatArray(16)
@@ -127,11 +132,25 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
             for(dz in -1..1)for(dx in -1..1){
                 val x=center.first+dx;val z=center.second+dz
                 if(x !in 0 until NativeWorld.CHUNKS_PER_SIDE || z !in 0 until NativeWorld.CHUNKS_PER_SIDE)continue
-                val key=(x.toLong() shl 32) or (z.toLong() and 0xffffffffL);wanted.add(key)
-                if(!chunks.containsKey(key)){world.ensureChunkResources(x,z);chunks[key]=buildChunk(x,z,key)}
+                val key=(x.toLong() shl 32) or (z.toLong() and 0xffffffffL)
+                wanted.add(key)
+                if(!chunks.containsKey(key) && pendingChunks.add(key)){
+                    // Resource mutation stays on the GL thread; expensive mesh generation moves off it.
+                    world.ensureChunkResources(x,z)
+                    chunkBuilder.execute {
+                        try {
+                            val built=buildChunk(x,z,key)
+                            if(key in desiredChunkKeys) chunks[key]=built
+                        } finally {
+                            pendingChunks.remove(key)
+                        }
+                    }
+                }
             }
         }
-        chunks.keys.retainAll(wanted)
+        desiredChunkKeys.clear()
+        desiredChunkKeys.addAll(wanted)
+        chunks.keys.removeIf { it !in wanted }
         world.retainResourceChunks(wanted)
     }
     private fun buildChunk(cx:Int,cz:Int,key:Long):Chunk{
