@@ -167,26 +167,28 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         for(z in 0 until res) for(x in 0 until res){
             val wx=cx*NativeWorld.CHUNK_SIZE+x*step; val wz=cz*NativeWorld.CHUNK_SIZE+z*step
             val y=world.height(wx,wz)
-            val base=when(world.biomeAt(wx,wz)){
+            val (baseR,baseG,baseB)=when(world.biomeAt(wx,wz)){
                 "circus"->{
                     val pulse=(sin(wx*.035f+wz*.021f)*.5f+.5f)
                     when(((pulse*4f).toInt()).coerceIn(0,3)){
-                        0->floatArrayOf(.52f,.16f,.66f)
-                        1->floatArrayOf(.10f,.48f,.62f)
-                        2->floatArrayOf(.72f,.22f,.43f)
-                        else->floatArrayOf(.62f,.43f,.16f)
+                        0->Triple(.52f,.16f,.66f)
+                        1->Triple(.10f,.48f,.62f)
+                        2->Triple(.72f,.22f,.43f)
+                        else->Triple(.62f,.43f,.16f)
                     }
                 }
-                "snow"->floatArrayOf(.82f,.86f,.91f)
-                "desert"->floatArrayOf(.72f,.61f,.39f)
-                "forest"->floatArrayOf(.12f,.36f,.18f)
-                "highlands"->floatArrayOf(.42f,.44f,.43f)
-                else->if(y<1.5f)floatArrayOf(.72f,.66f,.48f)else floatArrayOf(.28f,.49f,.25f)
+                "snow"->Triple(.82f,.86f,.91f)
+                "desert"->Triple(.72f,.61f,.39f)
+                "forest"->Triple(.12f,.36f,.18f)
+                "highlands"->Triple(.42f,.44f,.43f)
+                else->if(y<1.5f)Triple(.72f,.66f,.48f)else Triple(.28f,.49f,.25f)
             }
             val slope=abs(world.height(wx+1f,wz)-world.height(wx-1f,wz))+abs(world.height(wx,wz+1f)-world.height(wx,wz-1f))
             val shade=(1.12f-slope*.045f+sin(wx*.018f+wz*.011f)*.035f).coerceIn(.58f,1.18f)
-            val color=base.map{(it*shade).coerceIn(0f,1f)}
-            verts.add(wx); verts.add(y); verts.add(wz); verts.addAll(color)
+            verts.add(wx); verts.add(y); verts.add(wz)
+            verts.add((baseR*shade).coerceIn(0f,1f))
+            verts.add((baseG*shade).coerceIn(0f,1f))
+            verts.add((baseB*shade).coerceIn(0f,1f))
         }
         val indices=ArrayList<Short>((res-1)*(res-1)*6)
         for(z in 0 until res-1) for(x in 0 until res-1){
