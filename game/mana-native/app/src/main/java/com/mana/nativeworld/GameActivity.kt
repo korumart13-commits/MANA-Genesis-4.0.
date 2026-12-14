@@ -468,7 +468,7 @@ class GameActivity : Activity() {
                     if(extracted.isNotBlank())note+=" Содержимое файла (первые 10000 символов):\n$extracted"
                 }else if(mime=="application/pdf"||safeName.endsWith(".pdf",ignoreCase=true)){
                     val extracted=runCatching{
-                        if(!pdfBoxReady){PDFBoxResourceLoader.init(applicationContext);pdfBoxReady=true}
+                        synchronized(this@GameActivity){if(!pdfBoxReady){PDFBoxResourceLoader.init(applicationContext);pdfBoxReady=true}}
                         PDDocument.load(destination!!).use{document->PDFTextStripper().apply{setEndPage(20)}.getText(document).take(10000)}
                     }.getOrDefault("")
                     if(extracted.isNotBlank())note+=" Текст PDF (первые 10000 символов):\n$extracted"
