@@ -24,9 +24,15 @@ class ManaFilamentAvatar(context:Context):TextureView(context) {
     private var manualAnimationUntil=0L
     private val choreographer=Choreographer.getInstance()
     private var frameRunning=false
+    private var avatarFrameCounter=0
     private val frameCallback=object:Choreographer.FrameCallback{
         override fun doFrame(frameTimeNanos:Long){
             val current=viewer?:return
+            avatarFrameCounter++
+            if(avatarFrameCounter%2!=0){
+                if(frameRunning)choreographer.postFrameCallback(this)
+                return
+            }
             current.animator?.let{animator->
                 if(activeAnimation>=0&&animator.animationCount>activeAnimation){
                     if(animationStartNanos==0L)animationStartNanos=frameTimeNanos
