@@ -360,25 +360,62 @@ class GameActivity : Activity() {
 private class MonoEngine(private val memory:File):AutoCloseable{
     private var engine:Engine?=null
     private var conversation:Conversation?=null
+    private var conversationTurns=0
     private var brain:ManaBrain?=null
+
+    private fun createConversation():Conversation{
+        val activeEngine=engine?:error("Движок MANA не загружен")
+        return activeEngine.createConversation(ConversationConfig(
+            systemInstruction=Contents.of(SYSTEM),
+            samplerConfig=SamplerConfig(topK=40,topP=.92,temperature=.72)
+        ))
+    }
+
+    private fun rotateConversation(){
+        val next=createConversation()
+        val previous=conversation
+        conversation=next
+        conversationTurns=0
+        runCatching{previous?.close()}
+    }
+
     fun loadModel(file:File){
         close()
         var e:Engine?=null
-        try{e=Engine(EngineConfig(modelPath=file.path,backend=Backend.GPU(),cacheDir=File(file.parentFile,"cache").path));e.initialize()}
-        catch(_:Exception){e?.close();e=Engine(EngineConfig(modelPath=file.path,backend=Backend.CPU(threadCount=4),cacheDir=File(file.parentFile,"cache").path));e.initialize()}
-        engine=e
-        conversation=e.createConversation(ConversationConfig(systemInstruction=Contents.of(SYSTEM),samplerConfig=SamplerConfig(topK=40,topP=.92,temperature=.72)))
-        val provider=object:InferenceProvider{
-            override val id="local-litert"
-            override fun isAvailable()=conversation!=null
-            override suspend fun generate(prompt:String):String{
-                val current=conversation?:error("Локальная модель не загружена")
-                val result=StringBuilder()
-                current.sendMessageAsync(prompt).collect{result.append(it)}
-                return result.toString()
-            }
+        try{
+            e=Engine(EngineConfig(modelPath=file.path,backend=Backend.GPU(),cacheDir=File(file.parentFile,"cache").path))
+            e.initialize()
+        }catch(gpuError:Exception){
+            runCatching{e?.close()}
+            e=Engine(EngineConfig(modelPath=file.path,backend=Backend.CPU(threadCount=4),cacheDir=File(file.parentFile,"cache").path))
+            e.initialize()
+        }catch(gpuError:LinkageError){
+            runCatching{e?.close()}
+            e=Engine(EngineConfig(modelPath=file.path,backend=Backend.CPU(threadCount=4),cacheDir=File(file.parentFile,"cache").path))
+            e.initialize()
         }
-        brain=ManaBrain(provider,emptyList())
+        try{
+            engine=e
+            conversation=createConversation()
+            val provider=object:InferenceProvider{
+                override val id="local-litert"
+                override fun isAvailable()=conversation!=null
+                override suspend fun generate(prompt:String):String{
+                    val current=conversation?:error("Локальная модель не загружена")
+                    val result=StringBuilder()
+                    current.sendMessageAsync(prompt).collect{result.append(it)}
+                    conversationTurns++
+                    // Keep the native conversation context bounded. MANA's own
+                    // persistent memory is reloaded into the next prompt each turn.
+                    if(conversationTurns>=8)runCatching{rotateConversation()}
+                    return result.toString()
+                }
+            }
+            brain=ManaBrain(provider,emptyList())
+        }catch(failure:Throwable){
+            close()
+            throw failure
+        }
     }
     fun respond(message:String,state:String):Turn{
         if(conversation==null)error("Локальная модель не загружена")
