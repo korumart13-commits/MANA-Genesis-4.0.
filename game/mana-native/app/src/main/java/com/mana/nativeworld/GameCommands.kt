@@ -1,5 +1,7 @@
 package com.mana.nativeworld
 
+import org.json.JSONObject
+
 import kotlin.math.sqrt
 import kotlin.math.pow
 
@@ -44,6 +46,66 @@ object GameCommands {
             .put("count",when(action){"create_forest"->24;"build_village"->6;"create_river"->18;else->1})
             .put("height",26)
         return if(world.applyAction(action,params))"Заклинание выполнено: $name" else "Заклинание не сработало: рядом уже есть такой объект или действие сейчас недоступно"
+    }
+
+    private val programOps=setOf(
+        "follow_player","explore","rest","gather","create_forest","build_village","create_lake",
+        "raise_land","lower_land","make_mountain","flatten_area","create_river","create_road",
+        "create_tree","plant_tree","create_rock","create_crystal","build_house","spawn_deer",
+        "spawn_rabbit","spawn_villager","spawn_cow","spawn_chicken","spawn_golem","spawn_cat",
+        "spawn_dog","spawn_wolf","spawn_bear","spawn_horse","spawn_zombie","spawn_skeleton",
+        "spawn_spider","spawn_creeper","set_weather","set_time","clear_area","reset_terrain"
+    )
+    private val programStepKeys=setOf("op","x","z","dx","dz","radius","count","height","weather","time")
+
+    /** Validate a bounded, typed in-game program. No source code or reflection is executed. */
+    fun validateManaProgram(program:JSONObject):Boolean {
+        val steps=program.optJSONArray("steps")?:return false
+        if(steps.length() !in 1..12)return false
+        for(i in 0 until steps.length()){
+            val step=steps.optJSONObject(i)?:return false
+            val keys=mutableSetOf<String>();val iterator=step.keys();while(iterator.hasNext())keys.add(iterator.next())
+            if(keys.isEmpty()||!keys.all{it in programStepKeys})return false
+            val op=step.optString("op")
+            if(op !in programOps)return false
+            if(step.has("x")!=step.has("z")||step.has("dx")!=step.has("dz"))return false
+            if(step.has("x")&&step.has("dx"))return false
+            if(step.has("x")&&(!step.optDouble("x",Double.NaN).isFinite()||!step.optDouble("z",Double.NaN).isFinite()||step.optDouble("x") !in 1.0..(NativeWorld.WORLD_SIZE-1f).toDouble()||step.optDouble("z") !in 1.0..(NativeWorld.WORLD_SIZE-1f).toDouble()))return false
+            if(step.has("dx")&&(!step.optDouble("dx",Double.NaN).isFinite()||!step.optDouble("dz",Double.NaN).isFinite()||step.optDouble("dx") !in -500.0..500.0||step.optDouble("dz") !in -500.0..500.0))return false
+            if(step.has("radius")&&(!step.optDouble("radius",Double.NaN).isFinite()||step.optDouble("radius") !in 2.0..80.0))return false
+            if(step.has("count")&&step.optInt("count",-1) !in 1..40)return false
+            if(step.has("height")&&(!step.optDouble("height",Double.NaN).isFinite()||step.optDouble("height") !in -20.0..80.0))return false
+            if(op=="set_weather"&&step.optString("weather") !in setOf("clear","rain","snow","thunder"))return false
+            if(op=="set_time"&&(!step.has("time")||!step.optDouble("time",Double.NaN).isFinite()||step.optDouble("time") !in 0.0..1.0))return false
+            if(op=="set_weather"&&keys!=setOf("op","weather"))return false
+            if(op=="set_time"&&keys!=setOf("op","time"))return false
+        }
+        return true
+    }
+
+    /** Interpret MANA-authored world instructions as a small domain-specific language. */
+    fun executeManaProgram(program:JSONObject,world:NativeWorld):Boolean {
+        if(!validateManaProgram(program))return false
+        val steps=program.getJSONArray("steps")
+        var completed=0
+        for(i in 0 until steps.length()){
+            val step=steps.getJSONObject(i)
+            val op=step.getString("op")
+            if(op=="set_weather"){world.weather=step.getString("weather");completed++;continue}
+            if(op=="set_time"){world.dayTime=step.getDouble("time").toFloat().coerceIn(0f,.999f);completed++;continue}
+            val x=if(step.has("x"))step.getDouble("x").toFloat() else if(step.has("dx"))(world.manaX+step.getDouble("dx").toFloat()).coerceIn(1f,NativeWorld.WORLD_SIZE-1f) else (world.manaX-kotlin.math.sin(world.manaYaw)*7f).coerceIn(1f,NativeWorld.WORLD_SIZE-1f)
+            val z=if(step.has("z"))step.getDouble("z").toFloat() else if(step.has("dz"))(world.manaZ+step.getDouble("dz").toFloat()).coerceIn(1f,NativeWorld.WORLD_SIZE-1f) else (world.manaZ-kotlin.math.cos(world.manaYaw)*7f).coerceIn(1f,NativeWorld.WORLD_SIZE-1f)
+            val radius=step.optDouble("radius",18.0).toFloat().coerceIn(2f,80f)
+            val count=step.optInt("count",1).coerceIn(1,40)
+            val height=step.optDouble("height",24.0).toFloat().coerceIn(-20f,80f)
+            val ok=when(op){
+                "clear_area"->{synchronized(world.things){world.things.removeAll{t->kotlin.math.hypot(t.x-x,t.z-z)<=radius}};true}
+                "reset_terrain"->{synchronized(world.terrainEdits){world.terrainEdits.removeAll{e->kotlin.math.hypot(e.x-x,e.z-z)<=radius};world.terrainRevision++;world.refreshTerrainCache()};true}
+                else->world.applyAction(op,JSONObject().put("x",x).put("z",z).put("radius",radius).put("count",count).put("height",height))
+            }
+            if(ok)completed++
+        }
+        return completed>0
     }
 
     private fun coordinate(raw:String,current:Float):Float {
