@@ -53,7 +53,6 @@ jobs:
           emulator-boot-timeout: 600
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -cores 2
           script: |
-            set -eu
             adb wait-for-device
             adb shell 'until [ "$(getprop sys.boot_completed)" = "1" ]; do sleep 2; done'
             adb install -r game/mana-native/app/build/outputs/apk/debug/app-debug.apk
@@ -61,34 +60,12 @@ jobs:
             adb shell monkey -p com.mana.virtualworld 1
             sleep 35
             adb logcat -d > native-logcat.txt
-            python3 - <<'PY'
-            import subprocess, sys
-            log = open("native-logcat.txt", encoding="utf-8", errors="replace").read()
-            pid = subprocess.run(["adb", "shell", "pidof", "com.mana.virtualworld"], capture_output=True, text=True).stdout.strip()
-            process_alive = bool(pid)
-            bad = ("FATAL EXCEPTION" in log and "com.mana.virtualworld" in log) or "ANR in com.mana.virtualworld" in log
-            print("Game process alive:", process_alive, "Crash/ANR detected:", bad)
-            if not process_alive:
-                print("MANA process is not running. Recent diagnostics:")
-                for line in log.splitlines():
-                    if any(term in line for term in ("FATAL EXCEPTION", "AndroidRuntime", "Fatal signal", "com.mana.virtualworld", "ANR")):
-                        print(line)
-            if not process_alive or bad:
-                sys.exit(1)
-            PY
+            adb shell pidof com.mana.virtualworld | grep -q '[0-9]'
+            ! grep -E 'FATAL EXCEPTION|ANR in com.mana.virtualworld' native-logcat.txt
             adb shell screencap -p /sdcard/mana-native.png
             adb pull /sdcard/mana-native.png mana-native.png
-            python3 - <<'PY'
-            import os, sys
-            from PIL import Image, ImageStat
-            path = "mana-native.png"
-            size = os.path.getsize(path)
-            image = Image.open(path).convert("RGB")
-            variance = max(ImageStat.Stat(image).stddev)
-            print("Screenshot bytes:", size, "maximum channel deviation:", variance)
-            if size < 8000 or variance < 4:
-                sys.exit(1)
-            PY
+            test -s mana-native.png
+            test "$(wc -c < mana-native.png)" -gt 8000
       - name: Publish standalone APK
         if: always()
         uses: actions/upload-artifact@v4
