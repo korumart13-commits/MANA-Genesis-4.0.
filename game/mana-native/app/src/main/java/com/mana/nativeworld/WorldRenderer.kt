@@ -71,9 +71,10 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         val entityCount=world.renderThings().size
         if(entityCount!=lastThings || frameCounter%8==0){ buildThings(); lastThings=entityCount }
         val daylight=(sin((world.dayTime-.25f)*2f*PI.toFloat())*.5f+.5f).coerceIn(.08f,1f)
-        val weatherDim=if(world.weather=="rain") .72f else if(world.weather=="snow") .88f else 1f
+        val weatherDim=when(world.weather){"rain"->.72f;"snow"->.88f;"thunder"->.55f;else->1f}
         val snowLift=if(world.weather=="snow") .12f else 0f
-        GLES20.glClearColor((.025f+.34f*daylight)*weatherDim+snowLift,(.04f+.49f*daylight)*weatherDim+snowLift,(.10f+.61f*daylight)*weatherDim+snowLift,1f)
+        val lightning=if(world.weather=="thunder"&&((now/1_000_000L)%17000L)<110L).72f else 0f
+        GLES20.glClearColor(((.025f+.34f*daylight)*weatherDim+snowLift+lightning).coerceAtMost(1f),((.04f+.49f*daylight)*weatherDim+snowLift+lightning).coerceAtMost(1f),((.10f+.61f*daylight)*weatherDim+snowLift+lightning).coerceAtMost(1f),1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         val focusX=if(world.observationMode)world.manaX else world.playerX
         val focusZ=if(world.observationMode)world.manaZ else world.playerZ
@@ -237,7 +238,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
             val z=world.playerZ+((i*53)%120-60)
             val phase=(world.dayTime*210f+i*7.31f)%28f
             val y=world.height(x,z)+phase+2f
-            if(world.weather=="rain")appendBox(v,x,y,z,.025f,1.1f,.025f,floatArrayOf(.48f,.68f,.92f))
+            if(world.weather=="rain"||world.weather=="thunder")appendBox(v,x,y,z,.025f,1.1f,.025f,floatArrayOf(.48f,.68f,.92f))
             else appendBox(v,x,y,z,.13f,.13f,.13f,floatArrayOf(.94f,.97f,1f))
         }
         val b=ByteBuffer.allocateDirect(v.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer();v.forEach{b.put(it)};b.position(0);drawArrays(b,v.size/6)
