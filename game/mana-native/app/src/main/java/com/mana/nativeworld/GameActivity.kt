@@ -12,6 +12,7 @@ import kotlin.math.*
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -47,6 +48,11 @@ class GameActivity : Activity() {
     private var downX=0f; private var downY=0f
     private var lastX=0f; private var lastY=0f
     private var moving=false
+    private var moveForward=0f
+    private var moveStrafe=0f
+    private var crouchActive=false
+    private var lastJumpTapAt=0L
+    private val moveTick=object:Runnable{override fun run(){if(moveForward!=0f||moveStrafe!=0f){world.move(moveForward,moveStrafe,.05f);gl.requestRender();handler.postDelayed(this,50L)}}}
     private val avatarUpdater=object:Runnable{
         override fun run(){if(::manaAvatar.isInitialized){world.manaModelReady=manaAvatar.isModelReady;updateManaAvatarProjection()};handler.postDelayed(this,50L)}
     }
@@ -83,21 +89,78 @@ class GameActivity : Activity() {
         val mini=MiniMapView(this,world)
         val mapParams=FrameLayout.LayoutParams((152*resources.displayMetrics.density).toInt(),(152*resources.displayMetrics.density).toInt(),Gravity.CENTER_VERTICAL or Gravity.RIGHT)
         mapParams.setMargins(0,0,(12*resources.displayMetrics.density).toInt(),0);root.addView(mini,mapParams)
-        val actionRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;setPadding(6,4,6,4);background=android.graphics.drawable.GradientDrawable().apply{setColor(0xdd241044.toInt());cornerRadius=20f*resources.displayMetrics.density;setStroke((2f*resources.displayMetrics.density).toInt(),0xff54c8f5.toInt())}}
-        fun actionButton(label:String, action:()->Unit){val b=Button(this).apply{text=label;textSize=11f;setTextColor(0xffeaf4ff.toInt());background=android.graphics.drawable.GradientDrawable().apply{setColor(0xff35154f.toInt());cornerRadius=12f*resources.displayMetrics.density;setStroke((1f*resources.displayMetrics.density).toInt(),0xffffbf58.toInt())};setOnClickListener{action()}};actionRow.addView(b,LinearLayout.LayoutParams(0,48,1f))}
-        actionButton("Прыжок"){world.jump()}
-        actionButton("Бег"){sprintActive=!sprintActive;world.setSprint(sprintActive);Toast.makeText(this,if(sprintActive)"Бег включён" else "Бег выключен",Toast.LENGTH_SHORT).show()}
-        actionButton("Удар"){Toast.makeText(this,world.attackNearby(),Toast.LENGTH_SHORT).show();gl.requestRender()}
-        actionButton("Еда"){Toast.makeText(this,world.eatFood(),Toast.LENGTH_SHORT).show()}
-        actionButton("Вниз"){world.flyDown()}
-        actionButton("Сойти"){world.leaveBoat()}
-        val ap=FrameLayout.LayoutParams((resources.displayMetrics.widthPixels*.62f).toInt(),-2,Gravity.BOTTOM or Gravity.RIGHT)
-        ap.setMargins(0,0,(12*resources.displayMetrics.density).toInt(),(18*resources.displayMetrics.density).toInt());root.addView(actionRow,ap)
-        val move=TextView(this).apply{text="◀   ▲   ▶\nДВИЖЕНИЕ";gravity=Gravity.CENTER;textSize=15f;setTextColor(0xffeaf4ff.toInt());setBackgroundColor(0x88305070.toInt())}
         val density=resources.displayMetrics.density
-        val mp=FrameLayout.LayoutParams((190*density).toInt(),(100*density).toInt(),Gravity.BOTTOM or Gravity.LEFT);mp.setMargins((20*density).toInt(),0,0,(20*density).toInt());root.addView(move,mp)
-        move.setOnTouchListener{_,e->when(e.action){MotionEvent.ACTION_DOWN,MotionEvent.ACTION_MOVE->{val dx=(e.x-move.width/2)/ (move.width/2);val dy=(move.height/2-e.y)/(move.height/2);world.move(dy.coerceIn(-1f,1f),dx.coerceIn(-1f,1f),.08f);true};else->true}}
-        gl.setOnTouchListener{_,e->if(e.action==MotionEvent.ACTION_DOWN){downX=e.x;downY=e.y;lastX=e.x;lastY=e.y;true}else if(e.action==MotionEvent.ACTION_MOVE){val dx=e.x-lastX;if(world.observationMode)world.manaYaw+=dx*.004f else world.playerYaw+=dx*.004f;lastX=e.x;true}else true}
+        fun controlButton(label:String):Button = Button(this).apply{
+            text=label;textSize=12f;minWidth=0;minHeight=0;setPadding(3,2,3,2);setTextColor(0xffeaf4ff.toInt())
+            background=android.graphics.drawable.GradientDrawable().apply{setColor(0xdd102b50.toInt());cornerRadius=14f*density;setStroke((1.5f*density).toInt(),0xff54c8f5.toInt())}
+        }
+        fun movementButton(label:String,forward:Float,strafe:Float):Button{
+            val b=controlButton(label)
+            b.setOnTouchListener{_,event->
+                when(event.action){
+                    MotionEvent.ACTION_DOWN->{moveForward=forward;moveStrafe=strafe;handler.removeCallbacks(moveTick);handler.post(moveTick);true}
+                    MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{moveForward=0f;moveStrafe=0f;handler.removeCallbacks(moveTick);true}
+                    else->true
+                }
+            }
+            return b
+        }
+        val dpad=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(5,5,5,5);background=android.graphics.drawable.GradientDrawable().apply{setColor(0x99101d35.toInt());cornerRadius=18f*density;setStroke((1.5f*density).toInt(),0xff54c8f5.toInt())}}
+        fun dpadRow():LinearLayout=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
+        fun addDpadButton(row:LinearLayout,b:View){row.addView(b,LinearLayout.LayoutParams((62*density).toInt(),(54*density).toInt()).apply{setMargins(3,3,3,3)})}
+        val topMove=dpadRow();addDpadButton(topMove,movementButton("▲\\nВперёд",1f,0f));dpad.addView(topMove)
+        val middleMove=dpadRow()
+        addDpadButton(middleMove,movementButton("◀\\nВлево",0f,1f))
+        val crouchButton=controlButton("▼\\nПрисесть")
+        crouchButton.setOnClickListener{crouchActive=!crouchActive;world.playerCrouching=crouchActive;crouchButton.text=if(crouchActive)"▼\\nВстать" else "▼\\nПрисесть";gl.requestRender()}
+        addDpadButton(middleMove,crouchButton)
+        addDpadButton(middleMove,movementButton("▶\\nВправо",0f,-1f));dpad.addView(middleMove)
+        val bottomMove=dpadRow();addDpadButton(bottomMove,movementButton("▼\\nНазад",-1f,0f));dpad.addView(bottomMove)
+        val dpadParams=FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM or Gravity.LEFT)
+        dpadParams.setMargins((12*density).toInt(),0,0,(16*density).toInt());root.addView(dpad,dpadParams)
+
+        val rightControls=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(5,5,5,5);background=android.graphics.drawable.GradientDrawable().apply{setColor(0x99101d35.toInt());cornerRadius=18f*density;setStroke((1.5f*density).toInt(),0xff54c8f5.toInt())}}
+        val jumpButton=controlButton("⬆\\nПрыжок")
+        jumpButton.textSize=14f
+        jumpButton.setOnTouchListener{_,event->
+            if(event.action==MotionEvent.ACTION_UP){
+                val now=SystemClock.elapsedRealtime()
+                if(now-lastJumpTapAt in 1..350){
+                    val enabled=world.toggleFlight()
+                    Toast.makeText(this,if(enabled)"Полёт включён" else "Полёт выключен",Toast.LENGTH_SHORT).show()
+                    lastJumpTapAt=0L
+                }else{
+                    world.jump();lastJumpTapAt=now
+                }
+                gl.requestRender();true
+            }else event.action==MotionEvent.ACTION_DOWN || event.action==MotionEvent.ACTION_CANCEL
+        }
+        rightControls.addView(jumpButton,LinearLayout.LayoutParams((112*density).toInt(),(66*density).toInt()).apply{setMargins(3,3,3,6)})
+        val breakPlace=dpadRow()
+        val breakButton=controlButton("⛏\\nСломать")
+        breakButton.setOnClickListener{Toast.makeText(this,world.breakNearby(),Toast.LENGTH_SHORT).show();gl.requestRender()}
+        val placeButton=controlButton("▧\\nПоставить")
+        placeButton.setOnClickListener{
+            val item=when(world.selectedSlot){4->"plank";5->"stone";6->"torch";else->""}
+            val result=if(item.isEmpty())"Выбери в быстром слоте блок для установки" else world.placeFromInventory(item)
+            Toast.makeText(this,result,Toast.LENGTH_SHORT).show();gl.requestRender()
+        }
+        breakPlace.addView(breakButton,LinearLayout.LayoutParams((76*density).toInt(),(62*density).toInt()).apply{setMargins(3,2,3,2)})
+        breakPlace.addView(placeButton,LinearLayout.LayoutParams((76*density).toInt(),(62*density).toInt()).apply{setMargins(3,2,3,2)})
+        rightControls.addView(breakPlace)
+        val rightParams=FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM or Gravity.RIGHT)
+        rightParams.setMargins(0,0,(12*density).toInt(),(16*density).toInt());root.addView(rightControls,rightParams)
+
+        val utilityRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;setPadding(3,2,3,2);background=android.graphics.drawable.GradientDrawable().apply{setColor(0x99101d35.toInt());cornerRadius=14f*density}}
+        fun utility(label:String,action:()->Unit){val b=controlButton(label);b.textSize=10f;b.setOnClickListener{action()};utilityRow.addView(b,LinearLayout.LayoutParams(0,(40*density).toInt(),1f).apply{setMargins(2,1,2,1)})}
+        utility("Бег"){sprintActive=!sprintActive;world.setSprint(sprintActive)}
+        utility("Удар"){Toast.makeText(this,world.attackNearby(),Toast.LENGTH_SHORT).show()}
+        utility("Рюкзак"){inventoryMenu()}
+        utility("MANA"){chat()}
+        val utilityParams=FrameLayout.LayoutParams((resources.displayMetrics.widthPixels*.64f).toInt(),-2,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+        utilityParams.setMargins(0,0,0,(12*density).toInt());root.addView(utilityRow,utilityParams)
+
+        gl.setOnTouchListener{_,e->if(e.action==MotionEvent.ACTION_DOWN){downX=e.x;downY=e.y;lastX=e.x;lastY=e.y;true}else if(e.action==MotionEvent.ACTION_MOVE){val dx=e.x-lastX;val dy=e.y-lastY;if(world.observationMode)world.manaYaw+=dx*.004f else world.playerYaw+=dx*.004f;renderer.cameraPitch=(renderer.cameraPitch-dy*.004f).coerceIn(-1.15f,1.15f);lastX=e.x;lastY=e.y;true}else true}
         setContentView(root)
         if(!getSharedPreferences("mana_character",MODE_PRIVATE).getBoolean("created",false))handler.postDelayed({showCharacterCreator()},450L)
         handler.post(avatarUpdater)
@@ -158,11 +221,12 @@ class GameActivity : Activity() {
         val pz=if(world.observationMode)world.manaZ else world.playerZ
         val vertical=if(world.observationMode)0f else world.playerVertical
         val ground=world.height(px,pz)+vertical
-        val eyeX=px+sinYaw*10f;val eyeY=ground+10f;val eyeZ=pz+cosYaw*10f
-        val len=sqrt(10f*10f+8.6f*8.6f)
-        val fx=-sinYaw*10f/len;val fy=-8.6f/len;val fz=-cosYaw*10f/len
+        val eyeHeight=if(world.playerCrouching)1.12f else 1.62f
+        val eyeX=px;val eyeY=ground+eyeHeight;val eyeZ=pz
+        val pitch=renderer.cameraPitch
+        val fx=-sinYaw*cos(pitch);val fy=sin(pitch);val fz=-cosYaw*cos(pitch)
         val rx=cosYaw;val rz=-sinYaw
-        val ux=-sinYaw*8.6f/len;val uy=10f/len;val uz=-cosYaw*8.6f/len
+        val ux=-sinYaw*fy;val uy=cos(pitch);val uz=-cosYaw*fy
         val mx=world.manaX-eyeX;val my=world.height(world.manaX,world.manaZ)+.9f-eyeY;val mz=world.manaZ-eyeZ
         val depth=mx*fx+my*fy+mz*fz
         if(depth<1f){manaAvatar.visibility=View.INVISIBLE;return}
