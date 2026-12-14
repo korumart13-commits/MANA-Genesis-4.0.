@@ -177,7 +177,7 @@ class NativeWorld {
     fun jump():Boolean { if(creativeMode){playerVertical=(playerVertical+2f).coerceAtMost(80f);return true};if(!grounded || stamina<2f)return false;verticalVelocity=8.5f;grounded=false;stamina=(stamina-2f).coerceAtLeast(0f);return true }
     fun flyDown(){if(creativeMode)playerVertical=(playerVertical-2f).coerceAtLeast(0f)}
     fun leaveBoat(){inBoat=false}
-    fun enableCreativeMode(enabled:Boolean){creativeMode=enabled;if(enabled){inventory.keys.forEach{inventory[it]=999};health=20f;hunger=20f;stamina=20f}}
+    fun enableCreativeMode(enabled:Boolean){creativeMode=enabled;if(enabled){health=20f;hunger=20f;stamina=20f}}
     fun breakNearby():String {
         val target=synchronized(things){things.minByOrNull{sqrt((it.x-playerX).pow(2)+(it.z-playerZ).pow(2))}}?:return "Рядом нечего добывать"
         if(sqrt((target.x-playerX).pow(2)+(target.z-playerZ).pow(2))>7f)return "Подойди ближе"
@@ -272,7 +272,7 @@ class NativeWorld {
         return "Урожай собран"
     }
     fun smeltOre():String {
-        if((inventory["iron_ore"]?:0)<=0)return "Нет железной руды"
+        if(!creativeMode&&(inventory["iron_ore"]?:0)<=0)return "Нет железной руды"
         val furnace=synchronized(things){things.any{it.type=="placed_furnace"&&sqrt((it.x-playerX).pow(2)+(it.z-playerZ).pow(2))<7f}}
         if(!creativeMode&&!furnace)return "Сначала размести печь рядом"
         if(!creativeMode)inventory["iron_ore"]=(inventory["iron_ore"]?:0)-1
@@ -298,8 +298,8 @@ class NativeWorld {
     fun placeFurniture(id:String):String {
         val cost=when(id){"table"->mapOf("table" to 1);"chair"->mapOf("chair" to 1);"lamp"->mapOf("lamp" to 1);else->return "Нельзя разместить этот предмет"}
         val key=cost.keys.first()
-        if((inventory[key]?:0)<=0)return "Сначала создай предмет в крафте"
-        inventory[key]=(inventory[key]?:0)-1
+        if(!creativeMode&&(inventory[key]?:0)<=0)return "Сначала создай предмет в крафте"
+        if(!creativeMode)inventory[key]=(inventory[key]?:0)-1
         val x=(playerX-sin(playerYaw)*3f).coerceIn(1f,WORLD_SIZE-1f)
         val z=(playerZ-cos(playerYaw)*3f).coerceIn(1f,WORLD_SIZE-1f)
         synchronized(things){things.add(WorldThing("placed_$id",x,z))};return "Размещено: $id"
