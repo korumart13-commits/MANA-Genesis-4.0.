@@ -171,7 +171,7 @@ class GameActivity : Activity() {
                 button.background=android.graphics.drawable.GradientDrawable().apply{
                     setColor(if(world.selectedSlot==slot)0xff1765a8.toInt() else 0xdd102b50.toInt())
                     cornerRadius=11f*density
-                    setStroke((if(world.selectedSlot==slot)2f else 1f)*density,if(world.selectedSlot==slot)0xff54c8f5.toInt() else 0xff54718c.toInt())
+                    setStroke(((if(world.selectedSlot==slot)2f else 1f)*density).toInt(),if(world.selectedSlot==slot)0xff54c8f5.toInt() else 0xff54718c.toInt())
                 }
             }
         }
