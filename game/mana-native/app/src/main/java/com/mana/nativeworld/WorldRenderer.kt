@@ -184,10 +184,18 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
                         else->{baseR=.62f;baseG=.43f;baseB=.16f}
                     }
                 }
-                "snow"->{baseR=.82f;baseG=.86f;baseB=.91f}
-                "desert"->{baseR=.72f;baseG=.61f;baseB=.39f}
-                "forest"->{baseR=.12f;baseG=.36f;baseB=.18f}
-                "highlands"->{baseR=.42f;baseG=.44f;baseB=.43f}
+                "snow","frozen_lake"->{baseR=.82f;baseG=.86f;baseB=.91f}
+                "desert","glass_desert"->{baseR=.72f;baseG=.61f;baseB=.39f}
+                "forest","autumn_forest"->{baseR=if(biome=="autumn_forest").58f else .12f;baseG=if(biome=="autumn_forest").30f else .36f;baseB=if(biome=="autumn_forest").10f else .18f}
+                "highlands","canyon"->{baseR=.42f;baseG=.44f;baseB=.43f}
+                "crystal_grove"->{baseR=.24f;baseG=.48f;baseB=.78f}
+                "volcanic"->{baseR=.32f;baseG=.12f;baseB=.10f}
+                "mushroom_forest"->{baseR=.34f;baseG=.22f;baseB=.42f}
+                "bioluminescent"->{baseR=.08f;baseG=.48f;baseB=.46f}
+                "swamp"->{baseR=.22f;baseG=.30f;baseB=.18f}
+                "lavender_fields"->{baseR=.48f;baseG=.34f;baseB=.62f}
+                "coral_coast"->{baseR=.16f;baseG=.58f;baseB=.62f}
+                "starfall"->{baseR=.18f;baseG=.18f;baseB=.34f}
                 else->if(y<1.5f){baseR=.72f;baseG=.66f;baseB=.48f}
             }
             val slope=abs(world.height(wx+1f,wz)-world.height(wx-1f,wz))+abs(world.height(wx,wz+1f)-world.height(wx,wz-1f))
@@ -261,6 +269,35 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
                         else if(t.type=="spawn_chicken")appendEllipsoid(v,t.x,y+.79f*scale,t.z-.53f*scale,.10f*scale,.08f*scale,.14f*scale,floatArrayOf(.92f,.38f,.12f))
                         else{appendEllipsoid(v,t.x-.18f*scale,y+.98f*scale,t.z-.34f*scale,.07f*scale,.18f*scale,.07f*scale,body);appendEllipsoid(v,t.x+.18f*scale,y+.98f*scale,t.z-.34f*scale,.07f*scale,.18f*scale,.07f*scale,body)}
                         for(dx in listOf(-.20f,.20f))for(dz in listOf(-.25f,.25f))appendEllipsoid(v,t.x+dx*scale,y+.16f*scale,t.z+dz*scale,.075f*scale,.18f*scale,.075f*scale,body)
+                    }
+                    t.type in setOf("spawn_human_warrior_male","spawn_human_warrior_female","spawn_human_blacksmith_male","spawn_human_blacksmith_female","spawn_human_farmer_male","spawn_human_farmer_female","spawn_human_cook_male","spawn_human_cook_female","spawn_human_ruler_male","spawn_human_ruler_female","spawn_human_wizard_male","spawn_human_wizard_female")->{
+                        val parts=t.type.removePrefix("spawn_human_").split("_")
+                        val profession=parts.getOrElse(0){"farmer"}
+                        val female=parts.getOrElse(1)=="female"
+                        val skin=floatArrayOf(.78f,.59f,.46f)
+                        val hair=floatArrayOf(.13f,.075f,.045f)
+                        val cloth=when(profession){"warrior"->floatArrayOf(.28f,.32f,.42f);"blacksmith"->floatArrayOf(.30f,.25f,.22f);"farmer"->floatArrayOf(.28f,.43f,.25f);"cook"->floatArrayOf(.78f,.76f,.70f);"ruler"->floatArrayOf(.30f,.20f,.48f);"wizard"->floatArrayOf(.12f,.20f,.42f);else->body}
+                        val trim=when(profession){"warrior"->floatArrayOf(.72f,.28f,.18f);"blacksmith"->floatArrayOf(.72f,.48f,.22f);"farmer"->floatArrayOf(.72f,.56f,.25f);"cook"->floatArrayOf(.62f,.12f,.12f);"ruler"->floatArrayOf(.90f,.70f,.25f);"wizard"->floatArrayOf(.38f,.72f,.94f);else->floatArrayOf(.8f,.8f,.8f)}
+                        val shoulder=if(female).25f else .29f
+                        appendEllipsoid(v,t.x,y+.91f,t.z,.30f,.48f,.22f,cloth)
+                        appendEllipsoid(v,t.x,y+1.55f,t.z-.025f,.225f,.26f,.205f,skin)
+                        appendEllipsoid(v,t.x,y+1.78f,t.z+.02f,.235f,.12f,.22f,hair)
+                        appendEllipsoid(v,t.x-.225f,y+1.55f,t.z-.005f,.065f,.22f,.09f,hair)
+                        appendEllipsoid(v,t.x+.225f,y+1.55f,t.z-.005f,.065f,.22f,.09f,hair)
+                        appendEllipsoid(v,t.x-.37f,y+1.02f,t.z,shoulder,.36f,.13f,cloth)
+                        appendEllipsoid(v,t.x+.37f,y+1.02f,t.z,shoulder,.36f,.13f,cloth)
+                        appendEllipsoid(v,t.x-.16f,y+.30f,t.z,.13f,.30f,.14f,floatArrayOf(.12f,.13f,.18f))
+                        appendEllipsoid(v,t.x+.16f,y+.30f,t.z,.13f,.30f,.14f,floatArrayOf(.12f,.13f,.18f))
+                        appendEllipsoid(v,t.x-.09f,y+1.58f,t.z-.205f,.025f,.025f,.018f,floatArrayOf(.08f,.12f,.20f))
+                        appendEllipsoid(v,t.x+.09f,y+1.58f,t.z-.205f,.025f,.025f,.018f,floatArrayOf(.08f,.12f,.20f))
+                        when(profession){
+                            "warrior"->{appendBox(v,t.x,y+1.10f,t.z-.23f,.48f,.12f,.06f,trim);appendBox(v,t.x-.43f,y+1.10f,t.z,.20f,.22f,.24f,trim);appendBox(v,t.x+.43f,y+1.10f,t.z,.20f,.22f,.24f,trim);appendEllipsoid(v,t.x,y+1.94f,t.z,.28f,.12f,.26f,trim)}
+                            "blacksmith"->{appendBox(v,t.x,y+.82f,t.z-.235f,.34f,.38f,.05f,floatArrayOf(.38f,.18f,.10f));appendEllipsoid(v,t.x,y+1.94f,t.z,.27f,.10f,.24f,floatArrayOf(.18f,.17f,.17f));appendBox(v,t.x+.52f,y+1.00f,t.z,.10f,.62f,.10f,trim);appendBox(v,t.x+.52f,y+1.34f,t.z,.28f,.14f,.18f,trim)}
+                            "farmer"->{appendBox(v,t.x,y+1.08f,t.z-.23f,.44f,.42f,.05f,floatArrayOf(.52f,.30f,.14f));appendEllipsoid(v,t.x,y+1.94f,t.z,.31f,.10f,.28f,trim);appendBox(v,t.x,y+1.91f,t.z,.50f,.08f,.46f,trim)}
+                            "cook"->{appendBox(v,t.x,y+.90f,t.z-.235f,.42f,.52f,.05f,floatArrayOf(.78f,.78f,.72f));appendEllipsoid(v,t.x,y+1.96f,t.z,.23f,.17f,.22f,floatArrayOf(.92f,.90f,.84f));appendEllipsoid(v,t.x,y+2.12f,t.z,.18f,.13f,.18f,floatArrayOf(.92f,.90f,.84f))}
+                            "ruler"->{appendBox(v,t.x,y+1.00f,t.z-.24f,.46f,.18f,.05f,trim);appendEllipsoid(v,t.x,y+1.95f,t.z,.27f,.09f,.25f,trim);appendEllipsoid(v,t.x,y+2.07f,t.z,.055f,.16f,.055f,trim);appendBox(v,t.x,y+.42f,t.z-.22f,.52f,.14f,.05f,trim)}
+                            "wizard"->{appendEllipsoid(v,t.x,y+1.00f,t.z,.34f,.57f,.25f,cloth);appendEllipsoid(v,t.x,y+1.91f,t.z,.34f,.10f,.32f,trim);appendEllipsoid(v,t.x,y+2.17f,t.z,.08f,.18f,.08f,trim);appendBox(v,t.x+.55f,y+.70f,t.z,.08f,1.30f,.08f,floatArrayOf(.30f,.20f,.12f));appendEllipsoid(v,t.x+.55f,y+1.43f,t.z,.16f,.18f,.16f,trim)}
+                        }
                     }
                     "spawn_cow","spawn_deer","spawn_horse","spawn_wolf","spawn_bear"->{
                         val longBody=if(t.type=="spawn_bear") .72f else .88f
