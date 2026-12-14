@@ -326,14 +326,14 @@ class NativeWorld {
         return "Создано: " + id + " ×" + recipe.second
     }
     fun applyAction(type: String): Boolean {
-        val x = (manaX - sin(playerYaw) * 7f).coerceIn(1f, WORLD_SIZE-1f)
-        val z = (manaZ - cos(playerYaw) * 7f).coerceIn(1f, WORLD_SIZE-1f)
+        val x = (manaX - sin(manaYaw) * 7f).coerceIn(1f, WORLD_SIZE-1f)
+        val z = (manaZ - cos(manaYaw) * 7f).coerceIn(1f, WORLD_SIZE-1f)
         when(type) {
-            "follow_player" -> { manaX=playerX+2.2f; manaZ=playerZ+2.2f; manaEnergy=(manaEnergy-2f).coerceAtLeast(0f);manaMood="happy"; manaGoal="companion" }
+            "follow_player" -> { manaYaw=atan2(playerX-manaX,playerZ-manaZ);manaX=playerX+2.2f;manaZ=playerZ+2.2f;manaEnergy=(manaEnergy-2f).coerceAtLeast(0f);manaMood="happy";manaGoal="companion" }
             "explore" -> { val angle=dayTime*6.28318f+manaX*.007f;manaYaw=atan2(cos(angle),sin(angle));manaX=(manaX+cos(angle)*16f).coerceIn(1f,WORLD_SIZE-1f);manaZ=(manaZ+sin(angle)*16f).coerceIn(1f,WORLD_SIZE-1f);manaEnergy=(manaEnergy-7f).coerceAtLeast(0f);manaMood="curious"; manaGoal="explore" }
             "rest" -> { manaEnergy=(manaEnergy+28f).coerceAtMost(100f);manaMood="relaxed"; manaGoal="rest" }
             "gather" -> {
-                val nearest=things.filter{it.type=="resource_tree"||it.type=="resource_rock"||it.type=="resource_iron"||it.type=="resource_wheat"}.minByOrNull{sqrt((it.x-manaX).pow(2)+(it.z-manaZ).pow(2))}
+                val nearest=synchronized(things){things.filter{it.type=="resource_tree"||it.type=="resource_rock"||it.type=="resource_iron"||it.type=="resource_wheat"}.minByOrNull{sqrt((it.x-manaX).pow(2)+(it.z-manaZ).pow(2))}}
                 if(nearest!=null){
                     val dx=nearest.x-manaX;val dz=nearest.z-manaZ;val distance=sqrt(dx*dx+dz*dz)
                     if(distance>2f){manaYaw=atan2(dx,dz);manaX+=dx/distance*minOf(12f,distance);manaZ+=dz/distance*minOf(12f,distance);manaMood="curious"}
@@ -342,8 +342,8 @@ class NativeWorld {
                 manaEnergy=(manaEnergy-5f).coerceAtLeast(0f)
                 manaGoal="gather"
             }
-            "create_forest" -> { repeat(14){i->val a=i*2.399f;val r=5f+(i%4)*3f;things.add(WorldThing("create_tree",x+cos(a)*r,z+sin(a)*r))};manaEnergy=(manaEnergy-12f).coerceAtLeast(0f);manaMood="inspired";manaGoal="restore nature" }
-            "build_village" -> { repeat(5){i->val a=i*1.256f;val r=12f;things.add(WorldThing("build_house",x+cos(a)*r,z+sin(a)*r));things.add(WorldThing("spawn_villager",x+cos(a)*r+3f,z+sin(a)*r+3f))};manaEnergy=(manaEnergy-18f).coerceAtLeast(0f);manaMood="proud";manaGoal="create settlement" }
+            "create_forest" -> { synchronized(things){repeat(14){i->val a=i*2.399f;val r=5f+(i%4)*3f;things.add(WorldThing("create_tree",x+cos(a)*r,z+sin(a)*r))}};manaEnergy=(manaEnergy-12f).coerceAtLeast(0f);manaMood="inspired";manaGoal="restore nature" }
+            "build_village" -> { synchronized(things){repeat(5){i->val a=i*1.256f;val r=12f;things.add(WorldThing("build_house",x+cos(a)*r,z+sin(a)*r));things.add(WorldThing("spawn_villager",x+cos(a)*r+3f,z+sin(a)*r+3f))}};manaEnergy=(manaEnergy-18f).coerceAtLeast(0f);manaMood="proud";manaGoal="create settlement" }
             "create_lake" -> { synchronized(terrainEdits){terrainEdits.add(TerrainEdit(x,z,16f,-4f));terrainRevision++;refreshTerrainCache()};synchronized(things){things.add(WorldThing("create_lake",x,z))};manaMood="inspired";manaGoal="shape landscape" }
             "raise_land" -> {synchronized(terrainEdits){terrainEdits.add(TerrainEdit(x,z,24f,10f));terrainRevision++;refreshTerrainCache()};manaMood="focused";manaGoal="shape terrain"}
             "lower_land" -> {synchronized(terrainEdits){terrainEdits.add(TerrainEdit(x,z,24f,-10f));terrainRevision++;refreshTerrainCache()};manaMood="focused";manaGoal="shape terrain"}
