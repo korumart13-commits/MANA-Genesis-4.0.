@@ -38,6 +38,10 @@ class NativeWorld {
     var sprinting = false
     var creativeMode = false
     var godMode = false
+    var keepInventory = false
+    var difficulty = "normal"
+    var spawnX = 95_000f
+    var spawnZ = 95_000f
     var flying = false
     var inBoat = false
     var selectedSlot = 0
@@ -143,8 +147,8 @@ class NativeWorld {
         if (dayTime >= 1f) { dayTime -= 1f; day++ }
         if(flying||creativeMode){verticalVelocity=0f}else{verticalVelocity -= (if(isWater(playerX,playerZ)) 7f else 22f) * delta;playerVertical += verticalVelocity * delta;if(playerVertical <= 0f){playerVertical=0f;verticalVelocity=0f;grounded=true}}
         elapsedSurvival += delta
-        if(elapsedSurvival >= 30f){hunger=(hunger-.12f).coerceAtLeast(0f);if(hunger<=0f&&!godMode)health=(health-.25f).coerceAtLeast(0f);elapsedSurvival=0f}
-        if(hunger>0f && health<20f)health=(health+.015f*delta).coerceAtMost(20f)
+        if(elapsedSurvival >= 30f&&difficulty!="peaceful"){hunger=(hunger-.12f).coerceAtLeast(0f);if(hunger<=0f&&!godMode)health=(health-.25f).coerceAtLeast(0f);elapsedSurvival=0f}
+        if((hunger>0f||difficulty=="peaceful") && health<20f)health=(health+(if(difficulty=="peaceful").08f else .015f)*delta).coerceAtMost(20f)
         if(sprinting && stamina>0f){stamina=(stamina-5f*delta).coerceAtLeast(0f);if(stamina==0f)sprinting=false}
         else stamina=(stamina+3f*delta).coerceAtMost(20f)
         manaSilence+=delta
@@ -153,19 +157,20 @@ class NativeWorld {
         if(manaEnergy<18f)manaMood="tired"
         hostileAttackTimer+=delta
         hostileSpawnTimer+=delta
-        if(dayTime>.72f&&hostileSpawnTimer>38f){val a=Random((playerX*17+playerZ*31+day.toFloat()).toLong());synchronized(things){things.add(WorldThing(if(a.nextBoolean())"spawn_zombie" else "spawn_spider",(playerX+35f+a.nextFloat()*25f).coerceIn(1f,WORLD_SIZE-1f),(playerZ-35f-a.nextFloat()*25f).coerceIn(1f,WORLD_SIZE-1f)))};hostileSpawnTimer=0f}
+        if(difficulty=="peaceful"){synchronized(things){things.removeAll{it.type in setOf("spawn_zombie","spawn_skeleton","spawn_spider","spawn_creeper")}}}
+        else if(dayTime>.72f&&hostileSpawnTimer>(when(difficulty){"easy"->58f;"hard"->24f;else->38f})){val a=Random((playerX*17+playerZ*31+day.toFloat()).toLong());synchronized(things){things.add(WorldThing(if(a.nextBoolean())"spawn_zombie" else "spawn_spider",(playerX+35f+a.nextFloat()*25f).coerceIn(1f,WORLD_SIZE-1f),(playerZ-35f-a.nextFloat()*25f).coerceIn(1f,WORLD_SIZE-1f)))};hostileSpawnTimer=0f}
         synchronized(things){
             for(t in things){
                 if(t.type=="crop")t.growth=(t.growth+delta).coerceAtMost(120f)
                 val hostile=t.type=="spawn_zombie"||t.type=="spawn_skeleton"||t.type=="spawn_spider"||t.type=="spawn_creeper"
                 val dx=playerX-t.x;val dz=playerZ-t.z;val dist=sqrt(dx*dx+dz*dz)
                 if(hostile&&dist>1f&&dist<90f){t.x+=dx/dist*1.1f*delta;t.z+=dz/dist*1.1f*delta}
-                if(!creativeMode&&!godMode&&hostile&&dist<2.2f&&hostileAttackTimer>1.3f){val armorFactor=if((inventory["armor"]?:0)>0).45f else 1f;health=(health-2f*armorFactor).coerceAtLeast(0f);hostileAttackTimer=0f}
+                if(!creativeMode&&!godMode&&hostile&&dist<2.2f&&hostileAttackTimer>1.3f){val armorFactor=if((inventory["armor"]?:0)>0).45f else 1f;val damage=when(difficulty){"easy"->1f;"hard"->3.5f;else->2f};health=(health-damage*armorFactor).coerceAtLeast(0f);hostileAttackTimer=0f}
                 val speed=when(t.type){"spawn_rabbit"->1.2f;"spawn_chicken"->.85f;"spawn_deer","spawn_horse"->.95f;"spawn_cow"->.42f;"spawn_villager"->.55f;"spawn_golem","spawn_bear"->.18f;"spawn_cat","spawn_dog"->.75f;"spawn_wolf"->.90f;else->0f}
                 if(speed>0f&&!hostile){val angle=dayTime*6.28318f+t.x*.013f+t.z*.017f;t.x=(t.x+cos(angle)*speed*delta).coerceIn(1f,WORLD_SIZE-1f);t.z=(t.z+sin(angle)*speed*delta).coerceIn(1f,WORLD_SIZE-1f)}
             }
         }
-        if(health<=0f&&!godMode){playerX=95_000f;playerZ=95_000f;playerVertical=0f;health=20f;hunger=10f;inventory["food"]=((inventory["food"]?:0)/2)}
+        if(health<=0f&&!godMode){playerX=spawnX;playerZ=spawnZ;playerVertical=0f;health=20f;hunger=10f;if(!keepInventory)inventory.keys.toList().forEach{k->inventory[k]=0}}
     }
     private fun canOccupy(x:Float,z:Float):Boolean {
         return visibleThings().none{t->
@@ -188,6 +193,7 @@ class NativeWorld {
     fun toggleFlight():Boolean {flying=!flying;if(!flying&&playerVertical<=0f)grounded=true;return flying}
     fun teleport(x:Float,y:Float,z:Float){playerX=x.coerceIn(1f,WORLD_SIZE-1f);playerZ=z.coerceIn(1f,WORLD_SIZE-1f);playerVertical=(y-height(playerX,playerZ)).coerceIn(0f,160f);verticalVelocity=0f;grounded=playerVertical<=0f;inBoat=false}
     fun addWaypoint(name:String="Точка ${waypoints.size+1}"){if(waypoints.size<50)waypoints.add(WorldWaypoint(name.take(32),playerX,height(playerX,playerZ)+playerVertical,playerZ))}
+    fun setSpawnPoint(x:Float=playerX,z:Float=playerZ){spawnX=x.coerceIn(1f,WORLD_SIZE-1f);spawnZ=z.coerceIn(1f,WORLD_SIZE-1f)}
     fun teleportWaypoint(index:Int):Boolean{val point=waypoints.getOrNull(index)?:return false;teleport(point.x,point.y+2f,point.z);return true}
     fun leaveBoat(){inBoat=false}
     fun enableCreativeMode(enabled:Boolean){creativeMode=enabled;if(enabled){health=20f;hunger=20f;stamina=20f}}
@@ -402,7 +408,7 @@ class NativeWorld {
     }
     fun inventorySummary():String = inventory.filterValues{it>0}.entries.joinToString("\n"){ it.key + ": " + it.value }.ifBlank{"Пусто"}
     fun save(context:Context) {
-        val root=JSONObject().put("x",playerX).put("z",playerZ).put("yaw",playerYaw).put("observationMode",observationMode).put("manaYaw",manaYaw).put("playerVertical",playerVertical).put("verticalVelocity",verticalVelocity).put("health",health).put("hunger",hunger).put("stamina",stamina).put("creativeMode",creativeMode).put("godMode",godMode).put("flying",flying).put("inBoat",inBoat).put("weather",weather).put("manaX",manaX).put("manaZ",manaZ).put("manaMood",manaMood).put("manaGoal",manaGoal).put("manaAffinity",manaAffinity).put("manaEnergy",manaEnergy).put("manaSilence",manaSilence).put("time",dayTime).put("day",day)
+        val root=JSONObject().put("x",playerX).put("z",playerZ).put("yaw",playerYaw).put("observationMode",observationMode).put("manaYaw",manaYaw).put("playerVertical",playerVertical).put("verticalVelocity",verticalVelocity).put("health",health).put("hunger",hunger).put("stamina",stamina).put("creativeMode",creativeMode).put("godMode",godMode).put("keepInventory",keepInventory).put("difficulty",difficulty).put("spawnX",spawnX).put("spawnZ",spawnZ).put("flying",flying).put("inBoat",inBoat).put("weather",weather).put("manaX",manaX).put("manaZ",manaZ).put("manaMood",manaMood).put("manaGoal",manaGoal).put("manaAffinity",manaAffinity).put("manaEnergy",manaEnergy).put("manaSilence",manaSilence).put("time",dayTime).put("day",day)
         val items=JSONObject();inventory.forEach{(k,v)->items.put(k,v)};root.put("inventory",items)
         val edits=JSONArray();synchronized(terrainEdits){terrainEdits.forEach{e->edits.put(JSONObject().put("x",e.x).put("z",e.z).put("radius",e.radius).put("delta",e.delta))}};root.put("terrainEdits",edits)
         val objects=JSONArray()
@@ -422,7 +428,7 @@ class NativeWorld {
         runCatching {
             val root=JSONObject(raw)
             playerX=root.optDouble("x",95_000.0).toFloat();playerZ=root.optDouble("z",95_000.0).toFloat()
-            playerYaw=root.optDouble("yaw",0.0).toFloat();observationMode=root.optBoolean("observationMode",false);manaYaw=root.optDouble("manaYaw",0.0).toFloat();playerVertical=root.optDouble("playerVertical",0.0).toFloat();verticalVelocity=root.optDouble("verticalVelocity",0.0).toFloat();health=root.optDouble("health",20.0).toFloat();hunger=root.optDouble("hunger",20.0).toFloat();stamina=root.optDouble("stamina",20.0).toFloat();creativeMode=root.optBoolean("creativeMode",false);godMode=root.optBoolean("godMode",false);flying=root.optBoolean("flying",false);inBoat=root.optBoolean("inBoat",false);weather=root.optString("weather","clear");manaX=root.optDouble("manaX",playerX+4.0).toFloat();manaZ=root.optDouble("manaZ",playerZ+4.0).toFloat();manaMood=root.optString("manaMood","curious");manaGoal=root.optString("manaGoal","explore");manaAffinity=root.optDouble("manaAffinity",50.0).toFloat();manaEnergy=root.optDouble("manaEnergy",85.0).toFloat();manaSilence=root.optDouble("manaSilence",0.0).toFloat();dayTime=root.optDouble("time",.4).toFloat();day=root.optInt("day",1)
+            playerYaw=root.optDouble("yaw",0.0).toFloat();observationMode=root.optBoolean("observationMode",false);manaYaw=root.optDouble("manaYaw",0.0).toFloat();playerVertical=root.optDouble("playerVertical",0.0).toFloat();verticalVelocity=root.optDouble("verticalVelocity",0.0).toFloat();health=root.optDouble("health",20.0).toFloat();hunger=root.optDouble("hunger",20.0).toFloat();stamina=root.optDouble("stamina",20.0).toFloat();creativeMode=root.optBoolean("creativeMode",false);godMode=root.optBoolean("godMode",false);keepInventory=root.optBoolean("keepInventory",false);difficulty=root.optString("difficulty","normal");spawnX=root.optDouble("spawnX",95_000.0).toFloat();spawnZ=root.optDouble("spawnZ",95_000.0).toFloat();flying=root.optBoolean("flying",false);inBoat=root.optBoolean("inBoat",false);weather=root.optString("weather","clear");manaX=root.optDouble("manaX",playerX+4.0).toFloat();manaZ=root.optDouble("manaZ",playerZ+4.0).toFloat();manaMood=root.optString("manaMood","curious");manaGoal=root.optString("manaGoal","explore");manaAffinity=root.optDouble("manaAffinity",50.0).toFloat();manaEnergy=root.optDouble("manaEnergy",85.0).toFloat();manaSilence=root.optDouble("manaSilence",0.0).toFloat();dayTime=root.optDouble("time",.4).toFloat();day=root.optInt("day",1)
             val items=root.optJSONObject("inventory");if(items!=null)inventory.keys.forEach{k->inventory[k]=items.optInt(k,0)}
             val edits=root.optJSONArray("terrainEdits");if(edits!=null)for(i in 0 until edits.length()){val e=edits.getJSONObject(i);terrainEdits.add(TerrainEdit(e.optDouble("x",0.0).toFloat(),e.optDouble("z",0.0).toFloat(),e.optDouble("radius",10.0).toFloat(),e.optDouble("delta",0.0).toFloat()))};terrainRevision=terrainEdits.size;refreshTerrainCache()
             val points=root.optJSONArray("waypoints");if(points!=null)for(i in 0 until points.length()){val p=points.getJSONObject(i);waypoints.add(WorldWaypoint(p.optString("name","Точка ${i+1}"),p.optDouble("x",0.0).toFloat(),p.optDouble("y",0.0).toFloat(),p.optDouble("z",0.0).toFloat()))}
