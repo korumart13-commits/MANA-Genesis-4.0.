@@ -15,7 +15,7 @@ permissions:
   contents: read
 concurrency:
   group: mana-native-world-android-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   native-android:
     runs-on: ubuntu-22.04
