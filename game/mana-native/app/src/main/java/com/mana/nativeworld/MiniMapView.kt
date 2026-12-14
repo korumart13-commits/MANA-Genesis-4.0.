@@ -25,8 +25,25 @@ class MiniMapView(context: Context, private val world: NativeWorld) : View(conte
         val snapshot=world.renderThings()
         snapshot.take(300).forEach{t->val color=when{t.type=="build_house"->0xffffc27a.toInt();t.type.contains("tree")->0xff63c76a.toInt();t.type.startsWith("spawn_")->0xfff0d7a2.toInt();else->0xff9aa7b8.toInt()};dot(t.x,t.z,color,2.2f)}
         world.remotePlayers.values.forEach{dot(it.x,it.z,0xffffd36a.toInt(),3.4f)}
-        dot(world.manaX,world.manaZ,0xff54c8f5.toInt(),4.4f)
+        val manaDx=(world.manaX-world.playerX)/2.5f*scale
+        val manaDy=(world.manaZ-world.playerZ)/2.5f*scale
+        val mapRadius=(minOf(w,h)*.43f).coerceAtLeast(8f*scale)
+        val manaLength=kotlin.math.hypot(manaDx.toDouble(),manaDy.toDouble()).toFloat().coerceAtLeast(.001f)
+        val markerScale=minOf(1f,mapRadius/manaLength)
+        val markerX=cx+manaDx*markerScale
+        val markerY=cy+manaDy*markerScale
+        paint.color=0x9954c8f5.toInt();paint.strokeWidth=1.5f*scale
+        canvas.drawLine(cx,cy,markerX,markerY,paint)
+        paint.color=0xff54c8f5.toInt()
+        canvas.drawCircle(markerX,markerY,5.2f*scale,paint)
+        paint.color=0xff071426.toInt()
+        canvas.drawCircle(markerX,markerY,2.4f*scale,paint)
+        paint.color=0xffeaf4ff.toInt();paint.textSize=10f*scale;paint.typeface=android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.BOLD)
+        val distance=kotlin.math.hypot((world.manaX-world.playerX).toDouble(),(world.manaZ-world.playerZ).toDouble()).toInt()
+        canvas.drawText("MANA", (markerX+7f*scale).coerceAtMost(w-34f*scale), (markerY-6f*scale).coerceAtLeast(12f*scale),paint)
+        paint.color=0xff54c8f5.toInt();paint.textSize=9f*scale
+        canvas.drawText(if(distance>0)"MANA · ${distance} м" else "MANA рядом",10f*scale,h-9f*scale,paint)
         paint.color=0xffffffff.toInt();canvas.drawCircle(cx,cy,4.2f*scale,paint)
-        paint.color=0xff54c8f5.toInt();canvas.drawCircle(cx,cy,2.2f*scale,paint)
+        paint.color=0xff071426.toInt();canvas.drawCircle(cx,cy,2.2f*scale,paint)
     }
 }
