@@ -25,4 +25,5 @@ dependencies {
     implementation("com.google.android.filament:filament-utils-android:1.70.0")
     implementation("com.alphacephei:vosk-android:0.3.75@aar")
     implementation("net.java.dev.jna:jna:5.18.1@aar")
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
 }
