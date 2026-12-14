@@ -22,6 +22,11 @@ class NativeWorld {
     var playerX = 95_000f
     var playerZ = 95_000f
     var playerYaw = 0f
+    var playerHeightScale = 1f
+    var playerBuild = .5f
+    var playerEyeColor = floatArrayOf(.12f,.35f,.85f)
+    var playerTattoo = false
+    var playerGender = "neutral"
     var observationMode = false
     var manaYaw = 0f
     var playerVertical = 0f
