@@ -96,6 +96,27 @@ class NativeWorld {
         val c = hash(ix, iz + 1); val d = hash(ix + 1, iz + 1)
         return (a + (b-a)*fx) + ((c+(d-c)*fx) - (a+(b-a)*fx))*fz
     }
+    fun ensureStarterWorld(){
+        synchronized(things){
+            if(things.isNotEmpty())return
+            val x=playerX;val z=playerZ
+            things.add(WorldThing("build_house",x-14f,z-14f))
+            things.add(WorldThing("spawn_villager",x-7f,z-11f))
+            things.add(WorldThing("spawn_cow",x+13f,z-8f))
+            things.add(WorldThing("spawn_chicken",x+17f,z-5f))
+            things.add(WorldThing("spawn_deer",x-22f,z+15f))
+            things.add(WorldThing("spawn_rabbit",x+22f,z+18f))
+            things.add(WorldThing("spawn_cat",x-17f,z-20f))
+            things.add(WorldThing("create_tree",x-25f,z-8f))
+            things.add(WorldThing("create_tree",x-29f,z-2f))
+            things.add(WorldThing("create_tree",x-23f,z+1f))
+            things.add(WorldThing("create_lake",x+34f,z+16f,8f))
+        }
+        synchronized(terrainEdits){terrainEdits.add(TerrainEdit(playerX+34f,playerZ+16f,8f,-4f));terrainRevision++;refreshTerrainCache()}
+        inventory["food"]=4;inventory["wood"]=8;inventory["stone"]=6;inventory["seeds"]=4
+        inventory["egg_cow"]=1;inventory["egg_chicken"]=1;inventory["egg_golem"]=1;inventory["egg_villager"]=1
+        inventory["egg_cat"]=1;inventory["egg_dog"]=1;inventory["egg_horse"]=1;inventory["egg_wolf"]=1
+    }
     fun ensureChunkResources(cx:Int,cz:Int) {
         val key=(cx.toLong() shl 32) or (cz.toLong() and 0xffffffffL)
         if(!generatedChunks.add(key)) return
