@@ -4,7 +4,47 @@ import kotlin.math.sqrt
 import kotlin.math.pow
 
 object GameCommands {
-    private const val HELP = "/tp x y z · /time day|night|set 0-24 · /weather clear|rain|snow|thunder · /difficulty peaceful|easy|normal|hard · /gamemode creative|survival · /gamerule keepInventory true|false · /spawnpoint · /setworldspawn · /locate village · /give id [n] · /god · /fly · /summon · /kill · /clear · /waypoint add|list|tp номер"
+    private const val HELP = "/tp x y z · /time day|night|set 0-24 · /weather clear|rain|snow|thunder · /difficulty peaceful|easy|normal|hard · /gamemode creative|survival · /gamerule keepInventory true|false · /spawnpoint · /setworldspawn · /locate village · /give id [n] · /god · /fly · /summon · /cast spell · /kill · /clear · /waypoint add|list|tp номер"
+
+    private fun castSpell(args:List<String>,world:NativeWorld):String {
+        if(args.isEmpty())return "Заклинания: heal, shield, flight, blink, day, night, rain, storm, clear, forest, lake, river, mountain, village, tree, crystal, wolf, deer, cat, dog, rabbit, golem"
+        val name=args.joinToString("_").lowercase().replace(" ","_")
+        when(name){
+            "heal","лечить","исцеление"->{world.health=20f;world.hunger=20f;return "Заклинание выполнено: восстановлены здоровье и сытость"}
+            "shield","щит"->{world.godMode=true;return "Заклинание выполнено: защитный режим включён"}
+            "flight","полёт","полет"->{val enabled=world.toggleFlight();return "Заклинание выполнено: полёт "+if(enabled)"включён" else "выключен"}
+            "blink","телепорт"->{val x=(world.playerX-kotlin.math.sin(world.playerYaw)*18f).coerceIn(1f,NativeWorld.WORLD_SIZE-1f);val z=(world.playerZ-kotlin.math.cos(world.playerYaw)*18f).coerceIn(1f,NativeWorld.WORLD_SIZE-1f);world.teleport(x,world.height(x,z)+1f,z);return "Заклинание выполнено: короткое перемещение"}
+            "day","sunrise","рассвет"->{world.dayTime=.72f;return "Заклинание выполнено: наступил рассвет"}
+            "night","ночь"->{world.dayTime=.02f;return "Заклинание выполнено: наступила ночь"}
+            "rain","дождь"->{world.weather="rain";return "Заклинание выполнено: пошёл дождь"}
+            "storm","гроза"->{world.weather="thunder";return "Заклинание выполнено: началась гроза"}
+            "clear","солнце"->{world.weather="clear";return "Заклинание выполнено: небо прояснилось"}
+        }
+        val action=when(name){
+            "forest","лес"->"create_forest"
+            "lake","озеро"->"create_lake"
+            "river","река"->"create_river"
+            "mountain","гора"->"make_mountain"
+            "village","поселение"->"build_village"
+            "tree","дерево"->"create_tree"
+            "crystal","кристалл"->"create_crystal"
+            "wolf","волк","summon_wolf"->"spawn_wolf"
+            "deer","олень","summon_deer"->"spawn_deer"
+            "cat","кошка","summon_cat"->"spawn_cat"
+            "dog","собака","summon_dog"->"spawn_dog"
+            "rabbit","кролик","summon_rabbit"->"spawn_rabbit"
+            "golem","голем","summon_golem"->"spawn_golem"
+            else->return "Неизвестное заклинание. Введи /cast list"
+        }
+        if(name=="list")return "Доступные заклинания: heal, shield, flight, blink, day, night, rain, storm, clear, forest, lake, river, mountain, village, tree, crystal, wolf, deer, cat, dog, rabbit, golem"
+        val params=org.json.JSONObject()
+            .put("x",(world.playerX-kotlin.math.sin(world.playerYaw)*8f).coerceIn(1f,NativeWorld.WORLD_SIZE-1f))
+            .put("z",(world.playerZ-kotlin.math.cos(world.playerYaw)*8f).coerceIn(1f,NativeWorld.WORLD_SIZE-1f))
+            .put("radius",when(action){"create_forest"->28;"create_lake"->18;"create_river"->34;"make_mountain"->24;else->12})
+            .put("count",when(action){"create_forest"->24;"build_village"->6;"create_river"->18;else->1})
+            .put("height",26)
+        return if(world.applyAction(action,params))"Заклинание выполнено: $name" else "Заклинание не сработало: рядом уже есть такой объект или действие сейчас недоступно"
+    }
 
     private fun coordinate(raw:String,current:Float):Float {
         if(raw=="~")return current
@@ -16,6 +56,7 @@ object GameCommands {
         val parts=line.trim().removePrefix("/").split(Regex("\\s+")).filter{it.isNotBlank()}
         if(parts.isEmpty())return ""
         when(parts[0].lowercase()){
+            "cast","spell"->return castSpell(parts.drop(1),world)
             "help"->return HELP
             "tp"->{
                 if(parts.size<4)return "Формат: /tp x y z"
@@ -102,5 +143,46 @@ object GameCommands {
             }
         }
         return "Неизвестная команда. /help"
+    }
+}
+
+/** Small offline reference library; retrieval is bounded for the on-device model. */
+object ManaKnowledge {
+    private val topics=listOf(
+        "survival" to """ВЫЖИВАНИЕ В ДИКОЙ ПРИРОДЕ
+Главное правило: безопасность важнее добычи и героизма. Сначала остановись, оцени опасности, погоду, силы, травмы и возможность вернуться. Сообщи близким маршрут и время возвращения заранее; в незнакомой местности не уходи один без подготовки.
+ОРИЕНТИРОВАНИЕ: карта и компас надёжнее телефона без связи. Отмечай точку старта, ориентиры и обратный маршрут; не пересекай опасные реки и не выходи на тонкий лёд. При потере ориентировки остановись, укройся и подай заметный сигнал, вместо хаотичного блуждания.
+ВОДА: предпочитай проверенный источник. Прозрачность не означает безопасность. Воду из природного источника фильтруй от частиц и кипяти; кипячение — надёжный базовый способ обеззараживания от многих возбудителей. Химические загрязнители и морскую воду кипячение не удаляет. Не пей неизвестные жидкости и не ешь неизвестные растения или грибы.
+УКРЫТИЕ И ТЕПЛО: защити себя от ветра, осадков и контакта с холодной землёй; сохраняй сухими базовые слои одежды. При холоде утепляйся постепенно, согревай туловище, избегай перегрева и пота. Намокание и ветер резко повышают риск переохлаждения.
+ОГОНЬ: разводи только там, где это разрешено и безопасно; очисти площадку, держи воду/средство тушения рядом, не оставляй огонь без присмотра и полностью погаси угли. Не разводи огонь в закрытом помещении или палатке из-за угарного газа.
+ПЕРВАЯ ПОМОЩЬ: сильное кровотечение — прямое непрерывное давление на рану и срочная помощь; подозрение на перелом — не выпрямлять конечность, обездвижить в найденном положении; при тяжёлом переохлаждении — бережно укрыть и вызвать экстренную помощь, не растирать и не согревать резко. При потере сознания, затруднённом дыхании, тяжёлой травме или отравлении — экстренные службы.
+ЖИВОТНЫЕ И РАСТЕНИЯ: не приближайся, не корми и не загоняй диких животных; оставь им путь отхода. Избегай контакта с неизвестными грибами, ягодами и растениями. Учитывай местные правила, сезон, клещей и риск заражения.
+ПЛАН: укрытие от непогоды, безопасная вода, тепло, сигнализация и возвращение/спасение — приоритеты. Не выдавай общие советы за гарантию безопасности: условия и местные рекомендации имеют значение.""",
+        "spells" to """ПРОГРАММНОЕ КОЛДОВСТВО В ИГРОВОМ МИРЕ
+Здесь «заклинание» — это понятная команда к безопасной игровой функции, а не произвольное выполнение кода. Не исполняй Kotlin, JavaScript, shell или строки через eval. Используй только белый список игровых действий и проверяй параметры.
+ФОРМАТ: /cast ИМЯ. Справка: /cast list. Примеры: /cast forest, /cast lake, /cast mountain, /cast village, /cast wolf, /cast storm, /cast sunrise, /cast heal, /cast blink.
+ПРОГРАММНОЕ МЫШЛЕНИЕ: заклинание можно описывать как алгоритм: входные параметры (цель, радиус, количество), проверки (границы мира, повтор объекта, доступность режима), действие (вызов конкретной функции мира), результат (подтверждение или понятная ошибка). Сначала проверяй допустимость и стоимость действия; не сообщай об успехе, пока движок его не подтвердил.
+КОМАНДЫ МИРА: /time day|night|set N, /weather clear|rain|snow|thunder, /summon wolf, /tp x y z, /gamemode creative|survival. Они работают через игровые команды, не являются системными командами Android.
+ОГРАНИЧЕНИЯ: нельзя вызывать несуществующие API, удалять сохранения, менять файлы устройства или выполнять произвольный код. Для новых заклинаний сначала требуется отдельная реализация и тест; не притворяйся, что неизвестная команда сработала.""",
+        "programming" to """ОСНОВЫ ПРОГРАММИРОВАНИЯ ДЛЯ СОЗДАНИЯ ИГРОВЫХ МЕХАНИК
+Алгоритм — конечная последовательность шагов; условие if выбирает ветку; цикл повторяет действие с ограничением; функция принимает параметры и возвращает результат. Проверяй входные значения, границы массива/мира, пустые данные и ошибки.
+Для игрового сценария разделяй: намерение, проверку прав/режима, проверку ресурсов и расстояния, изменение состояния мира, сохранение, сообщение игроку. Не смешивай текстовое описание с реальным исполнением.
+Псевдокод заклинания: если цель внутри мира и нет дубликата, вызвать разрешённое действие; иначе вернуть причину отказа. Ограничивай число создаваемых объектов и радиус воздействия, чтобы не перегрузить устройство."""
+    )
+    fun retrieve(query:String,maxChars:Int=3800):String {
+        val words=Regex("[\\p{L}\\p{N}]{3,}").findAll(query.lowercase()).map{it.value}.toSet()
+        val ranked=topics.map{(id,body)->
+            val bodyWords=Regex("[\\p{L}\\p{N}]{3,}").findAll(body.lowercase()).map{it.value}.toSet()
+            val score=words.count{it in bodyWords} + when(id){
+                "survival"->if(listOf("выж","лес","вода","огонь","укрыт","ориентир","холод","животн").any{it in query.lowercase()})8 else 0
+                "spells"->if(listOf("заклин","колдов","spell","cast","маг","закод","скрипт").any{it in query.lowercase()})10 else 0
+                else->if(listOf("код","программ","алгоритм","функц","скрипт").any{it in query.lowercase()})5 else 0
+            }
+            id to score
+        }.filter{it.second>0}.sortedByDescending{it.second}.take(2)
+        if(ranked.isEmpty())return ""
+        val out=StringBuilder("ЛОКАЛЬНАЯ СПРАВОЧНАЯ ПАМЯТЬ MANA (используй только подходящие сведения; отмечай неопределённость):\\n")
+        for((id,_) in ranked){val body=topics.first{it.first==id}.second;val remaining=maxChars-out.length;if(remaining<=0)break;out.append(body.take(remaining)).append("\\n\\n")}
+        return out.toString().take(maxChars)
     }
 }
