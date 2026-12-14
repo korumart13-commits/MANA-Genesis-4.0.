@@ -221,7 +221,7 @@ class GameActivity : Activity() {
         genders.forEachIndexed{i,pair->val b=RadioButton(this).apply{id=i+1;text=pair.first;setTextColor(0xffeaf4ff.toInt());isChecked=pair.second==world.playerGender};gender.addView(b);if(b.isChecked)selectedGender=pair.second}
         val eyes=Spinner(this).apply{
             adapter=ArrayAdapter(this@GameActivity,android.R.layout.simple_spinner_dropdown_item,arrayOf("Синие","Зелёные","Фиолетовые","Янтарные"))
-            setSelection(when(world.playerEyeColor[1]){in .70f..1f->1;in .25f.. .45f->0;else->2})
+            setSelection(when(getSharedPreferences("mana_character",MODE_PRIVATE).getString("eyes","blue")){"green"->1;"violet"->2;"amber"->3;else->0})
         }
         label("Цвет глаз")
         box.addView(gender);box.addView(eyes)
