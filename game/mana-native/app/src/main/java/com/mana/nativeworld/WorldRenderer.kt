@@ -12,6 +12,7 @@ import javax.microedition.khronos.opengles.GL10
 import kotlin.math.*
 
 class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
+    @Volatile var cameraPitch = 0f
     private data class Chunk(val key: Long, val vertices: FloatBuffer, val indices: ShortBuffer, val count: Int)
     private val chunks = HashMap<Long, Chunk>()
     private var program = 0
@@ -81,9 +82,14 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         val focusZ=if(world.observationMode)world.manaZ else world.playerZ
         val cameraYaw=if(world.observationMode)world.manaYaw else world.playerYaw
         val cameraVertical=if(world.observationMode)0f else world.playerVertical
-        val eyeX=focusX+sin(cameraYaw)*10f; val eyeZ=focusZ+cos(cameraYaw)*10f
         val focusHeight=world.height(focusX,focusZ)+cameraVertical
-        Matrix.setLookAtM(view,0,eyeX,focusHeight+10f,eyeZ,focusX,focusHeight+1.4f,focusZ,0f,1f,0f)
+        val eyeHeight=if(world.observationMode)1.62f else if(world.playerCrouching)1.12f else 1.62f
+        val eyeX=focusX;val eyeY=focusHeight+eyeHeight;val eyeZ=focusZ
+        val pitch=if(world.observationMode)0f else cameraPitch
+        val lookX=eyeX-sin(cameraYaw)*cos(pitch)*12f
+        val lookY=eyeY+sin(pitch)*12f
+        val lookZ=eyeZ-cos(cameraYaw)*cos(pitch)*12f
+        Matrix.setLookAtM(view,0,eyeX,eyeY,eyeZ,lookX,lookY,lookZ,0f,1f,0f)
         Matrix.multiplyMM(vp,0,projection,0,view,0)
         GLES20.glUseProgram(program)
         GLES20.glUniform1f(uLight,1f)
@@ -364,19 +370,10 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         val clothes=floatArrayOf(.055f,.10f,.19f)
         val hair=floatArrayOf(.018f,.025f,.055f)
         val eye=world.playerEyeColor
-        appendEllipsoid(v,world.playerX,py+.035f,world.playerZ,.42f,.035f,.34f,floatArrayOf(.07f,.09f,.10f))
-        appendEllipsoid(v,world.playerX,py+.48f*hs,world.playerZ,hipWidth,.34f*hs,.23f,clothes)
-        appendEllipsoid(v,world.playerX,py+.88f*hs,world.playerZ,torsoWidth,.52f*hs,.24f,clothes)
-        appendEllipsoid(v,world.playerX-(torsoWidth+.10f),py+.88f*hs,world.playerZ,.12f,.45f*hs,.13f,clothes)
-        appendEllipsoid(v,world.playerX+(torsoWidth+.10f),py+.88f*hs,world.playerZ,.12f,.45f*hs,.13f,clothes)
-        appendEllipsoid(v,world.playerX-.16f,py+.30f*hs,world.playerZ,.12f,.34f*hs,.14f,hair)
-        appendEllipsoid(v,world.playerX+.16f,py+.30f*hs,world.playerZ,.12f,.34f*hs,.14f,hair)
-        appendEllipsoid(v,world.playerX,py+1.52f*hs,world.playerZ-.015f,.245f,.28f*hs,.22f,playerSkin)
-        appendEllipsoid(v,world.playerX,py+1.70f*hs,world.playerZ+.035f,.29f,.13f*hs,.25f,hair)
-        if(female)appendEllipsoid(v,world.playerX,py+1.36f*hs,world.playerZ+.16f,.24f,.40f*hs,.14f,hair)
-        appendEllipsoid(v,world.playerX-.095f,py+1.55f*hs,world.playerZ-.225f,.035f,.035f,.025f,eye)
-        appendEllipsoid(v,world.playerX+.095f,py+1.55f*hs,world.playerZ-.225f,.035f,.035f,.025f,eye)
-        if(world.playerTattoo)appendEllipsoid(v,world.playerX+(torsoWidth+.20f),py+.91f*hs,world.playerZ-.115f,.025f,.16f*hs,.025f,floatArrayOf(.22f,.72f,.98f))
+        if(!world.observationMode){
+            // First-person view: do not render the local full-body avatar inside its own camera.
+            // Remote players and MANA remain visible as independent world entities.
+        }
         if(!world.manaModelReady){
             val my=world.height(world.manaX,world.manaZ)
             appendEllipsoid(v,world.manaX,my+.36f,world.manaZ,.22f,.48f,.20f,floatArrayOf(.025f,.04f,.08f))
