@@ -390,15 +390,16 @@ class GameActivity : Activity() {
         worker.execute{
             var input:ManaVoiceInput?=null
             try{
-                input=ManaVoiceInput(this,modelDir,
+                val created=ManaVoiceInput(modelDir,
                     onPartial={partial->runOnUiThread{if(voiceListening&&appInForeground)aiStatus="слышу: ${partial.take(48)}"}},
                     onText={text->runOnUiThread{if(voiceListening&&appInForeground&&text.isNotBlank()){aiStatus="голосовой диалог активен";sendToMana(text)}}},
                     onError={message->runOnUiThread{if(voiceListening&&appInForeground)Toast.makeText(this,message,Toast.LENGTH_SHORT).show()}}
                 )
-                input.start()
+                input=created
+                created.start()
                 runOnUiThread{
-                    if(voiceListening&&appInForeground){voiceInput?.stop();voiceInput=input;aiStatus="голосовой диалог активен"}
-                    else input.stop()
+                    if(voiceListening&&appInForeground){voiceInput?.stop();voiceInput=created;aiStatus="голосовой диалог активен"}
+                    else created.stop()
                 }
             }catch(error:Exception){
                 input?.stop()
@@ -744,7 +745,7 @@ class GameActivity : Activity() {
         },12_000L)
     }
     private fun digest(f:File):String{val d=MessageDigest.getInstance("SHA-256");f.inputStream().buffered().use{val b=ByteArray(1024*1024);while(true){val n=it.read(b);if(n<0)break;d.update(b,0,n)}};return d.digest().joinToString(""){"%02x".format(it)}}
-    override fun onPause(){appInForeground=false;voiceInput?.stop();voiceInput=null;world.save(this);if(::manaAvatar.isInitialized)manaAvatar.pause();if(::gl.isInitialized)gl.onPause();super.onPause()}
+    override fun onPause(){appInForeground=false;voiceInput?.stop();voiceInput=null;tts?.stop();world.save(this);if(::manaAvatar.isInitialized)manaAvatar.pause();if(::gl.isInitialized)gl.onPause();super.onPause()}
     override fun onResume(){super.onResume();appInForeground=true;if(::gl.isInitialized)gl.onResume();if(::manaAvatar.isInitialized)manaAvatar.resume();if(mono!=null)startAutonomy();if(voiceListening)ensureVoskModelAndStart()}
     override fun onDestroy(){handler.removeCallbacksAndMessages(null);if(::manaAvatar.isInitialized)manaAvatar.dispose();voiceInput?.stop();voiceInput=null;lan.close();mono?.close();worker.shutdown();saveWorker.shutdown();tts?.stop();tts?.shutdown();super.onDestroy()}
 }
