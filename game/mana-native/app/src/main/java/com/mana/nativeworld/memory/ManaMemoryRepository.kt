@@ -49,7 +49,14 @@ class ManaMemoryRepository(private val store: ManaMemoryStorage) {
                     else -> 0
                 }
                 val confidenceBonus = (record.confidence.coerceIn(0f, 1f) * 2f).toInt()
-                SearchHit(record, overlap * 2 + phraseBonus + recencyBonus + confidenceBonus)
+                val kindBonus = when (record.kind) {
+                    ManaMemoryRecord.Kind.FACT -> 6
+                    ManaMemoryRecord.Kind.PREFERENCE -> 5
+                    ManaMemoryRecord.Kind.DOCUMENT -> 3
+                    ManaMemoryRecord.Kind.EVENT -> 0
+                    ManaMemoryRecord.Kind.SESSION -> -2
+                }
+                SearchHit(record, overlap * 2 + phraseBonus + recencyBonus + confidenceBonus + kindBonus)
             }
             .filter { it.score > 0 }
             .sortedWith(compareByDescending<SearchHit> { it.score }.thenByDescending { it.record.createdAtEpochMs })
