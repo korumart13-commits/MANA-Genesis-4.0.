@@ -270,10 +270,10 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
                         else{appendEllipsoid(v,t.x-.18f*scale,y+.98f*scale,t.z-.34f*scale,.07f*scale,.18f*scale,.07f*scale,body);appendEllipsoid(v,t.x+.18f*scale,y+.98f*scale,t.z-.34f*scale,.07f*scale,.18f*scale,.07f*scale,body)}
                         for(dx in listOf(-.20f,.20f))for(dz in listOf(-.25f,.25f))appendEllipsoid(v,t.x+dx*scale,y+.16f*scale,t.z+dz*scale,.075f*scale,.18f*scale,.075f*scale,body)
                     }
-                    t.type in setOf("spawn_human_warrior_male","spawn_human_warrior_female","spawn_human_blacksmith_male","spawn_human_blacksmith_female","spawn_human_farmer_male","spawn_human_farmer_female","spawn_human_cook_male","spawn_human_cook_female","spawn_human_ruler_male","spawn_human_ruler_female","spawn_human_wizard_male","spawn_human_wizard_female")->{
+                    "spawn_human_warrior_male","spawn_human_warrior_female","spawn_human_blacksmith_male","spawn_human_blacksmith_female","spawn_human_farmer_male","spawn_human_farmer_female","spawn_human_cook_male","spawn_human_cook_female","spawn_human_ruler_male","spawn_human_ruler_female","spawn_human_wizard_male","spawn_human_wizard_female"->{
                         val parts=t.type.removePrefix("spawn_human_").split("_")
                         val profession=parts.getOrElse(0){"farmer"}
-                        val female=parts.getOrElse(1)=="female"
+                        val female=parts.getOrElse(1){""}=="female"
                         val skin=floatArrayOf(.78f,.59f,.46f)
                         val hair=floatArrayOf(.13f,.075f,.045f)
                         val cloth=when(profession){"warrior"->floatArrayOf(.28f,.32f,.42f);"blacksmith"->floatArrayOf(.30f,.25f,.22f);"farmer"->floatArrayOf(.28f,.43f,.25f);"cook"->floatArrayOf(.78f,.76f,.70f);"ruler"->floatArrayOf(.30f,.20f,.48f);"wizard"->floatArrayOf(.12f,.20f,.42f);else->body}
