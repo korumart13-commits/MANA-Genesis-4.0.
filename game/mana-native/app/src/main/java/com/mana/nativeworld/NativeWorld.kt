@@ -251,6 +251,7 @@ class NativeWorld {
         return "Атака выполнена"
     }
     fun eatFood():String {
+        if(creativeMode){hunger=20f;return "В творческом режиме еда не расходуется"}
         val key=if((inventory["bread"]?:0)>0)"bread" else "food"
         if((inventory[key]?:0)<=0)return "В рюкзаке нет еды"
         inventory[key]=(inventory[key]?:0)-1;hunger=(hunger+if(key=="bread")7f else 5f).coerceAtMost(20f);return "Ты поел"
