@@ -40,8 +40,16 @@ class ManaMemoryRepository(private val store: ManaMemoryStorage) {
             .map { record ->
                 val searchable = terms(record.content + " " + record.source + " " + record.kind.name)
                 val overlap = queryTerms.count { it in searchable }
-                val phraseBonus = if (record.content.contains(query.trim(), ignoreCase = true)) 3 else 0
-                SearchHit(record, overlap + phraseBonus)
+                val phraseBonus = if (record.content.contains(query.trim(), ignoreCase = true)) 4 else 0
+                val ageDays = ((nowEpochMs - record.createdAtEpochMs).coerceAtLeast(0L) / 86_400_000L).toInt()
+                val recencyBonus = when {
+                    ageDays <= 1 -> 3
+                    ageDays <= 7 -> 2
+                    ageDays <= 30 -> 1
+                    else -> 0
+                }
+                val confidenceBonus = (record.confidence.coerceIn(0f, 1f) * 2f).toInt()
+                SearchHit(record, overlap * 2 + phraseBonus + recencyBonus + confidenceBonus)
             }
             .filter { it.score > 0 }
             .sortedWith(compareByDescending<SearchHit> { it.score }.thenByDescending { it.record.createdAtEpochMs })
