@@ -74,7 +74,14 @@ class NativeWorld {
         val elevation=height(x,z)
         return when {elevation>50f->"highlands";heat<-.35f->"snow";heat>.35f&&moisture<-.05f->"desert";moisture>.22f->"forest";else->"plains"}
     }
-    fun isWater(x:Float,z:Float):Boolean = synchronized(things){things.any{it.type=="create_lake"&&sqrt((it.x-x).pow(2)+(it.z-z).pow(2))<(if(it.growth>0f)it.growth else 11f)}}
+    fun isWater(x:Float,z:Float):Boolean {
+        return synchronized(things) {
+            things.any { lake ->
+                val waterRadius = if (lake.growth > 0f) lake.growth else 11f
+                lake.type == "create_lake" && sqrt((lake.x-x).pow(2)+(lake.z-z).pow(2)) < waterRadius
+            }
+        }
+    }
     private fun hash(x: Int, z: Int): Float {
         var n = x * 374761393 + z * 668265263 + seed * 1442695041
         n = (n xor (n ushr 13)) * 1274126177
