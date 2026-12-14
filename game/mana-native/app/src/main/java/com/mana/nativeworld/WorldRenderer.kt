@@ -174,11 +174,50 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
             if(t.type=="resource_wheat"){appendBox(v,t.x,y+.7f,t.z,.10f,1.4f,.10f,floatArrayOf(.35f,.48f,.14f));appendEllipsoid(v,t.x,y+1.25f,t.z,.28f,.38f,.28f,floatArrayOf(.78f,.66f,.22f));continue}
             if(t.type=="resource_iron"){appendEllipsoid(v,t.x,y+.65f,t.z,.9f,.75f,.8f,floatArrayOf(.44f,.47f,.50f));appendEllipsoid(v,t.x+.18f,y+.72f,t.z-.3f,.28f,.25f,.20f,floatArrayOf(.70f,.42f,.24f));continue}
             if(t.type.startsWith("spawn_")){
-                val body=when(t.type){"spawn_cow"->floatArrayOf(.82f,.80f,.72f);"spawn_chicken"->floatArrayOf(.94f,.78f,.24f);"spawn_golem"->floatArrayOf(.38f,.42f,.46f);"spawn_villager"->floatArrayOf(.72f,.48f,.34f);"spawn_deer","spawn_horse"->floatArrayOf(.48f,.28f,.16f);"spawn_rabbit"->floatArrayOf(.88f,.84f,.78f);"spawn_wolf"->floatArrayOf(.42f,.44f,.48f);"spawn_bear"->floatArrayOf(.28f,.16f,.10f);"spawn_zombie"->floatArrayOf(.20f,.42f,.24f);"spawn_skeleton"->floatArrayOf(.78f,.76f,.70f);"spawn_spider"->floatArrayOf(.18f,.16f,.15f);"spawn_creeper"->floatArrayOf(.16f,.50f,.20f);else->floatArrayOf(.20f,.18f,.26f)}
-                val scale=if(t.type=="spawn_golem"||t.type=="spawn_bear")1.6f else if(t.type=="spawn_chicken"||t.type=="spawn_rabbit"||t.type=="spawn_cat") .55f else 1f
-                appendBox(v,t.x,y+.35f*scale,t.z,.9f*scale,.65f*scale,.48f*scale,body)
-                appendBox(v,t.x,y+.82f*scale,t.z-.30f*scale,.38f*scale,.42f*scale,.38f*scale,body)
-                if(t.type=="spawn_villager"||t.type=="spawn_golem") appendBox(v,t.x,y+1.25f*scale,t.z,.58f*scale,.58f*scale,.34f*scale,body)
+                val body=when(t.type){"spawn_cow"->floatArrayOf(.82f,.79f,.70f);"spawn_chicken"->floatArrayOf(.94f,.78f,.24f);"spawn_golem"->floatArrayOf(.38f,.42f,.46f);"spawn_villager"->floatArrayOf(.20f,.30f,.48f);"spawn_deer","spawn_horse"->floatArrayOf(.48f,.28f,.16f);"spawn_rabbit"->floatArrayOf(.88f,.84f,.78f);"spawn_wolf"->floatArrayOf(.42f,.44f,.48f);"spawn_bear"->floatArrayOf(.28f,.16f,.10f);"spawn_zombie"->floatArrayOf(.20f,.42f,.24f);"spawn_skeleton"->floatArrayOf(.78f,.76f,.70f);"spawn_spider"->floatArrayOf(.18f,.16f,.15f);"spawn_creeper"->floatArrayOf(.16f,.50f,.20f);else->floatArrayOf(.22f,.20f,.28f)}
+                val scale=if(t.type=="spawn_golem"||t.type=="spawn_bear")1.55f else if(t.type=="spawn_chicken"||t.type=="spawn_rabbit"||t.type=="spawn_cat") .58f else 1f
+                appendEllipsoid(v,t.x,y+.035f,t.z,.48f*scale,.035f,.38f*scale,floatArrayOf(.07f,.09f,.10f))
+                when(t.type){
+                    "spawn_villager","spawn_zombie","spawn_skeleton"->{
+                        val skin=if(t.type=="spawn_skeleton")floatArrayOf(.82f,.80f,.73f)else floatArrayOf(.78f,.60f,.47f)
+                        appendEllipsoid(v,t.x,y+.92f,t.z,.31f,.55f,.22f,body)
+                        appendEllipsoid(v,t.x,y+1.58f,t.z-.025f,.235f,.27f,.22f,skin)
+                        appendEllipsoid(v,t.x,y+1.78f,t.z+.035f,.25f,.12f,.23f,floatArrayOf(.12f,.075f,.045f))
+                        appendEllipsoid(v,t.x-.39f,y+1.00f,t.z,.11f,.40f,.12f,body)
+                        appendEllipsoid(v,t.x+.39f,y+1.00f,t.z,.11f,.40f,.12f,body)
+                        appendEllipsoid(v,t.x-.17f,y+.30f,t.z,.13f,.31f,.14f,floatArrayOf(.12f,.13f,.18f))
+                        appendEllipsoid(v,t.x+.17f,y+.30f,t.z,.13f,.31f,.14f,floatArrayOf(.12f,.13f,.18f))
+                        if(t.type=="spawn_zombie")appendEllipsoid(v,t.x,y+1.58f,t.z-.22f,.035f,.035f,.025f,floatArrayOf(.82f,.08f,.06f))
+                    }
+                    "spawn_chicken","spawn_rabbit","spawn_cat"->{
+                        appendEllipsoid(v,t.x,y+.48f*scale,t.z,.35f*scale,.32f*scale,.48f*scale,body)
+                        appendEllipsoid(v,t.x,y+.78f*scale,t.z-.30f*scale,.23f*scale,.23f*scale,.22f*scale,body)
+                        if(t.type=="spawn_rabbit"){appendEllipsoid(v,t.x-.12f*scale,y+1.10f*scale,t.z-.32f*scale,.07f*scale,.27f*scale,.07f*scale,body);appendEllipsoid(v,t.x+.12f*scale,y+1.10f*scale,t.z-.32f*scale,.07f*scale,.27f*scale,.07f*scale,body)}
+                        else if(t.type=="spawn_chicken")appendEllipsoid(v,t.x,y+.79f*scale,t.z-.53f*scale,.10f*scale,.08f*scale,.14f*scale,floatArrayOf(.92f,.38f,.12f))
+                        else{appendEllipsoid(v,t.x-.18f*scale,y+.98f*scale,t.z-.34f*scale,.07f*scale,.18f*scale,.07f*scale,body);appendEllipsoid(v,t.x+.18f*scale,y+.98f*scale,t.z-.34f*scale,.07f*scale,.18f*scale,.07f*scale,body)}
+                        for(dx in listOf(-.20f,.20f))for(dz in listOf(-.25f,.25f))appendEllipsoid(v,t.x+dx*scale,y+.16f*scale,t.z+dz*scale,.075f*scale,.18f*scale,.075f*scale,body)
+                    }
+                    "spawn_cow","spawn_deer","spawn_horse","spawn_wolf","spawn_bear"->{
+                        val longBody=if(t.type=="spawn_bear") .72f else .88f
+                        appendEllipsoid(v,t.x,y+.78f*scale,t.z,longBody*scale,.48f*scale,.43f*scale,body)
+                        appendEllipsoid(v,t.x,y+1.03f*scale,t.z-.67f*scale,.29f*scale,.31f*scale,.34f*scale,body)
+                        if(t.type=="spawn_cow"){appendEllipsoid(v,t.x-.19f,y+1.30f,t.z-.78f,.055f,.20f,.055f,floatArrayOf(.90f,.86f,.76f));appendEllipsoid(v,t.x+.19f,y+1.30f,t.z-.78f,.055f,.20f,.055f,floatArrayOf(.90f,.86f,.76f))}
+                        if(t.type=="spawn_deer"){appendEllipsoid(v,t.x-.19f,y+1.53f,t.z-.73f,.045f,.32f,.045f,floatArrayOf(.55f,.39f,.20f));appendEllipsoid(v,t.x+.19f,y+1.53f,t.z-.73f,.045f,.32f,.045f,floatArrayOf(.55f,.39f,.20f))}
+                        for(dx in listOf(-.28f,.28f))for(dz in listOf(-.27f,.27f))appendEllipsoid(v,t.x+dx*scale,y+.30f*scale,t.z+dz*scale,.12f*scale,.34f*scale,.12f*scale,body)
+                    }
+                    "spawn_golem"->{
+                        appendEllipsoid(v,t.x,y+1.25f*scale,t.z,.52f*scale,.82f*scale,.38f*scale,body)
+                        appendEllipsoid(v,t.x,y+2.18f*scale,t.z-.02f,.39f*scale,.40f*scale,.34f*scale,body)
+                        appendEllipsoid(v,t.x-.66f*scale,y+1.35f*scale,t.z,.18f*scale,.65f*scale,.18f*scale,body)
+                        appendEllipsoid(v,t.x+.66f*scale,y+1.35f*scale,t.z,.18f*scale,.65f*scale,.18f*scale,body)
+                    }
+                    else->{
+                        appendEllipsoid(v,t.x,y+.72f*scale,t.z,.43f*scale,.55f*scale,.30f*scale,body)
+                        appendEllipsoid(v,t.x,y+1.38f*scale,t.z-.03f,.30f*scale,.32f*scale,.27f*scale,body)
+                        appendEllipsoid(v,t.x-.40f*scale,y+.78f*scale,t.z,.13f*scale,.44f*scale,.13f*scale,body)
+                        appendEllipsoid(v,t.x+.40f*scale,y+.78f*scale,t.z,.13f*scale,.44f*scale,.13f*scale,body)
+                    }
+                }
                 continue
             }
             val col=when(t.type){"create_tree","resource_tree"->floatArrayOf(.12f,.42f,.18f);"create_rock","resource_rock"->floatArrayOf(.40f,.42f,.45f);"create_crystal"->floatArrayOf(.18f,.72f,.92f);"spawn_cow"->floatArrayOf(.82f,.80f,.72f);"spawn_chicken"->floatArrayOf(.92f,.72f,.22f);"spawn_golem"->floatArrayOf(.38f,.42f,.46f);"spawn_villager"->floatArrayOf(.70f,.48f,.34f);"spawn_deer"->floatArrayOf(.52f,.30f,.17f);"spawn_rabbit"->floatArrayOf(.85f,.82f,.75f);else->floatArrayOf(.72f,.66f,.58f)}
@@ -206,15 +245,19 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
     private fun drawAvatars(){
         val v=ArrayList<Float>(36*6*2)
         val py=world.height(world.playerX,world.playerZ)+world.playerVertical
-        val playerSkin=floatArrayOf(.78f,.58f,.45f)
+        val playerSkin=floatArrayOf(.78f,.60f,.49f)
         val dark=floatArrayOf(.035f,.055f,.09f)
-        val playerY=py+world.playerVertical
-        appendBox(v,world.playerX,playerY+.10f,world.playerZ,.30f,.58f,.26f,floatArrayOf(.12f,.20f,.32f))
-        appendBox(v,world.playerX,playerY+.78f,world.playerZ,.48f,.72f,.30f,floatArrayOf(.10f,.24f,.40f))
-        appendBox(v,world.playerX,playerY+1.42f,world.playerZ,.34f,.38f,.34f,playerSkin)
-        appendBox(v,world.playerX,playerY+1.62f,world.playerZ,.38f,.18f,.38f,dark)
-        appendBox(v,world.playerX-.09f,playerY+1.43f,world.playerZ-.18f,.055f,.07f,.035f,floatArrayOf(.12f,.35f,.85f))
-        appendBox(v,world.playerX+.09f,playerY+1.43f,world.playerZ-.18f,.055f,.07f,.035f,floatArrayOf(.12f,.35f,.85f))
+        val playerY=py
+        appendEllipsoid(v,world.playerX,playerY+.035f,world.playerZ,.42f,.035f,.34f,floatArrayOf(.07f,.09f,.10f))
+        appendEllipsoid(v,world.playerX,playerY+.82f,world.playerZ,.34f,.60f,.24f,floatArrayOf(.10f,.24f,.40f))
+        appendEllipsoid(v,world.playerX-.43f,playerY+.83f,world.playerZ,.13f,.48f,.14f,floatArrayOf(.10f,.24f,.40f))
+        appendEllipsoid(v,world.playerX+.43f,playerY+.83f,world.playerZ,.13f,.48f,.14f,floatArrayOf(.10f,.24f,.40f))
+        appendEllipsoid(v,world.playerX-.17f,playerY+.30f,world.playerZ,.14f,.34f,.15f,dark)
+        appendEllipsoid(v,world.playerX+.17f,playerY+.30f,world.playerZ,.14f,.34f,.15f,dark)
+        appendEllipsoid(v,world.playerX,playerY+1.52f,world.playerZ-.015f,.25f,.28f,.23f,playerSkin)
+        appendEllipsoid(v,world.playerX,playerY+1.70f,world.playerZ+.04f,.29f,.13f,.26f,dark)
+        appendEllipsoid(v,world.playerX-.095f,playerY+1.55f,world.playerZ-.225f,.035f,.035f,.025f,floatArrayOf(.12f,.35f,.85f))
+        appendEllipsoid(v,world.playerX+.095f,playerY+1.55f,world.playerZ-.225f,.035f,.035f,.025f,floatArrayOf(.12f,.35f,.85f))
         if(!world.manaModelReady){
             val my=world.height(world.manaX,world.manaZ)
             appendEllipsoid(v,world.manaX,my+.36f,world.manaZ,.22f,.48f,.20f,floatArrayOf(.025f,.04f,.08f))
