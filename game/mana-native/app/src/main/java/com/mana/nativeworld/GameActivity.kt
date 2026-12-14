@@ -9,6 +9,10 @@ import android.speech.tts.TextToSpeech
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import org.apache.pdfbox.pdmodel.PDDocument
+import org.apache.pdfbox.text.PDFTextStripper
+import java.util.zip.ZipFile
 import android.speech.tts.UtteranceProgressListener
 import kotlin.math.*
 import android.os.Bundle
@@ -461,6 +465,15 @@ class GameActivity : Activity() {
                 if(mime.startsWith("text/")||mime in setOf("application/json","application/xml")){
                     val extracted=runCatching{destination!!.readText(Charsets.UTF_8).take(10000)}.getOrDefault("")
                     if(extracted.isNotBlank())note+=" Содержимое файла (первые 10000 символов):\n$extracted"
+                }else if(mime=="application/pdf"||safeName.endsWith(".pdf",ignoreCase=true)){
+                    val extracted=runCatching{
+                        PDFBoxResourceLoader.init(applicationContext)
+                        PDDocument.load(destination!!).use{PDFTextStripper().getText(it).take(10000)}
+                    }.getOrDefault("")
+                    if(extracted.isNotBlank())note+=" Текст PDF (первые 10000 символов):\n$extracted"
+                }else if(mime=="application/vnd.openxmlformats-officedocument.wordprocessingml.document"||safeName.endsWith(".docx",ignoreCase=true)){
+                    val extracted=runCatching{extractDocxText(destination!!)}.getOrDefault("")
+                    if(extracted.isNotBlank())note+=" Текст DOCX (первые 10000 символов):\n$extracted"
                 }else if(mime.startsWith("image/")){
                     val bounds=android.graphics.BitmapFactory.Options().apply{inJustDecodeBounds=true}
                     android.graphics.BitmapFactory.decodeFile(destination!!.absolutePath,bounds)
@@ -474,6 +487,22 @@ class GameActivity : Activity() {
             }catch(error:Exception){
                 destination?.delete()
                 runOnUiThread{Toast.makeText(this,error.message?:"Не удалось принять файл",Toast.LENGTH_LONG).show()}
+            }
+        }
+    }
+    private fun extractDocxText(file:File):String{
+        ZipFile(file).use{zip->
+            val entry=zip.getEntry("word/document.xml")?:return ""
+            val parser=android.util.Xml.newPullParser()
+            zip.getInputStream(entry).use{input->
+                parser.setInput(input,"UTF-8")
+                val text=StringBuilder()
+                var event=parser.eventType
+                while(event!=org.xmlpull.v1.XmlPullParser.END_DOCUMENT&&text.length<10000){
+                    if(event==org.xmlpull.v1.XmlPullParser.START_TAG&&parser.name=="t")text.append(parser.nextText()).append(' ')
+                    event=parser.next()
+                }
+                text.toString().take(10000)
             }
         }
     }
