@@ -154,7 +154,7 @@ object GameCommands {
             }
             if(ok)completed++
         }
-        return completed>0
+        return completed==steps.length()
     }
 
     private fun coordinate(raw:String,current:Float):Float {
