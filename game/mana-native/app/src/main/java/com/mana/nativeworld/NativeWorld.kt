@@ -89,6 +89,10 @@ class NativeWorld {
         return (base+sculpt).coerceIn(-4f,180f)
     }
     fun biomeAt(x:Float,z:Float):String {
+        // The spawn region is the Digital Circus: its terrain palette and props are intentionally surreal.
+        val centerX=WORLD_SIZE*.5f
+        val centerZ=WORLD_SIZE*.5f
+        if(sqrt((x-centerX).pow(2)+(z-centerZ).pow(2))<720f)return "circus"
         val heat=valueNoise(x*.00055f+31f,z*.00055f+19f)
         val moisture=valueNoise(x*.0009f-17f,z*.0009f+43f)
         val elevation=height(x,z)
