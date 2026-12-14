@@ -56,6 +56,7 @@ class GameActivity : Activity() {
     private var mono: MonoEngine?=null
     private lateinit var lan:LanMultiplayer
     private var autonomyStarted=false
+    private val autonomyInFlight=java.util.concurrent.atomic.AtomicBoolean(false)
     @Volatile private var lastAutonomySpeechAt=0L
     @Volatile private var modelDownloadStarted=false
     private var sprintActive=false
@@ -766,17 +767,19 @@ class GameActivity : Activity() {
             override fun run(){
                 if(!appInForeground){autonomyStarted=false;return}
                 val brain=mono
-                if(brain!=null)worker.execute{
-                    runCatching{
-                        val turn=brain.respond("Самостоятельный цикл MANA: оцени состояние мира и выбери следующий осмысленный шаг.",world.snapshot(),autonomous=true)
-                        turn.worldAction?.let{json->runOnUiThread{val command=JSONObject(json);val type=command.optString("type");val ok=when(type){"cast_spell"->GameCommands.run("/cast "+command.optString("spell"),world).startsWith("Заклинание выполнено:");"world_program"->GameCommands.executeManaProgram(command,world);else->world.applyAction(type,command)};world.recordManaAction(type,ok);saveWorldAsync();val outcomeState=world.snapshot();runCatching{worker.execute{brain.recordOutcome(type,ok,outcomeState)}};gl.requestRender()}}
-                        val speech=turn.text.trim()
-                        val now=android.os.SystemClock.elapsedRealtime()
-                        if(speech.isNotBlank()&&speech.length<=220&&now-lastAutonomySpeechAt>=180_000L){
-                            lastAutonomySpeechAt=now
-                            runOnUiThread{if(::manaAvatar.isInitialized)manaAvatar.think();tts?.speak(speech,TextToSpeech.QUEUE_FLUSH,null,"mana-autonomy")}
+                if(brain!=null&&autonomyInFlight.compareAndSet(false,true))worker.execute{
+                    try{
+                        runCatching{
+                            val turn=brain.respond("Самостоятельный цикл MANA: оцени состояние мира и выбери следующий осмысленный шаг.",world.snapshot(),autonomous=true)
+                            turn.worldAction?.let{json->runOnUiThread{val command=JSONObject(json);val type=command.optString("type");val ok=when(type){"cast_spell"->GameCommands.run("/cast "+command.optString("spell"),world).startsWith("Заклинание выполнено:");"world_program"->GameCommands.executeManaProgram(command,world);else->world.applyAction(type,command)};world.recordManaAction(type,ok);saveWorldAsync();val outcomeState=world.snapshot();runCatching{worker.execute{brain.recordOutcome(type,ok,outcomeState)}};gl.requestRender()}}
+                            val speech=turn.text.trim()
+                            val now=android.os.SystemClock.elapsedRealtime()
+                            if(speech.isNotBlank()&&speech.length<=220&&now-lastAutonomySpeechAt>=180_000L){
+                                lastAutonomySpeechAt=now
+                                runOnUiThread{if(::manaAvatar.isInitialized)manaAvatar.think();tts?.speak(speech,TextToSpeech.QUEUE_FLUSH,null,"mana-autonomy")}
+                            }
                         }
-                    }
+                    }finally{autonomyInFlight.set(false)}
                 }
                 handler.postDelayed(this,45_000L)
             }
