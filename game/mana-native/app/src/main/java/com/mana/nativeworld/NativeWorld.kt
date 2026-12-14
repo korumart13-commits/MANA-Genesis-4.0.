@@ -78,6 +78,7 @@ class NativeWorld {
     val inventory = linkedMapOf("wood" to 0, "stone" to 0, "iron_ore" to 0, "iron_ingot" to 0, "plank" to 0, "stick" to 0, "table" to 0, "chair" to 0, "lamp" to 0, "food" to 0, "bread" to 0, "seeds" to 0, "wheat" to 0, "sword" to 0, "pickaxe" to 0, "axe" to 0, "bow" to 0, "arrow" to 0, "torch" to 0, "furnace" to 0, "bed" to 0, "chest" to 0, "door" to 0, "fence" to 0, "boat" to 0, "bucket" to 0, "bucket_water" to 0, "armor" to 0, "house" to 0, "placed_plank" to 0, "placed_stone" to 0, "egg_cow" to 0, "egg_chicken" to 0, "egg_golem" to 0, "egg_villager" to 0, "egg_cat" to 0, "egg_dog" to 0, "egg_horse" to 0, "egg_wolf" to 0)
     private val generatedChunks = HashSet<Long>()
     private val seed = 1337
+    private var manaWanderAngle = 0f
 
     fun height(x: Float, z: Float): Float {
         val n = valueNoise(x * .0015f, z * .0015f) * .5f + .5f
@@ -164,6 +165,24 @@ class NativeWorld {
         if(sprinting && stamina>0f){stamina=(stamina-5f*delta).coerceAtLeast(0f);if(stamina==0f)sprinting=false}
         else stamina=(stamina+3f*delta).coerceAtMost(20f)
         manaSilence+=delta
+        manaWanderAngle+=delta*.16f
+        if(manaEnergy>=18f&&(manaGoal=="explore"||manaGoal=="companion"||manaGoal=="познакомиться с миром")){
+            val distanceToPlayer=sqrt((manaX-playerX).pow(2)+(manaZ-playerZ).pow(2))
+            val orbit=if(distanceToPlayer>24f)4.5f else 7f
+            val targetX=(playerX+cos(manaWanderAngle)*orbit).coerceIn(1f,WORLD_SIZE-1f)
+            val targetZ=(playerZ+sin(manaWanderAngle)*orbit).coerceIn(1f,WORLD_SIZE-1f)
+            val dx=targetX-manaX;val dz=targetZ-manaZ
+            val distance=sqrt(dx*dx+dz*dz)
+            if(distance>.15f){
+                val step=minOf(1.15f*delta,distance)
+                manaX=(manaX+dx/distance*step).coerceIn(1f,WORLD_SIZE-1f)
+                manaZ=(manaZ+dz/distance*step).coerceIn(1f,WORLD_SIZE-1f)
+                manaYaw=atan2(dx,dz)
+                manaEnergy=(manaEnergy-.025f*delta).coerceAtLeast(0f)
+            }
+        }else if(manaEnergy<18f){
+            manaEnergy=(manaEnergy+.45f*delta).coerceAtMost(100f)
+        }
         val manaDistance=sqrt((manaX-playerX).pow(2)+(manaZ-playerZ).pow(2))
         if(manaDistance<8f&&manaMood=="lonely")manaMood="happy" else if(manaSilence>150f&&manaMood!="tired")manaMood="lonely"
         if(manaEnergy<18f)manaMood="tired"
