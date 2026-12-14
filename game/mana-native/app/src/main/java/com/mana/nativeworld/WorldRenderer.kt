@@ -167,21 +167,23 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         for(z in 0 until res) for(x in 0 until res){
             val wx=cx*NativeWorld.CHUNK_SIZE+x*step; val wz=cz*NativeWorld.CHUNK_SIZE+z*step
             val y=world.height(wx,wz)
-            val (baseR,baseG,baseB)=when(world.biomeAt(wx,wz)){
+            val biome=world.biomeAt(wx,wz)
+            var baseR=.28f;var baseG=.49f;var baseB=.25f
+            when(biome){
                 "circus"->{
                     val pulse=(sin(wx*.035f+wz*.021f)*.5f+.5f)
                     when(((pulse*4f).toInt()).coerceIn(0,3)){
-                        0->Triple(.52f,.16f,.66f)
-                        1->Triple(.10f,.48f,.62f)
-                        2->Triple(.72f,.22f,.43f)
-                        else->Triple(.62f,.43f,.16f)
+                        0->{baseR=.52f;baseG=.16f;baseB=.66f}
+                        1->{baseR=.10f;baseG=.48f;baseB=.62f}
+                        2->{baseR=.72f;baseG=.22f;baseB=.43f}
+                        else->{baseR=.62f;baseG=.43f;baseB=.16f}
                     }
                 }
-                "snow"->Triple(.82f,.86f,.91f)
-                "desert"->Triple(.72f,.61f,.39f)
-                "forest"->Triple(.12f,.36f,.18f)
-                "highlands"->Triple(.42f,.44f,.43f)
-                else->if(y<1.5f)Triple(.72f,.66f,.48f)else Triple(.28f,.49f,.25f)
+                "snow"->{baseR=.82f;baseG=.86f;baseB=.91f}
+                "desert"->{baseR=.72f;baseG=.61f;baseB=.39f}
+                "forest"->{baseR=.12f;baseG=.36f;baseB=.18f}
+                "highlands"->{baseR=.42f;baseG=.44f;baseB=.43f}
+                else->if(y<1.5f){baseR=.72f;baseG=.66f;baseB=.48f}
             }
             val slope=abs(world.height(wx+1f,wz)-world.height(wx-1f,wz))+abs(world.height(wx,wz+1f)-world.height(wx,wz-1f))
             val shade=(1.12f-slope*.045f+sin(wx*.018f+wz*.011f)*.035f).coerceIn(.58f,1.18f)
