@@ -126,12 +126,13 @@ class NativeWorld {
         return (a + (b-a)*fx) + ((c+(d-c)*fx) - (a+(b-a)*fx))*fz
     }
     fun ensureStarterWorld(){
-        // The only built-in geometry is a small safe spawn platform in an otherwise empty void.
-        synchronized(things){
-            if(things.none{it.type=="spawn_platform"})things.add(WorldThing("spawn_platform",playerX,playerZ))
+        // A fresh save gets one safe platform; loaded worlds are left untouched.
+        if(!worldCreated){
+            synchronized(things){
+                if(things.none{it.type=="spawn_platform"})things.add(WorldThing("spawn_platform",playerX,playerZ))
+            }
+            if(manaX==95_004f&&manaZ==95_004f){manaX=playerX+2f;manaZ=playerZ+2f}
         }
-        manaX=playerX+2f
-        manaZ=playerZ+2f
     }
     fun ensureChunkResources(cx:Int,cz:Int) {
         if(!worldCreated)return
@@ -481,7 +482,7 @@ class NativeWorld {
         val count=(command?.optInt("count",14)?:14).coerceIn(1,40)
         val heightDelta=(command?.optDouble("height",58.0)?:58.0).toFloat().coerceIn(-20f,80f)
         if(creationWouldDuplicate(type,x,z,radius))return false
-        if(type in setOf("create_forest","build_village","create_lake","raise_land","lower_land","make_mountain","flatten_area","create_river","create_road"))worldCreated=true
+        if(type in setOf("create_forest","build_village","create_lake","raise_land","lower_land","make_mountain","flatten_area","create_river","create_road")&&!worldCreated){worldCreated=true;terrainRevision++}
         when(type) {
             "follow_player" -> {manaYaw=atan2(playerX-manaX,playerZ-manaZ);manaX=playerX+2.2f;manaZ=playerZ+2.2f;manaEnergy=(manaEnergy-2f).coerceAtLeast(0f);manaMood="happy";manaGoal="companion"}
             "explore" -> {val angle=dayTime*6.28318f+manaX*.007f;manaYaw=atan2(cos(angle),sin(angle));manaX=(manaX+cos(angle)*16f).coerceIn(1f,WORLD_SIZE-1f);manaZ=(manaZ+sin(angle)*16f).coerceIn(1f,WORLD_SIZE-1f);manaEnergy=(manaEnergy-7f).coerceAtLeast(0f);manaMood="curious";manaGoal="explore"}
@@ -579,6 +580,6 @@ class NativeWorld {
         }.filter{it.second<180f}.sortedBy{it.second}.take(18)
             .joinToString("; "){it.third+" на "+it.second.toInt()+"м"}
         val recentManaActions=synchronized(manaActionHistory){manaActionHistory.takeLast(6).joinToString(", ").ifBlank{"пока нет"}}
-        return "Мир 190×190 км, чанки 64м, состояние: "+if(worldCreated)"созданный мир" else "пустота"+" . Игрок %.1f, %.1f; MANA %.1f, %.1f; высота %.1f; настроение %s; цель %s; связь с игроком %.0f/100; доверие %.0f/100; близость %.0f/100; любознательность %.0f/100; энергия %.0f/100; прошлый шаг %s (день %d); последние действия MANA: %s; последнее сообщение игрока: %s; погода %s; день %d, время %.2f; здоровье %.0f/20; сытость %.0f/20; выносливость %.0f/20; творческий режим %s; игроков рядом %d [%s]; объектов %d; рядом: %s; инвентарь: %s".format(playerX,playerZ,manaX,manaZ,height(playerX,playerZ),manaMood,manaGoal,manaAffinity,manaTrust,manaBond,manaCuriosity,manaEnergy,manaLastAction,manaLastActionDay,recentManaActions,manaLastPlayerMessage,weather,day,dayTime,health,hunger,stamina,creativeMode,remotePlayers.size,peerSummary,entitySnapshot.size,nearby,inventorySummary())
+        return "Мир 190×190 км, чанки 64м, состояние: "+(if(worldCreated)"созданный мир" else "пустота")+". Игрок %.1f, %.1f; MANA %.1f, %.1f; высота %.1f; настроение %s; цель %s; связь с игроком %.0f/100; доверие %.0f/100; близость %.0f/100; любознательность %.0f/100; энергия %.0f/100; прошлый шаг %s (день %d); последние действия MANA: %s; последнее сообщение игрока: %s; погода %s; день %d, время %.2f; здоровье %.0f/20; сытость %.0f/20; выносливость %.0f/20; творческий режим %s; игроков рядом %d [%s]; объектов %d; рядом: %s; инвентарь: %s".format(playerX,playerZ,manaX,manaZ,height(playerX,playerZ),manaMood,manaGoal,manaAffinity,manaTrust,manaBond,manaCuriosity,manaEnergy,manaLastAction,manaLastActionDay,recentManaActions,manaLastPlayerMessage,weather,day,dayTime,health,hunger,stamina,creativeMode,remotePlayers.size,peerSummary,entitySnapshot.size,nearby,inventorySummary())
     }
 }
