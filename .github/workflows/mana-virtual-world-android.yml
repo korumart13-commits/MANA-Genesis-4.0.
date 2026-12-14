@@ -60,8 +60,12 @@ jobs:
             adb logcat -c
             adb shell monkey -p com.mana.virtualworld 1
             sleep 35
-            adb shell pidof com.mana.virtualworld | grep -q '[0-9]'
             adb logcat -d > native-logcat.txt
+            if ! adb shell pidof com.mana.virtualworld | grep -q '[0-9]'; then
+              echo "MANA process exited after launch; recent crash diagnostics:"
+              grep -E "FATAL EXCEPTION|AndroidRuntime|Fatal signal|com.mana.virtualworld|ANR" native-logcat.txt | tail -n 100 || true
+              exit 1
+            fi
             python3 - <<'PY'
             import sys
             log = open("native-logcat.txt", encoding="utf-8", errors="replace").read()
