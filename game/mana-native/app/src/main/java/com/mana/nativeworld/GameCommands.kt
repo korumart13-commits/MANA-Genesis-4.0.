@@ -71,7 +71,7 @@ object GameCommands {
             "waypoint"->{
                 when(parts.getOrNull(1)?.lowercase()){
                     "add"->{val name=parts.drop(2).joinToString(" ").ifBlank{"Точка ${world.waypoints.size+1}"};world.addWaypoint(name);return "Точка сохранена: $name"}
-                    "list"->{return if(world.waypoints.isEmpty())"Точек пока нет" else world.waypoints.mapIndexed{i,p->"${i+1}. ${p.name} (${p.x.toInt()}, ${p.z.toInt()})"}.joinToString("\\n")}
+                    "list"->{return if(world.waypoints.isEmpty())"Точек пока нет" else world.waypoints.mapIndexed{i,p->"${i+1}. ${p.name} (${p.x.toInt()}, ${p.z.toInt()})"}.joinToString("\n")}
                     "tp"->{val index=(parts.getOrNull(2)?.toIntOrNull()?:0)-1;return if(world.teleportWaypoint(index))"Телепорт к точке ${index+1}" else "Нет такой точки"}
                     else->return "Формат: /waypoint add [имя] | list | tp номер"
                 }
