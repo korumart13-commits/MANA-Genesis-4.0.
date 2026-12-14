@@ -119,7 +119,7 @@ class ManaFilamentAvatar(context:Context):TextureView(context) {
     private fun disposeRenderer(){
         frameRunning=false
         choreographer.removeFrameCallback(frameCallback)
-        viewer?.destroy()
+        viewer?.destroyModel()
         viewer=null
         activeAnimation=-1
         isModelReady=false
