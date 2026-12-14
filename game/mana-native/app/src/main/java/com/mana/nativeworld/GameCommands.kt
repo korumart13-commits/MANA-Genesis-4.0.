@@ -134,10 +134,15 @@ object GameCommands {
                     val unitCost=when{
                         entity.startsWith("spawn_")->4f
                         entity=="create_road"->2f
+                        entity=="create_lake"->14f+spacing*.15f
                         else->3f
                     }
                     val totalCost=unitCost*count
                     if(world.manaEnergy<totalCost)false else{
+                        world.worldCreated=true
+                        if(entity=="create_lake"){
+                            synchronized(world.terrainEdits){positions.forEach{(px,pz)->world.terrainEdits.add(TerrainEdit(px,pz,spacing,-4f))};world.terrainRevision++;world.refreshTerrainCache()}
+                        }
                         synchronized(world.things){positions.forEach{(px,pz)->world.things.add(WorldThing(entity,px,pz,if(entity=="create_lake")spacing else 0f))}}
                         world.manaEnergy=(world.manaEnergy-totalCost).coerceAtLeast(0f)
                         true
