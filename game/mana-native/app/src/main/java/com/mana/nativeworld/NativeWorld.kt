@@ -218,6 +218,47 @@ class NativeWorld {
         if(drop!=null)inventory[drop]=(inventory[drop]?:0)+if(creativeMode)0 else 1
         return "Объект удалён"+if(drop!=null&& !creativeMode)"; получено: $drop" else ""
     }
+    fun breakAlongRay(originX:Float,originY:Float,originZ:Float,dirX:Float,dirY:Float,dirZ:Float,maxDistance:Float=18f):String {
+        val candidate=synchronized(things){
+            things.mapNotNull{thing->
+                val centerY=height(thing.x,thing.z)+when{
+                    thing.type=="build_house"->2.2f
+                    thing.type.contains("tree")->3.2f
+                    thing.type.startsWith("spawn_")->1.15f
+                    thing.type=="resource_rock"||thing.type=="create_rock"->.7f
+                    else->.65f
+                }
+                val rx=thing.x-originX;val ry=centerY-originY;val rz=thing.z-originZ
+                val along=rx*dirX+ry*dirY+rz*dirZ
+                if(along<1f||along>maxDistance)null else{
+                    val dx=rx-dirX*along;val dy=ry-dirY*along;val dz=rz-dirZ*along
+                    val radius=when{
+                        thing.type=="build_house"->3.4f
+                        thing.type.contains("tree")->1.8f
+                        thing.type.startsWith("spawn_")->1.05f
+                        thing.type=="resource_rock"||thing.type=="create_rock"->1.2f
+                        else->.9f
+                    }
+                    val distanceSquared=dx*dx+dy*dy+dz*dz
+                    if(distanceSquared<=radius*radius)thing to along else null
+                }
+            }.minByOrNull{it.second}?.first
+        }?:return "Не удалось попасть по объекту"
+        synchronized(things){things.remove(candidate)}
+        val drop=when{
+            candidate.type.contains("tree")->"wood"
+            candidate.type.contains("rock")->"stone"
+            candidate.type=="resource_iron"->"iron_ore"
+            candidate.type=="resource_wheat"->"seeds"
+            candidate.type=="crop"->"wheat"
+            candidate.type.startsWith("spawn_")->"food"
+            candidate.type=="build_house"->"plank"
+            else->null
+        }
+        if(drop!=null)inventory[drop]=(inventory[drop]?:0)+if(creativeMode)0 else 1
+        return "Объект удалён"+if(drop!=null&&!creativeMode)"; получено: $drop" else ""
+    }
+
     fun useInventoryItem(id:String):String {
         if(id=="house"){
             if(!creativeMode&&(inventory["house"]?:0)<=0)return "Нет готового дома в рюкзаке"
