@@ -276,7 +276,7 @@ class GameActivity : Activity() {
             try{
                 val engine=mono?:error("Сначала нажми «Подготовить локальный ИИ»")
                 val turn=engine.respond(message,world.snapshot())
-                turn.worldAction?.let{json->val type=JSONObject(json).optString("type");runOnUiThread{val ok=world.applyAction(type,JSONObject(json));mono?.recordOutcome(type,ok,world.snapshot());gl.requestRender()}}
+                turn.worldAction?.let{json->val type=JSONObject(json).optString("type");runOnUiThread{val ok=world.applyAction(type,JSONObject(json));val outcomeState=world.snapshot();runCatching{worker.execute{mono?.recordOutcome(type,ok,outcomeState)}};gl.requestRender()}}
                 runOnUiThread{val answer=turn.text.ifBlank{"Я обдумываю следующий шаг…"};AlertDialog.Builder(this).setTitle("MANA").setMessage(answer).setPositiveButton("Хорошо",null).show();tts?.speak(answer,TextToSpeech.QUEUE_FLUSH,null,"mana-reply")}
             }catch(e:Exception){runOnUiThread{Toast.makeText(this,e.message?: "Ошибка MANA",Toast.LENGTH_LONG).show()}}
         }
@@ -343,7 +343,7 @@ class GameActivity : Activity() {
                 if(brain!=null)worker.execute{
                     runCatching{
                         val turn=brain.respond("Осмотрись вокруг. Выбери один полезный самостоятельный шаг для развития и обустройства мира. Если сейчас нечего делать — просто поговори со мной или продолжай наблюдать.",world.snapshot())
-                        turn.worldAction?.let{json->runOnUiThread{val type=JSONObject(json).optString("type");val ok=world.applyAction(type,JSONObject(json));brain.recordOutcome(type,ok,world.snapshot());gl.requestRender()}}
+                        turn.worldAction?.let{json->runOnUiThread{val type=JSONObject(json).optString("type");val ok=world.applyAction(type,JSONObject(json));val outcomeState=world.snapshot();runCatching{worker.execute{brain.recordOutcome(type,ok,outcomeState)}};gl.requestRender()}}
                     }
                 }
                 handler.postDelayed(this,45_000L)
