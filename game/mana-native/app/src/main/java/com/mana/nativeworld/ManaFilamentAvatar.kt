@@ -63,7 +63,7 @@ class ManaFilamentAvatar(context:Context):TextureView(context) {
         v.view.blendMode=FilamentView.BlendMode.TRANSLUCENT
         val clear=v.renderer.clearOptions
         clear.clear=true
-        clear.clearColor=doubleArrayOf(0.0,0.0,0.0,0.0)
+        clear.clearColor=floatArrayOf(0f,0f,0f,0f)
         v.renderer.clearOptions=clear
         v.scene.skybox=null
         v.view.antiAliasing=FilamentView.AntiAliasing.FXAA
