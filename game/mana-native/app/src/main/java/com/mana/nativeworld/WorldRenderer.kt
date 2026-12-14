@@ -245,19 +245,28 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
     private fun drawAvatars(){
         val v=ArrayList<Float>(36*6*2)
         val py=world.height(world.playerX,world.playerZ)+world.playerVertical
-        val playerSkin=floatArrayOf(.78f,.60f,.49f)
-        val dark=floatArrayOf(.035f,.055f,.09f)
-        val playerY=py
-        appendEllipsoid(v,world.playerX,playerY+.035f,world.playerZ,.42f,.035f,.34f,floatArrayOf(.07f,.09f,.10f))
-        appendEllipsoid(v,world.playerX,playerY+.82f,world.playerZ,.34f,.60f,.24f,floatArrayOf(.10f,.24f,.40f))
-        appendEllipsoid(v,world.playerX-.43f,playerY+.83f,world.playerZ,.13f,.48f,.14f,floatArrayOf(.10f,.24f,.40f))
-        appendEllipsoid(v,world.playerX+.43f,playerY+.83f,world.playerZ,.13f,.48f,.14f,floatArrayOf(.10f,.24f,.40f))
-        appendEllipsoid(v,world.playerX-.17f,playerY+.30f,world.playerZ,.14f,.34f,.15f,dark)
-        appendEllipsoid(v,world.playerX+.17f,playerY+.30f,world.playerZ,.14f,.34f,.15f,dark)
-        appendEllipsoid(v,world.playerX,playerY+1.52f,world.playerZ-.015f,.25f,.28f,.23f,playerSkin)
-        appendEllipsoid(v,world.playerX,playerY+1.70f,world.playerZ+.04f,.29f,.13f,.26f,dark)
-        appendEllipsoid(v,world.playerX-.095f,playerY+1.55f,world.playerZ-.225f,.035f,.035f,.025f,floatArrayOf(.12f,.35f,.85f))
-        appendEllipsoid(v,world.playerX+.095f,playerY+1.55f,world.playerZ-.225f,.035f,.035f,.025f,floatArrayOf(.12f,.35f,.85f))
+        val hs=world.playerHeightScale.coerceIn(.85f,1.15f)
+        val build=world.playerBuild.coerceIn(0f,1f)
+        val female=world.playerGender=="female"
+        val torsoWidth=(if(female).31f else .35f)+build*.09f
+        val hipWidth=.28f+build*.13f
+        val playerSkin=floatArrayOf(.91f,.78f,.70f)
+        val clothes=floatArrayOf(.055f,.10f,.19f)
+        val hair=floatArrayOf(.018f,.025f,.055f)
+        val eye=world.playerEyeColor
+        appendEllipsoid(v,world.playerX,py+.035f,world.playerZ,.42f,.035f,.34f,floatArrayOf(.07f,.09f,.10f))
+        appendEllipsoid(v,world.playerX,py+.48f*hs,world.playerZ,hipWidth,.34f*hs,.23f,clothes)
+        appendEllipsoid(v,world.playerX,py+.88f*hs,world.playerZ,torsoWidth,.52f*hs,.24f,clothes)
+        appendEllipsoid(v,world.playerX-(torsoWidth+.10f),py+.88f*hs,world.playerZ,.12f,.45f*hs,.13f,clothes)
+        appendEllipsoid(v,world.playerX+(torsoWidth+.10f),py+.88f*hs,world.playerZ,.12f,.45f*hs,.13f,clothes)
+        appendEllipsoid(v,world.playerX-.16f,py+.30f*hs,world.playerZ,.12f,.34f*hs,.14f,hair)
+        appendEllipsoid(v,world.playerX+.16f,py+.30f*hs,world.playerZ,.12f,.34f*hs,.14f,hair)
+        appendEllipsoid(v,world.playerX,py+1.52f*hs,world.playerZ-.015f,.245f,.28f*hs,.22f,playerSkin)
+        appendEllipsoid(v,world.playerX,py+1.70f*hs,world.playerZ+.035f,.29f,.13f*hs,.25f,hair)
+        if(female)appendEllipsoid(v,world.playerX,py+1.36f*hs,world.playerZ+.16f,.24f,.40f*hs,.14f,hair)
+        appendEllipsoid(v,world.playerX-.095f,py+1.55f*hs,world.playerZ-.225f,.035f,.035f,.025f,eye)
+        appendEllipsoid(v,world.playerX+.095f,py+1.55f*hs,world.playerZ-.225f,.035f,.035f,.025f,eye)
+        if(world.playerTattoo)appendEllipsoid(v,world.playerX+(torsoWidth+.20f),py+.91f*hs,world.playerZ-.115f,.025f,.16f*hs,.025f,floatArrayOf(.22f,.72f,.98f))
         if(!world.manaModelReady){
             val my=world.height(world.manaX,world.manaZ)
             appendEllipsoid(v,world.manaX,my+.36f,world.manaZ,.22f,.48f,.20f,floatArrayOf(.025f,.04f,.08f))
