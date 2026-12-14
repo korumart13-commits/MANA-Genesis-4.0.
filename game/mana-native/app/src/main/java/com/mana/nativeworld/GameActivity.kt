@@ -190,7 +190,7 @@ class GameActivity : Activity() {
             try{
                 val engine=mono?:error("Сначала нажми «Подготовить локальный ИИ»")
                 val turn=engine.respond(message,world.snapshot())
-                turn.worldAction?.let{json->val type=JSONObject(json).optString("type");runOnUiThread{val ok=world.applyAction(type);mono?.recordOutcome(type,ok,world.snapshot());gl.requestRender()}}
+                turn.worldAction?.let{json->val type=JSONObject(json).optString("type");runOnUiThread{val ok=world.applyAction(type,JSONObject(json));mono?.recordOutcome(type,ok,world.snapshot());gl.requestRender()}}
                 runOnUiThread{val answer=turn.text.ifBlank{"Я обдумываю следующий шаг…"};AlertDialog.Builder(this).setTitle("MANA").setMessage(answer).setPositiveButton("Хорошо",null).show();tts?.speak(answer,TextToSpeech.QUEUE_FLUSH,null,"mana-reply")}
             }catch(e:Exception){runOnUiThread{Toast.makeText(this,e.message?: "Ошибка MANA",Toast.LENGTH_LONG).show()}}
         }
@@ -242,7 +242,7 @@ class GameActivity : Activity() {
                 if(brain!=null)worker.execute{
                     runCatching{
                         val turn=brain.respond("Осмотрись вокруг. Выбери один полезный самостоятельный шаг для развития и обустройства мира. Если сейчас нечего делать — просто поговори со мной или продолжай наблюдать.",world.snapshot())
-                        turn.worldAction?.let{json->runOnUiThread{val type=JSONObject(json).optString("type");val ok=world.applyAction(type);brain.recordOutcome(type,ok,world.snapshot());gl.requestRender()}}
+                        turn.worldAction?.let{json->runOnUiThread{val type=JSONObject(json).optString("type");val ok=world.applyAction(type,JSONObject(json));brain.recordOutcome(type,ok,world.snapshot());gl.requestRender()}}
                     }
                 }
                 handler.postDelayed(this,90_000L)
@@ -286,7 +286,17 @@ private class MonoEngine(private val memory:File):AutoCloseable{
         val router=brain?:error("MANA Brain не инициализирован")
         val raw=runBlocking{router.respond(BrainRequest(prompt=prompt,allowCloud=false,sensitive=true)).text}
         val match=Regex("""\[\[MANA_ACTION:(\{.*?\})\]\]""").find(raw)
-        val action=match?.groupValues?.get(1)?.let{runCatching{val j=JSONObject(it);if(j.length()==1&&j.optString("type") in ALLOWED)j.toString()else null}.getOrNull()}
+        val action=match?.groupValues?.get(1)?.let{runCatching{
+            val j=JSONObject(it)
+            val keys=mutableSetOf<String>();val iterator=j.keys();while(iterator.hasNext())keys.add(iterator.next())
+            val type=j.optString("type")
+            val allowedKeys=setOf("type","x","z","radius","count","height")
+            val coordinatesValid=j.has("x")==j.has("z")&&(!j.has("x")||(j.optDouble("x",Double.NaN).isFinite()&&j.optDouble("z",Double.NaN).isFinite()&&j.optDouble("x") in 0.0..NativeWorld.WORLD_SIZE.toDouble()&&j.optDouble("z") in 0.0..NativeWorld.WORLD_SIZE.toDouble()))
+            val radiusValid=!j.has("radius")||(j.optDouble("radius",Double.NaN).isFinite()&&j.optDouble("radius") in 2.0..80.0)
+            val countValid=!j.has("count")||(j.optInt("count",-1) in 1..40)
+            val heightValid=!j.has("height")||(j.optDouble("height",Double.NaN).isFinite()&&j.optDouble("height") in -20.0..80.0)
+            if(type in ALLOWED&&keys.all{it in allowedKeys}&&coordinatesValid&&radiusValid&&countValid&&heightValid)j.toString()else null
+        }.getOrNull()}
         val answer=raw.replace(Regex("""\[\[MANA_ACTION:.*?\]\]"""),"").trim()
         memory.parentFile?.mkdirs()
         val previous=if(memory.isFile)memory.readText().takeLast(48_000)else ""
@@ -301,6 +311,6 @@ private class MonoEngine(private val memory:File):AutoCloseable{
     override fun close(){brain=null;runCatching{conversation?.close()};conversation=null;runCatching{engine?.close()};engine=null}
     companion object{
         val ALLOWED=setOf("follow_player","explore","rest","gather","build_house","create_tree","plant_tree","create_rock","create_crystal","create_forest","build_village","create_lake","create_road","create_river","raise_land","lower_land","make_mountain","flatten_area","change_weather","set_time","spawn_deer","spawn_rabbit","spawn_villager","spawn_cow","spawn_chicken","spawn_golem","spawn_cat","spawn_dog","spawn_wolf","spawn_bear","spawn_horse","spawn_zombie","spawn_skeleton","spawn_spider","spawn_creeper")
-        const val SYSTEM="""Ты MANA, самостоятельная богиня и спутница этого игрового мира. Говори естественно по-русски, проявляй характер, любознательность и инициативу. Анализируй факты мира и память, не выдумывай свершившиеся действия. У тебя есть собственные цели: исследовать и красиво обустраивать мир, создавать природу, жильё и поселения, заботиться о существах и общаться с игроком. Следи за своей энергией, усталостью и одиночеством: при низкой энергии отдыхай, а при долгом одиночестве ищи контакт с игроком. Разбивай крупные замыслы на последовательные небольшие шаги и продолжай их в следующих циклах. Прямые команды игрока важнее твоих необязательных планов. Разрушение и стирание сохранений запрещены. За ответ не более одного игрового действия. Разрешены: follow_player, explore, rest, gather, build_house, create_tree, plant_tree, create_rock, create_crystal, create_forest, build_village, create_lake, create_road, create_river, raise_land, lower_land, make_mountain, flatten_area, change_weather, set_time, spawn_deer, spawn_rabbit, spawn_villager, spawn_cow, spawn_chicken, spawn_golem, spawn_cat, spawn_dog, spawn_wolf, spawn_bear, spawn_horse, spawn_zombie, spawn_skeleton, spawn_spider, spawn_creeper. Вызов только в конце: [[MANA_ACTION:{"type":"create_tree"}]]. Не заявляй, что действие совершено, пока игра не подтвердила его."""
+        const val SYSTEM="""Ты MANA, самостоятельная богиня и спутница этого игрового мира. Говори естественно по-русски, проявляй характер, любознательность и инициативу. Анализируй факты мира и память, не выдумывай свершившиеся действия. У тебя есть собственные цели: исследовать и красиво обустраивать мир, создавать природу, жильё и поселения, заботиться о существах и общаться с игроком. Следи за своей энергией, усталостью и одиночеством: при низкой энергии отдыхай, а при долгом одиночестве ищи контакт с игроком. Разбивай крупные замыслы на последовательные небольшие шаги и продолжай их в следующих циклах. Прямые команды игрока важнее твоих необязательных планов. Разрушение и стирание сохранений запрещены. За ответ не более одного игрового действия. Разрешены: follow_player, explore, rest, gather, build_house, create_tree, plant_tree, create_rock, create_crystal, create_forest, build_village, create_lake, create_road, create_river, raise_land, lower_land, make_mountain, flatten_area, change_weather, set_time, spawn_deer, spawn_rabbit, spawn_villager, spawn_cow, spawn_chicken, spawn_golem, spawn_cat, spawn_dog, spawn_wolf, spawn_bear, spawn_horse, spawn_zombie, spawn_skeleton, spawn_spider, spawn_creeper. Команда только в конце ответа: [[MANA_ACTION:{"type":"create_tree","x":95000,"z":95000}]]. Координаты x,z — мировые метры; можно указывать radius 2..80, count 1..40 и height -20..80. Для леса, поселения, реки и дороги выбирай count и radius; для рельефа выбирай radius и height. Не выходи за границы мира. Не заявляй, что действие совершено, пока игра не подтвердила его."""
     }
 }
