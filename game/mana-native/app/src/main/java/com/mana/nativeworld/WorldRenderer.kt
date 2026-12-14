@@ -15,7 +15,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
     private data class Chunk(val key: Long, val vertices: FloatBuffer, val indices: ShortBuffer, val count: Int)
     private val chunks = HashMap<Long, Chunk>()
     private var program = 0
-    private var aPos = 0; private var aColor = 0; private var uMvp = 0
+    private var aPos = 0; private var aColor = 0; private var uMvp = 0; private var uLight = 0
     private val projection = FloatArray(16)
     private val view = FloatArray(16)
     private val vp = FloatArray(16)
@@ -40,13 +40,14 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
             void main(){ gl_Position=uMvp*vec4(aPosition,1.0); vColor=aColor; }
         """
         val fs = """
-            precision mediump float; varying vec3 vColor;
-            void main(){ gl_FragColor=vec4(vColor,1.0); }
+            precision mediump float; varying vec3 vColor; uniform float uLight;
+            void main(){ gl_FragColor=vec4(vColor*uLight,1.0); }
         """
         program = link(vs,fs)
         aPos = GLES20.glGetAttribLocation(program,"aPosition")
         aColor = GLES20.glGetAttribLocation(program,"aColor")
         uMvp = GLES20.glGetUniformLocation(program,"uMvp")
+        uLight = GLES20.glGetUniformLocation(program,"uLight")
         chunks.clear(); lastChunkX=-1
     }
     override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) {
@@ -85,10 +86,14 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         Matrix.setLookAtM(view,0,eyeX,focusHeight+10f,eyeZ,focusX,focusHeight+1.4f,focusZ,0f,1f,0f)
         Matrix.multiplyMM(vp,0,projection,0,view,0)
         GLES20.glUseProgram(program)
+        GLES20.glUniform1f(uLight,1f)
         drawBackground(daylight,weatherDim,snowLift)
+        val worldLight=(.34f+.66f*daylight)*weatherDim
+        GLES20.glUniform1f(uLight,worldLight.coerceIn(.18f,1f))
         for(c in chunks.values) draw(c.vertices,c.indices,c.count)
         thingBuffer?.let { drawArrays(it,thingCount) }
         drawAvatars()
+        GLES20.glUniform1f(uLight,1f)
         drawPrecipitation()
     }
     private fun drawBackground(daylight:Float,weatherDim:Float,snowLift:Float){
