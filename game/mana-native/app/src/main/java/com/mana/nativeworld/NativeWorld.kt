@@ -79,6 +79,7 @@ class NativeWorld {
     private val generatedChunks = HashSet<Long>()
     private val seed = 1337
     private var manaWanderAngle = 0f
+    private var entitySimulationAccumulator = 0f
 
     fun height(x: Float, z: Float): Float {
         val n = valueNoise(x * .0015f, z * .0015f) * .5f + .5f
@@ -191,15 +192,28 @@ class NativeWorld {
         hostileSpawnTimer+=delta
         if(difficulty=="peaceful"){synchronized(things){things.removeAll{it.type in setOf("spawn_zombie","spawn_skeleton","spawn_spider","spawn_creeper")}}}
         else if(dayTime>.72f&&hostileSpawnTimer>(when(difficulty){"easy"->58f;"hard"->24f;else->38f})){val a=Random((playerX*17+playerZ*31+day.toFloat()).toLong());synchronized(things){things.add(WorldThing(if(a.nextBoolean())"spawn_zombie" else "spawn_spider",(playerX+35f+a.nextFloat()*25f).coerceIn(1f,WORLD_SIZE-1f),(playerZ-35f-a.nextFloat()*25f).coerceIn(1f,WORLD_SIZE-1f)))};hostileSpawnTimer=0f}
-        synchronized(things){
-            for(t in things){
-                if(t.type=="crop")t.growth=(t.growth+delta).coerceAtMost(120f)
-                val hostile=t.type=="spawn_zombie"||t.type=="spawn_skeleton"||t.type=="spawn_spider"||t.type=="spawn_creeper"
-                val dx=playerX-t.x;val dz=playerZ-t.z;val dist=sqrt(dx*dx+dz*dz)
-                if(hostile&&dist>1f&&dist<90f){t.x+=dx/dist*1.1f*delta;t.z+=dz/dist*1.1f*delta}
-                if(!creativeMode&&!godMode&&hostile&&dist<2.2f&&hostileAttackTimer>1.3f){val armorFactor=if((inventory["armor"]?:0)>0).45f else 1f;val damage=when(difficulty){"easy"->1f;"hard"->3.5f;else->2f};health=(health-damage*armorFactor).coerceAtLeast(0f);hostileAttackTimer=0f}
-                val speed=when(t.type){"spawn_rabbit"->1.2f;"spawn_chicken"->.85f;"spawn_deer","spawn_horse"->.95f;"spawn_cow"->.42f;"spawn_villager"->.55f;"spawn_golem","spawn_bear"->.18f;"spawn_cat","spawn_dog"->.75f;"spawn_wolf"->.90f;else->0f}
-                if(speed>0f&&!hostile){val angle=dayTime*6.28318f+t.x*.013f+t.z*.017f;t.x=(t.x+cos(angle)*speed*delta).coerceIn(1f,WORLD_SIZE-1f);t.z=(t.z+sin(angle)*speed*delta).coerceIn(1f,WORLD_SIZE-1f)}
+        // Simulate nearby life at 5 Hz instead of traversing every saved entity on every render frame.
+        entitySimulationAccumulator+=delta
+        if(entitySimulationAccumulator>=.2f){
+            val entityDelta=entitySimulationAccumulator
+            entitySimulationAccumulator=0f
+            val px=playerX;val pz=playerZ;val mx=manaX;val mz=manaZ
+            val activeRadiusSq=240f*240f
+            synchronized(things){
+                for(t in things){
+                    val playerDx=px-t.x;val playerDz=pz-t.z
+                    val manaDx=mx-t.x;val manaDz=mz-t.z
+                    val playerDistanceSq=playerDx*playerDx+playerDz*playerDz
+                    val manaDistanceSq=manaDx*manaDx+manaDz*manaDz
+                    if(playerDistanceSq>activeRadiusSq&&manaDistanceSq>activeRadiusSq)continue
+                    if(t.type=="crop")t.growth=(t.growth+entityDelta).coerceAtMost(120f)
+                    val hostile=t.type=="spawn_zombie"||t.type=="spawn_skeleton"||t.type=="spawn_spider"||t.type=="spawn_creeper"
+                    val dist=sqrt(playerDistanceSq)
+                    if(hostile&&dist>1f&&dist<90f){t.x+=playerDx/dist*1.1f*entityDelta;t.z+=playerDz/dist*1.1f*entityDelta}
+                    if(!creativeMode&&!godMode&&hostile&&dist<2.2f&&hostileAttackTimer>1.3f){val armorFactor=if((inventory["armor"]?:0)>0).45f else 1f;val damage=when(difficulty){"easy"->1f;"hard"->3.5f;else->2f};health=(health-damage*armorFactor).coerceAtLeast(0f);hostileAttackTimer=0f}
+                    val speed=when(t.type){"spawn_rabbit"->1.2f;"spawn_chicken"->.85f;"spawn_deer","spawn_horse"->.95f;"spawn_cow"->.42f;"spawn_villager"->.55f;"spawn_golem","spawn_bear"->.18f;"spawn_cat","spawn_dog"->.75f;"spawn_wolf"->.90f;else->0f}
+                    if(speed>0f&&!hostile){val angle=dayTime*6.28318f+t.x*.013f+t.z*.017f;t.x=(t.x+cos(angle)*speed*entityDelta).coerceIn(1f,WORLD_SIZE-1f);t.z=(t.z+sin(angle)*speed*entityDelta).coerceIn(1f,WORLD_SIZE-1f)}
+                }
             }
         }
         if(health<=0f&&!godMode){playerX=spawnX;playerZ=spawnZ;playerVertical=0f;health=20f;hunger=10f;if(!keepInventory)inventory.keys.toList().forEach{k->inventory[k]=0}}
