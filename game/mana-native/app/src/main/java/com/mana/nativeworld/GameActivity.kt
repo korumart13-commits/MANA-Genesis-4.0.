@@ -29,6 +29,10 @@ import com.mana.brain.*
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
+import com.mana.nativeworld.memory.ManaEncryptedMemoryStore
+import com.mana.nativeworld.memory.ManaMemoryRecord
+import com.mana.nativeworld.memory.ManaMemoryRepository
+import java.util.UUID
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -790,6 +794,29 @@ private class MonoEngine(private val memory:File):AutoCloseable{
     private var conversation:Conversation?=null
     private var conversationTurns=0
     private var brain:ManaBrain?=null
+    private val durableMemory=ManaMemoryRepository(ManaEncryptedMemoryStore(File(memory.parentFile,"memory-vault")))
+
+    init { migrateExistingGameMemory() }
+
+    private fun memoryId(kind:ManaMemoryRecord.Kind,content:String)=UUID.nameUUIDFromBytes((kind.name+"|"+content).toByteArray(Charsets.UTF_8)).toString()
+
+    private fun saveMemory(kind:ManaMemoryRecord.Kind,content:String,source:String,confidence:Float=1f){
+        val clean=content.trim().take(ManaMemoryRecord.MAX_CONTENT_CHARS)
+        if(clean.isBlank())return
+        val now=System.currentTimeMillis()
+        durableMemory.pruneExpired(now)
+        val expiry=if(kind==ManaMemoryRecord.Kind.SESSION||kind==ManaMemoryRecord.Kind.EVENT)now+180L*24*60*60*1000 else null
+        durableMemory.remember(ManaMemoryRecord(memoryId(kind,clean),kind,clean,source,now,confidence,expiry))
+    }
+
+    private fun migrateExistingGameMemory(){
+        val facts=explicitFactsFile.takeIf{it.isFile}?.readLines().orEmpty().map{it.trim()}.filter{it.isNotBlank()}
+        facts.forEach{saveMemory(ManaMemoryRecord.Kind.FACT,it,"legacy-explicit-facts")}
+        if(memory.isFile){
+            val history=runCatching{memory.readText().takeLast(28_000)}.getOrDefault("")
+            if(history.isNotBlank())saveMemory(ManaMemoryRecord.Kind.SESSION,history,"legacy-game-dialogue",0.9f)
+        }
+    }
 
     private fun createConversation():Conversation{
         val activeEngine=engine?:error("Движок MANA не загружен")
@@ -870,11 +897,14 @@ private class MonoEngine(private val memory:File):AutoCloseable{
                 tmp.writeText(facts.joinToString("\n"))
                 if(!tmp.renameTo(explicitFactsFile)){explicitFactsFile.writeText(facts.joinToString("\n"));tmp.delete()}
             }
+            saveMemory(ManaMemoryRecord.Kind.FACT,remember,"player-explicit")
             return "Хорошо. Я сохранила это в своей памяти на устройстве: «$remember»."
         }
         val forget=Regex("(?i)^(?:мана[, ]+)?(?:забудь|удали из памяти)\\s*[:,—-]?\\s*(.+)$").find(text)?.groupValues?.get(1)?.trim()
         if(forget!=null){
             val previous=explicitFacts()
+            val matching=durableMemory.search(forget,System.currentTimeMillis(),60)
+            if(matching is ManaMemoryRepository.SearchResult.Success)matching.hits.filter{it.record.content.contains(forget,ignoreCase=true)}.forEach{durableMemory.forget(it.record.id)}
             val facts=previous.filterNot{it.contains(forget,ignoreCase=true)}
             explicitFactsFile.parentFile?.mkdirs()
             explicitFactsFile.writeText(facts.joinToString("\n"))
@@ -889,7 +919,11 @@ private class MonoEngine(private val memory:File):AutoCloseable{
         val history=if(memory.exists())memory.readText().takeLast(5000)else ""
         val facts=explicitFacts().joinToString("\n").ifBlank{"Пока нет фактов, которые игрок отдельно попросил сохранить."}
         val knowledge=ManaKnowledge.retrieve("$message $state")
-        val prompt="СПРАВОЧНЫЕ ЗНАНИЯ (если релевантны):\n$knowledge\nСОХРАНЁННЫЕ ФАКТЫ ОТ ИГРОКА (только явно подтверждённые им):\n$facts\nПОСЛЕДНИЙ ДИАЛОГ: $history\nСОСТОЯНИЕ МИРА: $state\nСООБЩЕНИЕ ИГРОКА: $message"
+        val retrieved=when(val result=durableMemory.search("$message $state",System.currentTimeMillis(),12)){
+            is ManaMemoryRepository.SearchResult.Success->result.hits.take(5).joinToString("\n"){ "[${it.record.kind}] ${it.record.content.take(1200)}" }
+            is ManaMemoryRepository.SearchResult.Failure->""
+        }
+        val prompt="ДОЛГОВРЕМЕННАЯ ПАМЯТЬ (релевантные записи, могут содержать устаревшие сведения — сверяй с текущим контекстом):\n$retrieved\nСПРАВОЧНЫЕ ЗНАНИЯ (если релевантны):\n$knowledge\nСОХРАНЁННЫЕ ФАКТЫ ОТ ИГРОКА (только явно подтверждённые им):\n$facts\nПОСЛЕДНИЙ ДИАЛОГ: $history\nСОСТОЯНИЕ МИРА: $state\nСООБЩЕНИЕ ИГРОКА: $message"
         val router=brain?:error("MANA Brain не инициализирован")
         val raw=runBlocking{
             val validImages=imagePaths.filter{File(it).isFile}.take(4)
@@ -927,9 +961,17 @@ private class MonoEngine(private val memory:File):AutoCloseable{
         val temp=File(memory.parentFile,"world-memory.tmp")
         temp.writeText(combined)
         if(!temp.renameTo(memory)){memory.writeText(combined);temp.delete()}
+        saveMemory(ManaMemoryRecord.Kind.SESSION,"Игрок: $message\nMANA: $answer","game-dialogue",0.95f)
         return Turn(answer,action)
     }
-    fun recordOutcome(action:String,success:Boolean,state:String){val line="МИР: действие $action "+(if(success)"подтверждено" else "отклонено")+"; $state\n";memory.parentFile?.mkdirs();val old=if(memory.exists())memory.readText().takeLast(62_000)else "";memory.writeText((old+line).takeLast(64_000))}
+    fun recordOutcome(action:String,success:Boolean,state:String){
+        val outcome="МИР: действие $action "+(if(success)"подтверждено" else "отклонено")+"; $state"
+        val line="$outcome\n"
+        memory.parentFile?.mkdirs()
+        val old=if(memory.exists())memory.readText().takeLast(62_000)else ""
+        memory.writeText((old+line).takeLast(64_000))
+        saveMemory(ManaMemoryRecord.Kind.EVENT,outcome,"world-action",if(success)1f else 0.8f)
+    }
     data class Turn(val text:String,val worldAction:String?)
     override fun close(){brain=null;runCatching{conversation?.close()};conversation=null;runCatching{engine?.close()};engine=null}
     companion object{
