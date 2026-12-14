@@ -283,7 +283,8 @@ class GameActivity : Activity() {
     }
     private fun prepareExistingModel(){
         val file=File(filesDir,"mana/models/mana-local-model.litertlm")
-        if(file.exists()&&file.length()>2_000_000_000L){
+        val expectedSha="ab7838cdfc8f77e54d8ca45eadceb20452d9f01e4bfade03e5dce27911b27e42"
+        if(file.exists()&&file.length()>2_000_000_000L&&runCatching{digest(file)==expectedSha}.getOrDefault(false)){
             runCatching{mono=MonoEngine(File(filesDir,"mana/world-memory.txt")).also{it.loadModel(file)};runOnUiThread{aiStatus="локальный мозг готов";startAutonomy()}}
             return
         }
