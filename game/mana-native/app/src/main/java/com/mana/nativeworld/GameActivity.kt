@@ -447,8 +447,8 @@ private class MonoEngine(private val memory:File):AutoCloseable{
                 while(facts.size>60)facts.removeAt(0)
                 explicitFactsFile.parentFile?.mkdirs()
                 val tmp=File(explicitFactsFile.parentFile,"mana-explicit-memory.tmp")
-                tmp.writeText(facts.joinToString("\\n"))
-                if(!tmp.renameTo(explicitFactsFile)){explicitFactsFile.writeText(facts.joinToString("\\n"));tmp.delete()}
+                tmp.writeText(facts.joinToString("\n"))
+                if(!tmp.renameTo(explicitFactsFile)){explicitFactsFile.writeText(facts.joinToString("\n"));tmp.delete()}
             }
             return "Хорошо. Я сохранила это в своей памяти на устройстве: «$remember»."
         }
@@ -456,7 +456,7 @@ private class MonoEngine(private val memory:File):AutoCloseable{
         if(forget!=null){
             val facts=explicitFacts().filterNot{it.contains(forget,ignoreCase=true)}
             explicitFactsFile.parentFile?.mkdirs()
-            explicitFactsFile.writeText(facts.joinToString("\\n"))
+            explicitFactsFile.writeText(facts.joinToString("\n"))
             return if(facts.size==explicitFacts().size) "Я не нашла такую запись в своей памяти." else "Хорошо, я удалила эту запись из своей памяти."
         }
         return null
@@ -466,7 +466,7 @@ private class MonoEngine(private val memory:File):AutoCloseable{
         if(conversation==null)error("Локальная модель не загружена")
         handleExplicitMemory(message)?.let{return Turn(it,null)}
         val history=if(memory.exists())memory.readText().takeLast(5000)else ""
-        val facts=explicitFacts().joinToString("\\n").ifBlank{"Пока нет фактов, которые игрок отдельно попросил сохранить."}
+        val facts=explicitFacts().joinToString("\n").ifBlank{"Пока нет фактов, которые игрок отдельно попросил сохранить."}
         val prompt="СОХРАНЁННЫЕ ФАКТЫ ОТ ИГРОКА (только явно подтверждённые им):\\n$facts\\nПОСЛЕДНИЙ ДИАЛОГ: $history\\nСОСТОЯНИЕ МИРА: $state\\nСООБЩЕНИЕ ИГРОКА: $message"
         val router=brain?:error("MANA Brain не инициализирован")
         val raw=runBlocking{router.respond(BrainRequest(prompt=prompt,allowCloud=false,sensitive=true)).text}
