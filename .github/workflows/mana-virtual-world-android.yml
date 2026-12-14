@@ -42,8 +42,9 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -E "^(package:|sdkVersion:|targetSdkVersion:)"
       - name: Install and launch in Android emulator
-        continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           target: default
@@ -52,10 +53,14 @@ jobs:
           emulator-boot-timeout: 300
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4
           script: |
+            set -euo pipefail
+            adb wait-for-device
+            adb shell 'until [ "$(getprop sys.boot_completed)" = "1" ]; do sleep 2; done'
             adb install -r game/mana-native/app/build/outputs/apk/debug/app-debug.apk
             adb logcat -c
             adb shell monkey -p com.mana.virtualworld 1
             sleep 35
+            adb shell pidof com.mana.virtualworld | grep -q '[0-9]'
             adb logcat -d > native-logcat.txt
             python3 - <<'PY'
             import sys
