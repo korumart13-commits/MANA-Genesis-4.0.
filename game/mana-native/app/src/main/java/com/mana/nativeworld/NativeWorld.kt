@@ -539,7 +539,16 @@ class NativeWorld {
         val count=(command?.optInt("count",14)?:14).coerceIn(1,40)
         val heightDelta=(command?.optDouble("height",58.0)?:58.0).toFloat().coerceIn(-20f,80f)
         val biomeName=if(type=="create_biome")command?.optString("biome","crystal_grove")?.lowercase()?.takeIf{it in setOf("crystal_grove","volcanic","mushroom_forest","bioluminescent","autumn_forest","swamp","lavender_fields","canyon","coral_coast","glass_desert","frozen_lake","starfall","circus")}else null
-        if(type=="create_biome"&&(biomeName==null||manaEnergy<10f))return false
+        val actionEnergyCost=when(type){
+            "create_biome"->10f
+            "create_forest"->8f+count*.35f
+            "build_village"->12f+count.coerceAtMost(12)*1.2f
+            "explore"->7f
+            "gather"->5f
+            "follow_player"->2f
+            else->0f
+        }
+        if((type=="create_biome"&&biomeName==null)||manaEnergy<actionEnergyCost)return false
         if(creationWouldDuplicate(type,x,z,radius,biomeName))return false
         if(type in setOf("create_forest","build_village","create_lake","raise_land","lower_land","make_mountain","flatten_area","create_river","create_road","create_biome")&&!worldCreated){worldCreated=true;terrainRevision++}
         when(type) {
