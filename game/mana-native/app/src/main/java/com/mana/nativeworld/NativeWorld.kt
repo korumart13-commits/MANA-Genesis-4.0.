@@ -22,6 +22,7 @@ class NativeWorld {
     var playerX = 95_000f
     var playerZ = 95_000f
     var playerYaw = 0f
+    var playerCrouching = false
     var playerHeightScale = 1f
     var playerBuild = .5f
     var playerEyeColor = floatArrayOf(.12f,.35f,.85f)
@@ -192,7 +193,8 @@ class NativeWorld {
     fun move(forward: Float, strafe: Float, delta: Float) {
         if(inBoat&&!isWater(playerX,playerZ))inBoat=false
         val waterFactor=if(isWater(playerX,playerZ)) .58f else 1f
-        val speed = (if(creativeMode) 18f else if(inBoat&&isWater(playerX,playerZ)) 14f else if(sprinting && stamina>0f && hunger>0f) 12f else 7f) * delta * waterFactor
+        val crouchFactor=if(playerCrouching).32f else 1f
+        val speed = (if(creativeMode) 18f else if(inBoat&&isWater(playerX,playerZ)) 14f else if(sprinting && stamina>0f && hunger>0f) 12f else 7f) * delta * waterFactor * crouchFactor
         val sin = sin(playerYaw); val cos = cos(playerYaw)
         val nextX=(playerX+(-sin*forward+cos*strafe)*speed).coerceIn(1f,WORLD_SIZE-1f)
         val nextZ=(playerZ+(-cos*forward-sin*strafe)*speed).coerceIn(1f,WORLD_SIZE-1f)
