@@ -47,8 +47,9 @@ class LanMultiplayer(private val world:NativeWorld):AutoCloseable {
                                 if(thingsArray!=null){
                                     val peerThings=ArrayList<WorldThing>()
                                     for(i in 0 until thingsArray.length()){val t=thingsArray.getJSONObject(i);peerThings.add(WorldThing(t.optString("type"),t.optDouble("x",0.0).toFloat(),t.optDouble("z",0.0).toFloat(),t.optDouble("growth",0.0).toFloat()))}
-                                    val oldThings=world.remoteWorldThings[peer].orEmpty()
-                                    world.remoteWorldThings[peer]=(oldThings+peerThings).distinctBy{"${it.type}:${it.x.toInt()}:${it.z.toInt()}"} .takeLast(3000)
+                                    // Each packet is a fresh nearby-world snapshot. Merging snapshots leaves
+                                    // moving animals and players' old constructions duplicated forever.
+                                    world.remoteWorldThings[peer]=peerThings
                                 }
                                 val editsArray=data.optJSONArray("edits")
                                 if(editsArray!=null){
