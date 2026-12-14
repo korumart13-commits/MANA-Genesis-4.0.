@@ -107,10 +107,10 @@ class GameActivity : Activity() {
         val dpad=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(5,5,5,5);background=android.graphics.drawable.GradientDrawable().apply{setColor(0x99101d35.toInt());cornerRadius=18f*density;setStroke((1.5f*density).toInt(),0xff54c8f5.toInt())}}
         fun dpadRow():LinearLayout=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
         fun addDpadButton(row:LinearLayout,b:View){row.addView(b,LinearLayout.LayoutParams((62*density).toInt(),(54*density).toInt()).apply{setMargins(3,3,3,3)})}
-        val topMove=dpadRow();addDpadButton(topMove,movementButton("▲\\nВперёд",1f,0f));dpad.addView(topMove)
+        val topMove=dpadRow();addDpadButton(topMove,movementButton("▲\nВперёд",1f,0f));dpad.addView(topMove)
         val middleMove=dpadRow()
-        addDpadButton(middleMove,movementButton("◀\\nВлево",0f,1f))
-        val crouchButton=controlButton("▼\\nПрисесть")
+        addDpadButton(middleMove,movementButton("◀\nВлево",0f,1f))
+        val crouchButton=controlButton("▼\nПрисесть")
         crouchButton.setOnClickListener{
             if(world.flying||world.creativeMode){
                 world.flyDown()
@@ -119,27 +119,27 @@ class GameActivity : Activity() {
                 world.playerCrouching=crouchActive
             }
             crouchButton.text=when{
-                world.flying||world.creativeMode -> "▼\\nСпуск"
-                crouchActive -> "▼\\nВстать"
-                else -> "▼\\nПрисесть"
+                world.flying||world.creativeMode -> "▼\nСпуск"
+                crouchActive -> "▼\nВстать"
+                else -> "▼\nПрисесть"
             }
             gl.requestRender()
         }
         addDpadButton(middleMove,crouchButton)
-        addDpadButton(middleMove,movementButton("▶\\nВправо",0f,-1f));dpad.addView(middleMove)
-        val bottomMove=dpadRow();addDpadButton(bottomMove,movementButton("▼\\nНазад",-1f,0f));dpad.addView(bottomMove)
+        addDpadButton(middleMove,movementButton("▶\nВправо",0f,-1f));dpad.addView(middleMove)
+        val bottomMove=dpadRow();addDpadButton(bottomMove,movementButton("▼\nНазад",-1f,0f));dpad.addView(bottomMove)
         val dpadParams=FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM or Gravity.LEFT)
         dpadParams.setMargins((12*density).toInt(),0,0,(16*density).toInt());root.addView(dpad,dpadParams)
 
         val rightControls=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(5,5,5,5);background=android.graphics.drawable.GradientDrawable().apply{setColor(0x99101d35.toInt());cornerRadius=18f*density;setStroke((1.5f*density).toInt(),0xff54c8f5.toInt())}}
-        val jumpButton=controlButton("⬆\\nПрыжок")
+        val jumpButton=controlButton("⬆\nПрыжок")
         jumpButton.textSize=14f
         jumpButton.setOnTouchListener{_,event->
             if(event.action==MotionEvent.ACTION_UP){
                 val now=SystemClock.elapsedRealtime()
                 if(now-lastJumpTapAt in 1..350){
                     val enabled=world.toggleFlight()
-                    crouchButton.text=if(enabled||world.creativeMode)"▼\\nСпуск" else if(crouchActive)"▼\\nВстать" else "▼\\nПрисесть"
+                    crouchButton.text=if(enabled||world.creativeMode)"▼\nСпуск" else if(crouchActive)"▼\nВстать" else "▼\nПрисесть"
                     Toast.makeText(this,if(enabled)"Полёт включён" else "Полёт выключен",Toast.LENGTH_SHORT).show()
                     lastJumpTapAt=0L
                 }else{
@@ -623,7 +623,7 @@ private class MonoEngine(private val memory:File):AutoCloseable{
         val history=if(memory.exists())memory.readText().takeLast(5000)else ""
         val facts=explicitFacts().joinToString("\n").ifBlank{"Пока нет фактов, которые игрок отдельно попросил сохранить."}
         val knowledge=ManaKnowledge.retrieve("$message $state")
-        val prompt="СПРАВОЧНЫЕ ЗНАНИЯ (если релевантны):\\n$knowledge\\nСОХРАНЁННЫЕ ФАКТЫ ОТ ИГРОКА (только явно подтверждённые им):\\n$facts\\nПОСЛЕДНИЙ ДИАЛОГ: $history\\nСОСТОЯНИЕ МИРА: $state\\nСООБЩЕНИЕ ИГРОКА: $message"
+        val prompt="СПРАВОЧНЫЕ ЗНАНИЯ (если релевантны):\n$knowledge\nСОХРАНЁННЫЕ ФАКТЫ ОТ ИГРОКА (только явно подтверждённые им):\n$facts\nПОСЛЕДНИЙ ДИАЛОГ: $history\nСОСТОЯНИЕ МИРА: $state\nСООБЩЕНИЕ ИГРОКА: $message"
         val router=brain?:error("MANA Brain не инициализирован")
         val raw=runBlocking{router.respond(BrainRequest(prompt=prompt,allowCloud=false,sensitive=true)).text}
         val match=Regex("""\[\[MANA_ACTION:(\{.*\})\]\]""").find(raw)
