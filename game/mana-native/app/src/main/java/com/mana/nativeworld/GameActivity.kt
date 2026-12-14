@@ -111,7 +111,20 @@ class GameActivity : Activity() {
         val middleMove=dpadRow()
         addDpadButton(middleMove,movementButton("◀\\nВлево",0f,1f))
         val crouchButton=controlButton("▼\\nПрисесть")
-        crouchButton.setOnClickListener{crouchActive=!crouchActive;world.playerCrouching=crouchActive;crouchButton.text=if(crouchActive)"▼\\nВстать" else "▼\\nПрисесть";gl.requestRender()}
+        crouchButton.setOnClickListener{
+            if(world.flying||world.creativeMode){
+                world.flyDown()
+            }else{
+                crouchActive=!crouchActive
+                world.playerCrouching=crouchActive
+            }
+            crouchButton.text=when{
+                world.flying||world.creativeMode -> "▼\\nСпуск"
+                crouchActive -> "▼\\nВстать"
+                else -> "▼\\nПрисесть"
+            }
+            gl.requestRender()
+        }
         addDpadButton(middleMove,crouchButton)
         addDpadButton(middleMove,movementButton("▶\\nВправо",0f,-1f));dpad.addView(middleMove)
         val bottomMove=dpadRow();addDpadButton(bottomMove,movementButton("▼\\nНазад",-1f,0f));dpad.addView(bottomMove)
@@ -126,6 +139,7 @@ class GameActivity : Activity() {
                 val now=SystemClock.elapsedRealtime()
                 if(now-lastJumpTapAt in 1..350){
                     val enabled=world.toggleFlight()
+                    crouchButton.text=if(enabled||world.creativeMode)"▼\\nСпуск" else if(crouchActive)"▼\\nВстать" else "▼\\nПрисесть"
                     Toast.makeText(this,if(enabled)"Полёт включён" else "Полёт выключен",Toast.LENGTH_SHORT).show()
                     lastJumpTapAt=0L
                 }else{
