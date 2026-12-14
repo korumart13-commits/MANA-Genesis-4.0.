@@ -69,7 +69,7 @@ class GameActivity : Activity() {
         status=TextView(this).apply{text="MANA WORLD · 190×190 км · окно 4×4 чанка";setTextColor(0xffeaf4ff.toInt());textSize=13f}
         panel.addView(status)
         val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-        fun button(label:String, action:()->Unit){val b=Button(this).apply{text=label;textSize=10f;minWidth=0;setPadding(1,0,1,0);setOnClickListener{action()}};row.addView(b,LinearLayout.LayoutParams(0,52,1f))}
+        fun button(label:String, action:()->Unit){val b=Button(this).apply{text=label;textSize=10f;minWidth=0;setPadding(1,0,1,0);setTextColor(0xffeaf4ff.toInt());background=android.graphics.drawable.GradientDrawable().apply{setColor(0xff28134b.toInt());cornerRadius=12f*resources.displayMetrics.density;setStroke((1f*resources.displayMetrics.density).toInt(),0xff54c8f5.toInt())};setOnClickListener{action()}};row.addView(b,LinearLayout.LayoutParams(0,52,1f))}
         button("MANA"){chat()}
         button("Команды"){commandMenu()}
         button("Инвентарь / крафт"){inventoryMenu()}
@@ -83,8 +83,8 @@ class GameActivity : Activity() {
         val mini=MiniMapView(this,world)
         val mapParams=FrameLayout.LayoutParams((152*resources.displayMetrics.density).toInt(),(152*resources.displayMetrics.density).toInt(),Gravity.CENTER_VERTICAL or Gravity.RIGHT)
         mapParams.setMargins(0,0,(12*resources.displayMetrics.density).toInt(),0);root.addView(mini,mapParams)
-        val actionRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;setPadding(6,4,6,4);setBackgroundColor(0x88305070.toInt())}
-        fun actionButton(label:String, action:()->Unit){val b=Button(this).apply{text=label;textSize=11f;setOnClickListener{action()}};actionRow.addView(b,LinearLayout.LayoutParams(0,48,1f))}
+        val actionRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;setPadding(6,4,6,4);background=android.graphics.drawable.GradientDrawable().apply{setColor(0xdd241044.toInt());cornerRadius=20f*resources.displayMetrics.density;setStroke((2f*resources.displayMetrics.density).toInt(),0xff54c8f5.toInt())}}
+        fun actionButton(label:String, action:()->Unit){val b=Button(this).apply{text=label;textSize=11f;setTextColor(0xffeaf4ff.toInt());background=android.graphics.drawable.GradientDrawable().apply{setColor(0xff35154f.toInt());cornerRadius=12f*resources.displayMetrics.density;setStroke((1f*resources.displayMetrics.density).toInt(),0xffffbf58.toInt())};setOnClickListener{action()}};actionRow.addView(b,LinearLayout.LayoutParams(0,48,1f))}
         actionButton("Прыжок"){world.jump()}
         actionButton("Бег"){sprintActive=!sprintActive;world.setSprint(sprintActive);Toast.makeText(this,if(sprintActive)"Бег включён" else "Бег выключен",Toast.LENGTH_SHORT).show()}
         actionButton("Удар"){Toast.makeText(this,world.attackNearby(),Toast.LENGTH_SHORT).show();gl.requestRender()}
