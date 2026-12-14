@@ -151,7 +151,7 @@ class NativeWorld {
                 val hostile=t.type=="spawn_zombie"||t.type=="spawn_skeleton"||t.type=="spawn_spider"||t.type=="spawn_creeper"
                 val dx=playerX-t.x;val dz=playerZ-t.z;val dist=sqrt(dx*dx+dz*dz)
                 if(hostile&&dist>1f&&dist<90f){t.x+=dx/dist*1.1f*delta;t.z+=dz/dist*1.1f*delta}
-                if(hostile&&dist<2.2f&&hostileAttackTimer>1.3f){val armorFactor=if((inventory["armor"]?:0)>0).45f else 1f;health=(health-2f*armorFactor).coerceAtLeast(0f);hostileAttackTimer=0f}
+                if(!creativeMode&&hostile&&dist<2.2f&&hostileAttackTimer>1.3f){val armorFactor=if((inventory["armor"]?:0)>0).45f else 1f;health=(health-2f*armorFactor).coerceAtLeast(0f);hostileAttackTimer=0f}
                 val speed=when(t.type){"spawn_rabbit"->1.2f;"spawn_chicken"->.85f;"spawn_deer","spawn_horse"->.95f;"spawn_cow"->.42f;"spawn_villager"->.55f;"spawn_golem","spawn_bear"->.18f;"spawn_cat","spawn_dog"->.75f;"spawn_wolf"->.90f;else->0f}
                 if(speed>0f&&!hostile){val angle=dayTime*6.28318f+t.x*.013f+t.z*.017f;t.x=(t.x+cos(angle)*speed*delta).coerceIn(1f,WORLD_SIZE-1f);t.z=(t.z+sin(angle)*speed*delta).coerceIn(1f,WORLD_SIZE-1f)}
             }
