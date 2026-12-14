@@ -54,6 +54,7 @@ class GameActivity : Activity() {
     private var aiStatus="локальный интеллект не загружен"
     private var tts:TextToSpeech?=null
     private val attachmentNotes=java.util.Collections.synchronizedList(mutableListOf<String>())
+    private val attachmentImages=java.util.Collections.synchronizedList(mutableListOf<String>())
     private var voiceInput:ManaVoiceInput?=null
     @Volatile private var voiceListening=false
     @Volatile private var voiceModelLoading=false
@@ -463,7 +464,9 @@ class GameActivity : Activity() {
                 }else if(mime.startsWith("image/")){
                     val bounds=android.graphics.BitmapFactory.Options().apply{inJustDecodeBounds=true}
                     android.graphics.BitmapFactory.decodeFile(destination!!.absolutePath,bounds)
-                    note+=" Изображение принято и сохранено; разрешение ${bounds.outWidth}×${bounds.outHeight}. Само изображение доступно в локальном хранилище приложения."
+                    note+=" Изображение принято и сохранено; разрешение ${bounds.outWidth}×${bounds.outHeight}. Оно будет передано локальной модели для визуального анализа при следующем сообщении."
+                    attachmentImages.add(destination!!.absolutePath)
+                    while(attachmentImages.size>4)attachmentImages.removeAt(0)
                 }
                 attachmentNotes.add(note)
                 while(attachmentNotes.size>12)attachmentNotes.removeAt(0)
@@ -662,7 +665,8 @@ class GameActivity : Activity() {
                 val engine=mono?:error("Сначала нажми «Подготовить локальный ИИ»")
                 val attached=synchronized(attachmentNotes){attachmentNotes.takeLast(6).joinToString("\n\n")}
                 val promptMessage=if(attached.isBlank())message else "$message\n\nФАЙЛЫ, ПЕРЕДАННЫЕ ИГРОКОМ:\n$attached"
-                val turn=engine.respond(promptMessage,world.snapshot())
+                val images=synchronized(attachmentImages){attachmentImages.toList().also{attachmentImages.clear()}}
+                val turn=engine.respond(promptMessage,world.snapshot(),images)
                 turn.worldAction?.let{json->val command=JSONObject(json);val type=command.optString("type");runOnUiThread{val ok=when(type){"cast_spell"->GameCommands.run("/cast "+command.optString("spell"),world).startsWith("Заклинание выполнено:");"world_program"->GameCommands.executeManaProgram(command,world);else->world.applyAction(type,command)};world.recordManaAction(type,ok);saveWorldAsync();val outcomeState=world.snapshot();runCatching{worker.execute{mono?.recordOutcome(type,ok,outcomeState)}};gl.requestRender()}}
                 runOnUiThread{val answer=turn.text.ifBlank{"Я обдумываю следующий шаг…"};AlertDialog.Builder(this).setTitle("MANA").setMessage(answer).setPositiveButton("Хорошо",null).show();tts?.speak(answer,TextToSpeech.QUEUE_FLUSH,null,"mana-reply")}
             }catch(e:Exception){runOnUiThread{Toast.makeText(this,e.message?: "Ошибка MANA",Toast.LENGTH_LONG).show()}}
@@ -777,15 +781,15 @@ private class MonoEngine(private val memory:File):AutoCloseable{
         close()
         var e:Engine?=null
         try{
-            e=Engine(EngineConfig(modelPath=file.path,backend=Backend.GPU(),cacheDir=File(file.parentFile,"cache").path))
+            e=Engine(EngineConfig(modelPath=file.path,backend=Backend.GPU(),visionBackend=Backend.GPU(),maxNumImages=4,cacheDir=File(file.parentFile,"cache").path))
             e.initialize()
         }catch(gpuError:Exception){
             runCatching{e?.close()}
-            e=Engine(EngineConfig(modelPath=file.path,backend=Backend.CPU(threadCount=4),cacheDir=File(file.parentFile,"cache").path))
+            e=Engine(EngineConfig(modelPath=file.path,backend=Backend.CPU(threadCount=4),visionBackend=Backend.CPU(threadCount=2),maxNumImages=4,cacheDir=File(file.parentFile,"cache").path))
             e.initialize()
         }catch(gpuError:LinkageError){
             runCatching{e?.close()}
-            e=Engine(EngineConfig(modelPath=file.path,backend=Backend.CPU(threadCount=4),cacheDir=File(file.parentFile,"cache").path))
+            e=Engine(EngineConfig(modelPath=file.path,backend=Backend.CPU(threadCount=4),visionBackend=Backend.CPU(threadCount=2),maxNumImages=4,cacheDir=File(file.parentFile,"cache").path))
             e.initialize()
         }
         try{
@@ -849,7 +853,7 @@ private class MonoEngine(private val memory:File):AutoCloseable{
         return null
     }
 
-    fun respond(message:String,state:String):Turn{
+    fun respond(message:String,state:String,imagePaths:List<String> = emptyList()):Turn{
         if(conversation==null)error("Локальная модель не загружена")
         handleExplicitMemory(message)?.let{return Turn(it,null)}
         val history=if(memory.exists())memory.readText().takeLast(5000)else ""
@@ -857,7 +861,20 @@ private class MonoEngine(private val memory:File):AutoCloseable{
         val knowledge=ManaKnowledge.retrieve("$message $state")
         val prompt="СПРАВОЧНЫЕ ЗНАНИЯ (если релевантны):\n$knowledge\nСОХРАНЁННЫЕ ФАКТЫ ОТ ИГРОКА (только явно подтверждённые им):\n$facts\nПОСЛЕДНИЙ ДИАЛОГ: $history\nСОСТОЯНИЕ МИРА: $state\nСООБЩЕНИЕ ИГРОКА: $message"
         val router=brain?:error("MANA Brain не инициализирован")
-        val raw=runBlocking{router.respond(BrainRequest(prompt=prompt,allowCloud=false,sensitive=true)).text}
+        val raw=runBlocking{
+            val validImages=imagePaths.filter{File(it).isFile}.take(4)
+            if(validImages.isEmpty())router.respond(BrainRequest(prompt=prompt,allowCloud=false,sensitive=true)).text
+            else{
+                val content=mutableListOf<Content>(Content.Text(prompt))
+                validImages.forEach{content.add(Content.ImageFile(it))}
+                val current=conversation?:error("Локальная модель не загружена")
+                val result=StringBuilder()
+                current.sendMessageAsync(Contents.of(content)).collect{result.append(it)}
+                conversationTurns++
+                if(conversationTurns>=8)runCatching{rotateConversation()}
+                result.toString()
+            }
+        }
         val match=Regex("""\[\[MANA_ACTION:(\{.*\})\]\]""").find(raw)
         val action=match?.groupValues?.get(1)?.let{runCatching{
             val j=JSONObject(it)
