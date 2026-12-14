@@ -21,6 +21,8 @@ class NativeWorld {
     var playerX = 95_000f
     var playerZ = 95_000f
     var playerYaw = 0f
+    var observationMode = false
+    var manaYaw = 0f
     var playerVertical = 0f
     var verticalVelocity = 0f
     var grounded = true
