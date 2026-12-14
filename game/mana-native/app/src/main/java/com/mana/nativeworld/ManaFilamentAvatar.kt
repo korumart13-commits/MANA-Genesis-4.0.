@@ -39,6 +39,7 @@ class ManaFilamentAvatar(context:Context):TextureView(context) {
             current.render(frameTimeNanos)
             if(!isModelReady&&current.asset!=null&&current.progress>=1f&&(current.animator?.animationCount?:0)>0){
                 isModelReady=true
+                setAnimation(0)
                 Log.i("MANA_AVATAR","Animated MANA glTF loaded with ${current.animator?.animationCount} animations")
             }
             if(frameRunning)choreographer.postFrameCallback(this)
