@@ -31,7 +31,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
     private var thingCount = 0
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-        GLES20.glClearColor(.36f,.55f,.72f,1f)
+        GLES20.glClearColor(.12f,.055f,.22f,1f)
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
         GLES20.glDisable(GLES20.GL_CULL_FACE)
         val vs = """
@@ -88,6 +88,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         GLES20.glUseProgram(program)
         GLES20.glUniform1f(uLight,1f)
         drawBackground(daylight,weatherDim,snowLift)
+        drawCircusSet()
         val worldLight=(.34f+.66f*daylight)*weatherDim
         GLES20.glUniform1f(uLight,worldLight.coerceIn(.18f,1f))
         for(c in chunks.values) draw(c.vertices,c.indices,c.count)
@@ -97,8 +98,8 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         drawPrecipitation()
     }
     private fun drawBackground(daylight:Float,weatherDim:Float,snowLift:Float){
-        val top=floatArrayOf((.035f+.10f*daylight)*weatherDim+snowLift,(.06f+.23f*daylight)*weatherDim+snowLift,(.15f+.42f*daylight)*weatherDim+snowLift)
-        val horizon=floatArrayOf((.20f+.42f*daylight)*weatherDim+snowLift,(.24f+.48f*daylight)*weatherDim+snowLift,(.30f+.50f*daylight)*weatherDim+snowLift)
+        val top=floatArrayOf((.10f+.12f*daylight)*weatherDim+snowLift,(.035f+.08f*daylight)*weatherDim+snowLift,(.22f+.24f*daylight)*weatherDim+snowLift)
+        val horizon=floatArrayOf((.34f+.30f*daylight)*weatherDim+snowLift,(.10f+.20f*daylight)*weatherDim+snowLift,(.38f+.28f*daylight)*weatherDim+snowLift)
         val values=floatArrayOf(
             -1f,-1f,0f,horizon[0],horizon[1],horizon[2],
              1f,-1f,0f,horizon[0],horizon[1],horizon[2],
@@ -234,6 +235,53 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
             for(i in pts.indices step 3){v.add(t.x+pts[i]);v.add(y+pts[i+1]);v.add(t.z+pts[i+2]);v.addAll(col.toList())}
         }
         val b=ByteBuffer.allocateDirect(v.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer();v.forEach{b.put(it)};b.position(0);thingBuffer=b;thingCount=v.size/6
+    }
+    // A permanent AI-hosted digital-circus landmark around the world spawn.
+    // Geometry is procedural and deliberately lightweight for mid-range Android GPUs.
+    private fun drawCircusSet(){
+        val sx=NativeWorld.WORLD_SIZE*.5f
+        val sz=NativeWorld.WORLD_SIZE*.5f
+        val fx=if(world.observationMode)world.manaX else world.playerX
+        val fz=if(world.observationMode)world.manaZ else world.playerZ
+        if(sqrt((fx-sx).pow(2)+(fz-sz).pow(2))>300f)return
+        val base=world.height(sx,sz)
+        val v=ArrayList<Float>(12000)
+        val dark=floatArrayOf(.10f,.035f,.20f)
+        val gold=floatArrayOf(1f,.68f,.18f)
+        val cyan=floatArrayOf(.12f,.78f,.95f)
+        val pink=floatArrayOf(.96f,.16f,.48f)
+        val violet=floatArrayOf(.40f,.16f,.82f)
+        // Main performance plaza and concentric stage rings.
+        appendBox(v,sx,base+.10f,sz,76f,.8f,76f,dark)
+        appendBox(v,sx,base+.55f,sz,48f,.25f,48f,gold)
+        appendBox(v,sx,base+.72f,sz,42f,.22f,42f,violet)
+        appendBox(v,sx,base+.88f,sz,30f,.22f,30f,dark)
+        // Striped circus canopy, built from triangular fabric panels.
+        val roofY=base+25f
+        val radius=23f
+        for(i in 0 until 16){
+            val a0=2f*PI.toFloat()*i/16f
+            val a1=2f*PI.toFloat()*(i+1)/16f
+            val col=when(i%4){0->pink;1->gold;2->cyan;else->violet}
+            val p0=floatArrayOf(sx+cos(a0)*radius,roofY,sz+sin(a0)*radius)
+            val p1=floatArrayOf(sx+cos(a1)*radius,roofY,sz+sin(a1)*radius)
+            val tip=floatArrayOf(sx,roofY+13f,sz)
+            for(p in arrayOf(p0,p1,tip)){v.add(p[0]);v.add(p[1]);v.add(p[2]);v.add(col[0]);v.add(col[1]);v.add(col[2])}
+        }
+        // Tall colored support columns and floating decorative lights.
+        for(i in 0 until 12){
+            val a=2f*PI.toFloat()*i/12f
+            val x=sx+cos(a)*22f;val z=sz+sin(a)*22f
+            val col=when(i%4){0->pink;1->gold;2->cyan;else->violet}
+            appendBox(v,x,base+1f,z,1.1f,24f,1.1f,col)
+            appendEllipsoid(v,x,base+26f,z,1.7f,1.7f,1.7f,col)
+            val fx2=sx+cos(a)*34f;val fz2=sz+sin(a)*34f
+            appendEllipsoid(v,fx2,base+13f+sin(a*3f)*2f,fz2,.9f,.9f,.9f,if(i%2==0)gold else cyan)
+        }
+        appendBox(v,sx,base+39f,sz,1.4f,10f,1.4f,gold)
+        appendEllipsoid(v,sx,base+45f,sz,3f,3f,3f,pink)
+        val b=ByteBuffer.allocateDirect(v.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+        v.forEach{b.put(it)};b.position(0);drawArrays(b,v.size/6)
     }
     private fun drawPrecipitation(){
         if(world.weather=="clear")return
