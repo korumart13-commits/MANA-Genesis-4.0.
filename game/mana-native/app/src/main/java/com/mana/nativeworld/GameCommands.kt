@@ -96,8 +96,18 @@ object GameCommands {
         for(i in 0 until steps.length()){
             val step=steps.getJSONObject(i)
             val op=step.getString("op")
-            if(op=="set_weather"){world.weather=step.getString("weather");completed++;continue}
-            if(op=="set_time"){world.dayTime=step.getDouble("time").toFloat().coerceIn(0f,.999f);completed++;continue}
+            if(op=="set_weather"){
+                if(world.manaEnergy<4f)break
+                world.weather=step.getString("weather")
+                world.manaEnergy=(world.manaEnergy-4f).coerceAtLeast(0f)
+                completed++;continue
+            }
+            if(op=="set_time"){
+                if(world.manaEnergy<2f)break
+                world.dayTime=step.getDouble("time").toFloat().coerceIn(0f,.999f)
+                world.manaEnergy=(world.manaEnergy-2f).coerceAtLeast(0f)
+                completed++;continue
+            }
             val x=if(step.has("x"))step.getDouble("x").toFloat() else if(step.has("dx"))(world.manaX+step.getDouble("dx").toFloat()).coerceIn(1f,NativeWorld.WORLD_SIZE-1f) else (world.manaX-kotlin.math.sin(world.manaYaw)*7f).coerceIn(1f,NativeWorld.WORLD_SIZE-1f)
             val z=if(step.has("z"))step.getDouble("z").toFloat() else if(step.has("dz"))(world.manaZ+step.getDouble("dz").toFloat()).coerceIn(1f,NativeWorld.WORLD_SIZE-1f) else (world.manaZ-kotlin.math.cos(world.manaYaw)*7f).coerceIn(1f,NativeWorld.WORLD_SIZE-1f)
             val radius=step.optDouble("radius",18.0).toFloat().coerceIn(2f,80f)
@@ -121,8 +131,17 @@ object GameCommands {
                         }
                         positions.add(point.first.coerceIn(1f,NativeWorld.WORLD_SIZE-1f) to point.second.coerceIn(1f,NativeWorld.WORLD_SIZE-1f))
                     }
-                    synchronized(world.things){positions.forEach{(px,pz)->world.things.add(WorldThing(entity,px,pz,if(entity=="create_lake")spacing else 0f))}}
-                    true
+                    val unitCost=when{
+                        entity.startsWith("spawn_")->4f
+                        entity=="create_road"->2f
+                        else->3f
+                    }
+                    val totalCost=unitCost*count
+                    if(world.manaEnergy<totalCost)false else{
+                        synchronized(world.things){positions.forEach{(px,pz)->world.things.add(WorldThing(entity,px,pz,if(entity=="create_lake")spacing else 0f))}}
+                        world.manaEnergy=(world.manaEnergy-totalCost).coerceAtLeast(0f)
+                        true
+                    }
                 }
                 "clear_area"->{synchronized(world.things){world.things.removeAll{t->kotlin.math.hypot(t.x-x,t.z-z)<=radius}};true}
                 "reset_terrain"->{synchronized(world.terrainEdits){world.terrainEdits.removeAll{e->kotlin.math.hypot(e.x-x,e.z-z)<=radius};world.terrainRevision++;world.refreshTerrainCache()};true}
