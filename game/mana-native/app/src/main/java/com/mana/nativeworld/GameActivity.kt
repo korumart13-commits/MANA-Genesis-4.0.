@@ -277,7 +277,7 @@ class GameActivity : Activity() {
         val fy=sin(pitch)
         val fz=-cos(yaw)*cos(pitch)
         val rx=cos(yaw);val rz=-sin(yaw)
-        val ux=-sin(yaw)*sin(pitch);val uy=cos(pitch);val uz=-cos(yaw)*sin(pitch)
+        val ux=sin(yaw)*sin(pitch);val uy=cos(pitch);val uz=cos(yaw)*sin(pitch)
         val dx=fx+rx*nx*tanHalf*aspect+ux*ny*tanHalf
         val dy=fy+uy*ny*tanHalf
         val dz=fz+rz*nx*tanHalf*aspect+uz*ny*tanHalf
