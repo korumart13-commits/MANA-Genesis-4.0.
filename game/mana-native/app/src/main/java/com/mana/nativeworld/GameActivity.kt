@@ -167,12 +167,13 @@ class GameActivity : Activity() {
         var worldTouchY=0f
         val worldLongPress=Runnable{
             worldLongPressTriggered=true
-            val nx=(worldTouchX/gl.width.toFloat().coerceAtLeast(1f)-.5f)*1.1345f
-            val targetYaw=world.playerYaw+nx
-            val tx=world.playerX-sin(targetYaw)*5f
-            val tz=world.playerZ-cos(targetYaw)*5f
-            Toast.makeText(this,world.breakNearby(tx,tz),Toast.LENGTH_SHORT).show()
-            gl.requestRender()
+            if(!world.observationMode){
+                val ray=cameraRay(worldTouchX,worldTouchY)
+                val eyeY=world.height(world.playerX,world.playerZ)+world.playerVertical+if(world.playerCrouching)1.12f else 1.62f
+                val result=world.breakAlongRay(world.playerX,eyeY,world.playerZ,ray[0],ray[1],ray[2])
+                Toast.makeText(this,result,Toast.LENGTH_SHORT).show()
+                gl.requestRender()
+            }
         }
         gl.setOnTouchListener{_,e->
             when(e.action){
@@ -199,12 +200,9 @@ class GameActivity : Activity() {
                 MotionEvent.ACTION_UP->{
                     handler.removeCallbacks(worldLongPress)
                     if(!worldTouchMoved&&!worldLongPressTriggered&&!world.observationMode){
-                        val nx=(e.x/gl.width.toFloat().coerceAtLeast(1f)-.5f)*1.1345f
-                        val targetYaw=world.playerYaw+nx
-                        val tx=world.playerX-sin(targetYaw)*5f
-                        val tz=world.playerZ-cos(targetYaw)*5f
+                        val target=groundTargetOnRay(e.x,e.y)
                         val item=when(world.selectedSlot){4->"plank";5->"stone";6->"torch";else->""}
-                        val result=if(item.isEmpty())"Выбери предмет в быстром слоте для установки" else world.placeFromInventory(item,tx,tz)
+                        val result=if(item.isEmpty())"Выбери предмет в быстром слоте для установки" else world.placeFromInventory(item,target.first,target.second)
                         Toast.makeText(this,result,Toast.LENGTH_SHORT).show()
                         gl.requestRender()
                     }
@@ -265,6 +263,45 @@ class GameActivity : Activity() {
             val phrase=data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
             if(phrase.isNotBlank())sendToMana(phrase)
         }
+    }
+    private fun cameraRay(screenX:Float,screenY:Float):FloatArray{
+        val width=gl.width.toFloat().coerceAtLeast(1f)
+        val height=gl.height.toFloat().coerceAtLeast(1f)
+        val nx=(screenX/width*2f-1f)
+        val ny=(1f-screenY/height*2f)
+        val yaw=world.playerYaw
+        val pitch=renderer.cameraPitch
+        val tanHalf=tan(Math.toRadians(32.5)).toFloat()
+        val aspect=width/height
+        val fx=-sin(yaw)*cos(pitch)
+        val fy=sin(pitch)
+        val fz=-cos(yaw)*cos(pitch)
+        val rx=cos(yaw);val rz=-sin(yaw)
+        val ux=-sin(yaw)*sin(pitch);val uy=cos(pitch);val uz=-cos(yaw)*sin(pitch)
+        val dx=fx+rx*nx*tanHalf*aspect+ux*ny*tanHalf
+        val dy=fy+uy*ny*tanHalf
+        val dz=fz+rz*nx*tanHalf*aspect+uz*ny*tanHalf
+        val length=sqrt(dx*dx+dy*dy+dz*dz).coerceAtLeast(.0001f)
+        return floatArrayOf(dx/length,dy/length,dz/length)
+    }
+    private fun groundTargetOnRay(screenX:Float,screenY:Float):Pair<Float,Float>{
+        val ray=cameraRay(screenX,screenY)
+        val originX=world.playerX
+        val originY=world.height(originX,world.playerZ)+world.playerVertical+if(world.playerCrouching)1.12f else 1.62f
+        val originZ=world.playerZ
+        if(ray[1]<-.015f){
+            for(step in 1..160){
+                val distance=step*.25f
+                if(distance<1.5f)continue
+                val x=(originX+ray[0]*distance).coerceIn(1f,NativeWorld.WORLD_SIZE-1f)
+                val y=originY+ray[1]*distance
+                val z=(originZ+ray[2]*distance).coerceIn(1f,NativeWorld.WORLD_SIZE-1f)
+                if(y<=world.height(x,z)+.08f)return x to z
+            }
+        }
+        val distance=6f
+        return (originX+ray[0]*distance).coerceIn(1f,NativeWorld.WORLD_SIZE-1f) to
+            (originZ+ray[2]*distance).coerceIn(1f,NativeWorld.WORLD_SIZE-1f)
     }
     private fun updateManaAvatarProjection(){
         if(!::manaAvatar.isInitialized||gl.width<=0||gl.height<=0)return
