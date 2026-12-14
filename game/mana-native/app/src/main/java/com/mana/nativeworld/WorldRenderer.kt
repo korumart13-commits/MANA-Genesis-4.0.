@@ -149,7 +149,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         for(t in world.renderThings()){
             if(kotlin.math.sqrt((t.x-focusX)*(t.x-focusX)+(t.z-focusZ)*(t.z-focusZ))>NativeWorld.VIEW_RADIUS*NativeWorld.CHUNK_SIZE+80f) continue
             val y=world.height(t.x,t.z)
-            if(t.type=="create_lake"){val r=if(t.growth>0f)t.growth else 11f;appendBox(v,t.x,y+.02f,t.z,r*2f,.08f,r*2f,floatArrayOf(.08f,.36f,.62f));continue}
+            if(t.type=="create_lake"){val r=if(t.growth>0f)t.growth else 11f;val waterY=y+(if(t.growth>0f)3.2f else .02f);appendBox(v,t.x,waterY,t.z,r*2f,.08f,r*2f,floatArrayOf(.08f,.36f,.62f));continue}
             if(t.type=="create_road"){val r=if(t.growth>0f)t.growth else 1.05f;appendBox(v,t.x,y+.04f,t.z,r*2f,.10f,r*2f,floatArrayOf(.34f,.34f,.36f));continue}
             if(t.type=="placed_table"){appendBox(v,t.x,y+.75f,t.z,1.4f,.12f,1.0f,floatArrayOf(.36f,.20f,.10f));appendBox(v,t.x,y,t.z,1.2f,.75f,.8f,floatArrayOf(.30f,.16f,.08f));continue}
             if(t.type=="placed_chair"){appendBox(v,t.x,y+.5f,t.z,.9f,.12f,.9f,floatArrayOf(.36f,.20f,.10f));appendBox(v,t.x,y+.5f,t.z+.35f,.9f,.9f,.12f,floatArrayOf(.30f,.16f,.08f));continue}
