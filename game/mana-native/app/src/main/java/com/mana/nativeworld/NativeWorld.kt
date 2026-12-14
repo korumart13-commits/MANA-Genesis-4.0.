@@ -543,6 +543,7 @@ class NativeWorld {
         }
     }
     fun visibleThings():List<WorldThing> = synchronized(things){things.toList()}
+    fun renderThingCount():Int = synchronized(things){things.size} + remoteWorldThings.values.sumOf { it.size }
     fun renderThings():List<WorldThing>{
         val local=visibleThings()
         val keys=local.map{"${it.type}:${it.x.toInt()}:${it.z.toInt()}"}.toHashSet()
