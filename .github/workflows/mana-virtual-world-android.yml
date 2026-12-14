@@ -63,8 +63,7 @@ jobs:
             adb logcat -d > native-logcat.txt
             adb shell pidof com.mana.virtualworld | grep -q '[0-9]'
             ! grep -E 'FATAL EXCEPTION|ANR in com.mana.virtualworld' native-logcat.txt
-            adb shell screencap -p /sdcard/mana-native.png
-            adb pull /sdcard/mana-native.png mana-native.png
+            adb exec-out screencap -p > mana-native.png
             test -s mana-native.png
             test "$(wc -c < mana-native.png)" -gt 8000
       - name: Publish standalone APK
