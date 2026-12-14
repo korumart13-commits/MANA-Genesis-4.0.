@@ -21,6 +21,7 @@ class ManaVoiceInput(
     private var recognizer: Recognizer? = null
     private var service: SpeechService? = null
     private var lastDelivered = ""
+    private var lastDeliveredAt = 0L
 
     @Synchronized
     fun start() {
@@ -64,8 +65,11 @@ class ManaVoiceInput(
 
     @Synchronized
     private fun deliver(text: String?) {
-        if (text.isNullOrBlank() || text == lastDelivered) return
+        if (text.isNullOrBlank()) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (text == lastDelivered && now - lastDeliveredAt < 1800L) return
         lastDelivered = text
+        lastDeliveredAt = now
         onText(text)
     }
 
