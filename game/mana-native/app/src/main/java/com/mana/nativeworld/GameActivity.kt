@@ -177,13 +177,34 @@ class GameActivity : Activity() {
         manaAvatar.visibility=View.VISIBLE
         manaAvatar.setMood(world.manaMood,world.manaGoal)
     }
+    private fun commandMenu(){
+        val input=EditText(this).apply{hint="/help · /tp · /time · /gamemode · /give · /fly · /god";setSingleLine(true)}
+        AlertDialog.Builder(this).setTitle("Команды игрового мира").setView(input)
+            .setPositiveButton("Выполнить"){_,_->val result=GameCommands.run(input.text.toString(),world);world.save(this);Toast.makeText(this,result,Toast.LENGTH_LONG).show();gl.requestRender()}
+            .setNeutralButton("Точки телепорта"){_,_->waypointsMenu()}
+            .setNegativeButton("Закрыть",null).show()
+    }
+    private fun waypointsMenu(){
+        val names=world.waypoints.mapIndexed{i,p->"${i+1}. ${p.name}  ·  ${p.x.toInt()}, ${p.z.toInt()}"}.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Точки телепорта")
+            .setItems(names){_,i->if(world.teleportWaypoint(i)){world.save(this);gl.requestRender()}}
+            .setPositiveButton("Сохранить точку"){_,_->world.addWaypoint();world.save(this);Toast.makeText(this,"Точка сохранена",Toast.LENGTH_SHORT).show()}
+            .setNegativeButton("Закрыть",null).show()
+    }
     private fun chat(){
-        val input=EditText(this).apply{hint="Напиши MANA…"}
+        val input=EditText(this).apply{hint="Напиши MANA или команду /help"}
         val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(20,8,20,8);addView(input)}
         AlertDialog.Builder(this).setTitle("Разговор с MANA").setView(box).setPositiveButton("Отправить"){_,_->sendToMana(input.text.toString())}.setNeutralButton("Подготовить локальный ИИ"){_,_->downloadModel()}.setNegativeButton("Закрыть",null).show()
     }
     private fun sendToMana(message:String){
         if(message.isBlank())return
+        if(message.trim().startsWith("/")){
+            val result=GameCommands.run(message,world)
+            world.save(this)
+            Toast.makeText(this,result,Toast.LENGTH_LONG).show()
+            gl.requestRender()
+            return
+        }
         world.recordConversation()
         if(::manaAvatar.isInitialized)manaAvatar.think()
         if(message.trim().equals("маст",ignoreCase=true)){world.enableCreativeMode(!world.creativeMode);world.save(this);Toast.makeText(this,if(world.creativeMode)"Творческий режим включён" else "Творческий режим выключен",Toast.LENGTH_LONG).show();gl.requestRender();return}
