@@ -52,6 +52,7 @@ class GameActivity : Activity() {
         window.decorView.systemUiVisibility=(View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
         world=NativeWorld()
         world.load(this)
+        world.ensureStarterWorld()
         lan=LanMultiplayer(world).also{it.start()}
         tts=TextToSpeech(this){if(it==TextToSpeech.SUCCESS){tts?.setLanguage(java.util.Locale("ru","RU"));tts?.setPitch(.92f);tts?.setSpeechRate(.96f)}}
         gl=GLSurfaceView(this).apply{setEGLContextClientVersion(2);renderer=WorldRenderer(world);setRenderer(renderer);renderMode=GLSurfaceView.RENDERMODE_CONTINUOUSLY}
