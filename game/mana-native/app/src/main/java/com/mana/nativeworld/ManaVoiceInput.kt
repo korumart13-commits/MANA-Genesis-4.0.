@@ -12,7 +12,7 @@ import java.io.File
  * stop it on pause/destroy and pause it while MANA's TTS is speaking.
  */
 class ManaVoiceInput(
-    modelDirectory: File,
+    private val modelDirectory: File,
     private val onPartial: (String) -> Unit,
     private val onText: (String) -> Unit,
     private val onError: (String) -> Unit
