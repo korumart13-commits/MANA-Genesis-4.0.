@@ -836,7 +836,23 @@ class GameActivity : Activity() {
                 }
                 mono=MonoEngine(File(filesDir,"mana/world-memory.txt")).also{it.loadModel(target)}
                 runOnUiThread{aiStatus="локальный мозг готов";Toast.makeText(this,"MANA готова",Toast.LENGTH_LONG).show();startAutonomy()}
-            }catch(e:Exception){runOnUiThread{modelDownloadStarted=false;aiStatus="модель не загружена";Toast.makeText(this,e.message?: "Ошибка загрузки",Toast.LENGTH_LONG).show()}}
+            }catch(e:Exception){
+                modelDownloadStarted=false
+                val retryable=e is java.io.IOException ||
+                    (e.message?.contains("HTTP 5")==true) ||
+                    (e.message?.contains("Загрузка прервалась")==true)
+                runOnUiThread{
+                    aiStatus=if(retryable)"сеть прервалась; продолжение загрузки будет повторено автоматически" else "модель не загружена"
+                    Toast.makeText(this,e.message?: "Ошибка загрузки",Toast.LENGTH_LONG).show()
+                    if(retryable&&appInForeground&&mono==null){
+                        handler.postDelayed({
+                            if(appInForeground&&mono==null&&!modelDownloadStarted){
+                                runCatching{worker.execute{prepareExistingModel()}}
+                            }
+                        },15_000L)
+                    }
+                }
+            }
         }
     }
     private fun castManaSpell(spell:String):Boolean {
