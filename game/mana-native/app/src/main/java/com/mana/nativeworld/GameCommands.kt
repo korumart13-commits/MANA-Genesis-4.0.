@@ -237,7 +237,7 @@ object GameCommands {
             "gamemode"->{
                 val mode=parts.getOrNull(1)?.lowercase()?:return "Формат: /gamemode creative|survival"
                 when(mode){
-                    "creative","маст","март","1"->{world.enableCreativeMode(true);return "Творческий режим включён"}
+                    "creative","маст","1"->{world.enableCreativeMode(true);return "Творческий режим включён"}
                     "survival","0"->{world.enableCreativeMode(false);world.flying=false;return "Режим выживания включён"}
                     else->return "Неизвестный режим"
                 }
