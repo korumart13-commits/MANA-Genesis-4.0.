@@ -103,6 +103,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         GLES20.glUseProgram(program)
         GLES20.glUniform1f(uLight,1f)
         drawBackground(daylight,weatherDim,snowLift)
+        if(!world.worldCreated)drawVoidGlitches(now)
         drawCircusSet()
         val worldLight=(.34f+.66f*daylight)*weatherDim
         GLES20.glUniform1f(uLight,worldLight.coerceIn(.18f,1f))
@@ -129,6 +130,48 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         GLES20.glEnableVertexAttribArray(aPos);GLES20.glVertexAttribPointer(aPos,3,GLES20.GL_FLOAT,false,24,b)
         b.position(3);GLES20.glEnableVertexAttribArray(aColor);GLES20.glVertexAttribPointer(aColor,3,GLES20.GL_FLOAT,false,24,b)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,6);GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+    }
+    /**
+     * The untouched starting world is intentionally not a bedroom or a furnished
+     * landscape: it is a dark, broken void with a distant wall and sparse signal
+     * fragments. The overlay is deterministic per frame window to avoid flicker
+     * noise while still making the empty-space state visibly distinct.
+     */
+    private fun drawVoidGlitches(now:Long){
+        val values=ArrayList<Float>(6*6*12)
+        fun quad(left:Float,bottom:Float,right:Float,top:Float,r:Float,g:Float,b:Float){
+            val points=floatArrayOf(left,bottom,0f,r,g,b,right,bottom,0f,r,g,b,right,top,0f,r,g,b,
+                left,bottom,0f,r,g,b,right,top,0f,r,g,b,left,top,0f,r,g,b)
+            points.forEach{values.add(it)}
+        }
+        // A distant fractured wall, kept low in the field of view.
+        quad(-1f,-.48f,1f,-.18f,.012f,.018f,.045f)
+        quad(-1f,-.20f,-.56f,-.12f,.018f,.025f,.060f)
+        quad(.42f,-.23f,1f,-.13f,.018f,.025f,.060f)
+        val tick=(now/180_000_000L).toInt()
+        for(i in 0 until 13){
+            val seed=(i*1103515245L+tick.toLong()*12345L+1337L)
+            val a=((seed ushr 8) and 1023L).toFloat()/1023f
+            val b=((seed ushr 19) and 1023L).toFloat()/1023f
+            val x=a*1.9f-.95f
+            val y=b*1.15f-.62f
+            val w=.012f+((seed ushr 3) and 31L).toFloat()*.0015f
+            val h=.008f+((seed ushr 14) and 15L).toFloat()*.0018f
+            val shade=if(i%4==0).055f else .012f
+            quad(x,y,x+w,y+h,shade,shade*.9f,shade*1.8f)
+            if(i%5==0)quad(x-.025f,y+.014f,x+w+.035f,y+.019f,.035f,.12f,.18f)
+        }
+        val buffer=ByteBuffer.allocateDirect(values.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+        values.forEach{buffer.put(it)}
+        buffer.position(0)
+        val identity=FloatArray(16);Matrix.setIdentityM(identity,0)
+        GLES20.glUniformMatrix4fv(uMvp,1,false,identity,0)
+        GLES20.glEnableVertexAttribArray(aPos)
+        GLES20.glVertexAttribPointer(aPos,3,GLES20.GL_FLOAT,false,24,buffer)
+        buffer.position(3)
+        GLES20.glEnableVertexAttribArray(aColor)
+        GLES20.glVertexAttribPointer(aColor,3,GLES20.GL_FLOAT,false,24,buffer)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,values.size/6)
     }
     private fun updateChunks(cx:Int,cz:Int,manaCx:Int,manaCz:Int){
         val wanted=HashSet<Long>()
