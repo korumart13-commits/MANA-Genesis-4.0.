@@ -582,6 +582,10 @@ class NativeWorld {
             "explore" -> {val angle=dayTime*6.28318f+manaX*.007f;manaYaw=atan2(cos(angle),sin(angle));manaX=(manaX+cos(angle)*16f).coerceIn(1f,WORLD_SIZE-1f);manaZ=(manaZ+sin(angle)*16f).coerceIn(1f,WORLD_SIZE-1f);manaEnergy=(manaEnergy-7f).coerceAtLeast(0f);manaMood="curious"}
             "rest" -> {manaEnergy=(manaEnergy+28f).coerceAtMost(100f);manaMood="relaxed"}
             "gather" -> {
+                if(!worldCreated)return false
+                // MANA must be able to discover resources around her own location,
+                // even when the player camera has never visited those chunks.
+                ensureChunkResources((manaX/CHUNK_SIZE).toInt(),(manaZ/CHUNK_SIZE).toInt())
                 val nearest=synchronized(things){things.filter{it.type=="resource_tree"||it.type=="resource_rock"||it.type=="resource_iron"||it.type=="resource_wheat"}.minByOrNull{sqrt((it.x-manaX).pow(2)+(it.z-manaZ).pow(2))}}
                     ?:return false
                 val dx=nearest.x-manaX;val dz=nearest.z-manaZ
