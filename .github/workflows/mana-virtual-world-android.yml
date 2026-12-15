@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - chatgpt/mana-virtual-world-android-build
+      - chatgpt/mana-autonomy-fast-pass
     paths:
       - 'game/mana-native/**'
       - '.github/workflows/mana-virtual-world-android.yml'
