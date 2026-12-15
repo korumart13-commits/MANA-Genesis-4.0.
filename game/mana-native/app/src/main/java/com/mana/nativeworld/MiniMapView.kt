@@ -10,6 +10,7 @@ class MiniMapView(context: Context, private val world: NativeWorld) : View(conte
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect=RectF()
     private val scale=context.resources.displayMetrics.density
+    private val labelTypeface=android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.BOLD)
     override fun onDraw(canvas:Canvas){
         super.onDraw(canvas)
         val w=width.toFloat();val h=height.toFloat()
@@ -38,7 +39,7 @@ class MiniMapView(context: Context, private val world: NativeWorld) : View(conte
         canvas.drawCircle(markerX,markerY,5.2f*scale,paint)
         paint.color=0xff071426.toInt()
         canvas.drawCircle(markerX,markerY,2.4f*scale,paint)
-        paint.color=0xffeaf4ff.toInt();paint.textSize=10f*scale;paint.typeface=android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.BOLD)
+        paint.color=0xffeaf4ff.toInt();paint.textSize=10f*scale;paint.typeface=labelTypeface
         val distance=kotlin.math.hypot((world.manaX-world.playerX).toDouble(),(world.manaZ-world.playerZ).toDouble()).toInt()
         canvas.drawText("MANA", (markerX+7f*scale).coerceAtMost(w-34f*scale), (markerY-6f*scale).coerceAtLeast(12f*scale),paint)
         paint.color=0xff54c8f5.toInt();paint.textSize=9f*scale
