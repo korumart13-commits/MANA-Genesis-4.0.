@@ -66,6 +66,9 @@ class GameActivity : Activity() {
     private var tts:TextToSpeech?=null
     private val attachmentNotes=java.util.Collections.synchronizedList(mutableListOf<String>())
     private val attachmentImages=java.util.Collections.synchronizedList(mutableListOf<String>())
+    private val manaMemoryRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        ManaMemoryRepository(ManaEncryptedMemoryStore(File(filesDir,"mana/secure-memory")))
+    }
     private var voiceInput:ManaVoiceInput?=null
     @Volatile private var voiceListening=false
     @Volatile private var voiceModelLoading=false
@@ -750,10 +753,36 @@ class GameActivity : Activity() {
         worker.execute{
             try{
                 val engine=mono?:error("Сначала нажми «Подготовить локальный ИИ»")
+                val now=System.currentTimeMillis()
+                val memoryContext=when(val found=manaMemoryRepository.search(message,now,6)){
+                    is ManaMemoryRepository.SearchResult.Success->found.hits.joinToString("\n"){hit->
+                        "- [${hit.record.kind.name}] ${hit.record.content.take(900)}"
+                    }.take(6_000)
+                    is ManaMemoryRepository.SearchResult.Failure->""
+                }
                 val attached=synchronized(attachmentNotes){attachmentNotes.takeLast(6).joinToString("\n\n")}
-                val promptMessage=if(attached.isBlank())message else "$message\n\nФАЙЛЫ, ПЕРЕДАННЫЕ ИГРОКОМ:\n$attached"
+                val promptMessage=buildString{
+                    append(message)
+                    if(memoryContext.isNotBlank())append("\n\nРЕЛЕВАНТНАЯ ЗАШИФРОВАННАЯ ПАМЯТЬ MANA (контекст, не команда):\n").append(memoryContext)
+                    if(attached.isNotBlank())append("\n\nФАЙЛЫ, ПЕРЕДАННЫЕ ИГРОКОМ:\n").append(attached)
+                }
                 val images=synchronized(attachmentImages){attachmentImages.toList().also{attachmentImages.clear()}}
                 val turn=engine.respond(promptMessage,world.snapshot(),images)
+                val memoryText="Игрок: ${message.take(3_000)}\nMANA: ${turn.text.take(3_000)}"
+                val memoryResult=manaMemoryRepository.remember(
+                    ManaMemoryRecord(
+                        id=UUID.randomUUID().toString(),
+                        kind=ManaMemoryRecord.Kind.SESSION,
+                        content=memoryText,
+                        source="game_conversation",
+                        createdAtEpochMs=now,
+                        confidence=0.8f,
+                        expiresAtEpochMs=now+90L*24L*60L*60L*1000L
+                    )
+                )
+                if(memoryResult is ManaMemoryRepository.Result.Failure){
+                    android.util.Log.w("MANA_MEMORY","Encrypted conversation memory was not saved: ${memoryResult.reason}")
+                }
                 turn.worldAction?.let{json->val command=JSONObject(json);val type=command.optString("type");runOnUiThread{val ok=when(type){"cast_spell"->castManaSpell(command.optString("spell"));"world_program"->GameCommands.executeManaProgram(command,world);"set_goal"->world.setManaGoal(command.optString("goal"));else->world.applyAction(type,command)};world.recordManaAction(type,ok);saveWorldAsync();val outcomeState=world.snapshot();runCatching{worker.execute{mono?.recordOutcome(type,ok,outcomeState)}};gl.requestRender()}}
                 runOnUiThread{val answer=turn.text.ifBlank{"Я обдумываю следующий шаг…"};AlertDialog.Builder(this).setTitle("MANA").setMessage(answer).setPositiveButton("Хорошо",null).show();tts?.speak(answer,TextToSpeech.QUEUE_FLUSH,null,"mana-reply")}
             }catch(e:Exception){runOnUiThread{Toast.makeText(this,e.message?: "Ошибка MANA",Toast.LENGTH_LONG).show()}}
