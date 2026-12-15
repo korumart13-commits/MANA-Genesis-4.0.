@@ -631,6 +631,15 @@ class NativeWorld {
         lastEditCheckpoint=null
         true
     }
+    /** Store a concise, resumable intention for MANA; saved with the world state. */
+    fun setManaGoal(goal:String):Boolean {
+        val clean=goal.trim().replace(Regex("[\\p{Cntrl}]")," ").replace(Regex("\\s+")," ")
+        if(clean.length !in 3..120)return false
+        manaGoal=clean
+        manaLastAction="поставлена цель: $clean"
+        manaLastActionDay=day
+        return true
+    }
     fun inventorySummary():String = inventory.filterValues{it>0}.entries.joinToString("\n"){ it.key + ": " + it.value }.ifBlank{"Пусто"}
     fun save(context:Context) {
         val root=JSONObject().put("x",playerX).put("z",playerZ).put("yaw",playerYaw).put("playerPitch",playerPitch).put("playerAction",playerAction).put("playerMotionForward",playerMotionForward).put("playerMotionStrafe",playerMotionStrafe).put("observationMode",observationMode).put("manaYaw",manaYaw).put("playerVertical",playerVertical).put("verticalVelocity",verticalVelocity).put("health",health).put("hunger",hunger).put("stamina",stamina).put("creativeMode",creativeMode).put("godMode",godMode).put("overlordMode",overlordMode).put("manaHealth",manaHealth).put("manaDefeated",manaDefeated).put("keepInventory",keepInventory).put("difficulty",difficulty).put("spawnX",spawnX).put("spawnZ",spawnZ).put("flying",flying).put("inBoat",inBoat).put("weather",weather).put("manaX",manaX).put("manaZ",manaZ).put("manaMood",manaMood).put("manaGoal",manaGoal).put("manaAffinity",manaAffinity).put("manaEnergy",manaEnergy).put("manaSilence",manaSilence).put("manaCuriosity",manaCuriosity).put("manaTrust",manaTrust).put("manaBond",manaBond).put("manaLastAction",manaLastAction).put("manaLastActionDay",manaLastActionDay).put("manaLastPlayerMessage",manaLastPlayerMessage).put("time",dayTime).put("day",day).put("worldCreated",worldCreated)
