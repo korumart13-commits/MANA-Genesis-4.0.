@@ -10,8 +10,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
-import org.apache.pdfbox.pdmodel.PDDocument
-import org.apache.pdfbox.text.PDFTextStripper
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.text.PDFTextStripper
 import java.util.zip.ZipFile
 import android.speech.tts.UtteranceProgressListener
 import kotlin.math.*
@@ -510,7 +510,7 @@ class GameActivity : Activity() {
         }
     }
     private fun extractDocxText(file:File):String{
-        ZipFile(file).use{zip->
+        return ZipFile(file).use{zip->
             val entry=zip.getEntry("word/document.xml")?:return ""
             val parser=android.util.Xml.newPullParser()
             zip.getInputStream(entry).use{input->
