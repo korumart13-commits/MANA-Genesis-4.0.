@@ -28,33 +28,36 @@ class ManaFilamentAvatar(context:Context):TextureView(context) {
     private val frameCallback=object:Choreographer.FrameCallback{
         override fun doFrame(frameTimeNanos:Long){
             val current=viewer?:return
-            avatarFrameCounter++
-            if(avatarFrameCounter%2!=0){
-                if(frameRunning)choreographer.postFrameCallback(this)
-                return
-            }
-            current.animator?.let{animator->
-                if(activeAnimation>=0&&animator.animationCount>activeAnimation){
-                    if(animationStartNanos==0L)animationStartNanos=frameTimeNanos
-                    val duration=animationDurations.getOrElse(activeAnimation){1f}.coerceAtLeast(.1f)
-                    val elapsed=((frameTimeNanos-animationStartNanos).coerceAtLeast(0L)/1_000_000_000.0).toFloat()%duration
-                    animator.applyAnimation(activeAnimation,elapsed)
-                    animator.updateBoneMatrices()
-                }
-            }
+            if(!frameRunning)return
             try {
-                current.render(frameTimeNanos)
-                if(!isModelReady&&current.asset!=null&&current.progress>=1f&&(current.animator?.animationCount?:0)>0){
-                    isModelReady=true
-                    setAnimation(0)
-                    Log.i("MANA_AVATAR","Animated MANA glTF loaded with ${current.animator?.animationCount} animations")
+                avatarFrameCounter++
+                if(avatarFrameCounter%2==0){
+                    current.animator?.let{animator->
+                        if(activeAnimation>=0&&animator.animationCount>activeAnimation){
+                            if(animationStartNanos==0L)animationStartNanos=frameTimeNanos
+                            val duration=animationDurations.getOrElse(activeAnimation){1f}.coerceAtLeast(.1f)
+                            val elapsed=((frameTimeNanos-animationStartNanos).coerceAtLeast(0L)/1_000_000_000.0).toFloat()%duration
+                            animator.applyAnimation(activeAnimation,elapsed)
+                            animator.updateBoneMatrices()
+                        }
+                    }
+                    current.render(frameTimeNanos)
+                    if(!isModelReady&&current.asset!=null&&current.progress>=1f&&(current.animator?.animationCount?:0)>0){
+                        isModelReady=true
+                        setAnimation(0)
+                        Log.i("MANA_AVATAR","Animated MANA glTF loaded with ${current.animator?.animationCount} animations")
+                    }
                 }
-                if(frameRunning)choreographer.postFrameCallback(this)
-            } catch (error:Exception) {
-                Log.e("MANA_AVATAR","Avatar frame failed; keeping the game alive with its fallback avatar",error)
+            } catch (error:Throwable) {
+                // A native renderer/animation fault must not take down the game Activity.
+                Log.e("MANA_AVATAR","Avatar frame failed; disabling the 3D overlay and keeping the game alive",error)
                 frameRunning=false
                 isModelReady=false
+                choreographer.removeFrameCallback(this)
+                runCatching { current.destroyModel() }
+                viewer=null
             }
+            if(frameRunning)choreographer.postFrameCallback(this)
         }
     }
     init{
