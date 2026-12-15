@@ -248,9 +248,14 @@ class GameActivity : Activity() {
                 val ray=cameraRay(worldTouchX,worldTouchY)
                 val eyeY=world.height(world.playerX,world.playerZ)+world.playerVertical+(if(world.playerCrouching)1.12f else 1.62f)
                 val result=world.breakAlongRay(world.playerX,eyeY,world.playerZ,ray[0],ray[1],ray[2])
-                if(firstHit&&result!="Не удалось попасть по объекту")Toast.makeText(this@GameActivity,result,Toast.LENGTH_SHORT).show()
+                if(result!="Не удалось попасть по объекту"){
+                    Toast.makeText(this@GameActivity,result,Toast.LENGTH_SHORT).show()
+                    worldBreakHeld=false
+                    handler.removeCallbacks(this)
+                }else if(worldBreakHeld){
+                    handler.postDelayed(this,280L)
+                }
                 gl.requestRender()
-                if(worldBreakHeld)handler.postDelayed(this,280L)
             }
         }
         gl.setOnTouchListener{_,e->
