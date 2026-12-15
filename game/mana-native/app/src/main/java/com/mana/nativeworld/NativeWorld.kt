@@ -639,7 +639,7 @@ class NativeWorld {
         }
         if(checkpoint.terrainEdits.isNotEmpty()){terrainRevision++;refreshTerrainCache()}
         lastEditCheckpoint=null
-        restored>0
+        true
     }
     /** Store a concise, resumable intention for MANA; saved with the world state. */
     fun setManaGoal(goal:String):Boolean {
