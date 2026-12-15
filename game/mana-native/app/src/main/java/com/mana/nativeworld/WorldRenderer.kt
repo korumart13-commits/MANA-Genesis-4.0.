@@ -392,7 +392,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         val now=System.nanoTime()
         if(circusBuffer==null||circusTerrainRevision!=world.terrainRevision||now-circusBuiltAtNanos>=1_000_000_000L){
             val base=world.height(sx,sz)
-        val v=ArrayList<Float>(12000)
+            val v=ArrayList<Float>(12000)
             val dark=floatArrayOf(.10f,.035f,.20f)
             val gold=floatArrayOf(1f,.68f,.18f)
             val cyan=floatArrayOf(.12f,.78f,.95f)
