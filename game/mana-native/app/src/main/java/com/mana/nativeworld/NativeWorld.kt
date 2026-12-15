@@ -685,22 +685,30 @@ class NativeWorld {
             if(candidate==null)return false
             return runCatching {
                 val parsed=JSONObject(candidate)
-                fun objectArray(name:String,max:Int):Boolean {
-                    val array=parsed.optJSONArray(name)?:return true
+                fun objectArray(array:JSONArray?,max:Int):Boolean {
+                    if(array==null)return true
                     if(array.length()>max)return false
                     for(i in 0 until array.length())if(array.optJSONObject(i)==null)return false
                     return true
                 }
+                fun finiteNumbers(vararg keys:String):Boolean =
+                    keys.all{key->!parsed.has(key)||parsed.optDouble(key,Double.NaN).isFinite()}
                 val inventoryObject=parsed.optJSONObject("inventory")
                 val checkpoint=parsed.optJSONObject("editCheckpoint")
+                val checkpointArraysValid=checkpoint==null ||
+                    (objectArray(checkpoint.optJSONArray("things"),500) &&
+                     objectArray(checkpoint.optJSONArray("terrainEdits"),500) &&
+                     objectArray(checkpoint.optJSONArray("biomePatches"),500))
                 (inventoryObject!=null||!parsed.has("inventory")) &&
                     (checkpoint!=null||!parsed.has("editCheckpoint")) &&
-                    objectArray("things",6000) && objectArray("terrainEdits",10000) &&
-                    objectArray("biomePatches",10000) && objectArray("waypoints",2000) &&
-                    (checkpoint==null ||
-                        (checkpoint.optJSONArray("things")?.length()?:0)<=500 &&
-                        (checkpoint.optJSONArray("terrainEdits")?.length()?:0)<=500 &&
-                        (checkpoint.optJSONArray("biomePatches")?.length()?:0)<=500)
+                    objectArray(parsed.optJSONArray("things"),6000) &&
+                    objectArray(parsed.optJSONArray("terrainEdits"),10000) &&
+                    objectArray(parsed.optJSONArray("biomePatches"),10000) &&
+                    objectArray(parsed.optJSONArray("waypoints"),2000) &&
+                    finiteNumbers("x","z","yaw","playerPitch","manaX","manaZ","spawnX","spawnZ",
+                        "playerVertical","verticalVelocity","health","hunger","stamina","manaHealth",
+                        "manaEnergy","manaAffinity","manaSilence","manaCuriosity","manaTrust","manaBond",
+                        "time") && checkpointArraysValid
             }.getOrDefault(false)
         }
         val raw=when {
