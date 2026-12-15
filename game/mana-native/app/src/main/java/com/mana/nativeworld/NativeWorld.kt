@@ -532,6 +532,7 @@ class NativeWorld {
         inventory[id]=(inventory[id]?:0)+recipe.second
         return "Создано: " + id + " ×" + recipe.second
     }
+    /** World actions update mood and action history, but only setManaGoal may replace the durable long-term intention. */
     fun applyAction(type:String,command:JSONObject?=null):Boolean {
         val defaultX=manaX-sin(manaYaw)*7f
         val defaultZ=manaZ-cos(manaYaw)*7f
@@ -566,28 +567,28 @@ class NativeWorld {
             "create_biome" -> {
                 val biome=biomeName?:return false
                 synchronized(biomePatches){biomePatches.add(WorldBiomePatch(biome,x,z,radius));if(biomePatches.size>128)biomePatches.removeAt(0)}
-                manaEnergy=(manaEnergy-10f).coerceAtLeast(0f);manaMood="inspired";manaGoal="create $biome biome"
+                manaEnergy=(manaEnergy-10f).coerceAtLeast(0f);manaMood="inspired"
             }
-            "follow_player" -> {manaYaw=atan2(playerX-manaX,playerZ-manaZ);manaX=playerX+2.2f;manaZ=playerZ+2.2f;manaEnergy=(manaEnergy-2f).coerceAtLeast(0f);manaMood="happy";manaGoal="companion"}
-            "explore" -> {val angle=dayTime*6.28318f+manaX*.007f;manaYaw=atan2(cos(angle),sin(angle));manaX=(manaX+cos(angle)*16f).coerceIn(1f,WORLD_SIZE-1f);manaZ=(manaZ+sin(angle)*16f).coerceIn(1f,WORLD_SIZE-1f);manaEnergy=(manaEnergy-7f).coerceAtLeast(0f);manaMood="curious";manaGoal="explore"}
-            "rest" -> {manaEnergy=(manaEnergy+28f).coerceAtMost(100f);manaMood="relaxed";manaGoal="rest"}
+            "follow_player" -> {manaYaw=atan2(playerX-manaX,playerZ-manaZ);manaX=playerX+2.2f;manaZ=playerZ+2.2f;manaEnergy=(manaEnergy-2f).coerceAtLeast(0f);manaMood="happy"}
+            "explore" -> {val angle=dayTime*6.28318f+manaX*.007f;manaYaw=atan2(cos(angle),sin(angle));manaX=(manaX+cos(angle)*16f).coerceIn(1f,WORLD_SIZE-1f);manaZ=(manaZ+sin(angle)*16f).coerceIn(1f,WORLD_SIZE-1f);manaEnergy=(manaEnergy-7f).coerceAtLeast(0f);manaMood="curious"}
+            "rest" -> {manaEnergy=(manaEnergy+28f).coerceAtMost(100f);manaMood="relaxed"}
             "gather" -> {
                 val nearest=synchronized(things){things.filter{it.type=="resource_tree"||it.type=="resource_rock"||it.type=="resource_iron"||it.type=="resource_wheat"}.minByOrNull{sqrt((it.x-manaX).pow(2)+(it.z-manaZ).pow(2))}}
                 if(nearest!=null){val dx=nearest.x-manaX;val dz=nearest.z-manaZ;val distance=sqrt(dx*dx+dz*dz);if(distance>2f){manaYaw=atan2(dx,dz);manaX+=dx/distance*minOf(12f,distance);manaZ+=dz/distance*minOf(12f,distance);manaMood="curious"}else{gatherAt(manaX,manaZ);manaMood="satisfied"}}
-                manaEnergy=(manaEnergy-5f).coerceAtLeast(0f);manaGoal="gather"
+                manaEnergy=(manaEnergy-5f).coerceAtLeast(0f)
             }
-            "create_forest" -> {synchronized(things){repeat(count){i->val a=i*2.399f;val r=radius*sqrt((i+.5f)/count);things.add(WorldThing("create_tree",x+cos(a)*r,z+sin(a)*r))}};manaEnergy=(manaEnergy-(8f+count*.35f)).coerceAtLeast(0f);manaMood="inspired";manaGoal="restore nature"}
-            "build_village" -> {val homes=count.coerceAtMost(12);synchronized(things){repeat(homes){i->val a=i*2.399f;val r=radius;val hx=(x+cos(a)*r).coerceIn(1f,WORLD_SIZE-1f);val hz=(z+sin(a)*r).coerceIn(1f,WORLD_SIZE-1f);things.add(WorldThing("build_house",hx,hz));things.add(WorldThing("spawn_villager",hx+3f,hz+3f))}};manaEnergy=(manaEnergy-(12f+homes*1.2f)).coerceAtLeast(0f);manaMood="proud";manaGoal="create settlement"}
-            "create_lake" -> {synchronized(terrainEdits){terrainEdits.add(TerrainEdit(x,z,radius,-4f));terrainRevision++;refreshTerrainCache()};synchronized(things){things.add(WorldThing("create_lake",x,z,radius))};manaEnergy=(manaEnergy-(14f+radius*.15f)).coerceAtLeast(0f);manaMood="inspired";manaGoal="shape landscape"}
-            "raise_land" -> {synchronized(terrainEdits){terrainEdits.add(TerrainEdit(x,z,radius,heightDelta.coerceAtLeast(1f)));terrainRevision++;refreshTerrainCache()};manaEnergy=(manaEnergy-(10f+radius*.2f)).coerceAtLeast(0f);manaMood="focused";manaGoal="shape terrain"}
-            "lower_land" -> {synchronized(terrainEdits){terrainEdits.add(TerrainEdit(x,z,radius,-abs(heightDelta).coerceAtLeast(1f)));terrainRevision++;refreshTerrainCache()};manaEnergy=(manaEnergy-(10f+radius*.2f)).coerceAtLeast(0f);manaMood="focused";manaGoal="shape terrain"}
-            "make_mountain" -> {synchronized(terrainEdits){terrainEdits.add(TerrainEdit(x,z,radius,heightDelta.coerceAtLeast(8f)));terrainRevision++;refreshTerrainCache()};manaEnergy=(manaEnergy-(10f+radius*.2f)).coerceAtLeast(0f);manaMood="inspired";manaGoal="create mountain"}
-            "flatten_area" -> {val delta=8f-height(x,z);synchronized(terrainEdits){terrainEdits.add(TerrainEdit(x,z,radius,delta));terrainRevision++;refreshTerrainCache()};manaEnergy=(manaEnergy-(8f+radius*.1f)).coerceAtLeast(0f);manaMood="focused";manaGoal="prepare building area"}
-            "create_river" -> {repeat(count){i->val distance=i*radius/count*1.7f;val rx=(x+cos(manaYaw)*distance).coerceIn(1f,WORLD_SIZE-1f);val rz=(z+sin(manaYaw)*distance).coerceIn(1f,WORLD_SIZE-1f);synchronized(terrainEdits){terrainEdits.add(TerrainEdit(rx,rz,(radius/count*1.3f).coerceAtLeast(3f),-3f))};synchronized(things){things.add(WorldThing("create_lake",rx,rz,(radius/count*1.3f).coerceAtLeast(3f)))}};terrainRevision++;refreshTerrainCache();manaEnergy=(manaEnergy-(15f+count*.5f)).coerceAtLeast(0f);manaMood="inspired";manaGoal="shape waterway"}
-            "create_road" -> {synchronized(things){repeat(count){i->val distance=i*2.5f;things.add(WorldThing("create_road",x+cos(manaYaw)*distance,z+sin(manaYaw)*distance,radius.coerceAtMost(4f)))}};manaEnergy=(manaEnergy-(6f+count*.25f)).coerceAtLeast(0f);manaMood="focused";manaGoal="connect places"}
-            "change_weather" -> {weather=when(weather){"clear"->"rain";"rain"->"snow";else->"clear"};manaEnergy=(manaEnergy-4f).coerceAtLeast(0f);manaMood="playful";manaGoal="change weather"}
-            "set_time" -> {dayTime=if(dayTime>.5f).25f else .75f;manaEnergy=(manaEnergy-2f).coerceAtLeast(0f);manaGoal="set time"}
-            "create_tree","plant_tree","create_rock","create_crystal","build_house","spawn_deer","spawn_rabbit","spawn_villager","spawn_cow","spawn_chicken","spawn_golem","spawn_cat","spawn_dog","spawn_wolf","spawn_bear","spawn_horse","spawn_zombie","spawn_skeleton","spawn_spider","spawn_creeper" -> {synchronized(things){things.add(WorldThing(if(type=="plant_tree")"create_tree" else type,x,z))};manaEnergy=(manaEnergy-(if(type.startsWith("spawn_"))4f else 3f)).coerceAtLeast(0f);manaMood="inspired";manaGoal="create"}
+            "create_forest" -> {synchronized(things){repeat(count){i->val a=i*2.399f;val r=radius*sqrt((i+.5f)/count);things.add(WorldThing("create_tree",x+cos(a)*r,z+sin(a)*r))}};manaEnergy=(manaEnergy-(8f+count*.35f)).coerceAtLeast(0f);manaMood="inspired"}
+            "build_village" -> {val homes=count.coerceAtMost(12);synchronized(things){repeat(homes){i->val a=i*2.399f;val r=radius;val hx=(x+cos(a)*r).coerceIn(1f,WORLD_SIZE-1f);val hz=(z+sin(a)*r).coerceIn(1f,WORLD_SIZE-1f);things.add(WorldThing("build_house",hx,hz));things.add(WorldThing("spawn_villager",hx+3f,hz+3f))}};manaEnergy=(manaEnergy-(12f+homes*1.2f)).coerceAtLeast(0f);manaMood="proud"}
+            "create_lake" -> {synchronized(terrainEdits){terrainEdits.add(TerrainEdit(x,z,radius,-4f));terrainRevision++;refreshTerrainCache()};synchronized(things){things.add(WorldThing("create_lake",x,z,radius))};manaEnergy=(manaEnergy-(14f+radius*.15f)).coerceAtLeast(0f);manaMood="inspired"}
+            "raise_land" -> {synchronized(terrainEdits){terrainEdits.add(TerrainEdit(x,z,radius,heightDelta.coerceAtLeast(1f)));terrainRevision++;refreshTerrainCache()};manaEnergy=(manaEnergy-(10f+radius*.2f)).coerceAtLeast(0f);manaMood="focused"}
+            "lower_land" -> {synchronized(terrainEdits){terrainEdits.add(TerrainEdit(x,z,radius,-abs(heightDelta).coerceAtLeast(1f)));terrainRevision++;refreshTerrainCache()};manaEnergy=(manaEnergy-(10f+radius*.2f)).coerceAtLeast(0f);manaMood="focused"}
+            "make_mountain" -> {synchronized(terrainEdits){terrainEdits.add(TerrainEdit(x,z,radius,heightDelta.coerceAtLeast(8f)));terrainRevision++;refreshTerrainCache()};manaEnergy=(manaEnergy-(10f+radius*.2f)).coerceAtLeast(0f);manaMood="inspired"}
+            "flatten_area" -> {val delta=8f-height(x,z);synchronized(terrainEdits){terrainEdits.add(TerrainEdit(x,z,radius,delta));terrainRevision++;refreshTerrainCache()};manaEnergy=(manaEnergy-(8f+radius*.1f)).coerceAtLeast(0f);manaMood="focused"}
+            "create_river" -> {repeat(count){i->val distance=i*radius/count*1.7f;val rx=(x+cos(manaYaw)*distance).coerceIn(1f,WORLD_SIZE-1f);val rz=(z+sin(manaYaw)*distance).coerceIn(1f,WORLD_SIZE-1f);synchronized(terrainEdits){terrainEdits.add(TerrainEdit(rx,rz,(radius/count*1.3f).coerceAtLeast(3f),-3f))};synchronized(things){things.add(WorldThing("create_lake",rx,rz,(radius/count*1.3f).coerceAtLeast(3f)))}};terrainRevision++;refreshTerrainCache();manaEnergy=(manaEnergy-(15f+count*.5f)).coerceAtLeast(0f);manaMood="inspired"}
+            "create_road" -> {synchronized(things){repeat(count){i->val distance=i*2.5f;things.add(WorldThing("create_road",x+cos(manaYaw)*distance,z+sin(manaYaw)*distance,radius.coerceAtMost(4f)))}};manaEnergy=(manaEnergy-(6f+count*.25f)).coerceAtLeast(0f);manaMood="focused"}
+            "change_weather" -> {weather=when(weather){"clear"->"rain";"rain"->"snow";else->"clear"};manaEnergy=(manaEnergy-4f).coerceAtLeast(0f);manaMood="playful"}
+            "set_time" -> {dayTime=if(dayTime>.5f).25f else .75f;manaEnergy=(manaEnergy-2f).coerceAtLeast(0f)}
+            "create_tree","plant_tree","create_rock","create_crystal","build_house","spawn_deer","spawn_rabbit","spawn_villager","spawn_cow","spawn_chicken","spawn_golem","spawn_cat","spawn_dog","spawn_wolf","spawn_bear","spawn_horse","spawn_zombie","spawn_skeleton","spawn_spider","spawn_creeper" -> {synchronized(things){things.add(WorldThing(if(type=="plant_tree")"create_tree" else type,x,z))};manaEnergy=(manaEnergy-(if(type.startsWith("spawn_"))4f else 3f)).coerceAtLeast(0f);manaMood="inspired"}
             else -> return false
         }
         manaLastAction=type
