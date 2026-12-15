@@ -79,8 +79,13 @@ class GameActivity : Activity() {
     private var lastJumpTapAt=0L
     private val moveTick=object:Runnable{override fun run(){if(moveForward!=0f||moveStrafe!=0f){world.move(moveForward,moveStrafe,.05f);gl.requestRender();handler.postDelayed(this,50L)}}}
     private val avatarUpdater=object:Runnable{
-        override fun run(){if(::manaAvatar.isInitialized){world.manaModelReady=manaAvatar.isModelReady;updateManaAvatarProjection()};handler.postDelayed(this,100L)}
+        override fun run(){
+            if(!appInForeground)return
+            if(::manaAvatar.isInitialized){world.manaModelReady=manaAvatar.isModelReady;updateManaAvatarProjection()}
+            handler.postDelayed(this,100L)
+        }
     }
+    private var statusUpdater:Runnable?=null
 
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
@@ -287,15 +292,17 @@ class GameActivity : Activity() {
         },1_200L)
         if(!getSharedPreferences("mana_character",MODE_PRIVATE).getBoolean("created",false))handler.postDelayed({showCharacterCreator()},450L)
         handler.post(avatarUpdater)
-        handler.post(object:Runnable{
+        statusUpdater=object:Runnable{
             override fun run(){
+                if(!appInForeground)return
                 status.text="MANA WORLD 190×190 км  ·  HP ${world.health.toInt()}/20  ·  Еда ${world.hunger.toInt()}/20  ·  Стамина ${world.stamina.toInt()}/20  ·  Игроки ${world.remotePlayers.size+1}  ·  День ${world.day}  ·  ${if(world.observationMode)"КАМЕРА: MANA" else "КАМЕРА: ИГРОК"}  ·  ${if(world.flying)"ПОЛЁТ" else ""} ${if(world.godMode)"БЕССМЕРТИЕ" else ""}  ·  $aiStatus"
                 mini.invalidate()
                 refreshQuickSlots()
                 saveWorldAsync()
                 handler.postDelayed(this,5000L)
             }
-        })
+        }
+        handler.post(statusUpdater!!)
         tts?.setOnUtteranceProgressListener(object:UtteranceProgressListener(){
             override fun onStart(utteranceId:String?){runOnUiThread{voiceInput?.pause();if(::manaAvatar.isInitialized)manaAvatar.speak()}}
             override fun onDone(utteranceId:String?){runOnUiThread{if(::manaAvatar.isInitialized)manaAvatar.finishSpeaking(world.manaMood,world.manaGoal);if(appInForeground&&voiceListening)voiceInput?.resume()}}
@@ -810,8 +817,27 @@ class GameActivity : Activity() {
         },12_000L)
     }
     private fun digest(f:File):String{val d=MessageDigest.getInstance("SHA-256");f.inputStream().buffered().use{val b=ByteArray(1024*1024);while(true){val n=it.read(b);if(n<0)break;d.update(b,0,n)}};return d.digest().joinToString(""){"%02x".format(it)}}
-    override fun onPause(){appInForeground=false;voiceInput?.stop();voiceInput=null;tts?.stop();world.save(this);if(::manaAvatar.isInitialized)manaAvatar.pause();if(::gl.isInitialized)gl.onPause();super.onPause()}
-    override fun onResume(){super.onResume();appInForeground=true;if(::gl.isInitialized)gl.onResume();if(::manaAvatar.isInitialized)manaAvatar.resume();if(mono!=null)startAutonomy();if(voiceListening)ensureVoskModelAndStart()}
+    override fun onPause(){
+        appInForeground=false
+        handler.removeCallbacks(avatarUpdater)
+        statusUpdater?.let{handler.removeCallbacks(it)}
+        voiceInput?.stop();voiceInput=null
+        tts?.stop()
+        world.save(this)
+        if(::manaAvatar.isInitialized)manaAvatar.pause()
+        if(::gl.isInitialized)gl.onPause()
+        super.onPause()
+    }
+    override fun onResume(){
+        super.onResume()
+        appInForeground=true
+        if(::gl.isInitialized)gl.onResume()
+        if(::manaAvatar.isInitialized)manaAvatar.resume()
+        handler.removeCallbacks(avatarUpdater);handler.post(avatarUpdater)
+        statusUpdater?.let{handler.removeCallbacks(it);handler.post(it)}
+        if(mono!=null)startAutonomy()
+        if(voiceListening)ensureVoskModelAndStart()
+    }
     override fun onDestroy(){handler.removeCallbacksAndMessages(null);if(::manaAvatar.isInitialized)manaAvatar.dispose();voiceInput?.stop();voiceInput=null;lan.close();mono?.close();worker.shutdown();saveWorker.shutdown();tts?.stop();tts?.shutdown();super.onDestroy()}
 }
 
