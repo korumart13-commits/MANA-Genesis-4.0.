@@ -590,7 +590,7 @@ class NativeWorld {
                     ?:return false
                 val dx=nearest.x-manaX;val dz=nearest.z-manaZ
                 val distance=sqrt(dx*dx+dz*dz)
-                if(distance>2f){
+                if(distance>9f){
                     manaYaw=atan2(dx,dz)
                     manaX=(manaX+dx/distance*minOf(12f,distance)).coerceIn(1f,WORLD_SIZE-1f)
                     manaZ=(manaZ+dz/distance*minOf(12f,distance)).coerceIn(1f,WORLD_SIZE-1f)
