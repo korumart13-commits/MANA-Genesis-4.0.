@@ -566,9 +566,9 @@ class GameActivity : Activity() {
         val pz=if(world.observationMode)world.manaZ else world.playerZ
         val vertical=if(world.observationMode)0f else world.playerVertical
         val ground=world.height(px,pz)+vertical
-        val eyeHeight=if(world.playerCrouching)1.12f else 1.62f
+        val eyeHeight=if(world.observationMode)1.62f else if(world.playerCrouching)1.12f else 1.62f
         val eyeX=px;val eyeY=ground+eyeHeight;val eyeZ=pz
-        val pitch=renderer.cameraPitch
+        val pitch=if(world.observationMode)0f else renderer.cameraPitch
         val fx=-sinYaw*cos(pitch);val fy=sin(pitch);val fz=-cosYaw*cos(pitch)
         val rx=cosYaw;val rz=-sinYaw
         val ux=-sinYaw*fy;val uy=cos(pitch);val uz=-cosYaw*fy
