@@ -583,7 +583,18 @@ class NativeWorld {
             "rest" -> {manaEnergy=(manaEnergy+28f).coerceAtMost(100f);manaMood="relaxed"}
             "gather" -> {
                 val nearest=synchronized(things){things.filter{it.type=="resource_tree"||it.type=="resource_rock"||it.type=="resource_iron"||it.type=="resource_wheat"}.minByOrNull{sqrt((it.x-manaX).pow(2)+(it.z-manaZ).pow(2))}}
-                if(nearest!=null){val dx=nearest.x-manaX;val dz=nearest.z-manaZ;val distance=sqrt(dx*dx+dz*dz);if(distance>2f){manaYaw=atan2(dx,dz);manaX+=dx/distance*minOf(12f,distance);manaZ+=dz/distance*minOf(12f,distance);manaMood="curious"}else{gatherAt(manaX,manaZ);manaMood="satisfied"}}
+                    ?:return false
+                val dx=nearest.x-manaX;val dz=nearest.z-manaZ
+                val distance=sqrt(dx*dx+dz*dz)
+                if(distance>2f){
+                    manaYaw=atan2(dx,dz)
+                    manaX=(manaX+dx/distance*minOf(12f,distance)).coerceIn(1f,WORLD_SIZE-1f)
+                    manaZ=(manaZ+dz/distance*minOf(12f,distance)).coerceIn(1f,WORLD_SIZE-1f)
+                    manaMood="curious"
+                }else{
+                    if(!gatherAt(manaX,manaZ).startsWith("Получено"))return false
+                    manaMood="satisfied"
+                }
                 manaEnergy=(manaEnergy-5f).coerceAtLeast(0f)
             }
             "create_forest" -> {synchronized(things){repeat(count){i->val a=i*2.399f;val r=radius*sqrt((i+.5f)/count);things.add(WorldThing("create_tree",x+cos(a)*r,z+sin(a)*r))}};manaEnergy=(manaEnergy-(8f+count*.35f)).coerceAtLeast(0f);manaMood="inspired"}
