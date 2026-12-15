@@ -376,11 +376,14 @@ class NativeWorld {
     fun setSprint(enabled:Boolean){sprinting=enabled&&stamina>0f&&hunger>0f;playerAction=if(sprinting)"sprinting" else if(playerCrouching)"crouching" else "idle"}
     fun recordConversation(message:String=""){manaSilence=0f;manaAffinity=(manaAffinity+0.35f).coerceAtMost(100f);manaTrust=(manaTrust+0.12f).coerceAtMost(100f);manaBond=(manaBond+0.18f).coerceAtMost(100f);manaCuriosity=(manaCuriosity+0.08f).coerceAtMost(100f);manaEnergy=(manaEnergy+2f).coerceAtMost(100f);manaLastPlayerMessage=message.trim().take(180);if(manaMood=="lonely"||manaMood=="tired")manaMood="happy"}
     fun recordManaAction(action:String,success:Boolean){
+        synchronized(manaActionHistory){
+            manaActionHistory.add("$day:${if(success)"OK" else "FAILED"}:$action")
+            while(manaActionHistory.size>12)manaActionHistory.removeAt(0)
+        }
         if(success){
             manaLastAction=action
             manaLastActionDay=day
             manaCuriosity=(manaCuriosity+if(action in setOf("explore","create_forest","build_village","make_mountain","create_river"))1.2f else .25f).coerceAtMost(100f)
-            synchronized(manaActionHistory){manaActionHistory.add("$day:$action");while(manaActionHistory.size>12)manaActionHistory.removeAt(0)}
         }
     }
     private fun hasNearbyThing(type:String,x:Float,z:Float,distance:Float):Boolean =
@@ -754,6 +757,6 @@ class NativeWorld {
         val playerBiome=biomeAt(playerX,playerZ)
         val manaBiome=biomeAt(manaX,manaZ)
         val authoredBiomes=synchronized(biomePatches){biomePatches.takeLast(8).joinToString(", "){"${it.biome} (${it.x.toInt()},${it.z.toInt()}, радиус ${it.radius.toInt()}м)"}.ifBlank{"нет"}}
-        return "Мир 190×190 км, чанки 64м, состояние: "+(if(worldCreated)"созданный мир" else "пустота")+". Текущий биом игрока %s; текущий биом MANA %s. ИГРОК КАК ПЕРСОНАЖ: позиция %.1f, %.1f, высота %.1f; поворот корпуса yaw %.2f; направление взгляда (%.2f, %.2f, %.2f); поза %s; действие %s; вектор движения вперёд/вбок (%.1f, %.1f); внимание направлено на: %s; скорость/режим бега %s; приседание %s. MANA %.1f, %.1f; настроение %s; цель %s; связь с игроком %.0f/100; доверие %.0f/100; близость %.0f/100; любознательность %.0f/100; энергия %.0f/100; прошлый шаг %s (день %d); последние действия MANA: %s; авторские биомы: %s; последнее сообщение игрока: %s; погода %s; день %d, время %.2f; здоровье %.0f/20; сытость %.0f/20; выносливость %.0f/20; творческий режим %s; игроков рядом %d [%s]; объектов %d; рядом: %s; инвентарь: %s".format(playerBiome,manaBiome,playerX,playerZ,height(playerX,playerZ),playerYaw,gazeX,gazeY,gazeZ,playerPose,playerAction,playerMotionForward,playerMotionStrafe,gazeTarget,sprinting,playerCrouching,manaX,manaZ,manaMood,manaGoal,manaAffinity,manaTrust,manaBond,manaCuriosity,manaEnergy,manaLastAction,manaLastActionDay,recentManaActions,authoredBiomes,manaLastPlayerMessage,weather,day,dayTime,health,hunger,stamina,creativeMode,remotePlayers.size,peerSummary,entitySnapshot.size,nearby,inventorySummary())
+        return "Мир 190×190 км, чанки 64м, состояние: "+(if(worldCreated)"созданный мир" else "пустота")+". Текущий биом игрока %s; текущий биом MANA %s. ИГРОК КАК ПЕРСОНАЖ: позиция %.1f, %.1f, высота %.1f; поворот корпуса yaw %.2f; направление взгляда (%.2f, %.2f, %.2f); поза %s; действие %s; вектор движения вперёд/вбок (%.1f, %.1f); внимание направлено на: %s; скорость/режим бега %s; приседание %s. MANA %.1f, %.1f; настроение %s; цель %s; связь с игроком %.0f/100; доверие %.0f/100; близость %.0f/100; любознательность %.0f/100; энергия %.0f/100; прошлый шаг %s (день %d); последние действия MANA (OK/FAILED): %s; авторские биомы: %s; последнее сообщение игрока: %s; погода %s; день %d, время %.2f; здоровье %.0f/20; сытость %.0f/20; выносливость %.0f/20; творческий режим %s; игроков рядом %d [%s]; объектов %d; рядом: %s; инвентарь: %s".format(playerBiome,manaBiome,playerX,playerZ,height(playerX,playerZ),playerYaw,gazeX,gazeY,gazeZ,playerPose,playerAction,playerMotionForward,playerMotionStrafe,gazeTarget,sprinting,playerCrouching,manaX,manaZ,manaMood,manaGoal,manaAffinity,manaTrust,manaBond,manaCuriosity,manaEnergy,manaLastAction,manaLastActionDay,recentManaActions,authoredBiomes,manaLastPlayerMessage,weather,day,dayTime,health,hunger,stamina,creativeMode,remotePlayers.size,peerSummary,entitySnapshot.size,nearby,inventorySummary())
     }
 }
