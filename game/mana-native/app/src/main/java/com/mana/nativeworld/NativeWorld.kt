@@ -673,7 +673,8 @@ class NativeWorld {
         val prefs=context.getSharedPreferences("mana_world_save",Context.MODE_PRIVATE)
         val old=prefs.getString("world",null)
         val editor=prefs.edit()
-        if(old!=null)editor.putString("world_backup",old)
+        // Never replace a known-good backup with a malformed primary save.
+        if(old!=null&&runCatching{JSONObject(old)}.isSuccess)editor.putString("world_backup",old)
         editor.putString("world",root.toString()).apply()
     }
     fun load(context:Context) {
