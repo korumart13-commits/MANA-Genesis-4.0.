@@ -566,7 +566,12 @@ class NativeWorld {
         }
         if((type=="create_biome"&&biomeName==null)||manaEnergy<actionEnergyCost)return false
         if(creationWouldDuplicate(type,x,z,radius,biomeName))return false
-        if(type in setOf("create_forest","build_village","create_lake","raise_land","lower_land","make_mountain","flatten_area","create_river","create_road","create_biome")&&!worldCreated){worldCreated=true;terrainRevision++}
+        val worldBuildingActions=setOf("create_tree","plant_tree","create_rock","create_crystal","build_house",
+            "spawn_deer","spawn_rabbit","spawn_villager","spawn_cow","spawn_chicken","spawn_golem",
+            "spawn_cat","spawn_dog","spawn_wolf","spawn_bear","spawn_horse","create_forest","build_village",
+            "create_lake","raise_land","lower_land","make_mountain","flatten_area","create_river",
+            "create_road","create_biome")
+        if(type in worldBuildingActions&&!worldCreated){worldCreated=true;terrainRevision++}
         when(type) {
             "create_biome" -> {
                 val biome=biomeName?:return false
