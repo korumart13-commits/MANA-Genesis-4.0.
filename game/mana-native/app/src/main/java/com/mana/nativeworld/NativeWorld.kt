@@ -706,8 +706,13 @@ class NativeWorld {
             val primary=java.io.File(directory,"world.json")
             val backup=java.io.File(directory,"world.backup.json")
             val temp=java.io.File(directory,"world.json.tmp")
-            if(primary.isFile&&runCatching{JSONObject(primary.readText(Charsets.UTF_8))}.isSuccess){
+            val previousIsValid=primary.isFile&&runCatching{JSONObject(primary.readText(Charsets.UTF_8))}.isSuccess
+            if(previousIsValid){
                 java.nio.file.Files.copy(primary.toPath(),backup.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }else if(!backup.isFile){
+                // First migration: preserve a valid legacy SharedPreferences save as backup.
+                val legacy=prefs.getString("world",null)
+                if(legacy!=null&&runCatching{JSONObject(legacy)}.isSuccess)backup.writeText(legacy,Charsets.UTF_8)
             }
             java.io.FileOutputStream(temp).use{stream->stream.write(serialized.toByteArray(Charsets.UTF_8));stream.fd.sync()}
             try {
