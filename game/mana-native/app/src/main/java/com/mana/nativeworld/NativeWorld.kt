@@ -737,9 +737,9 @@ class NativeWorld {
         val filePrimary=java.io.File(directory,"world.json")
         val fileBackup=java.io.File(directory,"world.backup.json")
         val primary=runCatching{if(filePrimary.isFile)filePrimary.readText(Charsets.UTF_8)else null}.getOrNull()
-            ?:prefs.getString("world",null)
+        val legacyPrimary=prefs.getString("world",null)
         val backup=runCatching{if(fileBackup.isFile)fileBackup.readText(Charsets.UTF_8)else null}.getOrNull()
-            ?:prefs.getString("world_backup",null)
+        val legacyBackup=prefs.getString("world_backup",null)
         fun structurallyValid(candidate:String?):Boolean {
             if(candidate==null)return false
             return runCatching {
@@ -774,11 +774,10 @@ class NativeWorld {
                         "time") && checkpointArraysValid
             }.getOrDefault(false)
         }
-        val raw=when {
-            structurallyValid(primary)->primary
-            structurallyValid(backup)->backup
-            else->return
-        }!!
+        // Validate every candidate independently: a corrupt new-format file must
+        // never hide a still-valid legacy SharedPreferences save.
+        val raw=listOf(primary,legacyPrimary,backup,legacyBackup).firstOrNull{structurallyValid(it)}
+            ?:return
         runCatching {
             val root=JSONObject(raw)
             // Loading the same save twice must replace the in-memory world, never duplicate it.
