@@ -596,7 +596,7 @@ class NativeWorld {
                     manaZ=(manaZ+dz/distance*minOf(12f,distance)).coerceIn(1f,WORLD_SIZE-1f)
                     manaMood="curious"
                 }else{
-                    if(!gatherAt(manaX,manaZ).startsWith("Получено"))return false
+                    if(!gatherAt(manaX,manaZ).startsWith("Получ"))return false
                     manaMood="satisfied"
                 }
                 manaEnergy=(manaEnergy-5f).coerceAtLeast(0f)
