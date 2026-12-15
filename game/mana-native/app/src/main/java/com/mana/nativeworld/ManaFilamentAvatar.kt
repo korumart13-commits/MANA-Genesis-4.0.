@@ -87,7 +87,8 @@ class ManaFilamentAvatar(context:Context):TextureView(context) {
             v.scene.skybox=null
             v.view.antiAliasing=FilamentView.AntiAliasing.FXAA
             v.view.ambientOcclusionOptions=v.view.ambientOcclusionOptions.apply{enabled=true}
-            v.camera.lookAt(0.0,0.25,0.0,0.0,0.0,-4.0,0.0,1.0,0.0)
+            // transformToUnitCube centers the avatar around the origin; keep the camera in front of it.
+            v.camera.lookAt(0.0,0.35,3.2,0.0,0.0,0.0,0.0,1.0,0.0)
             resizeCamera(width,height)
             val model=context.assets.open("mana_avatar_genesis.gltf").use{it.readBytes()}
             v.loadModelGltf(ByteBuffer.wrap(model)){uri ->
