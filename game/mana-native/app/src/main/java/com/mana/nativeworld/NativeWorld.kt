@@ -680,7 +680,34 @@ class NativeWorld {
     fun load(context:Context) {
         val prefs=context.getSharedPreferences("mana_world_save",Context.MODE_PRIVATE)
         val primary=prefs.getString("world",null)
-        val raw=if(primary!=null&&runCatching{JSONObject(primary)}.isSuccess)primary else prefs.getString("world_backup",null)?:return
+        val backup=prefs.getString("world_backup",null)
+        fun structurallyValid(candidate:String?):Boolean {
+            if(candidate==null)return false
+            return runCatching {
+                val parsed=JSONObject(candidate)
+                fun objectArray(name:String,max:Int):Boolean {
+                    val array=parsed.optJSONArray(name)?:return true
+                    if(array.length()>max)return false
+                    for(i in 0 until array.length())if(array.optJSONObject(i)==null)return false
+                    return true
+                }
+                val inventoryObject=parsed.optJSONObject("inventory")
+                val checkpoint=parsed.optJSONObject("editCheckpoint")
+                (inventoryObject!=null||!parsed.has("inventory")) &&
+                    (checkpoint!=null||!parsed.has("editCheckpoint")) &&
+                    objectArray("things",6000) && objectArray("terrainEdits",10000) &&
+                    objectArray("biomePatches",10000) && objectArray("waypoints",2000) &&
+                    (checkpoint==null ||
+                        (checkpoint.optJSONArray("things")?.length()?:0)<=500 &&
+                        (checkpoint.optJSONArray("terrainEdits")?.length()?:0)<=500 &&
+                        (checkpoint.optJSONArray("biomePatches")?.length()?:0)<=500)
+            }.getOrDefault(false)
+        }
+        val raw=when {
+            structurallyValid(primary)->primary
+            structurallyValid(backup)->backup
+            else->return
+        }!!
         runCatching {
             val root=JSONObject(raw)
             // Loading the same save twice must replace the in-memory world, never duplicate it.
