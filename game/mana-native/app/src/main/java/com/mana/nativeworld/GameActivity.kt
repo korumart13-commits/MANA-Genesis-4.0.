@@ -237,16 +237,20 @@ class GameActivity : Activity() {
 
         var worldTouchMoved=false
         var worldLongPressTriggered=false
+        var worldBreakHeld=false
         var worldTouchX=0f
         var worldTouchY=0f
-        val worldLongPress=Runnable{
-            worldLongPressTriggered=true
-            if(!world.observationMode){
+        val worldLongPress=object:Runnable{
+            override fun run(){
+                if(!worldBreakHeld||world.observationMode)return
+                val firstHit=!worldLongPressTriggered
+                worldLongPressTriggered=true
                 val ray=cameraRay(worldTouchX,worldTouchY)
                 val eyeY=world.height(world.playerX,world.playerZ)+world.playerVertical+(if(world.playerCrouching)1.12f else 1.62f)
                 val result=world.breakAlongRay(world.playerX,eyeY,world.playerZ,ray[0],ray[1],ray[2])
-                Toast.makeText(this,result,Toast.LENGTH_SHORT).show()
+                if(firstHit&&result!="Не удалось попасть по объекту")Toast.makeText(this@GameActivity,result,Toast.LENGTH_SHORT).show()
                 gl.requestRender()
+                if(worldBreakHeld)handler.postDelayed(this,280L)
             }
         }
         gl.setOnTouchListener{_,e->
@@ -254,7 +258,7 @@ class GameActivity : Activity() {
                 MotionEvent.ACTION_DOWN->{
                     downX=e.x;downY=e.y;lastX=e.x;lastY=e.y
                     worldTouchX=e.x;worldTouchY=e.y
-                    worldTouchMoved=false;worldLongPressTriggered=false
+                    worldTouchMoved=false;worldLongPressTriggered=false;worldBreakHeld=true
                     handler.removeCallbacks(worldLongPress)
                     handler.postDelayed(worldLongPress,500L)
                     true
@@ -263,6 +267,7 @@ class GameActivity : Activity() {
                     val dx=e.x-lastX;val dy=e.y-lastY
                     if(abs(e.x-downX)>12f||abs(e.y-downY)>12f){
                         worldTouchMoved=true
+                        worldBreakHeld=false
                         handler.removeCallbacks(worldLongPress)
                     }
                     if(worldTouchMoved){
@@ -273,6 +278,7 @@ class GameActivity : Activity() {
                     lastX=e.x;lastY=e.y;true
                 }
                 MotionEvent.ACTION_UP->{
+                    worldBreakHeld=false
                     handler.removeCallbacks(worldLongPress)
                     if(!worldTouchMoved&&!worldLongPressTriggered&&!world.observationMode){
                         val target=groundTargetOnRay(e.x,e.y)
@@ -284,7 +290,7 @@ class GameActivity : Activity() {
                     }
                     true
                 }
-                MotionEvent.ACTION_CANCEL->{handler.removeCallbacks(worldLongPress);true}
+                MotionEvent.ACTION_CANCEL->{worldBreakHeld=false;handler.removeCallbacks(worldLongPress);true}
                 else->true
             }
         }
