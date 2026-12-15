@@ -143,9 +143,9 @@ class NativeWorld {
         // A fresh save gets one safe platform; loaded worlds are left untouched.
         if(!worldCreated){
             synchronized(things){if(things.none{it.type=="spawn_platform"})things.add(WorldThing("spawn_platform",playerX,playerZ))}
-            if(manaX==95_004f&&manaZ==95_004f){
-                // The default camera faces -Z; place MANA in front of the player,
-                // not behind the initial camera where the avatar projection hides her.
+            if((manaX==95_004f&&manaZ==95_004f)||(manaX==playerX+2f&&manaZ==playerZ+2f)){
+                // Also migrate the old starter offset: it placed MANA behind the
+                // default -Z camera, making the avatar invisible on the first launch.
                 manaX=playerX-sin(playerYaw)*4f
                 manaZ=playerZ-cos(playerYaw)*4f
             }
