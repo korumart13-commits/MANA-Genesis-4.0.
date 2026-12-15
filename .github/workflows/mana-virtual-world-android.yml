@@ -79,7 +79,7 @@ jobs:
           path: game/mana-native/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
       - name: Publish emulator evidence
-        if: false
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: MANA-World-Native-Emulator-Evidence
