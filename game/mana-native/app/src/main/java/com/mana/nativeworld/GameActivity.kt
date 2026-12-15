@@ -212,7 +212,7 @@ class GameActivity : Activity() {
                 val (label,key)=item
                 val button=quickButtons[index]
                 val count=if(world.creativeMode)"∞" else (world.inventory[key]?:0).toString()
-                button.text="$label\\n$count"
+                button.text="$label\n$count"
                 button.background=android.graphics.drawable.GradientDrawable().apply{
                     setColor(if(world.selectedSlot==slot)0xff1765a8.toInt() else 0xdd102b50.toInt())
                     cornerRadius=8f*density
