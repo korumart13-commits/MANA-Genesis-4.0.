@@ -84,6 +84,21 @@ class ManaMemoryRepository(private val store: ManaMemoryStorage) {
         if (store.writeRecords(remaining)) Result.Success else Result.Failure("Unable to persist memory deletion")
     }
 
+    /**
+     * Deletes every record whose content contains the exact requested phrase.
+     * Unlike ranked search, this scans the complete store so old matches cannot be
+     * hidden beyond a result limit.
+     */
+    @Synchronized
+    fun forgetMatching(phrase: String): Result = safely {
+        val needle = phrase.trim()
+        require(needle.length >= 2) { "Deletion phrase is too short" }
+        val records = store.readRecords() ?: return@safely Result.Missing
+        val remaining = records.filterNot { it.content.contains(needle, ignoreCase = true) }
+        if (remaining.size == records.size) return@safely Result.Missing
+        if (store.writeRecords(remaining)) Result.Success else Result.Failure("Unable to persist matching memory deletion")
+    }
+
     @Synchronized
     fun pruneExpired(nowEpochMs: Long): Result = safely {
         val records = store.readRecords() ?: return@safely Result.Missing
