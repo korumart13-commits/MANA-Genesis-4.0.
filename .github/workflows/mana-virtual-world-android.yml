@@ -58,7 +58,9 @@ jobs:
           test -s "$APK"
           unzip -t "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -E "^(package:|sdkVersion:|targetSdkVersion:)"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -E "^(package:|sdkVersion:|targetSdkVersion:|versionCode:|versionName:)"
+          unzip -p "$APK" assets/mana-local-model.litertlm | sha256sum | grep -F "1325ae366d31950f137c9c357b9fa89448b176d76998180c08ceaca78bba98be"
+          unzip -l "$APK" | grep -F "assets/mana-local-model.litertlm"
       # Startup smoke test verifies the native process and captures the rendered frame.
       - name: Install and launch in Android emulator
         uses: reactivecircus/android-emulator-runner@v2
@@ -86,12 +88,16 @@ jobs:
             adb exec-out screencap -p > mana-native.png
             test -s mana-native.png
             test "$(wc -c < mana-native.png)" -gt 8000
+      - name: Prepare uniquely named offline APK
+        if: success()
+        run: cp game/mana-native/app/build/outputs/apk/debug/app-debug.apk MANA-World-OfflineAI-v0.2.0.apk
       - name: Publish standalone APK
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: MANA-World-Native-Android-APK
-          path: game/mana-native/app/build/outputs/apk/debug/app-debug.apk
+          name: MANA-World-OfflineAI-v0.2.0
+          path: MANA-World-OfflineAI-v0.2.0.apk
+          if-no-files-found: ignore
           retention-days: 14
       - name: Publish emulator evidence
         if: always()
