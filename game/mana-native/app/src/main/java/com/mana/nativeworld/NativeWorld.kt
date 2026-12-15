@@ -11,6 +11,7 @@ data class WorldThing(val type: String, var x: Float, var z: Float, var growth: 
 data class TerrainEdit(val x:Float,val z:Float,val radius:Float,val delta:Float)
 data class WorldWaypoint(val name:String,val x:Float,val y:Float,val z:Float)
 data class WorldBiomePatch(val biome:String,val x:Float,val z:Float,val radius:Float)
+private data class WorldEditCheckpoint(val label:String,val things:List<WorldThing>,val terrainEdits:List<TerrainEdit>)
 
 class NativeWorld {
     companion object {
@@ -91,6 +92,7 @@ class NativeWorld {
     private val seed = 1337
     private var manaWanderAngle = 0f
     private var entitySimulationAccumulator = 0f
+    private var lastEditCheckpoint:WorldEditCheckpoint? = null
 
     fun height(x: Float, z: Float): Float {
         val n = valueNoise(x * .0015f, z * .0015f) * .5f + .5f
@@ -592,6 +594,40 @@ class NativeWorld {
         manaLastActionDay=day
         return true
     }
+    /** Destructive edits are bounded and reversible; the spawn platform is protected. */
+    fun clearAreaWithCheckpoint(x:Float,z:Float,radius:Float):Boolean = synchronized(this) {
+        val removedThings=synchronized(things){things.filter{it.type!="spawn_platform"&&hypot(it.x-x,it.z-z)<=radius}.map{it.copy()}}
+        val removedEdits=synchronized(terrainEdits){terrainEdits.filter{hypot(it.x-x,it.z-z)<=radius}.toList()}
+        if(removedThings.isEmpty()&&removedEdits.isEmpty())return@synchronized false
+        if(removedThings.size+removedEdits.size>500)return@synchronized false
+        val cost=4f+removedThings.size*.08f+removedEdits.size*.12f
+        if(manaEnergy<cost)return@synchronized false
+        lastEditCheckpoint=WorldEditCheckpoint("clear_area",removedThings,removedEdits)
+        synchronized(things){things.removeAll{it.type!="spawn_platform"&&hypot(it.x-x,it.z-z)<=radius}}
+        synchronized(terrainEdits){terrainEdits.removeAll{hypot(it.x-x,it.z-z)<=radius}}
+        if(removedEdits.isNotEmpty()){terrainRevision++;refreshTerrainCache()}
+        manaEnergy=(manaEnergy-cost).coerceAtLeast(0f)
+        true
+    }
+    fun resetTerrainWithCheckpoint(x:Float,z:Float,radius:Float):Boolean = synchronized(this) {
+        val removed=synchronized(terrainEdits){terrainEdits.filter{hypot(it.x-x,it.z-z)<=radius}.toList()}
+        if(removed.isEmpty()||removed.size>500)return@synchronized false
+        val cost=5f+removed.size*.15f
+        if(manaEnergy<cost)return@synchronized false
+        lastEditCheckpoint=WorldEditCheckpoint("reset_terrain",emptyList(),removed)
+        synchronized(terrainEdits){terrainEdits.removeAll{hypot(it.x-x,it.z-z)<=radius}}
+        terrainRevision++;refreshTerrainCache()
+        manaEnergy=(manaEnergy-cost).coerceAtLeast(0f)
+        true
+    }
+    fun restoreLastEditCheckpoint():Boolean = synchronized(this) {
+        val checkpoint=lastEditCheckpoint?:return@synchronized false
+        synchronized(things){things.addAll(checkpoint.things.map{it.copy()})}
+        synchronized(terrainEdits){terrainEdits.addAll(checkpoint.terrainEdits)}
+        if(checkpoint.terrainEdits.isNotEmpty()){terrainRevision++;refreshTerrainCache()}
+        lastEditCheckpoint=null
+        true
+    }
     fun inventorySummary():String = inventory.filterValues{it>0}.entries.joinToString("\n"){ it.key + ": " + it.value }.ifBlank{"Пусто"}
     fun save(context:Context) {
         val root=JSONObject().put("x",playerX).put("z",playerZ).put("yaw",playerYaw).put("playerPitch",playerPitch).put("playerAction",playerAction).put("playerMotionForward",playerMotionForward).put("playerMotionStrafe",playerMotionStrafe).put("observationMode",observationMode).put("manaYaw",manaYaw).put("playerVertical",playerVertical).put("verticalVelocity",verticalVelocity).put("health",health).put("hunger",hunger).put("stamina",stamina).put("creativeMode",creativeMode).put("godMode",godMode).put("overlordMode",overlordMode).put("manaHealth",manaHealth).put("manaDefeated",manaDefeated).put("keepInventory",keepInventory).put("difficulty",difficulty).put("spawnX",spawnX).put("spawnZ",spawnZ).put("flying",flying).put("inBoat",inBoat).put("weather",weather).put("manaX",manaX).put("manaZ",manaZ).put("manaMood",manaMood).put("manaGoal",manaGoal).put("manaAffinity",manaAffinity).put("manaEnergy",manaEnergy).put("manaSilence",manaSilence).put("manaCuriosity",manaCuriosity).put("manaTrust",manaTrust).put("manaBond",manaBond).put("manaLastAction",manaLastAction).put("manaLastActionDay",manaLastActionDay).put("manaLastPlayerMessage",manaLastPlayerMessage).put("time",dayTime).put("day",day).put("worldCreated",worldCreated)
@@ -601,6 +637,12 @@ class NativeWorld {
         val objects=JSONArray()
         synchronized(things){things.takeLast(6000).forEach{t->objects.put(JSONObject().put("type",t.type).put("x",t.x).put("z",t.z).put("growth",t.growth))}}
         root.put("things",objects)
+        lastEditCheckpoint?.let{checkpoint->
+            val cp=JSONObject().put("label",checkpoint.label)
+            val cpThings=JSONArray();checkpoint.things.forEach{t->cpThings.put(JSONObject().put("type",t.type).put("x",t.x).put("z",t.z).put("growth",t.growth))}
+            val cpEdits=JSONArray();checkpoint.terrainEdits.forEach{e->cpEdits.put(JSONObject().put("x",e.x).put("z",e.z).put("radius",e.radius).put("delta",e.delta))}
+            root.put("editCheckpoint",cp.put("things",cpThings).put("terrainEdits",cpEdits))
+        }
         val points=JSONArray();waypoints.forEach{points.put(JSONObject().put("name",it.name).put("x",it.x).put("y",it.y).put("z",it.z))};root.put("waypoints",points)
         val prefs=context.getSharedPreferences("mana_world_save",Context.MODE_PRIVATE)
         val old=prefs.getString("world",null)
@@ -620,6 +662,14 @@ class NativeWorld {
             biomePatches.clear();val savedBiomes=root.optJSONArray("biomePatches");if(savedBiomes!=null)for(i in 0 until savedBiomes.length()){val b=savedBiomes.optJSONObject(i)?:continue;val name=b.optString("biome");if(name in setOf("crystal_grove","volcanic","mushroom_forest","bioluminescent","autumn_forest","swamp","lavender_fields","canyon","coral_coast","glass_desert","frozen_lake","starfall","circus")){biomePatches.add(WorldBiomePatch(name,b.optDouble("x",0.0).toFloat(),b.optDouble("z",0.0).toFloat(),b.optDouble("radius",20.0).toFloat().coerceIn(2f,80f)))}}
             val edits=root.optJSONArray("terrainEdits");if(edits!=null)for(i in 0 until edits.length()){val e=edits.getJSONObject(i);terrainEdits.add(TerrainEdit(e.optDouble("x",0.0).toFloat(),e.optDouble("z",0.0).toFloat(),e.optDouble("radius",10.0).toFloat(),e.optDouble("delta",0.0).toFloat()))};terrainRevision=terrainEdits.size;refreshTerrainCache()
             val points=root.optJSONArray("waypoints");if(points!=null)for(i in 0 until points.length()){val p=points.getJSONObject(i);waypoints.add(WorldWaypoint(p.optString("name","Точка ${i+1}"),p.optDouble("x",0.0).toFloat(),p.optDouble("y",0.0).toFloat(),p.optDouble("z",0.0).toFloat()))}
+            lastEditCheckpoint=null
+            root.optJSONObject("editCheckpoint")?.let{cp->
+                val cpThings=mutableListOf<WorldThing>();val savedThings=cp.optJSONArray("things")
+                if(savedThings!=null&&savedThings.length()<=500)for(i in 0 until savedThings.length()){val t=savedThings.optJSONObject(i)?:continue;cpThings.add(WorldThing(t.optString("type"),t.optDouble("x",0.0).toFloat(),t.optDouble("z",0.0).toFloat(),t.optDouble("growth",0.0).toFloat()))}
+                val cpEdits=mutableListOf<TerrainEdit>();val savedEdits=cp.optJSONArray("terrainEdits")
+                if(savedEdits!=null&&savedEdits.length()<=500)for(i in 0 until savedEdits.length()){val e=savedEdits.optJSONObject(i)?:continue;cpEdits.add(TerrainEdit(e.optDouble("x",0.0).toFloat(),e.optDouble("z",0.0).toFloat(),e.optDouble("radius",10.0).toFloat(),e.optDouble("delta",0.0).toFloat()))}
+                if(cpThings.size+cpEdits.size<=500&&(cpThings.isNotEmpty()||cpEdits.isNotEmpty()))lastEditCheckpoint=WorldEditCheckpoint(cp.optString("label","world_edit"),cpThings,cpEdits)
+            }
             val objects=root.optJSONArray("things")
             if(objects!=null)for(i in 0 until objects.length()){
                 val o=objects.getJSONObject(i);val type=o.optString("type")
