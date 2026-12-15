@@ -732,7 +732,7 @@ class GameActivity : Activity() {
     private fun chat(){
         val input=EditText(this).apply{hint="Напиши MANA или команду /help"}
         val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(20,8,20,8);addView(input)}
-        AlertDialog.Builder(this).setTitle("Разговор с MANA").setView(box).setPositiveButton("Отправить"){_,_->sendToMana(input.text.toString())}.setNeutralButton("Подготовить локальный ИИ"){_,_->downloadModel()}.setNegativeButton("Закрыть",null).show()
+        AlertDialog.Builder(this).setTitle("Разговор с MANA").setView(box).setPositiveButton("Отправить"){_,_->sendToMana(input.text.toString())}.setNeutralButton("Запустить встроенный ИИ"){_,_->worker.execute{prepareExistingModel()}}.setNegativeButton("Закрыть",null).show()
     }
     private fun sendToMana(message:String){
         if(message.isBlank())return
@@ -769,6 +769,11 @@ class GameActivity : Activity() {
             file.parentFile?.mkdirs()
             val validExisting=file.isFile&&file.length()==expectedBytes&&runCatching{digest(file)==expectedSha}.getOrDefault(false)
             if(!validExisting){
+                // Remove leftovers from the previous 2.58 GB Wi-Fi model downloader
+                // before checking free space for the smaller bundled model.
+                val legacyPartial=File(file.parentFile,"model.partial")
+                if(legacyPartial.exists())runCatching{legacyPartial.delete()}
+                if(file.exists())require(file.delete()){"Не удалось удалить старую несовместимую модель"}
                 val bundledName="mana-local-model.litertlm"
                 require(assets.list("")?.contains(bundledName)==true){
                     "В этой сборке отсутствует встроенная модель MANA. Переустанови полный APK с офлайн-моделью."
