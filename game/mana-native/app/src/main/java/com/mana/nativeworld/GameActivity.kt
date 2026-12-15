@@ -1096,13 +1096,12 @@ private class MonoEngine(private val memory:File):AutoCloseable{
                 explicitFactsFile.writeText(facts.joinToString("\n"))
                 factsTemp.delete()
             }
-            when(val matching=durableMemory.search(forget,System.currentTimeMillis(),100)){
-                is ManaMemoryRepository.SearchResult.Success->matching.hits
-                    .filter{it.record.content.contains(forget,ignoreCase=true)}
-                    .forEach{if(durableMemory.forget(it.record.id) is ManaMemoryRepository.Result.Success)removed=true}
-                is ManaMemoryRepository.SearchResult.Failure->{
+            when(val deletion=durableMemory.forgetMatching(forget)){
+                ManaMemoryRepository.Result.Success->removed=true
+                ManaMemoryRepository.Result.Missing->Unit
+                is ManaMemoryRepository.Result.Failure->{
                     encryptedSearchOk=false
-                    android.util.Log.w("MANA_MEMORY","Could not search encrypted memory for deletion: ${matching.reason}")
+                    android.util.Log.w("MANA_MEMORY","Could not delete matching encrypted memory: ${deletion.reason}")
                 }
             }
             if(memory.isFile){
