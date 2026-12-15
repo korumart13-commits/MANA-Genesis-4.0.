@@ -245,9 +245,13 @@ class NativeWorld {
         if(health<=0f&&!godMode&&!overlordMode){playerX=spawnX;playerZ=spawnZ;playerVertical=0f;health=20f;hunger=10f;if(!keepInventory)inventory.keys.toList().forEach{k->inventory[k]=0}}
     }
     private fun canOccupy(x:Float,z:Float):Boolean {
-        return visibleThings().none{t->
-            val radius=when{t.type=="build_house"->4.1f;t.type=="resource_rock"||t.type=="create_rock"->1.35f;t.type=="resource_tree"||t.type=="create_tree"->.95f;t.type.startsWith("placed_")->1.0f;t.type.startsWith("spawn_")->.65f;else->0f}
-            radius>0f&&sqrt((t.x-x).pow(2)+(t.z-z).pow(2))<radius
+        // Check the shared entity list under its lock; avoid copying the entire
+        // world list on every movement tick.
+        return synchronized(things){
+            things.none{t->
+                val radius=when{t.type=="build_house"->4.1f;t.type=="resource_rock"||t.type=="create_rock"->1.35f;t.type=="resource_tree"||t.type=="create_tree"->.95f;t.type.startsWith("placed_")->1.0f;t.type.startsWith("spawn_")->.65f;else->0f}
+                radius>0f&&sqrt((t.x-x).pow(2)+(t.z-z).pow(2))<radius
+            }
         }
     }
     fun move(forward: Float, strafe: Float, delta: Float) {
