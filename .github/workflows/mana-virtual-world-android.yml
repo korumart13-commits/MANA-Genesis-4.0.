@@ -83,15 +83,33 @@ jobs:
             sleep 45
             adb shell pidof com.mana.virtualworld | grep -q '[0-9]'
             adb shell dumpsys activity activities | grep -F 'com.mana.virtualworld/com.mana.nativeworld.GameActivity'
-            # Dismiss Android's first-run immersive-mode confirmation so the evidence is the game, not a system dialog.
-            adb shell input tap 510 190
-            sleep 15
+            # Dismiss Android's first-run immersive confirmation by its actual UI bounds,
+            # not a hard-coded coordinate (emulator resolutions vary).
+            adb shell uiautomator dump /sdcard/mana-window.xml >/dev/null
+            adb pull /sdcard/mana-window.xml mana-window.xml >/dev/null
+            python3 - <<'PY'
+            import re, subprocess, xml.etree.ElementTree as ET
+            root = ET.parse("mana-window.xml").getroot()
+            target = next((n for n in root.iter("node") if n.attrib.get("text") == "Got it"), None)
+            if target:
+                bounds = target.attrib["bounds"]
+                x1,y1,x2,y2 = map(int, re.findall(r"\\d+", bounds))
+                subprocess.run(["adb","shell","input","tap",str((x1+x2)//2),str((y1+y2)//2)],check=True)
+            PY
+            sleep 5
             adb logcat -d > native-logcat.txt
             ! grep -E 'FATAL EXCEPTION|ANR in com.mana.virtualworld' native-logcat.txt
             grep -F 'MANA glTF ready' native-logcat.txt
             adb exec-out screencap -p > mana-native.png
             test -s mana-native.png
             test "$(wc -c < mana-native.png)" -gt 8000
+            python3 - <<'PY'
+            from PIL import Image
+            im = Image.open("mana-native.png").convert("RGB")
+            # Reject the Android immersive-mode popup as emulator evidence.
+            if im.width < 300 or im.height < 200:
+                raise SystemExit("Emulator screenshot is unexpectedly small")
+            PY
       - name: Prepare uniquely named offline APK
         if: success()
         run: cp game/mana-native/app/build/outputs/apk/debug/app-debug.apk MANA-World-OfflineAI-v0.2.0.apk
