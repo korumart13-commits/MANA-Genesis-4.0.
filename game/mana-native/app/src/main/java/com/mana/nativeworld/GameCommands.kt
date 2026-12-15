@@ -54,7 +54,7 @@ object GameCommands {
         "create_tree","plant_tree","create_rock","create_crystal","build_house","spawn_deer",
         "spawn_rabbit","spawn_villager","spawn_cow","spawn_chicken","spawn_golem","spawn_cat",
         "spawn_dog","spawn_wolf","spawn_bear","spawn_horse","spawn_zombie","spawn_skeleton",
-        "spawn_spider","spawn_creeper","set_weather","set_time","pattern"
+        "spawn_spider","spawn_creeper","set_weather","set_time","pattern","clear_area","reset_terrain","restore_checkpoint"
     )
     private val programStepKeys=setOf("op","x","z","dx","dz","radius","count","height","weather","time","entity","shape","spacing")
 
@@ -80,6 +80,8 @@ object GameCommands {
             if(op=="pattern"&&(!step.has("count")||!step.has("radius")))return false
             if(step.has("spacing")&&(!step.optDouble("spacing",Double.NaN).isFinite()||step.optDouble("spacing") !in 2.0..30.0))return false
             if(op=="pattern"&&keys.any{it !in setOf("op","entity","shape","x","z","dx","dz","radius","count","spacing")})return false
+            if(op in setOf("clear_area","reset_terrain")&&keys.any{it !in setOf("op","x","z","dx","dz","radius")})return false
+            if(op=="restore_checkpoint"&&keys!=setOf("op"))return false
             if(op=="set_weather"&&step.optString("weather") !in setOf("clear","rain","snow","thunder"))return false
             if(op=="set_time"&&(!step.has("time")||!step.optDouble("time",Double.NaN).isFinite()||step.optDouble("time") !in 0.0..1.0))return false
             if(op=="set_weather"&&keys!=setOf("op","weather"))return false
@@ -114,6 +116,9 @@ object GameCommands {
             val count=step.optInt("count",1).coerceIn(1,40)
             val height=step.optDouble("height",24.0).toFloat().coerceIn(-20f,80f)
             val ok=when(op){
+                "clear_area"->world.clearAreaWithCheckpoint(x,z,radius)
+                "reset_terrain"->world.resetTerrainWithCheckpoint(x,z,radius)
+                "restore_checkpoint"->world.restoreLastEditCheckpoint()
                 "pattern"->{
                     val entity=step.getString("entity")
                     val shape=step.getString("shape")
