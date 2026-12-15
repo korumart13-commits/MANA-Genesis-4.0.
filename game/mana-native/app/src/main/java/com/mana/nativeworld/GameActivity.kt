@@ -54,7 +54,7 @@ class GameActivity : Activity() {
     private val saveQueued=java.util.concurrent.atomic.AtomicBoolean(false)
     private val saveAgain=java.util.concurrent.atomic.AtomicBoolean(false)
     private val handler=Handler(Looper.getMainLooper())
-    private var mono: MonoEngine?=null
+    @Volatile private var mono: MonoEngine?=null
     private lateinit var lan:LanMultiplayer
     private var autonomyStarted=false
     private val autonomyInFlight=java.util.concurrent.atomic.AtomicBoolean(false)
