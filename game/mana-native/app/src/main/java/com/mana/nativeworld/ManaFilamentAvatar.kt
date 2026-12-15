@@ -42,10 +42,13 @@ class ManaFilamentAvatar(context:Context):TextureView(context) {
                         }
                     }
                     current.render(frameTimeNanos)
-                    if(!isModelReady&&current.asset!=null&&current.progress>=1f&&(current.animator?.animationCount?:0)>0){
+                    if(!isModelReady&&current.asset!=null&&current.progress>=1f){
+                        // A valid static glTF is still a usable 3D avatar. Do not keep
+                        // the whole character hidden merely because an asset has no clips.
                         isModelReady=true
-                        setAnimation(0)
-                        Log.i("MANA_AVATAR","Animated MANA glTF loaded with ${current.animator?.animationCount} animations")
+                        val animationCount=current.animator?.animationCount?:0
+                        if(animationCount>0)setAnimation(0)
+                        Log.i("MANA_AVATAR","MANA glTF ready; animations=$animationCount")
                     }
                 }
             } catch (error:Throwable) {
