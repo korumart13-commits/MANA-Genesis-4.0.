@@ -733,7 +733,7 @@ class GameActivity : Activity() {
             override fun onAvailable(network:Network){retryWhenEligible()}
             override fun onCapabilitiesChanged(network:Network,capabilities:NetworkCapabilities){
                 if(capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)&&
-                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED))retryWhenEligible()
+                    capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))retryWhenEligible()
             }
         }
         runCatching{
@@ -763,11 +763,11 @@ class GameActivity : Activity() {
         val connectivity=getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
         val network=connectivity.activeNetwork
         val capabilities=network?.let{connectivity.getNetworkCapabilities(it)}
-        val unmetered=capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)==true&&capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+        val unmetered=capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)==true&&capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
         val enoughSpace=android.os.StatFs(filesDir.path).availableBytes>3_000_000_000L
         runOnUiThread{
             if(unmetered&&enoughSpace){aiStatus="подготовка локального мозга по Wi-Fi…";downloadModel()}
-            else aiStatus=if(!enoughSpace)"для локального мозга нужно 3 ГБ свободного места" else "локальный мозг готовится после подключения к Wi-Fi"
+            else aiStatus=if(!enoughSpace)"для локального мозга нужно 3 ГБ свободного места" else "ожидание Wi-Fi: загрузка начнётся автоматически при подключении"
         }
     }
     private fun downloadModel(){
