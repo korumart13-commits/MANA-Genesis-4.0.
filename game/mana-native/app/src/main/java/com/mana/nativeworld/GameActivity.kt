@@ -94,6 +94,7 @@ class GameActivity : Activity() {
         window.decorView.systemUiVisibility=(View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
         world=NativeWorld()
         world.load(this)
+        world.observationMode=false // The game is first-person only; the minimap tracks MANA.
         loadCharacterAppearance()
         world.ensureStarterWorld()
         lan=LanMultiplayer(world)
@@ -117,7 +118,7 @@ class GameActivity : Activity() {
         button("Собрать"){Toast.makeText(this,world.gatherNearby(),Toast.LENGTH_SHORT).show()}
         button("Голос"){voiceChat()}
         button("Файлы"){chooseAttachments()}
-        button("К MANA"){world.observationMode=!world.observationMode;Toast.makeText(this,if(world.observationMode)"Наблюдение за MANA" else "Камера игрока",Toast.LENGTH_SHORT).show();gl.requestRender()}
+        button("Метка MANA"){val distance=kotlin.math.hypot((world.manaX-world.playerX).toDouble(),(world.manaZ-world.playerZ).toDouble()).toInt();Toast.makeText(this,if(distance>0)"MANA отмечена на миникарте · $distance м" else "MANA рядом · смотри миникарту",Toast.LENGTH_SHORT).show();mini.invalidate()}
         panel.addView(row)
         panel.addView(row2)
         val pp=FrameLayout.LayoutParams(-1,-2,Gravity.TOP);root.addView(panel,pp)
