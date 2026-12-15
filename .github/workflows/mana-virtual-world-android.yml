@@ -33,6 +33,19 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools platforms;android-36 build-tools;36.0.0
+      - name: Bundle verified offline MANA language model
+        run: |
+          ASSETS=game/mana-native/app/src/main/assets
+          mkdir -p "$ASSETS"
+          MODEL="$ASSETS/mana-local-model.litertlm"
+          URL="https://huggingface.co/prathameshchougale/saley-gemma-3-1b-it-litertlm/resolve/b8a15be0bb0c7eba428f7e5830a40ccb1b662751/gemma3-1b-it-int4.litertlm"
+          curl --location --fail --retry 4 --retry-all-errors --connect-timeout 30 "$URL" --output "$MODEL"
+          test "$(stat -c %s "$MODEL")" = "584417280"
+          echo "1325ae366d31950f137c9c357b9fa89448b176d76998180c08ceaca78bba98be  $MODEL" | sha256sum --check --status
+          curl --location --fail --retry 3 "https://huggingface.co/prathameshchougale/saley-gemma-3-1b-it-litertlm/resolve/b8a15be0bb0c7eba428f7e5830a40ccb1b662751/GEMMA_TERMS_OF_USE_2026-04-01.txt" --output "$ASSETS/GEMMA_TERMS_OF_USE.txt"
+          curl --location --fail --retry 3 "https://huggingface.co/prathameshchougale/saley-gemma-3-1b-it-litertlm/resolve/b8a15be0bb0c7eba428f7e5830a40ccb1b662751/NOTICE.txt" --output "$ASSETS/GEMMA_NOTICE.txt"
+          test -s "$ASSETS/GEMMA_TERMS_OF_USE.txt"
+          test -s "$ASSETS/GEMMA_NOTICE.txt"
       - name: Run MANA brain unit tests
         run: gradle -p game/mana-native :mana-brain:test --no-daemon --max-workers=2
       - name: Run native world unit tests
