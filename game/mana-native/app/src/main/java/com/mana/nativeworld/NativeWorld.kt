@@ -145,11 +145,12 @@ class NativeWorld {
             synchronized(things){if(things.none{it.type=="spawn_platform"})things.add(WorldThing("spawn_platform",playerX,playerZ))}
             if(manaX==95_004f&&manaZ==95_004f){manaX=playerX+2f;manaZ=playerZ+2f}
             if(inventory.values.all{it==0}){
-                inventory["wood"]=24;inventory["stone"]=24;inventory["plank"]=32;inventory["stick"]=16
-                inventory["food"]=12;inventory["bread"]=8;inventory["torch"]=16;inventory["bed"]=1
-                inventory["house"]=1;inventory["pickaxe"]=1;inventory["axe"]=1;inventory["sword"]=1
-                inventory["egg_cow"]=1;inventory["egg_chicken"]=1;inventory["egg_cat"]=1;inventory["egg_dog"]=1
-                listOf("warrior","blacksmith","farmer","cook","ruler","wizard").forEach{profession->listOf("male","female").forEach{gender->inventory["egg_${profession}_${gender}"]=1}}
+                // Keep the first spawn deliberately sparse: the player and MANA
+                // should gather and create the world instead of inheriting a full kit.
+                inventory["wood"]=3
+                inventory["stone"]=2
+                inventory["food"]=2
+                inventory["torch"]=1
             }
         }
     }
