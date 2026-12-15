@@ -335,7 +335,6 @@ class GameActivity : Activity() {
             override fun onError(utteranceId:String?){runOnUiThread{if(::manaAvatar.isInitialized)manaAvatar.finishSpeaking(world.manaMood,world.manaGoal);if(appInForeground&&voiceListening)voiceInput?.resume()}}
         })
         worker.execute{prepareExistingModel()}
-        registerModelNetworkRetry()
     }
     private fun saveWorldAsync(){
         if(!saveQueued.compareAndSet(false,true)){
@@ -760,151 +759,63 @@ class GameActivity : Activity() {
             }catch(e:Exception){runOnUiThread{Toast.makeText(this,e.message?: "Ошибка MANA",Toast.LENGTH_LONG).show()}}
         }
     }
-    private fun registerModelNetworkRetry(){
-        val connectivity=getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
-        val callback=object:ConnectivityManager.NetworkCallback(){
-            private fun retryWhenEligible(){
-                if(!appInForeground||mono!=null||modelDownloadStarted)return
-                runCatching{worker.execute{prepareExistingModel()}}
-            }
-            override fun onAvailable(network:Network){retryWhenEligible()}
-            override fun onCapabilitiesChanged(network:Network,capabilities:NetworkCapabilities){
-                if(capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)&&
-                    capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))retryWhenEligible()
-            }
-        }
-        runCatching{
-            connectivity.registerDefaultNetworkCallback(callback)
-            modelNetworkCallback=callback
-        }.onFailure{
-            runOnUiThread{aiStatus="автоподготовка модели проверит сеть при следующем запуске"}
-        }
-    }
     private fun prepareExistingModel(){
         if(modelDownloadStarted||mono!=null)return
-        val file=File(filesDir,"mana/models/mana-local-model.litertlm")
-        val expectedSha="ab7838cdfc8f77e54d8ca45eadceb20452d9f01e4bfade03e5dce27911b27e42"
-        if(file.exists()&&file.length()>2_000_000_000L&&runCatching{digest(file)==expectedSha}.getOrDefault(false)){
-            modelDownloadStarted=true
-            try{
-                val loaded=MonoEngine(File(filesDir,"mana/world-memory.txt"))
-                loaded.loadModel(file)
-                mono=loaded
-                runOnUiThread{aiStatus="локальный мозг готов";startAutonomy()}
-            }catch(error:Throwable){
-                modelDownloadStarted=false
-                runOnUiThread{aiStatus="модель найдена, но не запустилась: ${error.message?.take(100)?:error.javaClass.simpleName}"}
-            }
-            return
-        }
-        val connectivity=getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
-        val network=connectivity.activeNetwork
-        val capabilities=network?.let{connectivity.getNetworkCapabilities(it)}
-        val unmetered=capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)==true&&capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
-        val enoughSpace=android.os.StatFs(filesDir.path).availableBytes>3_000_000_000L
-        runOnUiThread{
-            if(unmetered&&enoughSpace){aiStatus="подготовка локального мозга по Wi-Fi…";downloadModel()}
-            else aiStatus=if(!enoughSpace)"для локального мозга нужно 3 ГБ свободного места" else "ожидание Wi-Fi: загрузка начнётся автоматически при подключении"
-        }
-    }
-    private fun downloadModel(){
-        if(modelDownloadStarted||mono!=null)return
         modelDownloadStarted=true
-        runOnUiThread{aiStatus="подготовка локального мозга…"}
-        worker.execute{
-            try{
-                val connectivity=getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
-                val active=connectivity.activeNetwork
-                val caps=active?.let{connectivity.getNetworkCapabilities(it)}
-                require(caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)==true&&
-                    caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)){
-                    "Загрузка локальной модели ожидает Wi-Fi. Подключись к Wi-Fi — загрузка продолжится автоматически."
+        val file=File(filesDir,"mana/models/mana-local-model.litertlm")
+        val expectedBytes=584_417_280L
+        val expectedSha="1325ae366d31950f137c9c357b9fa89448b176d76998180c08ceaca78bba98be"
+        try{
+            file.parentFile?.mkdirs()
+            val validExisting=file.isFile&&file.length()==expectedBytes&&runCatching{digest(file)==expectedSha}.getOrDefault(false)
+            if(!validExisting){
+                val bundledName="mana-local-model.litertlm"
+                require(assets.list("")?.contains(bundledName)==true){
+                    "В этой сборке отсутствует встроенная модель MANA. Переустанови полный APK с офлайн-моделью."
                 }
-                val dir=File(filesDir,"mana/models");dir.mkdirs()
-                val target=File(dir,"mana-local-model.litertlm")
-                val sha="ab7838cdfc8f77e54d8ca45eadceb20452d9f01e4bfade03e5dce27911b27e42"
-                if(!target.exists()||digest(target)!=sha){
-                    val expectedBytes=2_583_085_056L
-                    val tmp=File(dir,"model.partial")
-                    if(tmp.exists()&&tmp.length()>=expectedBytes&&runCatching{digest(tmp)!=sha}.getOrDefault(true))tmp.delete()
-                    var offset=tmp.length().coerceAtMost(expectedBytes)
-                    val remaining=expectedBytes-offset
-                    require(android.os.StatFs(filesDir.path).availableBytes>remaining+256L*1024L*1024L){"Недостаточно свободного места для завершения загрузки модели"}
-                    val url=URL("https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/95d108359598714b42933b5efff29987823e688b/gemma-4-E2B-it.litertlm")
-                    val c=url.openConnection() as HttpURLConnection
-                    c.connectTimeout=30000
-                    c.readTimeout=180000
-                    if(offset>0)c.setRequestProperty("Range","bytes=$offset-")
-                    try{
-                        c.connect()
-                        val response=c.responseCode
-                        if(response==416&&offset>0&&runCatching{digest(tmp)==sha}.getOrDefault(false)){
-                            // A complete partial file can be promoted after a lost final response.
-                        }else{
-                            if(response==416&&offset>0){
-                                val deleted=tmp.delete()||!tmp.exists()
-                                if(!deleted){
-                                    runCatching{FileOutputStream(tmp,false).use{}}.getOrElse{
-                                        throw java.io.IOException("Не удалось очистить повреждённый фрагмент модели; освободи место и повтори запуск.",it)
-                                    }
-                                }
-                                require(!tmp.exists()||tmp.length()==0L){
-                                    "Не удалось сбросить повреждённый фрагмент модели; повторная загрузка остановлена для защиты от зацикливания."
-                                }
-                                throw java.io.IOException("Сервер отклонил продолжение загрузки; частичный файл очищен, повторная загрузка начнётся автоматически.")
+                val available=android.os.StatFs(filesDir.path).availableBytes
+                require(available>expectedBytes+128L*1024L*1024L){
+                    "Для установки встроенного ИИ нужно ещё около 700 МБ свободного места."
+                }
+                val temp=File(file.parentFile,"mana-local-model.partial")
+                if(temp.exists())require(temp.delete()){"Не удалось очистить временный файл модели"}
+                assets.open(bundledName).buffered().use{input->
+                    FileOutputStream(temp).buffered(1024*1024).use{output->
+                        val buffer=ByteArray(1024*1024)
+                        var copied=0L
+                        var lastPercent=-1
+                        while(true){
+                            val count=input.read(buffer)
+                            if(count<0)break
+                            copied+=count
+                            require(copied<=expectedBytes){"Встроенная модель превышает ожидаемый размер"}
+                            output.write(buffer,0,count)
+                            val percent=(copied*100/expectedBytes).toInt()
+                            if(percent/5!=lastPercent/5){
+                                lastPercent=percent
+                                runOnUiThread{aiStatus="подготовка встроенного ИИ: $percent%"}
                             }
-                            require(response==200||response==206){"Сервер модели вернул HTTP $response"}
-                            val resume=offset>0&&response==206
-                            if(resume){
-                                val contentRange=c.getHeaderField("Content-Range")?:""
-                                require(contentRange.startsWith("bytes $offset-")&&contentRange.endsWith("/$expectedBytes")){
-                                    "Сервер не подтвердил правильный диапазон продолжения загрузки"
-                                }
-                            }else offset=0L
-                            val contentLength=c.contentLengthLong
-                            val total=if(contentLength>0)offset+contentLength else expectedBytes
-                            var copied=offset
-                            FileOutputStream(tmp,resume).buffered().use{dst->
-                                c.inputStream.buffered().use{src->
-                                    val buffer=ByteArray(1024*1024);var lastPercent=-1
-                                    while(true){
-                                        val count=src.read(buffer);if(count<0)break
-                                        require(copied+count<=expectedBytes){"Сервер передал больше данных, чем заявленный размер модели"}
-                                        dst.write(buffer,0,count);copied+=count
-                                        val percent=(copied*100/expectedBytes).toInt().coerceIn(0,100)
-                                        if(percent!=lastPercent){lastPercent=percent;runOnUiThread{aiStatus="загрузка локального мозга: $percent%"}}
-                                    }
-                                }
-                            }
-                            require(copied==expectedBytes){"Загрузка прервалась: получено $copied из $expectedBytes байт. При следующей попытке загрузка продолжится."}
                         }
-                    }finally{c.disconnect()}
-                    require(tmp.length()==expectedBytes){"Размер загруженной модели не совпадает с ожидаемым"}
-                    require(digest(tmp)==sha){"Проверка модели не пройдена"}
-                    if(target.exists())target.delete()
-                    require(tmp.renameTo(target)){"Не удалось сохранить файл модели"}
-                }
-                mono=MonoEngine(File(filesDir,"mana/world-memory.txt")).also{it.loadModel(target)}
-                runOnUiThread{aiStatus="локальный мозг готов";Toast.makeText(this,"MANA готова",Toast.LENGTH_LONG).show();startAutonomy()}
-            }catch(e:Exception){
-                modelDownloadStarted=false
-                val failureMessage=e.message.orEmpty()
-                val retryable=e is java.io.IOException ||
-                    failureMessage.contains("HTTP 5") ||
-                    failureMessage.contains("HTTP 429") ||
-                    failureMessage.contains("ожидает Wi-Fi") ||
-                    failureMessage.contains("Загрузка прервалась")
-                runOnUiThread{
-                    aiStatus=if(retryable)"сеть прервалась; продолжение загрузки будет повторено автоматически" else "модель не загружена"
-                    Toast.makeText(this,e.message?: "Ошибка загрузки",Toast.LENGTH_LONG).show()
-                    if(retryable&&appInForeground&&mono==null){
-                        handler.postDelayed({
-                            if(appInForeground&&mono==null&&!modelDownloadStarted){
-                                runCatching{worker.execute{prepareExistingModel()}}
-                            }
-                        },15_000L)
                     }
                 }
+                require(temp.length()==expectedBytes){"Встроенная модель скопировалась не полностью"}
+                require(digest(temp)==expectedSha){"Контрольная сумма встроенной модели не совпала"}
+                if(file.exists())require(file.delete()){"Не удалось заменить старый файл модели"}
+                require(temp.renameTo(file)){"Не удалось установить встроенную модель"}
+            }
+            val loaded=MonoEngine(File(filesDir,"mana/world-memory.txt"))
+            loaded.loadModel(file)
+            mono=loaded
+            runOnUiThread{
+                aiStatus="MANA AI готова · полностью офлайн"
+                Toast.makeText(this,"MANA готова · локальный ИИ запущен",Toast.LENGTH_LONG).show()
+                startAutonomy()
+            }
+        }catch(error:Throwable){
+            modelDownloadStarted=false
+            runOnUiThread{
+                aiStatus="локальный ИИ не запущен: ${error.message?.take(100)?:error.javaClass.simpleName}"
+                Toast.makeText(this,aiStatus,Toast.LENGTH_LONG).show()
             }
         }
     }
