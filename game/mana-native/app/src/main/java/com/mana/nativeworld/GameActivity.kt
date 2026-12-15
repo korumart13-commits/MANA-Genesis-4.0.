@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Network
 import android.speech.tts.TextToSpeech
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -59,6 +60,7 @@ class GameActivity : Activity() {
     private val autonomyInFlight=java.util.concurrent.atomic.AtomicBoolean(false)
     @Volatile private var lastAutonomySpeechAt=0L
     @Volatile private var modelDownloadStarted=false
+    private var modelNetworkCallback:ConnectivityManager.NetworkCallback?=null
     private var sprintActive=false
     private var aiStatus="локальный интеллект не загружен"
     private var tts:TextToSpeech?=null
@@ -309,6 +311,7 @@ class GameActivity : Activity() {
             override fun onError(utteranceId:String?){runOnUiThread{if(::manaAvatar.isInitialized)manaAvatar.finishSpeaking(world.manaMood,world.manaGoal);if(appInForeground&&voiceListening)voiceInput?.resume()}}
         })
         worker.execute{prepareExistingModel()}
+        registerModelNetworkRetry()
     }
     private fun saveWorldAsync(){
         if(!saveQueued.compareAndSet(false,true)){
@@ -720,11 +723,41 @@ class GameActivity : Activity() {
             }catch(e:Exception){runOnUiThread{Toast.makeText(this,e.message?: "Ошибка MANA",Toast.LENGTH_LONG).show()}}
         }
     }
+    private fun registerModelNetworkRetry(){
+        val connectivity=getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+        val callback=object:ConnectivityManager.NetworkCallback(){
+            private fun retryWhenEligible(){
+                if(!appInForeground||mono!=null||modelDownloadStarted)return
+                runCatching{worker.execute{prepareExistingModel()}}
+            }
+            override fun onAvailable(network:Network){retryWhenEligible()}
+            override fun onCapabilitiesChanged(network:Network,capabilities:NetworkCapabilities){
+                if(capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)&&
+                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED))retryWhenEligible()
+            }
+        }
+        runCatching{
+            connectivity.registerDefaultNetworkCallback(callback)
+            modelNetworkCallback=callback
+        }.onFailure{
+            runOnUiThread{aiStatus="автоподготовка модели проверит сеть при следующем запуске"}
+        }
+    }
     private fun prepareExistingModel(){
+        if(modelDownloadStarted||mono!=null)return
         val file=File(filesDir,"mana/models/mana-local-model.litertlm")
         val expectedSha="ab7838cdfc8f77e54d8ca45eadceb20452d9f01e4bfade03e5dce27911b27e42"
         if(file.exists()&&file.length()>2_000_000_000L&&runCatching{digest(file)==expectedSha}.getOrDefault(false)){
-            runCatching{mono=MonoEngine(File(filesDir,"mana/world-memory.txt")).also{it.loadModel(file)};runOnUiThread{aiStatus="локальный мозг готов";startAutonomy()}}
+            modelDownloadStarted=true
+            try{
+                val loaded=MonoEngine(File(filesDir,"mana/world-memory.txt"))
+                loaded.loadModel(file)
+                mono=loaded
+                runOnUiThread{aiStatus="локальный мозг готов";startAutonomy()}
+            }catch(error:Throwable){
+                modelDownloadStarted=false
+                runOnUiThread{aiStatus="модель найдена, но не запустилась: ${error.message?.take(100)?:error.javaClass.simpleName}"}
+            }
             return
         }
         val connectivity=getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -835,10 +868,16 @@ class GameActivity : Activity() {
         if(::manaAvatar.isInitialized)manaAvatar.resume()
         handler.removeCallbacks(avatarUpdater);handler.post(avatarUpdater)
         statusUpdater?.let{handler.removeCallbacks(it);handler.post(it)}
-        if(mono!=null)startAutonomy()
+        if(mono!=null)startAutonomy() else runCatching{worker.execute{prepareExistingModel()}}
         if(voiceListening)ensureVoskModelAndStart()
     }
-    override fun onDestroy(){handler.removeCallbacksAndMessages(null);if(::manaAvatar.isInitialized)manaAvatar.dispose();voiceInput?.stop();voiceInput=null;lan.close();mono?.close();worker.shutdown();saveWorker.shutdown();tts?.stop();tts?.shutdown();super.onDestroy()}
+    override fun onDestroy(){
+        handler.removeCallbacksAndMessages(null)
+        modelNetworkCallback?.let{callback->runCatching{(getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(callback)}}
+        modelNetworkCallback=null
+        if(::manaAvatar.isInitialized)manaAvatar.dispose()
+        voiceInput?.stop();voiceInput=null;lan.close();mono?.close();worker.shutdown();saveWorker.shutdown();tts?.stop();tts?.shutdown();super.onDestroy()
+    }
 }
 
 /** Small self-contained game-specific MonoEngine profile for the native app. */
