@@ -287,9 +287,16 @@ class GameActivity : Activity() {
         // Let the playable scene and controls appear before initializing Filament's native renderer.
         handler.postDelayed({
             if(!isFinishing&&!isDestroyed&&!::manaAvatar.isInitialized){
-                manaAvatar=ManaFilamentAvatar(this).apply{visibility=View.VISIBLE;isClickable=false}
-                val avatarParams=FrameLayout.LayoutParams((250*resources.displayMetrics.density).toInt(),(420*resources.displayMetrics.density).toInt())
-                root.addView(manaAvatar,1,avatarParams)
+                try{
+                    manaAvatar=ManaFilamentAvatar(this).apply{visibility=View.VISIBLE;isClickable=false}
+                    val avatarParams=FrameLayout.LayoutParams((250*resources.displayMetrics.density).toInt(),(420*resources.displayMetrics.density).toInt())
+                    root.addView(manaAvatar,1,avatarParams)
+                }catch(error:Throwable){
+                    // Filament is an optional visual layer: native GPU/library failures must not crash the playable world.
+                    world.manaModelReady=false
+                    android.util.Log.e("MANA_AVATAR","3D avatar initialization failed; continuing without the overlay",error)
+                    Toast.makeText(this,"3D-аватар временно недоступен; мир продолжает работу",Toast.LENGTH_LONG).show()
+                }
             }
         },1_200L)
         if(!getSharedPreferences("mana_character",MODE_PRIVATE).getBoolean("created",false))handler.postDelayed({showCharacterCreator()},450L)
