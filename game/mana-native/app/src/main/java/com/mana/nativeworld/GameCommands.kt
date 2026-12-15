@@ -148,8 +148,6 @@ object GameCommands {
                         true
                     }
                 }
-                "clear_area"->{synchronized(world.things){world.things.removeAll{t->kotlin.math.hypot(t.x-x,t.z-z)<=radius}};true}
-                "reset_terrain"->{synchronized(world.terrainEdits){world.terrainEdits.removeAll{e->kotlin.math.hypot(e.x-x,e.z-z)<=radius};world.terrainRevision++;world.refreshTerrainCache()};true}
                 else->world.applyAction(op,JSONObject().put("x",x).put("z",z).put("radius",radius).put("count",count).put("height",height))
             }
             if(ok)completed++
