@@ -686,7 +686,7 @@ class NativeWorld {
         val edits=JSONArray();synchronized(terrainEdits){terrainEdits.forEach{e->edits.put(JSONObject().put("x",e.x).put("z",e.z).put("radius",e.radius).put("delta",e.delta))}};root.put("terrainEdits",edits);val actionHistory=JSONArray();synchronized(manaActionHistory){manaActionHistory.forEach{actionHistory.put(it)}};root.put("manaActionHistory",actionHistory)
         val biomeJson=JSONArray();synchronized(biomePatches){biomePatches.forEach{b->biomeJson.put(JSONObject().put("biome",b.biome).put("x",b.x).put("z",b.z).put("radius",b.radius))}};root.put("biomePatches",biomeJson)
         val objects=JSONArray()
-        synchronized(things){things.takeLast(6000).forEach{t->objects.put(JSONObject().put("type",t.type).put("x",t.x).put("z",t.z).put("growth",t.growth))}}
+        synchronized(things){things.forEach{t->objects.put(JSONObject().put("type",t.type).put("x",t.x).put("z",t.z).put("growth",t.growth))}}
         root.put("things",objects)
         val generated=JSONArray();generatedChunks.forEach{generated.put(it.toString())};root.put("generatedResourceChunks",generated)
         lastEditCheckpoint?.let{checkpoint->
@@ -698,16 +698,43 @@ class NativeWorld {
         }
         val points=JSONArray();waypoints.forEach{points.put(JSONObject().put("name",it.name).put("x",it.x).put("y",it.y).put("z",it.z))};root.put("waypoints",points)
         val prefs=context.getSharedPreferences("mana_world_save",Context.MODE_PRIVATE)
-        val old=prefs.getString("world",null)
-        val editor=prefs.edit()
-        // Never replace a known-good backup with a malformed primary save.
-        if(old!=null&&runCatching{JSONObject(old)}.isSuccess)editor.putString("world_backup",old)
-        editor.putString("world",root.toString()).apply()
+        val serialized=root.toString()
+        // World saves can exceed SharedPreferences' practical size. Use atomic files,
+        // keep the last valid save as backup, and retain legacy preferences for migration.
+        runCatching {
+            val directory=java.io.File(context.filesDir,"mana-world").apply{if(!exists())mkdirs()}
+            val primary=java.io.File(directory,"world.json")
+            val backup=java.io.File(directory,"world.backup.json")
+            val temp=java.io.File(directory,"world.json.tmp")
+            if(primary.isFile&&runCatching{JSONObject(primary.readText(Charsets.UTF_8))}.isSuccess){
+                java.nio.file.Files.copy(primary.toPath(),backup.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
+            java.io.FileOutputStream(temp).use{stream->stream.write(serialized.toByteArray(Charsets.UTF_8));stream.fd.sync()}
+            try {
+                java.nio.file.Files.move(temp.toPath(),primary.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING,java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+            } catch(_:Exception) {
+                if(!temp.renameTo(primary))throw java.io.IOException("Не удалось атомарно сохранить мир")
+            }
+        }.onFailure { android.util.Log.e("MANA_SAVE","File save failed; preserving legacy save",it) }
+        // Keep a compact legacy copy for rollback/migration; the full world lives in files.
+        runCatching {
+            if(serialized.length<=900_000){
+                val old=prefs.getString("world",null)
+                val editor=prefs.edit()
+                if(old!=null&&runCatching{JSONObject(old)}.isSuccess)editor.putString("world_backup",old)
+                editor.putString("world",serialized).apply()
+            }
+        }
     }
     fun load(context:Context) {
         val prefs=context.getSharedPreferences("mana_world_save",Context.MODE_PRIVATE)
-        val primary=prefs.getString("world",null)
-        val backup=prefs.getString("world_backup",null)
+        val directory=java.io.File(context.filesDir,"mana-world")
+        val filePrimary=java.io.File(directory,"world.json")
+        val fileBackup=java.io.File(directory,"world.backup.json")
+        val primary=runCatching{if(filePrimary.isFile)filePrimary.readText(Charsets.UTF_8)else null}.getOrNull()
+            ?:prefs.getString("world",null)
+        val backup=runCatching{if(fileBackup.isFile)fileBackup.readText(Charsets.UTF_8)else null}.getOrNull()
+            ?:prefs.getString("world_backup",null)
         fun structurallyValid(candidate:String?):Boolean {
             if(candidate==null)return false
             return runCatching {
@@ -731,7 +758,7 @@ class NativeWorld {
                      objectArray(checkpoint.optJSONArray("biomePatches"),500,arrayOf("x","z","radius")))
                 (inventoryObject!=null||!parsed.has("inventory")) &&
                     (checkpoint!=null||!parsed.has("editCheckpoint")) &&
-                    objectArray(parsed.optJSONArray("things"),6000,arrayOf("x","z","growth")) &&
+                    objectArray(parsed.optJSONArray("things"),250000,arrayOf("x","z","growth")) &&
                     (parsed.optJSONArray("generatedResourceChunks")?.length() ?: 0)<=100000 &&
                     objectArray(parsed.optJSONArray("terrainEdits"),10000,arrayOf("x","z","radius","delta")) &&
                     objectArray(parsed.optJSONArray("biomePatches"),10000,arrayOf("x","z","radius")) &&
