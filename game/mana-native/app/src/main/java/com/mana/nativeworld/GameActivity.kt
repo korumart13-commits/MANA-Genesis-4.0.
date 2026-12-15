@@ -776,6 +776,13 @@ class GameActivity : Activity() {
         runOnUiThread{aiStatus="подготовка локального мозга…"}
         worker.execute{
             try{
+                val connectivity=getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+                val active=connectivity.activeNetwork
+                val caps=active?.let{connectivity.getNetworkCapabilities(it)}
+                require(caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)==true&&
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)){
+                    "Загрузка локальной модели ожидает Wi-Fi. Подключись к Wi-Fi — загрузка продолжится автоматически."
+                }
                 val dir=File(filesDir,"mana/models");dir.mkdirs()
                 val target=File(dir,"mana-local-model.litertlm")
                 val sha="ab7838cdfc8f77e54d8ca45eadceb20452d9f01e4bfade03e5dce27911b27e42"
@@ -801,7 +808,9 @@ class GameActivity : Activity() {
                             val resume=offset>0&&response==206
                             if(resume){
                                 val contentRange=c.getHeaderField("Content-Range")?:""
-                                require(contentRange.startsWith("bytes $offset-")){"Сервер не подтвердил точку продолжения загрузки"}
+                                require(contentRange.startsWith("bytes $offset-")&&contentRange.endsWith("/$expectedBytes")){
+                                    "Сервер не подтвердил правильный диапазон продолжения загрузки"
+                                }
                             }else offset=0L
                             val contentLength=c.contentLengthLong
                             val total=if(contentLength>0)offset+contentLength else expectedBytes
