@@ -11,7 +11,7 @@ data class WorldThing(val type: String, var x: Float, var z: Float, var growth: 
 data class TerrainEdit(val x:Float,val z:Float,val radius:Float,val delta:Float)
 data class WorldWaypoint(val name:String,val x:Float,val y:Float,val z:Float)
 data class WorldBiomePatch(val biome:String,val x:Float,val z:Float,val radius:Float)
-private data class WorldEditCheckpoint(val label:String,val things:List<WorldThing>,val terrainEdits:List<TerrainEdit>)
+private data class WorldEditCheckpoint(val label:String,val things:List<WorldThing>,val terrainEdits:List<TerrainEdit>,val biomePatches:List<WorldBiomePatch>)
 
 class NativeWorld {
     companion object {
@@ -598,13 +598,15 @@ class NativeWorld {
     fun clearAreaWithCheckpoint(x:Float,z:Float,radius:Float):Boolean = synchronized(this) {
         val removedThings=synchronized(things){things.filter{it.type!="spawn_platform"&&hypot(it.x-x,it.z-z)<=radius}.map{it.copy()}}
         val removedEdits=synchronized(terrainEdits){terrainEdits.filter{hypot(it.x-x,it.z-z)<=radius}.toList()}
-        if(removedThings.isEmpty()&&removedEdits.isEmpty())return@synchronized false
-        if(removedThings.size+removedEdits.size>500)return@synchronized false
-        val cost=4f+removedThings.size*.08f+removedEdits.size*.12f
+        val removedBiomes=synchronized(biomePatches){biomePatches.filter{hypot(it.x-x,it.z-z)<=radius}.toList()}
+        if(removedThings.isEmpty()&&removedEdits.isEmpty()&&removedBiomes.isEmpty())return@synchronized false
+        if(removedThings.size+removedEdits.size+removedBiomes.size>500)return@synchronized false
+        val cost=4f+removedThings.size*.08f+removedEdits.size*.12f+removedBiomes.size*.2f
         if(manaEnergy<cost)return@synchronized false
-        lastEditCheckpoint=WorldEditCheckpoint("clear_area",removedThings,removedEdits)
+        lastEditCheckpoint=WorldEditCheckpoint("clear_area",removedThings,removedEdits,removedBiomes)
         synchronized(things){things.removeAll{it.type!="spawn_platform"&&hypot(it.x-x,it.z-z)<=radius}}
         synchronized(terrainEdits){terrainEdits.removeAll{hypot(it.x-x,it.z-z)<=radius}}
+        synchronized(biomePatches){biomePatches.removeAll{hypot(it.x-x,it.z-z)<=radius}}
         if(removedEdits.isNotEmpty()){terrainRevision++;refreshTerrainCache()}
         manaEnergy=(manaEnergy-cost).coerceAtLeast(0f)
         true
@@ -614,7 +616,7 @@ class NativeWorld {
         if(removed.isEmpty()||removed.size>500)return@synchronized false
         val cost=5f+removed.size*.15f
         if(manaEnergy<cost)return@synchronized false
-        lastEditCheckpoint=WorldEditCheckpoint("reset_terrain",emptyList(),removed)
+        lastEditCheckpoint=WorldEditCheckpoint("reset_terrain",emptyList(),removed,emptyList())
         synchronized(terrainEdits){terrainEdits.removeAll{hypot(it.x-x,it.z-z)<=radius}}
         terrainRevision++;refreshTerrainCache()
         manaEnergy=(manaEnergy-cost).coerceAtLeast(0f)
@@ -624,6 +626,7 @@ class NativeWorld {
         val checkpoint=lastEditCheckpoint?:return@synchronized false
         synchronized(things){things.addAll(checkpoint.things.map{it.copy()})}
         synchronized(terrainEdits){terrainEdits.addAll(checkpoint.terrainEdits)}
+        synchronized(biomePatches){biomePatches.addAll(checkpoint.biomePatches)}
         if(checkpoint.terrainEdits.isNotEmpty()){terrainRevision++;refreshTerrainCache()}
         lastEditCheckpoint=null
         true
@@ -641,7 +644,8 @@ class NativeWorld {
             val cp=JSONObject().put("label",checkpoint.label)
             val cpThings=JSONArray();checkpoint.things.forEach{t->cpThings.put(JSONObject().put("type",t.type).put("x",t.x).put("z",t.z).put("growth",t.growth))}
             val cpEdits=JSONArray();checkpoint.terrainEdits.forEach{e->cpEdits.put(JSONObject().put("x",e.x).put("z",e.z).put("radius",e.radius).put("delta",e.delta))}
-            root.put("editCheckpoint",cp.put("things",cpThings).put("terrainEdits",cpEdits))
+            val cpBiomes=JSONArray();checkpoint.biomePatches.forEach{b->cpBiomes.put(JSONObject().put("biome",b.biome).put("x",b.x).put("z",b.z).put("radius",b.radius))}
+            root.put("editCheckpoint",cp.put("things",cpThings).put("terrainEdits",cpEdits).put("biomePatches",cpBiomes))
         }
         val points=JSONArray();waypoints.forEach{points.put(JSONObject().put("name",it.name).put("x",it.x).put("y",it.y).put("z",it.z))};root.put("waypoints",points)
         val prefs=context.getSharedPreferences("mana_world_save",Context.MODE_PRIVATE)
@@ -668,7 +672,9 @@ class NativeWorld {
                 if(savedThings!=null&&savedThings.length()<=500)for(i in 0 until savedThings.length()){val t=savedThings.optJSONObject(i)?:continue;cpThings.add(WorldThing(t.optString("type"),t.optDouble("x",0.0).toFloat(),t.optDouble("z",0.0).toFloat(),t.optDouble("growth",0.0).toFloat()))}
                 val cpEdits=mutableListOf<TerrainEdit>();val savedEdits=cp.optJSONArray("terrainEdits")
                 if(savedEdits!=null&&savedEdits.length()<=500)for(i in 0 until savedEdits.length()){val e=savedEdits.optJSONObject(i)?:continue;cpEdits.add(TerrainEdit(e.optDouble("x",0.0).toFloat(),e.optDouble("z",0.0).toFloat(),e.optDouble("radius",10.0).toFloat(),e.optDouble("delta",0.0).toFloat()))}
-                if(cpThings.size+cpEdits.size<=500&&(cpThings.isNotEmpty()||cpEdits.isNotEmpty()))lastEditCheckpoint=WorldEditCheckpoint(cp.optString("label","world_edit"),cpThings,cpEdits)
+                val cpBiomes=mutableListOf<WorldBiomePatch>();val savedBiomes=cp.optJSONArray("biomePatches")
+                if(savedBiomes!=null&&savedBiomes.length()<=500)for(i in 0 until savedBiomes.length()){val b=savedBiomes.optJSONObject(i)?:continue;val name=b.optString("biome");if(name in setOf("crystal_grove","volcanic","mushroom_forest","bioluminescent","autumn_forest","swamp","lavender_fields","canyon","coral_coast","glass_desert","frozen_lake","starfall","circus"))cpBiomes.add(WorldBiomePatch(name,b.optDouble("x",0.0).toFloat(),b.optDouble("z",0.0).toFloat(),b.optDouble("radius",20.0).toFloat().coerceIn(2f,80f)))}
+                if(cpThings.size+cpEdits.size+cpBiomes.size<=500&&(cpThings.isNotEmpty()||cpEdits.isNotEmpty()||cpBiomes.isNotEmpty()))lastEditCheckpoint=WorldEditCheckpoint(cp.optString("label","world_edit"),cpThings,cpEdits,cpBiomes)
             }
             val objects=root.optJSONArray("things")
             if(objects!=null)for(i in 0 until objects.length()){
