@@ -143,7 +143,12 @@ class NativeWorld {
         // A fresh save gets one safe platform; loaded worlds are left untouched.
         if(!worldCreated){
             synchronized(things){if(things.none{it.type=="spawn_platform"})things.add(WorldThing("spawn_platform",playerX,playerZ))}
-            if(manaX==95_004f&&manaZ==95_004f){manaX=playerX+2f;manaZ=playerZ+2f}
+            if(manaX==95_004f&&manaZ==95_004f){
+                // The default camera faces -Z; place MANA in front of the player,
+                // not behind the initial camera where the avatar projection hides her.
+                manaX=playerX-sin(playerYaw)*4f
+                manaZ=playerZ-cos(playerYaw)*4f
+            }
             if(inventory.values.all{it==0}){
                 // Keep the first spawn deliberately sparse: the player and MANA
                 // should gather and create the world instead of inheriting a full kit.
