@@ -683,6 +683,7 @@ class NativeWorld {
         val objects=JSONArray()
         synchronized(things){things.takeLast(6000).forEach{t->objects.put(JSONObject().put("type",t.type).put("x",t.x).put("z",t.z).put("growth",t.growth))}}
         root.put("things",objects)
+        val generated=JSONArray();generatedChunks.forEach{generated.put(it.toString())};root.put("generatedResourceChunks",generated)
         lastEditCheckpoint?.let{checkpoint->
             val cp=JSONObject().put("label",checkpoint.label)
             val cpThings=JSONArray();checkpoint.things.forEach{t->cpThings.put(JSONObject().put("type",t.type).put("x",t.x).put("z",t.z).put("growth",t.growth))}
@@ -726,6 +727,7 @@ class NativeWorld {
                 (inventoryObject!=null||!parsed.has("inventory")) &&
                     (checkpoint!=null||!parsed.has("editCheckpoint")) &&
                     objectArray(parsed.optJSONArray("things"),6000,arrayOf("x","z","growth")) &&
+                    (parsed.optJSONArray("generatedResourceChunks")?.length() ?: 0)<=100000 &&
                     objectArray(parsed.optJSONArray("terrainEdits"),10000,arrayOf("x","z","radius","delta")) &&
                     objectArray(parsed.optJSONArray("biomePatches"),10000,arrayOf("x","z","radius")) &&
                     objectArray(parsed.optJSONArray("waypoints"),2000,arrayOf("x","y","z")) &&
@@ -748,6 +750,7 @@ class NativeWorld {
             synchronized(waypoints){waypoints.clear()}
             biomePatches.clear()
             generatedChunks.clear()
+            root.optJSONArray("generatedResourceChunks")?.let{saved->for(i in 0 until saved.length()){val raw=saved.optString(i,"");raw.toLongOrNull()?.let{generatedChunks.add(it)}}}
             lastEditCheckpoint=null
             playerX=root.optDouble("x",95_000.0).toFloat();playerZ=root.optDouble("z",95_000.0).toFloat()
             playerYaw=root.optDouble("yaw",0.0).toFloat();playerPitch=root.optDouble("playerPitch",0.0).toFloat().coerceIn(-1.3f,1.3f);playerAction=root.optString("playerAction","idle");playerMotionForward=root.optDouble("playerMotionForward",0.0).toFloat().coerceIn(-1f,1f);playerMotionStrafe=root.optDouble("playerMotionStrafe",0.0).toFloat().coerceIn(-1f,1f);observationMode=root.optBoolean("observationMode",false);manaYaw=root.optDouble("manaYaw",0.0).toFloat();playerVertical=root.optDouble("playerVertical",0.0).toFloat();verticalVelocity=root.optDouble("verticalVelocity",0.0).toFloat();health=root.optDouble("health",20.0).toFloat();hunger=root.optDouble("hunger",20.0).toFloat();stamina=root.optDouble("stamina",20.0).toFloat();creativeMode=root.optBoolean("creativeMode",false);godMode=root.optBoolean("godMode",false);overlordMode=root.optBoolean("overlordMode",false);manaHealth=root.optDouble("manaHealth",20.0).toFloat().coerceIn(0f,20f);manaDefeated=root.optBoolean("manaDefeated",false);keepInventory=root.optBoolean("keepInventory",false);difficulty=root.optString("difficulty","normal");spawnX=root.optDouble("spawnX",95_000.0).toFloat();spawnZ=root.optDouble("spawnZ",95_000.0).toFloat();flying=root.optBoolean("flying",false);inBoat=root.optBoolean("inBoat",false);weather=root.optString("weather","clear");manaX=root.optDouble("manaX",playerX+4.0).toFloat();manaZ=root.optDouble("manaZ",playerZ+4.0).toFloat();manaMood=root.optString("manaMood","curious");manaGoal=root.optString("manaGoal","explore");manaAffinity=root.optDouble("manaAffinity",50.0).toFloat();manaEnergy=root.optDouble("manaEnergy",85.0).toFloat();manaSilence=root.optDouble("manaSilence",0.0).toFloat();manaCuriosity=root.optDouble("manaCuriosity",72.0).toFloat();manaTrust=root.optDouble("manaTrust",55.0).toFloat();manaBond=root.optDouble("manaBond",50.0).toFloat();manaLastAction=root.optString("manaLastAction","познакомиться с миром");manaLastActionDay=root.optInt("manaLastActionDay",1);manaLastPlayerMessage=root.optString("manaLastPlayerMessage","");synchronized(manaActionHistory){manaActionHistory.clear();val history=root.optJSONArray("manaActionHistory");if(history!=null)for(i in 0 until history.length())manaActionHistory.add(history.optString(i))};dayTime=root.optDouble("time",.4).toFloat();day=root.optInt("day",1);worldCreated=root.optBoolean("worldCreated",true)
