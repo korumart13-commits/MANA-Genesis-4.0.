@@ -54,7 +54,7 @@ object GameCommands {
         "create_tree","plant_tree","create_rock","create_crystal","build_house","spawn_deer",
         "spawn_rabbit","spawn_villager","spawn_cow","spawn_chicken","spawn_golem","spawn_cat",
         "spawn_dog","spawn_wolf","spawn_bear","spawn_horse","spawn_zombie","spawn_skeleton",
-        "spawn_spider","spawn_creeper","set_weather","set_time","clear_area","reset_terrain","pattern"
+        "spawn_spider","spawn_creeper","set_weather","set_time","pattern"
     )
     private val programStepKeys=setOf("op","x","z","dx","dz","radius","count","height","weather","time","entity","shape","spacing")
 
