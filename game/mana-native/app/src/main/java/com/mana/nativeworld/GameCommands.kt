@@ -11,6 +11,7 @@ object GameCommands {
     private fun castSpell(args:List<String>,world:NativeWorld):String {
         if(args.isEmpty())return "Заклинания: heal, shield, flight, blink, day, night, rain, storm, clear, forest, lake, river, mountain, village, tree, crystal, wolf, deer, cat, dog, rabbit, golem"
         val name=args.joinToString("_").lowercase().replace(" ","_")
+        if(name=="list")return "Доступные заклинания: heal, shield, flight, blink, day, night, rain, storm, clear, forest, lake, river, mountain, village, tree, crystal, wolf, deer, cat, dog, rabbit, golem"
         when(name){
             "heal","лечить","исцеление"->{world.health=20f;world.hunger=20f;return "Заклинание выполнено: восстановлены здоровье и сытость"}
             "shield","щит"->{world.godMode=true;return "Заклинание выполнено: защитный режим включён"}
@@ -38,7 +39,6 @@ object GameCommands {
             "golem","голем","summon_golem"->"spawn_golem"
             else->return "Неизвестное заклинание. Введи /cast list"
         }
-        if(name=="list")return "Доступные заклинания: heal, shield, flight, blink, day, night, rain, storm, clear, forest, lake, river, mountain, village, tree, crystal, wolf, deer, cat, dog, rabbit, golem"
         val params=org.json.JSONObject()
             .put("x",(world.playerX-kotlin.math.sin(world.playerYaw)*8f).coerceIn(1f,NativeWorld.WORLD_SIZE-1f))
             .put("z",(world.playerZ-kotlin.math.cos(world.playerYaw)*8f).coerceIn(1f,NativeWorld.WORLD_SIZE-1f))
@@ -237,7 +237,7 @@ object GameCommands {
             "gamemode"->{
                 val mode=parts.getOrNull(1)?.lowercase()?:return "Формат: /gamemode creative|survival"
                 when(mode){
-                    "creative","март","1"->{world.enableCreativeMode(true);return "Творческий режим включён"}
+                    "creative","маст","март","1"->{world.enableCreativeMode(true);return "Творческий режим включён"}
                     "survival","0"->{world.enableCreativeMode(false);world.flying=false;return "Режим выживания включён"}
                     else->return "Неизвестный режим"
                 }
@@ -321,8 +321,8 @@ object ManaKnowledge {
             id to score
         }.filter{it.second>0}.sortedByDescending{it.second}.take(2)
         if(ranked.isEmpty())return ""
-        val out=StringBuilder("ЛОКАЛЬНАЯ СПРАВОЧНАЯ ПАМЯТЬ MANA (используй только подходящие сведения; отмечай неопределённость):\\n")
-        for((id,_) in ranked){val body=topics.first{it.first==id}.second;val remaining=maxChars-out.length;if(remaining<=0)break;out.append(body.take(remaining)).append("\\n\\n")}
+        val out=StringBuilder("ЛОКАЛЬНАЯ СПРАВОЧНАЯ ПАМЯТЬ MANA (используй только подходящие сведения; отмечай неопределённость):\n")
+        for((id,_) in ranked){val body=topics.first{it.first==id}.second;val remaining=maxChars-out.length;if(remaining<=0)break;out.append(body.take(remaining)).append("\n\n")}
         return out.toString().take(maxChars)
     }
 }
