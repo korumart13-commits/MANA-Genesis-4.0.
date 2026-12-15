@@ -28,25 +28,37 @@ class ManaFilamentAvatar(context:Context):TextureView(context) {
     private val frameCallback=object:Choreographer.FrameCallback{
         override fun doFrame(frameTimeNanos:Long){
             val current=viewer?:return
-            avatarFrameCounter++
-            if(avatarFrameCounter%2!=0){
-                if(frameRunning)choreographer.postFrameCallback(this)
-                return
-            }
-            current.animator?.let{animator->
-                if(activeAnimation>=0&&animator.animationCount>activeAnimation){
-                    if(animationStartNanos==0L)animationStartNanos=frameTimeNanos
-                    val duration=animationDurations.getOrElse(activeAnimation){1f}.coerceAtLeast(.1f)
-                    val elapsed=((frameTimeNanos-animationStartNanos).coerceAtLeast(0L)/1_000_000_000.0).toFloat()%duration
-                    animator.applyAnimation(activeAnimation,elapsed)
-                    animator.updateBoneMatrices()
+            if(!frameRunning)return
+            try {
+                avatarFrameCounter++
+                if(avatarFrameCounter%2==0){
+                    current.animator?.let{animator->
+                        if(activeAnimation>=0&&animator.animationCount>activeAnimation){
+                            if(animationStartNanos==0L)animationStartNanos=frameTimeNanos
+                            val duration=animationDurations.getOrElse(activeAnimation){1f}.coerceAtLeast(.1f)
+                            val elapsed=((frameTimeNanos-animationStartNanos).coerceAtLeast(0L)/1_000_000_000.0).toFloat()%duration
+                            animator.applyAnimation(activeAnimation,elapsed)
+                            animator.updateBoneMatrices()
+                        }
+                    }
+                    current.render(frameTimeNanos)
+                    if(!isModelReady&&current.asset!=null&&current.progress>=1f){
+                        // A valid static glTF is still a usable 3D avatar. Do not keep
+                        // the whole character hidden merely because an asset has no clips.
+                        isModelReady=true
+                        val animationCount=current.animator?.animationCount?:0
+                        if(animationCount>0)setAnimation(0)
+                        Log.i("MANA_AVATAR","MANA glTF ready; animations=$animationCount")
+                    }
                 }
-            }
-            current.render(frameTimeNanos)
-            if(!isModelReady&&current.asset!=null&&current.progress>=1f&&(current.animator?.animationCount?:0)>0){
-                isModelReady=true
-                setAnimation(0)
-                Log.i("MANA_AVATAR","Animated MANA glTF loaded with ${current.animator?.animationCount} animations")
+            } catch (error:Throwable) {
+                // A native renderer/animation fault must not take down the game Activity.
+                Log.e("MANA_AVATAR","Avatar frame failed; disabling the 3D overlay and keeping the game alive",error)
+                frameRunning=false
+                isModelReady=false
+                choreographer.removeFrameCallback(this)
+                runCatching { current.destroyModel() }
+                viewer=null
             }
             if(frameRunning)choreographer.postFrameCallback(this)
         }
@@ -63,27 +75,37 @@ class ManaFilamentAvatar(context:Context):TextureView(context) {
     }
     private fun initializeRenderer(width:Int,height:Int){
         if(viewer!=null)return
-        val helper=UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK).apply{isOpaque=false}
-        val v=ModelViewer(this,uiHelper=helper,manipulator=null)
-        viewer=v
-        v.view.blendMode=FilamentView.BlendMode.TRANSLUCENT
-        val clear=v.renderer.clearOptions
-        clear.clear=true
-        clear.clearColor=floatArrayOf(0f,0f,0f,0f)
-        v.renderer.clearOptions=clear
-        v.scene.skybox=null
-        v.view.antiAliasing=FilamentView.AntiAliasing.FXAA
-        v.view.ambientOcclusionOptions=v.view.ambientOcclusionOptions.apply{enabled=true}
-        v.camera.lookAt(0.0,0.25,0.0,0.0,0.0,-4.0,0.0,1.0,0.0)
-        resizeCamera(width,height)
-        val model=context.assets.open("mana_avatar_genesis.gltf").use{it.readBytes()}
-        v.loadModelGltf(ByteBuffer.wrap(model)){uri ->
-            if(uri.startsWith("data:")&&uri.contains("base64,"))ByteBuffer.wrap(Base64.decode(uri.substringAfter("base64,"),Base64.DEFAULT)) else null
+        try {
+            val helper=UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK).apply{isOpaque=false}
+            val v=ModelViewer(this,uiHelper=helper,manipulator=null)
+            viewer=v
+            v.view.blendMode=FilamentView.BlendMode.TRANSLUCENT
+            val clear=v.renderer.clearOptions
+            clear.clear=true
+            clear.clearColor=floatArrayOf(0f,0f,0f,0f)
+            v.renderer.clearOptions=clear
+            v.scene.skybox=null
+            v.view.antiAliasing=FilamentView.AntiAliasing.FXAA
+            v.view.ambientOcclusionOptions=v.view.ambientOcclusionOptions.apply{enabled=true}
+            v.camera.lookAt(0.0,0.25,0.0,0.0,0.0,-4.0,0.0,1.0,0.0)
+            resizeCamera(width,height)
+            val model=context.assets.open("mana_avatar_genesis.gltf").use{it.readBytes()}
+            v.loadModelGltf(ByteBuffer.wrap(model)){uri ->
+                if(uri.startsWith("data:")&&uri.contains("base64,"))ByteBuffer.wrap(Base64.decode(uri.substringAfter("base64,"),Base64.DEFAULT)) else null
+            }
+            v.transformToUnitCube()
+            setAnimation(0)
+            frameRunning=true
+            choreographer.postFrameCallback(frameCallback)
+        } catch (error:Throwable) {
+            Log.e("MANA_AVATAR","Could not initialize the 3D avatar; fallback avatar remains active",error)
+            frameRunning=false
+            isModelReady=false
+            try { viewer?.destroyModel() } catch (cleanupError:Exception) {
+                Log.w("MANA_AVATAR","Avatar cleanup after initialization failure also failed",cleanupError)
+            }
+            viewer=null
         }
-        v.transformToUnitCube()
-        setAnimation(0)
-        frameRunning=true
-        choreographer.postFrameCallback(frameCallback)
     }
     private fun resizeCamera(width:Int,height:Int){
         val v=viewer?:return
@@ -125,8 +147,13 @@ class ManaFilamentAvatar(context:Context):TextureView(context) {
     private fun disposeRenderer(){
         frameRunning=false
         choreographer.removeFrameCallback(frameCallback)
-        viewer?.destroyModel()
-        viewer=null
+        try {
+            viewer?.destroyModel()
+        } catch (error:Throwable) {
+            Log.w("MANA_AVATAR","Avatar model cleanup failed",error)
+        } finally {
+            viewer=null
+        }
         activeAnimation=-1
         isModelReady=false
     }

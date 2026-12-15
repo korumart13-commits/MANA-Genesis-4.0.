@@ -11,6 +11,7 @@ object GameCommands {
     private fun castSpell(args:List<String>,world:NativeWorld):String {
         if(args.isEmpty())return "Заклинания: heal, shield, flight, blink, day, night, rain, storm, clear, forest, lake, river, mountain, village, tree, crystal, wolf, deer, cat, dog, rabbit, golem"
         val name=args.joinToString("_").lowercase().replace(" ","_")
+        if(name=="list")return "Доступные заклинания: heal, shield, flight, blink, day, night, rain, storm, clear, forest, lake, river, mountain, village, tree, crystal, wolf, deer, cat, dog, rabbit, golem"
         when(name){
             "heal","лечить","исцеление"->{world.health=20f;world.hunger=20f;return "Заклинание выполнено: восстановлены здоровье и сытость"}
             "shield","щит"->{world.godMode=true;return "Заклинание выполнено: защитный режим включён"}
@@ -38,7 +39,6 @@ object GameCommands {
             "golem","голем","summon_golem"->"spawn_golem"
             else->return "Неизвестное заклинание. Введи /cast list"
         }
-        if(name=="list")return "Доступные заклинания: heal, shield, flight, blink, day, night, rain, storm, clear, forest, lake, river, mountain, village, tree, crystal, wolf, deer, cat, dog, rabbit, golem"
         val params=org.json.JSONObject()
             .put("x",(world.playerX-kotlin.math.sin(world.playerYaw)*8f).coerceIn(1f,NativeWorld.WORLD_SIZE-1f))
             .put("z",(world.playerZ-kotlin.math.cos(world.playerYaw)*8f).coerceIn(1f,NativeWorld.WORLD_SIZE-1f))
@@ -54,7 +54,7 @@ object GameCommands {
         "create_tree","plant_tree","create_rock","create_crystal","build_house","spawn_deer",
         "spawn_rabbit","spawn_villager","spawn_cow","spawn_chicken","spawn_golem","spawn_cat",
         "spawn_dog","spawn_wolf","spawn_bear","spawn_horse","spawn_zombie","spawn_skeleton",
-        "spawn_spider","spawn_creeper","set_weather","set_time","clear_area","reset_terrain","pattern"
+        "spawn_spider","spawn_creeper","set_weather","set_time","pattern","clear_area","reset_terrain","restore_checkpoint"
     )
     private val programStepKeys=setOf("op","x","z","dx","dz","radius","count","height","weather","time","entity","shape","spacing")
 
@@ -62,11 +62,15 @@ object GameCommands {
     fun validateManaProgram(program:JSONObject):Boolean {
         val steps=program.optJSONArray("steps")?:return false
         if(steps.length() !in 1..12)return false
+        var destructiveCount=0
+        var hasRestore=false
         for(i in 0 until steps.length()){
             val step=steps.optJSONObject(i)?:return false
             val keys=mutableSetOf<String>();val iterator=step.keys();while(iterator.hasNext())keys.add(iterator.next())
             if(keys.isEmpty()||!keys.all{it in programStepKeys})return false
             val op=step.optString("op")
+            if(op=="clear_area"||op=="reset_terrain")destructiveCount++
+            if(op=="restore_checkpoint")hasRestore=true
             if(op !in programOps)return false
             if(step.has("x")!=step.has("z")||step.has("dx")!=step.has("dz"))return false
             if(step.has("x")&&step.has("dx"))return false
@@ -80,11 +84,14 @@ object GameCommands {
             if(op=="pattern"&&(!step.has("count")||!step.has("radius")))return false
             if(step.has("spacing")&&(!step.optDouble("spacing",Double.NaN).isFinite()||step.optDouble("spacing") !in 2.0..30.0))return false
             if(op=="pattern"&&keys.any{it !in setOf("op","entity","shape","x","z","dx","dz","radius","count","spacing")})return false
+            if(op in setOf("clear_area","reset_terrain")&&keys.any{it !in setOf("op","x","z","dx","dz","radius")})return false
+            if(op=="restore_checkpoint"&&keys!=setOf("op"))return false
             if(op=="set_weather"&&step.optString("weather") !in setOf("clear","rain","snow","thunder"))return false
             if(op=="set_time"&&(!step.has("time")||!step.optDouble("time",Double.NaN).isFinite()||step.optDouble("time") !in 0.0..1.0))return false
             if(op=="set_weather"&&keys!=setOf("op","weather"))return false
             if(op=="set_time"&&keys!=setOf("op","time"))return false
         }
+        if(destructiveCount>1||(hasRestore&&steps.length()!=1))return false
         return true
     }
 
@@ -93,17 +100,31 @@ object GameCommands {
         if(!validateManaProgram(program))return false
         val steps=program.getJSONArray("steps")
         var completed=0
+        var destructiveApplied=false
         for(i in 0 until steps.length()){
             val step=steps.getJSONObject(i)
             val op=step.getString("op")
-            if(op=="set_weather"){world.weather=step.getString("weather");completed++;continue}
-            if(op=="set_time"){world.dayTime=step.getDouble("time").toFloat().coerceIn(0f,.999f);completed++;continue}
+            if(op=="set_weather"){
+                if(world.manaEnergy<4f)break
+                world.weather=step.getString("weather")
+                world.manaEnergy=(world.manaEnergy-4f).coerceAtLeast(0f)
+                completed++;continue
+            }
+            if(op=="set_time"){
+                if(world.manaEnergy<2f)break
+                world.dayTime=step.getDouble("time").toFloat().coerceIn(0f,.999f)
+                world.manaEnergy=(world.manaEnergy-2f).coerceAtLeast(0f)
+                completed++;continue
+            }
             val x=if(step.has("x"))step.getDouble("x").toFloat() else if(step.has("dx"))(world.manaX+step.getDouble("dx").toFloat()).coerceIn(1f,NativeWorld.WORLD_SIZE-1f) else (world.manaX-kotlin.math.sin(world.manaYaw)*7f).coerceIn(1f,NativeWorld.WORLD_SIZE-1f)
             val z=if(step.has("z"))step.getDouble("z").toFloat() else if(step.has("dz"))(world.manaZ+step.getDouble("dz").toFloat()).coerceIn(1f,NativeWorld.WORLD_SIZE-1f) else (world.manaZ-kotlin.math.cos(world.manaYaw)*7f).coerceIn(1f,NativeWorld.WORLD_SIZE-1f)
             val radius=step.optDouble("radius",18.0).toFloat().coerceIn(2f,80f)
             val count=step.optInt("count",1).coerceIn(1,40)
             val height=step.optDouble("height",24.0).toFloat().coerceIn(-20f,80f)
             val ok=when(op){
+                "clear_area"->world.clearAreaWithCheckpoint(x,z,radius)
+                "reset_terrain"->world.resetTerrainWithCheckpoint(x,z,radius)
+                "restore_checkpoint"->world.restoreLastEditCheckpoint()
                 "pattern"->{
                     val entity=step.getString("entity")
                     val shape=step.getString("shape")
@@ -121,16 +142,33 @@ object GameCommands {
                         }
                         positions.add(point.first.coerceIn(1f,NativeWorld.WORLD_SIZE-1f) to point.second.coerceIn(1f,NativeWorld.WORLD_SIZE-1f))
                     }
-                    synchronized(world.things){positions.forEach{(px,pz)->world.things.add(WorldThing(entity,px,pz,if(entity=="create_lake")spacing else 0f))}}
-                    true
+                    val unitCost=when{
+                        entity.startsWith("spawn_")->4f
+                        entity=="create_road"->2f
+                        entity=="create_lake"->14f+spacing*.15f
+                        else->3f
+                    }
+                    val totalCost=unitCost*count
+                    if(world.manaEnergy<totalCost)false else{
+                        world.worldCreated=true
+                        if(entity=="create_lake"){
+                            synchronized(world.terrainEdits){positions.forEach{(px,pz)->world.terrainEdits.add(TerrainEdit(px,pz,spacing,-4f))};world.terrainRevision++;world.refreshTerrainCache()}
+                        }
+                        synchronized(world.things){positions.forEach{(px,pz)->world.things.add(WorldThing(entity,px,pz,if(entity=="create_lake")spacing else 0f))}}
+                        world.manaEnergy=(world.manaEnergy-totalCost).coerceAtLeast(0f)
+                        true
+                    }
                 }
-                "clear_area"->{synchronized(world.things){world.things.removeAll{t->kotlin.math.hypot(t.x-x,t.z-z)<=radius}};true}
-                "reset_terrain"->{synchronized(world.terrainEdits){world.terrainEdits.removeAll{e->kotlin.math.hypot(e.x-x,e.z-z)<=radius};world.terrainRevision++;world.refreshTerrainCache()};true}
                 else->world.applyAction(op,JSONObject().put("x",x).put("z",z).put("radius",radius).put("count",count).put("height",height))
             }
-            if(ok)completed++
+            if(ok){
+                completed++
+                if(op=="clear_area"||op=="reset_terrain")destructiveApplied=true
+            }
         }
-        return completed>0
+        val success=completed==steps.length()
+        if(!success&&destructiveApplied)world.restoreLastEditCheckpoint()
+        return success
     }
 
     private fun coordinate(raw:String,current:Float):Float {
@@ -199,7 +237,7 @@ object GameCommands {
             "gamemode"->{
                 val mode=parts.getOrNull(1)?.lowercase()?:return "Формат: /gamemode creative|survival"
                 when(mode){
-                    "creative","март","1"->{world.enableCreativeMode(true);return "Творческий режим включён"}
+                    "creative","маст","1"->{world.enableCreativeMode(true);return "Творческий режим включён"}
                     "survival","0"->{world.enableCreativeMode(false);world.flying=false;return "Режим выживания включён"}
                     else->return "Неизвестный режим"
                 }
@@ -283,8 +321,8 @@ object ManaKnowledge {
             id to score
         }.filter{it.second>0}.sortedByDescending{it.second}.take(2)
         if(ranked.isEmpty())return ""
-        val out=StringBuilder("ЛОКАЛЬНАЯ СПРАВОЧНАЯ ПАМЯТЬ MANA (используй только подходящие сведения; отмечай неопределённость):\\n")
-        for((id,_) in ranked){val body=topics.first{it.first==id}.second;val remaining=maxChars-out.length;if(remaining<=0)break;out.append(body.take(remaining)).append("\\n\\n")}
+        val out=StringBuilder("ЛОКАЛЬНАЯ СПРАВОЧНАЯ ПАМЯТЬ MANA (используй только подходящие сведения; отмечай неопределённость):\n")
+        for((id,_) in ranked){val body=topics.first{it.first==id}.second;val remaining=maxChars-out.length;if(remaining<=0)break;out.append(body.take(remaining)).append("\n\n")}
         return out.toString().take(maxChars)
     }
 }

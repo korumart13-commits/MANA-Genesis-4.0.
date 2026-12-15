@@ -5,7 +5,7 @@ android {
     defaultConfig {
         applicationId = "com.mana.virtualworld"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "0.1.0-native-alpha"
     }
@@ -23,4 +23,8 @@ dependencies {
     implementation("com.google.android.filament:filament-android:1.70.0")
     implementation("com.google.android.filament:gltfio-android:1.70.0")
     implementation("com.google.android.filament:filament-utils-android:1.70.0")
+    implementation("com.alphacephei:vosk-android:0.3.75@aar")
+    implementation("net.java.dev.jna:jna:5.18.1@aar")
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+    testImplementation("junit:junit:4.13.2")
 }

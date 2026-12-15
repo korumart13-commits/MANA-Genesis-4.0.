@@ -36,6 +36,15 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
     private var framePacingCounter = 0
     private var thingBuffer: FloatBuffer? = null
     private var thingCount = 0
+    private var circusBuffer:FloatBuffer?=null
+    private var circusVertexCount=0
+    private var circusTerrainRevision=-1
+    private var circusBuiltAtNanos=0L
+    private val identityMatrix = FloatArray(16).also { Matrix.setIdentityM(it,0) }
+    private val backgroundVertices = FloatArray(36)
+    private val backgroundBuffer = ByteBuffer.allocateDirect(36*4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+    private val glitchVertices = FloatArray(19*36)
+    private val glitchBuffer = ByteBuffer.allocateDirect(19*36*4).order(ByteOrder.nativeOrder()).asFloatBuffer()
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         GLES20.glClearColor(.12f,.055f,.22f,1f)
@@ -103,6 +112,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         GLES20.glUseProgram(program)
         GLES20.glUniform1f(uLight,1f)
         drawBackground(daylight,weatherDim,snowLift)
+        if(!world.worldCreated)drawVoidGlitches(now)
         drawCircusSet()
         val worldLight=(.34f+.66f*daylight)*weatherDim
         GLES20.glUniform1f(uLight,worldLight.coerceIn(.18f,1f))
@@ -113,22 +123,70 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         drawPrecipitation()
     }
     private fun drawBackground(daylight:Float,weatherDim:Float,snowLift:Float){
-        val top=if(world.worldCreated)floatArrayOf((.10f+.12f*daylight)*weatherDim+snowLift,(.035f+.08f*daylight)*weatherDim+snowLift,(.22f+.24f*daylight)*weatherDim+snowLift) else floatArrayOf(.006f,.008f,.025f)
-        val horizon=if(world.worldCreated)floatArrayOf((.34f+.30f*daylight)*weatherDim+snowLift,(.10f+.20f*daylight)*weatherDim+snowLift,(.38f+.28f*daylight)*weatherDim+snowLift) else floatArrayOf(.018f,.035f,.09f)
-        val values=floatArrayOf(
-            -1f,-1f,0f,horizon[0],horizon[1],horizon[2],
-             1f,-1f,0f,horizon[0],horizon[1],horizon[2],
-             1f, 1f,0f,top[0],top[1],top[2],
-            -1f,-1f,0f,horizon[0],horizon[1],horizon[2],
-             1f, 1f,0f,top[0],top[1],top[2],
-            -1f, 1f,0f,top[0],top[1],top[2]
-        )
-        val b=ByteBuffer.allocateDirect(values.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer();values.forEach{b.put(it)};b.position(0)
-        val identity=FloatArray(16);Matrix.setIdentityM(identity,0)
-        GLES20.glDisable(GLES20.GL_DEPTH_TEST);GLES20.glUniformMatrix4fv(uMvp,1,false,identity,0)
-        GLES20.glEnableVertexAttribArray(aPos);GLES20.glVertexAttribPointer(aPos,3,GLES20.GL_FLOAT,false,24,b)
-        b.position(3);GLES20.glEnableVertexAttribArray(aColor);GLES20.glVertexAttribPointer(aColor,3,GLES20.GL_FLOAT,false,24,b)
+        val worldReady=world.worldCreated
+        val hr=if(worldReady)(.34f+.30f*daylight)*weatherDim+snowLift else .018f
+        val hg=if(worldReady)(.10f+.20f*daylight)*weatherDim+snowLift else .035f
+        val hb=if(worldReady)(.38f+.28f*daylight)*weatherDim+snowLift else .09f
+        val tr=if(worldReady)(.10f+.12f*daylight)*weatherDim+snowLift else .006f
+        val tg=if(worldReady)(.035f+.08f*daylight)*weatherDim+snowLift else .008f
+        val tb=if(worldReady)(.22f+.24f*daylight)*weatherDim+snowLift else .025f
+        val v=backgroundVertices
+        var p=0
+        fun vertex(x:Float,y:Float,r:Float,g:Float,b:Float){
+            v[p++]=x;v[p++]=y;v[p++]=0f;v[p++]=r;v[p++]=g;v[p++]=b
+        }
+        vertex(-1f,-1f,hr,hg,hb);vertex(1f,-1f,hr,hg,hb);vertex(1f,1f,tr,tg,tb)
+        vertex(-1f,-1f,hr,hg,hb);vertex(1f,1f,tr,tg,tb);vertex(-1f,1f,tr,tg,tb)
+        backgroundBuffer.clear();backgroundBuffer.put(v);backgroundBuffer.position(0)
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST);GLES20.glUniformMatrix4fv(uMvp,1,false,identityMatrix,0)
+        GLES20.glEnableVertexAttribArray(aPos);GLES20.glVertexAttribPointer(aPos,3,GLES20.GL_FLOAT,false,24,backgroundBuffer)
+        backgroundBuffer.position(3);GLES20.glEnableVertexAttribArray(aColor);GLES20.glVertexAttribPointer(aColor,3,GLES20.GL_FLOAT,false,24,backgroundBuffer)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,6);GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+    }
+    /**
+     * The untouched starting world is intentionally not a bedroom or a furnished
+     * landscape: it is a dark, broken void with a distant wall and sparse signal
+     * fragments. The overlay is deterministic per frame window to avoid flicker
+     * noise while still making the empty-space state visibly distinct.
+     */
+    private fun drawVoidGlitches(now:Long){
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+        val values=glitchVertices
+        var count=0
+        fun quad(left:Float,bottom:Float,right:Float,top:Float,r:Float,g:Float,b:Float){
+            fun vertex(x:Float,y:Float){
+                values[count++]=x;values[count++]=y;values[count++]=0f
+                values[count++]=r;values[count++]=g;values[count++]=b
+            }
+            vertex(left,bottom);vertex(right,bottom);vertex(right,top)
+            vertex(left,bottom);vertex(right,top);vertex(left,top)
+        }
+        // A distant fractured wall, kept low in the field of view.
+        quad(-1f,-.48f,1f,-.18f,.012f,.018f,.045f)
+        quad(-1f,-.20f,-.56f,-.12f,.018f,.025f,.060f)
+        quad(.42f,-.23f,1f,-.13f,.018f,.025f,.060f)
+        val tick=(now/180_000_000L).toInt()
+        for(i in 0 until 13){
+            val seed=(i*1103515245L+tick.toLong()*12345L+1337L)
+            val a=((seed ushr 8) and 1023L).toFloat()/1023f
+            val b=((seed ushr 19) and 1023L).toFloat()/1023f
+            val x=a*1.9f-.95f
+            val y=b*1.15f-.62f
+            val w=.012f+((seed ushr 3) and 31L).toFloat()*.0015f
+            val h=.008f+((seed ushr 14) and 15L).toFloat()*.0018f
+            val shade=if(i%4==0).055f else .012f
+            quad(x,y,x+w,y+h,shade,shade*.9f,shade*1.8f)
+            if(i%5==0)quad(x-.025f,y+.014f,x+w+.035f,y+.019f,.035f,.12f,.18f)
+        }
+        glitchBuffer.clear();glitchBuffer.put(values,0,count);glitchBuffer.position(0)
+        GLES20.glUniformMatrix4fv(uMvp,1,false,identityMatrix,0)
+        GLES20.glEnableVertexAttribArray(aPos)
+        GLES20.glVertexAttribPointer(aPos,3,GLES20.GL_FLOAT,false,24,glitchBuffer)
+        glitchBuffer.position(3)
+        GLES20.glEnableVertexAttribArray(aColor)
+        GLES20.glVertexAttribPointer(aColor,3,GLES20.GL_FLOAT,false,24,glitchBuffer)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,count/6)
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST)
     }
     private fun updateChunks(cx:Int,cz:Int,manaCx:Int,manaCz:Int){
         val wanted=HashSet<Long>()
@@ -167,10 +225,15 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
             val indices=ByteBuffer.allocateDirect(0).order(ByteOrder.nativeOrder()).asShortBuffer()
             return Chunk(key,vertices,indices,0)
         }
-        val res=17; val step=NativeWorld.CHUNK_SIZE/(res-1)
-        val verts=ArrayList<Float>(res*res*6)
+        val res=17
+        val step=NativeWorld.CHUNK_SIZE/(res-1)
+        // Fixed-size primitive arrays avoid boxing thousands of Float/Short values
+        // while a chunk is generated on the background worker.
+        val vertices=FloatArray(res*res*6)
+        var vp=0
         for(z in 0 until res) for(x in 0 until res){
-            val wx=cx*NativeWorld.CHUNK_SIZE+x*step; val wz=cz*NativeWorld.CHUNK_SIZE+z*step
+            val wx=cx*NativeWorld.CHUNK_SIZE+x*step
+            val wz=cz*NativeWorld.CHUNK_SIZE+z*step
             val y=world.height(wx,wz)
             val biome=world.biomeAt(wx,wz)
             var baseR=.28f;var baseG=.49f;var baseB=.25f
@@ -200,19 +263,26 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
             }
             val slope=abs(world.height(wx+1f,wz)-world.height(wx-1f,wz))+abs(world.height(wx,wz+1f)-world.height(wx,wz-1f))
             val shade=(1.12f-slope*.045f+sin(wx*.018f+wz*.011f)*.035f).coerceIn(.58f,1.18f)
-            verts.add(wx); verts.add(y); verts.add(wz)
-            verts.add((baseR*shade).coerceIn(0f,1f))
-            verts.add((baseG*shade).coerceIn(0f,1f))
-            verts.add((baseB*shade).coerceIn(0f,1f))
+            vertices[vp++]=wx;vertices[vp++]=y;vertices[vp++]=wz
+            vertices[vp++]=(baseR*shade).coerceIn(0f,1f)
+            vertices[vp++]=(baseG*shade).coerceIn(0f,1f)
+            vertices[vp++]=(baseB*shade).coerceIn(0f,1f)
         }
-        val indices=ArrayList<Short>((res-1)*(res-1)*6)
+        val indexData=ShortArray((res-1)*(res-1)*6)
+        var ip=0
         for(z in 0 until res-1) for(x in 0 until res-1){
-            val a=(z*res+x).toShort(); val b=(a.toInt()+1).toShort(); val c=(a.toInt()+res).toShort(); val d=(c.toInt()+1).toShort()
-            indices.add(a);indices.add(c);indices.add(b);indices.add(b);indices.add(c);indices.add(d)
+            val a=z*res+x
+            val b=a+1
+            val c=a+res
+            val d=c+1
+            indexData[ip++]=a.toShort();indexData[ip++]=c.toShort();indexData[ip++]=b.toShort()
+            indexData[ip++]=b.toShort();indexData[ip++]=c.toShort();indexData[ip++]=d.toShort()
         }
-        val vb=ByteBuffer.allocateDirect(verts.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer(); verts.forEach{vb.put(it)};vb.position(0)
-        val ib=ByteBuffer.allocateDirect(indices.size*2).order(ByteOrder.nativeOrder()).asShortBuffer();indices.forEach{ib.put(it)};ib.position(0)
-        return Chunk(key,vb,ib,indices.size)
+        val vb=ByteBuffer.allocateDirect(vertices.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+        vb.put(vertices);vb.position(0)
+        val ib=ByteBuffer.allocateDirect(indexData.size*2).order(ByteOrder.nativeOrder()).asShortBuffer()
+        ib.put(indexData);ib.position(0)
+        return Chunk(key,vb,ib,indexData.size)
     }
     private fun buildThings(){
         val v=ArrayList<Float>()
@@ -340,85 +410,94 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         val fx=if(world.observationMode)world.manaX else world.playerX
         val fz=if(world.observationMode)world.manaZ else world.playerZ
         if(sqrt((fx-sx).pow(2)+(fz-sz).pow(2))>300f)return
-        val base=world.height(sx,sz)
-        val v=ArrayList<Float>(12000)
-        val dark=floatArrayOf(.10f,.035f,.20f)
-        val gold=floatArrayOf(1f,.68f,.18f)
-        val cyan=floatArrayOf(.12f,.78f,.95f)
-        val pink=floatArrayOf(.96f,.16f,.48f)
-        val violet=floatArrayOf(.40f,.16f,.82f)
-        // Main performance plaza and concentric stage rings.
-        appendBox(v,sx,base+.10f,sz,76f,.8f,76f,dark)
-        appendBox(v,sx,base+.55f,sz,48f,.25f,48f,gold)
-        appendBox(v,sx,base+.72f,sz,42f,.22f,42f,violet)
-        appendBox(v,sx,base+.88f,sz,30f,.22f,30f,dark)
-        // Striped circus canopy, built from triangular fabric panels.
-        val roofY=base+25f
-        val radius=23f
-        for(i in 0 until 16){
-            val a0=2f*PI.toFloat()*i/16f
-            val a1=2f*PI.toFloat()*(i+1)/16f
-            val col=when(i%4){0->pink;1->gold;2->cyan;else->violet}
-            val p0=floatArrayOf(sx+cos(a0)*radius,roofY,sz+sin(a0)*radius)
-            val p1=floatArrayOf(sx+cos(a1)*radius,roofY,sz+sin(a1)*radius)
-            val tip=floatArrayOf(sx,roofY+13f,sz)
-            for(p in arrayOf(p0,p1,tip)){v.add(p[0]);v.add(p[1]);v.add(p[2]);v.add(col[0]);v.add(col[1]);v.add(col[2])}
-        }
-        // Tall colored support columns and floating decorative lights.
-        for(i in 0 until 12){
-            val a=2f*PI.toFloat()*i/12f
-            val x=sx+cos(a)*22f;val z=sz+sin(a)*22f
-            val col=when(i%4){0->pink;1->gold;2->cyan;else->violet}
-            appendBox(v,x,base+1f,z,1.1f,24f,1.1f,col)
-            appendEllipsoid(v,x,base+26f,z,1.7f,1.7f,1.7f,col)
-            val fx2=sx+cos(a)*34f;val fz2=sz+sin(a)*34f
-            appendEllipsoid(v,fx2,base+13f+sin(a*3f)*2f,fz2,.9f,.9f,.9f,if(i%2==0)gold else cyan)
-        }
-        appendBox(v,sx,base+39f,sz,1.4f,10f,1.4f,gold)
-        appendEllipsoid(v,sx,base+45f,sz,3f,3f,3f,pink)
-        // Three animated-looking orbit bands make the circus skyline feel like a living digital simulation.
-        for(ring in 0 until 3){
-            val orbitRadius=43f+ring*9f
-            val orbitHeight=base+58f+ring*8f
-            val phase=world.dayTime*2f*PI.toFloat()*(if(ring==1)-.65f else 1f)+ring*.9f
-            val tint=when(ring){0->cyan;1->pink;else->gold}
-            for(k in 0 until 32){
-                val a=phase+k*2f*PI.toFloat()/32f
-                val wobble=sin(a*3f+world.dayTime*8f)*1.8f
-                appendEllipsoid(v,sx+cos(a)*orbitRadius,orbitHeight+wobble,sz+sin(a)*orbitRadius,.72f,.72f,.72f,tint)
+        val now=System.nanoTime()
+        if(circusBuffer==null||circusTerrainRevision!=world.terrainRevision||now-circusBuiltAtNanos>=1_000_000_000L){
+            val base=world.height(sx,sz)
+            val v=ArrayList<Float>(12000)
+            val dark=floatArrayOf(.10f,.035f,.20f)
+            val gold=floatArrayOf(1f,.68f,.18f)
+            val cyan=floatArrayOf(.12f,.78f,.95f)
+            val pink=floatArrayOf(.96f,.16f,.48f)
+            val violet=floatArrayOf(.40f,.16f,.82f)
+            // Main performance plaza and concentric stage rings.
+            appendBox(v,sx,base+.10f,sz,76f,.8f,76f,dark)
+            appendBox(v,sx,base+.55f,sz,48f,.25f,48f,gold)
+            appendBox(v,sx,base+.72f,sz,42f,.22f,42f,violet)
+            appendBox(v,sx,base+.88f,sz,30f,.22f,30f,dark)
+            // Striped circus canopy, built from triangular fabric panels.
+            val roofY=base+25f
+            val radius=23f
+            for(i in 0 until 16){
+                val a0=2f*PI.toFloat()*i/16f
+                val a1=2f*PI.toFloat()*(i+1)/16f
+                val col=when(i%4){0->pink;1->gold;2->cyan;else->violet}
+                val p0=floatArrayOf(sx+cos(a0)*radius,roofY,sz+sin(a0)*radius)
+                val p1=floatArrayOf(sx+cos(a1)*radius,roofY,sz+sin(a1)*radius)
+                val tip=floatArrayOf(sx,roofY+13f,sz)
+                for(p in arrayOf(p0,p1,tip)){v.add(p[0]);v.add(p[1]);v.add(p[2]);v.add(col[0]);v.add(col[1]);v.add(col[2])}
             }
-        }
-        // Floating mini-realms around the main tent: islands are visual gateways to AI-created regions.
-        val islands=arrayOf(
-            floatArrayOf(-105f,54f,-72f),floatArrayOf(105f,66f,-72f),
-            floatArrayOf(-132f,48f,78f),floatArrayOf(132f,58f,78f)
-        )
-        for((index,island) in islands.withIndex()){
-            val ix=sx+island[0];val iy=base+island[1];val iz=sz+island[2]
-            val accent=when(index%4){0->cyan;1->pink;2->gold;else->violet}
-            appendBox(v,ix,iy,iz,34f,2.4f,30f,accent)
-            appendBox(v,ix,iy-5f,iz,25f,8f,22f,dark)
-            appendEllipsoid(v,ix-7f,iy+4f,iz-3f,3.2f,8f,3.2f,accent)
-            appendEllipsoid(v,ix+7f,iy+3f,iz+4f,2.4f,6f,2.4f,if(index%2==0)gold else cyan)
-            for(k in 0 until 5){
-                val a=k*2f*PI.toFloat()/5f
-                appendEllipsoid(v,ix+cos(a)*13f,iy+2.5f+sin(a*2f)*1.5f,iz+sin(a)*11f,1.1f,1.1f,1.1f,if(k%2==0)gold else pink)
+            // Tall colored support columns and floating decorative lights.
+            for(i in 0 until 12){
+                val a=2f*PI.toFloat()*i/12f
+                val x=sx+cos(a)*22f;val z=sz+sin(a)*22f
+                val col=when(i%4){0->pink;1->gold;2->cyan;else->violet}
+                appendBox(v,x,base+1f,z,1.1f,24f,1.1f,col)
+                appendEllipsoid(v,x,base+26f,z,1.7f,1.7f,1.7f,col)
+                val fx2=sx+cos(a)*34f;val fz2=sz+sin(a)*34f
+                appendEllipsoid(v,fx2,base+13f+sin(a*3f)*2f,fz2,.9f,.9f,.9f,if(i%2==0)gold else cyan)
             }
-        }
-        // Two luminous portal arches, each assembled from small emissive-looking spheres.
-        for(gate in 0 until 2){
-            val gx=sx+(if(gate==0)-62f else 62f);val gz=sz-48f
-            val gc=if(gate==0)cyan else pink
-            for(k in 0 until 20){
-                val a=2f*PI.toFloat()*k/20f
-                appendEllipsoid(v,gx+cos(a)*7f,base+12f+sin(a)*12f,gz,.82f,.82f,.82f,gc)
+            appendBox(v,sx,base+39f,sz,1.4f,10f,1.4f,gold)
+            appendEllipsoid(v,sx,base+45f,sz,3f,3f,3f,pink)
+            // Three animated-looking orbit bands make the circus skyline feel like a living digital simulation.
+            for(ring in 0 until 3){
+                val orbitRadius=43f+ring*9f
+                val orbitHeight=base+58f+ring*8f
+                val phase=world.dayTime*2f*PI.toFloat()*(if(ring==1)-.65f else 1f)+ring*.9f
+                val tint=when(ring){0->cyan;1->pink;else->gold}
+                for(k in 0 until 32){
+                    val a=phase+k*2f*PI.toFloat()/32f
+                    val wobble=sin(a*3f+world.dayTime*8f)*1.8f
+                    appendEllipsoid(v,sx+cos(a)*orbitRadius,orbitHeight+wobble,sz+sin(a)*orbitRadius,.72f,.72f,.72f,tint)
+                }
             }
-            appendBox(v,gx-7.5f,base,gz,1.2f,13f,1.2f,gold)
-            appendBox(v,gx+7.5f,base,gz,1.2f,13f,1.2f,gold)
-            appendEllipsoid(v,gx,base+12f,gz,.8f,12f,.65f,violet)
+            // Floating mini-realms around the main tent: islands are visual gateways to AI-created regions.
+            val islands=arrayOf(
+                floatArrayOf(-105f,54f,-72f),floatArrayOf(105f,66f,-72f),
+                floatArrayOf(-132f,48f,78f),floatArrayOf(132f,58f,78f)
+            )
+            for((index,island) in islands.withIndex()){
+                val ix=sx+island[0];val iy=base+island[1];val iz=sz+island[2]
+                val accent=when(index%4){0->cyan;1->pink;2->gold;else->violet}
+                appendBox(v,ix,iy,iz,34f,2.4f,30f,accent)
+                appendBox(v,ix,iy-5f,iz,25f,8f,22f,dark)
+                appendEllipsoid(v,ix-7f,iy+4f,iz-3f,3.2f,8f,3.2f,accent)
+                appendEllipsoid(v,ix+7f,iy+3f,iz+4f,2.4f,6f,2.4f,if(index%2==0)gold else cyan)
+                for(k in 0 until 5){
+                    val a=k*2f*PI.toFloat()/5f
+                    appendEllipsoid(v,ix+cos(a)*13f,iy+2.5f+sin(a*2f)*1.5f,iz+sin(a)*11f,1.1f,1.1f,1.1f,if(k%2==0)gold else pink)
+                }
+            }
+            // Two luminous portal arches, each assembled from small emissive-looking spheres.
+            for(gate in 0 until 2){
+                val gx=sx+(if(gate==0)-62f else 62f);val gz=sz-48f
+                val gc=if(gate==0)cyan else pink
+                for(k in 0 until 20){
+                    val a=2f*PI.toFloat()*k/20f
+                    appendEllipsoid(v,gx+cos(a)*7f,base+12f+sin(a)*12f,gz,.82f,.82f,.82f,gc)
+                }
+                appendBox(v,gx-7.5f,base,gz,1.2f,13f,1.2f,gold)
+                appendBox(v,gx+7.5f,base,gz,1.2f,13f,1.2f,gold)
+                appendEllipsoid(v,gx,base+12f,gz,.8f,12f,.65f,violet)
+            }
+            val buffer=ByteBuffer.allocateDirect(v.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+            v.forEach{buffer.put(it)}
+            buffer.position(0)
+            circusBuffer=buffer
+            circusVertexCount=v.size/6
+            circusTerrainRevision=world.terrainRevision
+            circusBuiltAtNanos=now
         }
-        val b=ByteBuffer.allocateDirect(v.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer()
-        v.forEach{b.put(it)};b.position(0);drawArrays(b,v.size/6)
+        circusBuffer?.let{drawArrays(it,circusVertexCount)}
     }
     private fun drawPrecipitation(){
         if(world.weather=="clear")return
