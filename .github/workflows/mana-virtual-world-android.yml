@@ -33,6 +33,8 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools platforms;android-36 build-tools;36.0.0
+      - name: Run MANA brain unit tests
+        run: gradle -p game/mana-native :mana-brain:test --no-daemon --max-workers=2
       - name: Build standalone Android game (no Godot)
         run: gradle -p game/mana-native :app:assembleDebug --no-daemon --max-workers=2
       - name: Verify native APK
