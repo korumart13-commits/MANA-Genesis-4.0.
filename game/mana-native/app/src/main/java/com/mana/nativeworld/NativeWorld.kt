@@ -624,18 +624,17 @@ class NativeWorld {
     }
     fun restoreLastEditCheckpoint():Boolean = synchronized(this) {
         val checkpoint=lastEditCheckpoint?:return@synchronized false
-        var restored=0
         synchronized(things){
             checkpoint.things.forEach{saved->
                 val exists=things.any{it.type==saved.type&&it.x==saved.x&&it.z==saved.z&&it.growth==saved.growth}
-                if(!exists){things.add(saved.copy());restored++}
+                if(!exists)things.add(saved.copy())
             }
         }
         synchronized(terrainEdits){
-            checkpoint.terrainEdits.forEach{saved->if(!terrainEdits.contains(saved)){terrainEdits.add(saved);restored++}}
+            checkpoint.terrainEdits.forEach{saved->if(!terrainEdits.contains(saved))terrainEdits.add(saved)}
         }
         synchronized(biomePatches){
-            checkpoint.biomePatches.forEach{saved->if(!biomePatches.contains(saved)){biomePatches.add(saved);restored++}}
+            checkpoint.biomePatches.forEach{saved->if(!biomePatches.contains(saved))biomePatches.add(saved)}
         }
         if(checkpoint.terrainEdits.isNotEmpty()){terrainRevision++;refreshTerrainCache()}
         lastEditCheckpoint=null
