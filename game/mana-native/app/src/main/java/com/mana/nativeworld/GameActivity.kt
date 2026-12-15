@@ -856,6 +856,7 @@ class GameActivity : Activity() {
                                     val buffer=ByteArray(1024*1024);var lastPercent=-1
                                     while(true){
                                         val count=src.read(buffer);if(count<0)break
+                                        require(copied+count<=expectedBytes){"Сервер передал больше данных, чем заявленный размер модели"}
                                         dst.write(buffer,0,count);copied+=count
                                         val percent=(copied*100/expectedBytes).toInt().coerceIn(0,100)
                                         if(percent!=lastPercent){lastPercent=percent;runOnUiThread{aiStatus="загрузка локального мозга: $percent%"}}
