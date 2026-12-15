@@ -62,11 +62,15 @@ object GameCommands {
     fun validateManaProgram(program:JSONObject):Boolean {
         val steps=program.optJSONArray("steps")?:return false
         if(steps.length() !in 1..12)return false
+        var destructiveCount=0
+        var hasRestore=false
         for(i in 0 until steps.length()){
             val step=steps.optJSONObject(i)?:return false
             val keys=mutableSetOf<String>();val iterator=step.keys();while(iterator.hasNext())keys.add(iterator.next())
             if(keys.isEmpty()||!keys.all{it in programStepKeys})return false
             val op=step.optString("op")
+            if(op=="clear_area"||op=="reset_terrain")destructiveCount++
+            if(op=="restore_checkpoint")hasRestore=true
             if(op !in programOps)return false
             if(step.has("x")!=step.has("z")||step.has("dx")!=step.has("dz"))return false
             if(step.has("x")&&step.has("dx"))return false
@@ -87,6 +91,7 @@ object GameCommands {
             if(op=="set_weather"&&keys!=setOf("op","weather"))return false
             if(op=="set_time"&&keys!=setOf("op","time"))return false
         }
+        if(destructiveCount>1||(hasRestore&&steps.length()!=1))return false
         return true
     }
 
@@ -95,6 +100,7 @@ object GameCommands {
         if(!validateManaProgram(program))return false
         val steps=program.getJSONArray("steps")
         var completed=0
+        var destructiveApplied=false
         for(i in 0 until steps.length()){
             val step=steps.getJSONObject(i)
             val op=step.getString("op")
@@ -155,9 +161,14 @@ object GameCommands {
                 }
                 else->world.applyAction(op,JSONObject().put("x",x).put("z",z).put("radius",radius).put("count",count).put("height",height))
             }
-            if(ok)completed++
+            if(ok){
+                completed++
+                if(op=="clear_area"||op=="reset_terrain")destructiveApplied=true
+            }
         }
-        return completed==steps.length()
+        val success=completed==steps.length()
+        if(!success&&destructiveApplied)world.restoreLastEditCheckpoint()
+        return success
     }
 
     private fun coordinate(raw:String,current:Float):Float {
