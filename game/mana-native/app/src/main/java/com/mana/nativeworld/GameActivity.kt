@@ -200,17 +200,22 @@ class GameActivity : Activity() {
             background=android.graphics.drawable.GradientDrawable().apply{setColor(0x99101d35.toInt());cornerRadius=14f*density}
         }
         val quickButtons=mutableListOf<Button>()
-        val quickItems=listOf(4 to ("Доски" to "plank"),5 to ("Камень" to "stone"),6 to ("Факел" to "torch"))
+        // Nine familiar Minecraft-style hotbar slots; slot 4 remains planks for old saves.
+        val quickItems=listOf(
+            0 to ("Ящик" to "chest"),1 to ("Дверь" to "door"),2 to ("Забор" to "fence"),
+            3 to ("Печь" to "furnace"),4 to ("Доски" to "plank"),5 to ("Камень" to "stone"),
+            6 to ("Факел" to "torch"),7 to ("Кровать" to "bed"),8 to ("Дом" to "house")
+        )
         fun refreshQuickSlots(){
             quickItems.forEachIndexed{index,entry->
                 val (slot,item)=entry
                 val (label,key)=item
                 val button=quickButtons[index]
                 val count=if(world.creativeMode)"∞" else (world.inventory[key]?:0).toString()
-                button.text="$label\n$count"
+                button.text="$label\\n$count"
                 button.background=android.graphics.drawable.GradientDrawable().apply{
                     setColor(if(world.selectedSlot==slot)0xff1765a8.toInt() else 0xdd102b50.toInt())
-                    cornerRadius=11f*density
+                    cornerRadius=8f*density
                     setStroke(((if(world.selectedSlot==slot)2f else 1f)*density).toInt(),if(world.selectedSlot==slot)0xff54c8f5.toInt() else 0xff54718c.toInt())
                 }
             }
@@ -219,13 +224,13 @@ class GameActivity : Activity() {
             val slot=entry.first
             val label=entry.second.first
             val button=controlButton(label)
-            button.textSize=10f
+            button.textSize=8f
             button.setOnClickListener{world.selectedSlot=slot;refreshQuickSlots()}
             quickButtons.add(button)
-            quickSlots.addView(button,LinearLayout.LayoutParams(0,(46*density).toInt(),1f).apply{setMargins(3,0,3,0)})
+            quickSlots.addView(button,LinearLayout.LayoutParams(0,(46*density).toInt(),1f).apply{setMargins(1,0,1,0)})
         }
         refreshQuickSlots()
-        val quickParams=FrameLayout.LayoutParams((resources.displayMetrics.widthPixels*.48f).toInt(),-2,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+        val quickParams=FrameLayout.LayoutParams((resources.displayMetrics.widthPixels*.88f).toInt(),-2,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
         quickParams.setMargins(0,0,0,(60*density).toInt());root.addView(quickSlots,quickParams)
         val utilityParams=FrameLayout.LayoutParams((resources.displayMetrics.widthPixels*.64f).toInt(),-2,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
         utilityParams.setMargins(0,0,0,(12*density).toInt());root.addView(utilityRow,utilityParams)
@@ -271,7 +276,7 @@ class GameActivity : Activity() {
                     handler.removeCallbacks(worldLongPress)
                     if(!worldTouchMoved&&!worldLongPressTriggered&&!world.observationMode){
                         val target=groundTargetOnRay(e.x,e.y)
-                        val item=when(world.selectedSlot){4->"plank";5->"stone";6->"torch";else->""}
+                        val item=quickItems.firstOrNull{it.first==world.selectedSlot}?.second?.second.orEmpty()
                         val result=if(item.isEmpty())"Выбери предмет в быстром слоте для установки" else world.placeFromInventory(item,target.first,target.second)
                         Toast.makeText(this,result,Toast.LENGTH_SHORT).show()
                         refreshQuickSlots()
