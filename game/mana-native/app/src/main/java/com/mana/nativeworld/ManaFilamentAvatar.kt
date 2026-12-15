@@ -94,7 +94,7 @@ class ManaFilamentAvatar(context:Context):TextureView(context) {
             setAnimation(0)
             frameRunning=true
             choreographer.postFrameCallback(frameCallback)
-        } catch (error:Exception) {
+        } catch (error:Throwable) {
             Log.e("MANA_AVATAR","Could not initialize the 3D avatar; fallback avatar remains active",error)
             frameRunning=false
             isModelReady=false
@@ -146,7 +146,7 @@ class ManaFilamentAvatar(context:Context):TextureView(context) {
         choreographer.removeFrameCallback(frameCallback)
         try {
             viewer?.destroyModel()
-        } catch (error:Exception) {
+        } catch (error:Throwable) {
             Log.w("MANA_AVATAR","Avatar model cleanup failed",error)
         } finally {
             viewer=null
