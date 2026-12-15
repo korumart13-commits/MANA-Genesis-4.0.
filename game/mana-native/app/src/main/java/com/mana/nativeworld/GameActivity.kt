@@ -398,14 +398,27 @@ class GameActivity : Activity() {
                     while(true){val count=input.read(buffer);if(count<0)break;total+=count;require(total<=120L*1024L*1024L){"Архив голосовой модели слишком большой"};output.write(buffer,0,count)}
                 }}
                 ZipInputStream(BufferedInputStream(FileInputStream(archive))).use{zip->
+                    var extractedBytes=0L
+                    var entryCount=0
                     while(true){
                         val entry=zip.nextEntry?:break
+                        entryCount++
+                        require(entryCount<=10_000){"В архиве слишком много файлов"}
                         val target=File(base,entry.name)
                         val basePath=base.canonicalPath+File.separator
                         require(target.canonicalPath.startsWith(basePath)){"Недопустимый путь внутри архива"}
                         if(entry.isDirectory)target.mkdirs() else{
                             target.parentFile?.mkdirs()
-                            FileOutputStream(target).use{output->zip.copyTo(output)}
+                            FileOutputStream(target).use{output->
+                                val buffer=ByteArray(128*1024)
+                                while(true){
+                                    val count=zip.read(buffer)
+                                    if(count<0)break
+                                    extractedBytes+=count
+                                    require(extractedBytes<=300L*1024L*1024L){"Распакованная голосовая модель превышает безопасный лимит"}
+                                    output.write(buffer,0,count)
+                                }
+                            }
                         }
                         zip.closeEntry()
                     }
