@@ -780,23 +780,47 @@ class GameActivity : Activity() {
                 val target=File(dir,"mana-local-model.litertlm")
                 val sha="ab7838cdfc8f77e54d8ca45eadceb20452d9f01e4bfade03e5dce27911b27e42"
                 if(!target.exists()||digest(target)!=sha){
-                    require(android.os.StatFs(filesDir.path).availableBytes>3_000_000_000L){"Нужно не менее 3 ГБ свободного места"}
-                    val url=URL("https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/95d108359598714b42933b5efff29987823e688b/gemma-4-E2B-it.litertlm")
-                    val c=url.openConnection() as HttpURLConnection;c.connectTimeout=30000;c.readTimeout=180000;c.connect()
+                    val expectedBytes=2_583_085_056L
                     val tmp=File(dir,"model.partial")
-                    val total=c.contentLengthLong
-                    var copied=0L
+                    if(tmp.exists()&&tmp.length()>=expectedBytes&&runCatching{digest(tmp)!=sha}.getOrDefault(true))tmp.delete()
+                    var offset=tmp.length().coerceAtMost(expectedBytes)
+                    val remaining=expectedBytes-offset
+                    require(android.os.StatFs(filesDir.path).availableBytes>remaining+256L*1024L*1024L){"Недостаточно свободного места для завершения загрузки модели"}
+                    val url=URL("https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/95d108359598714b42933b5efff29987823e688b/gemma-4-E2B-it.litertlm")
+                    val c=url.openConnection() as HttpURLConnection
+                    c.connectTimeout=30000
+                    c.readTimeout=180000
+                    if(offset>0)c.setRequestProperty("Range","bytes=$offset-")
                     try{
-                        c.inputStream.buffered().use{src->tmp.outputStream().buffered().use{dst->
-                            val buffer=ByteArray(1024*1024);var lastPercent=-1
-                            while(true){
-                                val count=src.read(buffer);if(count<0)break
-                                dst.write(buffer,0,count);copied+=count
-                                val percent=if(total>0)(copied*100/total).toInt() else -1
-                                if(percent>=0&&percent!=lastPercent){lastPercent=percent;runOnUiThread{aiStatus="загрузка локального мозга: $percent%"}}
+                        c.connect()
+                        val response=c.responseCode
+                        if(response==416&&offset>0&&runCatching{digest(tmp)==sha}.getOrDefault(false)){
+                            // A complete partial file can be promoted after a lost final response.
+                        }else{
+                            require(response==200||response==206){"Сервер модели вернул HTTP $response"}
+                            val resume=offset>0&&response==206
+                            if(resume){
+                                val contentRange=c.getHeaderField("Content-Range")?:""
+                                require(contentRange.startsWith("bytes $offset-")){"Сервер не подтвердил точку продолжения загрузки"}
+                            }else offset=0L
+                            val contentLength=c.contentLengthLong
+                            val total=if(contentLength>0)offset+contentLength else expectedBytes
+                            var copied=offset
+                            FileOutputStream(tmp,resume).buffered().use{dst->
+                                c.inputStream.buffered().use{src->
+                                    val buffer=ByteArray(1024*1024);var lastPercent=-1
+                                    while(true){
+                                        val count=src.read(buffer);if(count<0)break
+                                        dst.write(buffer,0,count);copied+=count
+                                        val percent=(copied*100/expectedBytes).toInt().coerceIn(0,100)
+                                        if(percent!=lastPercent){lastPercent=percent;runOnUiThread{aiStatus="загрузка локального мозга: $percent%"}}
+                                    }
+                                }
                             }
-                        }}
+                            require(copied==expectedBytes){"Загрузка прервалась: получено $copied из $expectedBytes байт. При следующей попытке загрузка продолжится."}
+                        }
                     }finally{c.disconnect()}
+                    require(tmp.length()==expectedBytes){"Размер загруженной модели не совпадает с ожидаемым"}
                     require(digest(tmp)==sha){"Проверка модели не пройдена"}
                     if(target.exists())target.delete()
                     require(tmp.renameTo(target)){"Не удалось сохранить файл модели"}
