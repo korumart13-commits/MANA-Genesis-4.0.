@@ -98,7 +98,7 @@ class GameActivity : Activity() {
         world.ensureStarterWorld()
         lan=LanMultiplayer(world)
         tts=TextToSpeech(this){if(it==TextToSpeech.SUCCESS){tts?.setLanguage(java.util.Locale("ru","RU"));tts?.setPitch(.92f);tts?.setSpeechRate(.96f)}}
-        gl=GLSurfaceView(this).apply{setEGLContextClientVersion(2);renderer=WorldRenderer(world);setRenderer(renderer);renderMode=GLSurfaceView.RENDERMODE_CONTINUOUSLY}
+        gl=GLSurfaceView(this).apply{setEGLContextClientVersion(3);renderer=WorldRenderer(world);setRenderer(renderer);renderMode=GLSurfaceView.RENDERMODE_CONTINUOUSLY}
         val root=FrameLayout(this);root.addView(gl)
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(16,12,16,12);setBackgroundColor(0x99081726.toInt())}
         status=TextView(this).apply{text="MANA WORLD · ПУСТОТА · мир создаёт MANA";setTextColor(0xffeaf4ff.toInt());textSize=13f}
