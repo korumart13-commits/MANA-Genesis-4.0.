@@ -838,9 +838,12 @@ class GameActivity : Activity() {
                 runOnUiThread{aiStatus="локальный мозг готов";Toast.makeText(this,"MANA готова",Toast.LENGTH_LONG).show();startAutonomy()}
             }catch(e:Exception){
                 modelDownloadStarted=false
+                val failureMessage=e.message.orEmpty()
                 val retryable=e is java.io.IOException ||
-                    (e.message?.contains("HTTP 5")==true) ||
-                    (e.message?.contains("Загрузка прервалась")==true)
+                    failureMessage.contains("HTTP 5") ||
+                    failureMessage.contains("HTTP 429") ||
+                    failureMessage.contains("ожидает Wi-Fi") ||
+                    failureMessage.contains("Загрузка прервалась")
                 runOnUiThread{
                     aiStatus=if(retryable)"сеть прервалась; продолжение загрузки будет повторено автоматически" else "модель не загружена"
                     Toast.makeText(this,e.message?: "Ошибка загрузки",Toast.LENGTH_LONG).show()
