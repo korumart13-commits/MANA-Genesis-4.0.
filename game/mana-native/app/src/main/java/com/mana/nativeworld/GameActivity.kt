@@ -1083,13 +1083,42 @@ private class MonoEngine(private val memory:File):AutoCloseable{
         }
         val forget=Regex("(?i)^(?:мана[, ]+)?(?:забудь|удали из памяти)\\s*[:,—-]?\\s*(.+)$").find(text)?.groupValues?.get(1)?.trim()
         if(forget!=null){
+            var removed=false
             val previous=explicitFacts()
-            val matching=durableMemory.search(forget,System.currentTimeMillis(),60)
-            if(matching is ManaMemoryRepository.SearchResult.Success)matching.hits.filter{it.record.content.contains(forget,ignoreCase=true)}.forEach{durableMemory.forget(it.record.id)}
             val facts=previous.filterNot{it.contains(forget,ignoreCase=true)}
+            if(facts.size<previous.size)removed=true
             explicitFactsFile.parentFile?.mkdirs()
-            explicitFactsFile.writeText(facts.joinToString("\n"))
-            return if(facts.size==previous.size) "Я не нашла такую запись в своей памяти." else "Хорошо, я удалила эту запись из своей памяти."
+            val factsTemp=File(explicitFactsFile.parentFile,"mana-explicit-memory.tmp")
+            factsTemp.writeText(facts.joinToString("\n"))
+            if(!factsTemp.renameTo(explicitFactsFile)){
+                explicitFactsFile.writeText(facts.joinToString("\n"))
+                factsTemp.delete()
+            }
+            when(val matching=durableMemory.search(forget,System.currentTimeMillis(),60)){
+                is ManaMemoryRepository.SearchResult.Success->matching.hits
+                    .filter{it.record.content.contains(forget,ignoreCase=true)}
+                    .forEach{if(durableMemory.forget(it.record.id) is ManaMemoryRepository.Result.Success)removed=true}
+                is ManaMemoryRepository.SearchResult.Failure->android.util.Log.w("MANA_MEMORY","Could not search encrypted memory for deletion: ${matching.reason}")
+            }
+            if(memory.isFile){
+                val oldHistory=runCatching{memory.readText()}.getOrDefault("")
+                val entries=oldHistory.split(Regex("(?m)^---\\s*$"))
+                val kept=entries.filterNot{it.contains(forget,ignoreCase=true)}
+                if(kept.size<entries.size){
+                    val updated=kept.joinToString("\n---\n").trim().takeLast(64_000)
+                    val historyTemp=File(memory.parentFile,"world-memory-forget.tmp")
+                    runCatching{
+                        historyTemp.writeText(updated)
+                        if(!historyTemp.renameTo(memory)){
+                            memory.writeText(updated)
+                            historyTemp.delete()
+                        }
+                        removed=true
+                    }.onFailure{android.util.Log.e("MANA_MEMORY","Could not remove matching dialogue history",it)}
+                }
+            }
+            if(removed)runCatching{rotateConversation()}
+            return if(removed) "Хорошо, я удалила совпадающие записи из своей памяти и очистила текущий контекст разговора." else "Я не нашла такую запись в своей памяти."
         }
         return null
     }
