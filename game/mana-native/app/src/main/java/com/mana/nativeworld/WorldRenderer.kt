@@ -225,10 +225,15 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
             val indices=ByteBuffer.allocateDirect(0).order(ByteOrder.nativeOrder()).asShortBuffer()
             return Chunk(key,vertices,indices,0)
         }
-        val res=17; val step=NativeWorld.CHUNK_SIZE/(res-1)
-        val verts=ArrayList<Float>(res*res*6)
+        val res=17
+        val step=NativeWorld.CHUNK_SIZE/(res-1)
+        // Fixed-size primitive arrays avoid boxing thousands of Float/Short values
+        // while a chunk is generated on the background worker.
+        val vertices=FloatArray(res*res*6)
+        var vp=0
         for(z in 0 until res) for(x in 0 until res){
-            val wx=cx*NativeWorld.CHUNK_SIZE+x*step; val wz=cz*NativeWorld.CHUNK_SIZE+z*step
+            val wx=cx*NativeWorld.CHUNK_SIZE+x*step
+            val wz=cz*NativeWorld.CHUNK_SIZE+z*step
             val y=world.height(wx,wz)
             val biome=world.biomeAt(wx,wz)
             var baseR=.28f;var baseG=.49f;var baseB=.25f
@@ -258,19 +263,26 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
             }
             val slope=abs(world.height(wx+1f,wz)-world.height(wx-1f,wz))+abs(world.height(wx,wz+1f)-world.height(wx,wz-1f))
             val shade=(1.12f-slope*.045f+sin(wx*.018f+wz*.011f)*.035f).coerceIn(.58f,1.18f)
-            verts.add(wx); verts.add(y); verts.add(wz)
-            verts.add((baseR*shade).coerceIn(0f,1f))
-            verts.add((baseG*shade).coerceIn(0f,1f))
-            verts.add((baseB*shade).coerceIn(0f,1f))
+            vertices[vp++]=wx;vertices[vp++]=y;vertices[vp++]=wz
+            vertices[vp++]=(baseR*shade).coerceIn(0f,1f)
+            vertices[vp++]=(baseG*shade).coerceIn(0f,1f)
+            vertices[vp++]=(baseB*shade).coerceIn(0f,1f)
         }
-        val indices=ArrayList<Short>((res-1)*(res-1)*6)
+        val indexData=ShortArray((res-1)*(res-1)*6)
+        var ip=0
         for(z in 0 until res-1) for(x in 0 until res-1){
-            val a=(z*res+x).toShort(); val b=(a.toInt()+1).toShort(); val c=(a.toInt()+res).toShort(); val d=(c.toInt()+1).toShort()
-            indices.add(a);indices.add(c);indices.add(b);indices.add(b);indices.add(c);indices.add(d)
+            val a=z*res+x
+            val b=a+1
+            val c=a+res
+            val d=c+1
+            indexData[ip++]=a.toShort();indexData[ip++]=c.toShort();indexData[ip++]=b.toShort()
+            indexData[ip++]=b.toShort();indexData[ip++]=c.toShort();indexData[ip++]=d.toShort()
         }
-        val vb=ByteBuffer.allocateDirect(verts.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer(); verts.forEach{vb.put(it)};vb.position(0)
-        val ib=ByteBuffer.allocateDirect(indices.size*2).order(ByteOrder.nativeOrder()).asShortBuffer();indices.forEach{ib.put(it)};ib.position(0)
-        return Chunk(key,vb,ib,indices.size)
+        val vb=ByteBuffer.allocateDirect(vertices.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+        vb.put(vertices);vb.position(0)
+        val ib=ByteBuffer.allocateDirect(indexData.size*2).order(ByteOrder.nativeOrder()).asShortBuffer()
+        ib.put(indexData);ib.position(0)
+        return Chunk(key,vb,ib,indexData.size)
     }
     private fun buildThings(){
         val v=ArrayList<Float>()
