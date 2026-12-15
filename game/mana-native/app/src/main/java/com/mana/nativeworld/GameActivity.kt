@@ -841,8 +841,16 @@ class GameActivity : Activity() {
                             // A complete partial file can be promoted after a lost final response.
                         }else{
                             if(response==416&&offset>0){
-                                tmp.delete()
-                                throw java.io.IOException("Сервер отклонил продолжение загрузки; частичный файл сброшен, повторная загрузка начнётся автоматически.")
+                                val deleted=tmp.delete()||!tmp.exists()
+                                if(!deleted){
+                                    runCatching{FileOutputStream(tmp,false).use{}}.getOrElse{
+                                        throw java.io.IOException("Не удалось очистить повреждённый фрагмент модели; освободи место и повтори запуск.",it)
+                                    }
+                                }
+                                require(!tmp.exists()||tmp.length()==0L){
+                                    "Не удалось сбросить повреждённый фрагмент модели; повторная загрузка остановлена для защиты от зацикливания."
+                                }
+                                throw java.io.IOException("Сервер отклонил продолжение загрузки; частичный файл очищен, повторная загрузка начнётся автоматически.")
                             }
                             require(response==200||response==206){"Сервер модели вернул HTTP $response"}
                             val resume=offset>0&&response==206
