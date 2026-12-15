@@ -138,6 +138,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
      * noise while still making the empty-space state visibly distinct.
      */
     private fun drawVoidGlitches(now:Long){
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST)
         val values=ArrayList<Float>(6*6*12)
         fun quad(left:Float,bottom:Float,right:Float,top:Float,r:Float,g:Float,b:Float){
             val points=floatArrayOf(left,bottom,0f,r,g,b,right,bottom,0f,r,g,b,right,top,0f,r,g,b,
@@ -172,6 +173,7 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         GLES20.glEnableVertexAttribArray(aColor)
         GLES20.glVertexAttribPointer(aColor,3,GLES20.GL_FLOAT,false,24,buffer)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,values.size/6)
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST)
     }
     private fun updateChunks(cx:Int,cz:Int,manaCx:Int,manaCz:Int){
         val wanted=HashSet<Long>()
