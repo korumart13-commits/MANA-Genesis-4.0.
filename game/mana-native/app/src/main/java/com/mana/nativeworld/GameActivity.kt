@@ -992,8 +992,16 @@ private class MonoEngine(private val memory:File):AutoCloseable{
         val outcome="МИР: действие $action "+(if(success)"подтверждено" else "отклонено")+"; $state"
         val line="$outcome\n"
         memory.parentFile?.mkdirs()
-        val old=if(memory.exists())memory.readText().takeLast(62_000)else ""
-        memory.writeText((old+line).takeLast(64_000))
+        val previous=if(memory.isFile)runCatching{memory.readText().takeLast(62_000)}.getOrDefault("")else ""
+        val combined=(previous+line).takeLast(64_000)
+        val temp=File(memory.parentFile,"world-memory-outcome.tmp")
+        runCatching{
+            temp.writeText(combined)
+            if(!temp.renameTo(memory)){
+                memory.writeText(combined)
+                temp.delete()
+            }
+        }
         saveMemory(ManaMemoryRecord.Kind.EVENT,outcome,"world-action",if(success)1f else 0.8f)
     }
     data class Turn(val text:String,val worldAction:String?)
