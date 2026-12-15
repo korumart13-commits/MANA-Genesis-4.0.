@@ -83,8 +83,12 @@ jobs:
             sleep 45
             adb shell pidof com.mana.virtualworld | grep -q '[0-9]'
             adb shell dumpsys activity activities | grep -F 'com.mana.virtualworld/com.mana.nativeworld.GameActivity'
+            # Dismiss Android's first-run immersive-mode confirmation so the evidence is the game, not a system dialog.
+            adb shell input tap 510 190
+            sleep 15
             adb logcat -d > native-logcat.txt
             ! grep -E 'FATAL EXCEPTION|ANR in com.mana.virtualworld' native-logcat.txt
+            grep -F 'MANA glTF ready' native-logcat.txt
             adb exec-out screencap -p > mana-native.png
             test -s mana-native.png
             test "$(wc -c < mana-native.png)" -gt 8000
