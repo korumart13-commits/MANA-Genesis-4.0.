@@ -316,7 +316,7 @@ class GameActivity : Activity() {
                 }
             }
         },1_200L)
-        if(!getSharedPreferences("mana_character",MODE_PRIVATE).getBoolean("created",false))handler.postDelayed({showCharacterCreator()},450L)
+        // Start directly in the requested empty glitch-void world; character customization remains available from the menu.
         handler.post(avatarUpdater)
         statusUpdater=object:Runnable{
             override fun run(){
