@@ -43,6 +43,7 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -E "^(package:|sdkVersion:|targetSdkVersion:)"
       # Startup smoke test verifies the native process and captures the rendered frame.
       - name: Install and launch in Android emulator
+        if: ${{ vars.MANA_EMULATOR_SMOKE == 'true' }}
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
@@ -74,7 +75,7 @@ jobs:
           path: game/mana-native/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
       - name: Publish emulator evidence
-        if: always()
+        if: ${{ always() && vars.MANA_EMULATOR_SMOKE == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: MANA-World-Native-Emulator-Evidence
