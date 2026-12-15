@@ -97,16 +97,22 @@ class GameActivity : Activity() {
         status=TextView(this).apply{text="MANA WORLD · ПУСТОТА · мир создаёт MANA";setTextColor(0xffeaf4ff.toInt());textSize=13f}
         panel.addView(status)
         val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-        fun button(label:String, action:()->Unit){val b=Button(this).apply{text=label;textSize=10f;minWidth=0;setPadding(1,0,1,0);setTextColor(0xffeaf4ff.toInt());background=android.graphics.drawable.GradientDrawable().apply{setColor(0xff28134b.toInt());cornerRadius=12f*resources.displayMetrics.density;setStroke((1f*resources.displayMetrics.density).toInt(),0xff54c8f5.toInt())};setOnClickListener{action()}};row.addView(b,LinearLayout.LayoutParams(0,52,1f))}
+        val row2=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+        fun button(label:String, action:()->Unit){
+            val b=Button(this).apply{text=label;textSize=10f;minWidth=0;setPadding(2,0,2,0);setTextColor(0xffeaf4ff.toInt());background=android.graphics.drawable.GradientDrawable().apply{setColor(0xff28134b.toInt());cornerRadius=12f*resources.displayMetrics.density;setStroke((1f*resources.displayMetrics.density).toInt(),0xff54c8f5.toInt())};setOnClickListener{action()}}
+            val target=if(row.childCount<4)row else row2
+            target.addView(b,LinearLayout.LayoutParams(0,46,1f).apply{setMargins(2,2,2,2)})
+        }
         button("MANA"){chat()}
         button("Команды"){commandMenu()}
-        button("Инвентарь / крафт"){inventoryMenu()}
+        button("Инвентарь"){inventoryMenu()}
         button("Создать"){creationMenu()}
         button("Собрать"){Toast.makeText(this,world.gatherNearby(),Toast.LENGTH_SHORT).show()}
         button("Голос"){voiceChat()}
         button("Файлы"){chooseAttachments()}
         button("К MANA"){world.observationMode=!world.observationMode;Toast.makeText(this,if(world.observationMode)"Наблюдение за MANA" else "Камера игрока",Toast.LENGTH_SHORT).show();gl.requestRender()}
         panel.addView(row)
+        panel.addView(row2)
         val pp=FrameLayout.LayoutParams(-1,-2,Gravity.TOP);root.addView(panel,pp)
         val mini=MiniMapView(this,world)
         val mapParams=FrameLayout.LayoutParams((152*resources.displayMetrics.density).toInt(),(152*resources.displayMetrics.density).toInt(),Gravity.CENTER_VERTICAL or Gravity.RIGHT)
