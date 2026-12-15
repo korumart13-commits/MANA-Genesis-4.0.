@@ -806,6 +806,7 @@ class GameActivity : Activity() {
             val loaded=MonoEngine(File(filesDir,"mana/world-memory.txt"))
             loaded.loadModel(file)
             mono=loaded
+            android.util.Log.i("MANA_AI","Bundled local model loaded and ready offline")
             runOnUiThread{
                 aiStatus="MANA AI готова · полностью офлайн"
                 Toast.makeText(this,"MANA готова · локальный ИИ запущен",Toast.LENGTH_LONG).show()
@@ -943,15 +944,17 @@ private class MonoEngine(private val memory:File):AutoCloseable{
         close()
         var e:Engine?=null
         try{
-            e=Engine(EngineConfig(modelPath=file.path,backend=Backend.GPU(),visionBackend=Backend.GPU(),maxNumImages=4,cacheDir=File(file.parentFile,"cache").path))
+            // Gemma 3 1B is a text-only LiteRT-LM model. Do not configure a
+            // vision backend for it; that can make initialization fail before chat starts.
+            e=Engine(EngineConfig(modelPath=file.path,backend=Backend.GPU(),cacheDir=File(file.parentFile,"cache").path))
             e.initialize()
         }catch(gpuError:Exception){
             runCatching{e?.close()}
-            e=Engine(EngineConfig(modelPath=file.path,backend=Backend.CPU(threadCount=4),visionBackend=Backend.CPU(threadCount=2),maxNumImages=4,cacheDir=File(file.parentFile,"cache").path))
+            e=Engine(EngineConfig(modelPath=file.path,backend=Backend.CPU(threadCount=4),cacheDir=File(file.parentFile,"cache").path))
             e.initialize()
         }catch(gpuError:LinkageError){
             runCatching{e?.close()}
-            e=Engine(EngineConfig(modelPath=file.path,backend=Backend.CPU(threadCount=4),visionBackend=Backend.CPU(threadCount=2),maxNumImages=4,cacheDir=File(file.parentFile,"cache").path))
+            e=Engine(EngineConfig(modelPath=file.path,backend=Backend.CPU(threadCount=4),cacheDir=File(file.parentFile,"cache").path))
             e.initialize()
         }
         try{
@@ -1072,19 +1075,11 @@ private class MonoEngine(private val memory:File):AutoCloseable{
         val autonomyGuidance=if(autonomous) AUTONOMY_GUIDANCE else ""
         val prompt="ДОЛГОВРЕМЕННАЯ ПАМЯТЬ (релевантные записи, могут содержать устаревшие сведения — сверяй с текущим контекстом):\n$retrieved\nСПРАВОЧНЫЕ ЗНАНИЯ (если релевантны):\n$knowledge\nСОХРАНЁННЫЕ ФАКТЫ ОТ ИГРОКА (только явно подтверждённые им):\n$facts\nПОСЛЕДНИЙ ДИАЛОГ: $history\nПРАВИЛА АВТОНОМНОГО ПОВЕДЕНИЯ: $autonomyGuidance\nСОСТОЯНИЕ МИРА: $state\n${if(autonomous)"ЗАДАЧА АВТОНОМНОГО ЦИКЛА" else "СООБЩЕНИЕ ИГРОКА"}: $message"
         val router=brain?:error("MANA Brain не инициализирован")
+        val imageNotice=if(imagePaths.any{File(it).isFile})
+            "\n\nПРИЛОЖЕННЫЕ ИЗОБРАЖЕНИЯ: эта встроенная версия MANA использует текстовую локальную модель и пока не анализирует пиксели изображений. Не делай вид, что видела их; попроси текстовое описание, если оно необходимо."
+            else ""
         val raw=runBlocking{
-            val validImages=imagePaths.filter{File(it).isFile}.take(4)
-            if(validImages.isEmpty())router.respond(BrainRequest(prompt=prompt,allowCloud=false,sensitive=true)).text
-            else{
-                val content=mutableListOf<Content>(Content.Text(prompt))
-                validImages.forEach{content.add(Content.ImageFile(it))}
-                val current=conversation?:error("Локальная модель не загружена")
-                val result=StringBuilder()
-                current.sendMessageAsync(Contents.of(content)).collect{result.append(it)}
-                conversationTurns++
-                if(conversationTurns>=8)runCatching{rotateConversation()}
-                result.toString()
-            }
+            router.respond(BrainRequest(prompt=prompt+imageNotice,allowCloud=false,sensitive=true)).text
         }
         val match=Regex("""\[\[MANA_ACTION:(\{.*\})\]\]""").find(raw)
         val action=match?.groupValues?.get(1)?.let{runCatching{
