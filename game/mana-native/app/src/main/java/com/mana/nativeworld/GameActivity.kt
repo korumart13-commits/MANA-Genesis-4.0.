@@ -840,6 +840,10 @@ class GameActivity : Activity() {
                         if(response==416&&offset>0&&runCatching{digest(tmp)==sha}.getOrDefault(false)){
                             // A complete partial file can be promoted after a lost final response.
                         }else{
+                            if(response==416&&offset>0){
+                                tmp.delete()
+                                throw java.io.IOException("Сервер отклонил продолжение загрузки; частичный файл сброшен, повторная загрузка начнётся автоматически.")
+                            }
                             require(response==200||response==206){"Сервер модели вернул HTTP $response"}
                             val resume=offset>0&&response==206
                             if(resume){
