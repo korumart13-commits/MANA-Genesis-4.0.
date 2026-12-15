@@ -685,10 +685,13 @@ class NativeWorld {
             if(candidate==null)return false
             return runCatching {
                 val parsed=JSONObject(candidate)
-                fun objectArray(array:JSONArray?,max:Int):Boolean {
+                fun objectArray(array:JSONArray?,max:Int,numberKeys:Array<String> = emptyArray()):Boolean {
                     if(array==null)return true
                     if(array.length()>max)return false
-                    for(i in 0 until array.length())if(array.optJSONObject(i)==null)return false
+                    for(i in 0 until array.length()){
+                        val item=array.optJSONObject(i)?:return false
+                        for(key in numberKeys)if(item.has(key)&&!item.optDouble(key,Double.NaN).isFinite())return false
+                    }
                     return true
                 }
                 fun finiteNumbers(vararg keys:String):Boolean =
@@ -696,15 +699,15 @@ class NativeWorld {
                 val inventoryObject=parsed.optJSONObject("inventory")
                 val checkpoint=parsed.optJSONObject("editCheckpoint")
                 val checkpointArraysValid=checkpoint==null ||
-                    (objectArray(checkpoint.optJSONArray("things"),500) &&
-                     objectArray(checkpoint.optJSONArray("terrainEdits"),500) &&
-                     objectArray(checkpoint.optJSONArray("biomePatches"),500))
+                    (objectArray(checkpoint.optJSONArray("things"),500,arrayOf("x","z","growth")) &&
+                     objectArray(checkpoint.optJSONArray("terrainEdits"),500,arrayOf("x","z","radius","delta")) &&
+                     objectArray(checkpoint.optJSONArray("biomePatches"),500,arrayOf("x","z","radius")))
                 (inventoryObject!=null||!parsed.has("inventory")) &&
                     (checkpoint!=null||!parsed.has("editCheckpoint")) &&
-                    objectArray(parsed.optJSONArray("things"),6000) &&
-                    objectArray(parsed.optJSONArray("terrainEdits"),10000) &&
-                    objectArray(parsed.optJSONArray("biomePatches"),10000) &&
-                    objectArray(parsed.optJSONArray("waypoints"),2000) &&
+                    objectArray(parsed.optJSONArray("things"),6000,arrayOf("x","z","growth")) &&
+                    objectArray(parsed.optJSONArray("terrainEdits"),10000,arrayOf("x","z","radius","delta")) &&
+                    objectArray(parsed.optJSONArray("biomePatches"),10000,arrayOf("x","z","radius")) &&
+                    objectArray(parsed.optJSONArray("waypoints"),2000,arrayOf("x","y","z")) &&
                     finiteNumbers("x","z","yaw","playerPitch","manaX","manaZ","spawnX","spawnZ",
                         "playerVertical","verticalVelocity","health","hunger","stamina","manaHealth",
                         "manaEnergy","manaAffinity","manaSilence","manaCuriosity","manaTrust","manaBond",
