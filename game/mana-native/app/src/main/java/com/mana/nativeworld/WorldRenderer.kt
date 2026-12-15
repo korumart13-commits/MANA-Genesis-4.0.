@@ -40,6 +40,11 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
     private var circusVertexCount=0
     private var circusTerrainRevision=-1
     private var circusBuiltAtNanos=0L
+    private val identityMatrix = FloatArray(16).also { Matrix.setIdentityM(it,0) }
+    private val backgroundVertices = FloatArray(36)
+    private val backgroundBuffer = ByteBuffer.allocateDirect(36*4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+    private val glitchVertices = FloatArray(19*36)
+    private val glitchBuffer = ByteBuffer.allocateDirect(19*36*4).order(ByteOrder.nativeOrder()).asFloatBuffer()
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         GLES20.glClearColor(.12f,.055f,.22f,1f)
@@ -118,21 +123,24 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
         drawPrecipitation()
     }
     private fun drawBackground(daylight:Float,weatherDim:Float,snowLift:Float){
-        val top=if(world.worldCreated)floatArrayOf((.10f+.12f*daylight)*weatherDim+snowLift,(.035f+.08f*daylight)*weatherDim+snowLift,(.22f+.24f*daylight)*weatherDim+snowLift) else floatArrayOf(.006f,.008f,.025f)
-        val horizon=if(world.worldCreated)floatArrayOf((.34f+.30f*daylight)*weatherDim+snowLift,(.10f+.20f*daylight)*weatherDim+snowLift,(.38f+.28f*daylight)*weatherDim+snowLift) else floatArrayOf(.018f,.035f,.09f)
-        val values=floatArrayOf(
-            -1f,-1f,0f,horizon[0],horizon[1],horizon[2],
-             1f,-1f,0f,horizon[0],horizon[1],horizon[2],
-             1f, 1f,0f,top[0],top[1],top[2],
-            -1f,-1f,0f,horizon[0],horizon[1],horizon[2],
-             1f, 1f,0f,top[0],top[1],top[2],
-            -1f, 1f,0f,top[0],top[1],top[2]
-        )
-        val b=ByteBuffer.allocateDirect(values.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer();values.forEach{b.put(it)};b.position(0)
-        val identity=FloatArray(16);Matrix.setIdentityM(identity,0)
-        GLES20.glDisable(GLES20.GL_DEPTH_TEST);GLES20.glUniformMatrix4fv(uMvp,1,false,identity,0)
-        GLES20.glEnableVertexAttribArray(aPos);GLES20.glVertexAttribPointer(aPos,3,GLES20.GL_FLOAT,false,24,b)
-        b.position(3);GLES20.glEnableVertexAttribArray(aColor);GLES20.glVertexAttribPointer(aColor,3,GLES20.GL_FLOAT,false,24,b)
+        val worldReady=world.worldCreated
+        val hr=if(worldReady)(.34f+.30f*daylight)*weatherDim+snowLift else .018f
+        val hg=if(worldReady)(.10f+.20f*daylight)*weatherDim+snowLift else .035f
+        val hb=if(worldReady)(.38f+.28f*daylight)*weatherDim+snowLift else .09f
+        val tr=if(worldReady)(.10f+.12f*daylight)*weatherDim+snowLift else .006f
+        val tg=if(worldReady)(.035f+.08f*daylight)*weatherDim+snowLift else .008f
+        val tb=if(worldReady)(.22f+.24f*daylight)*weatherDim+snowLift else .025f
+        val v=backgroundVertices
+        var p=0
+        fun vertex(x:Float,y:Float,r:Float,g:Float,b:Float){
+            v[p++]=x;v[p++]=y;v[p++]=0f;v[p++]=r;v[p++]=g;v[p++]=b
+        }
+        vertex(-1f,-1f,hr,hg,hb);vertex(1f,-1f,hr,hg,hb);vertex(1f,1f,tr,tg,tb)
+        vertex(-1f,-1f,hr,hg,hb);vertex(1f,1f,tr,tg,tb);vertex(-1f,1f,tr,tg,tb)
+        backgroundBuffer.clear();backgroundBuffer.put(v);backgroundBuffer.position(0)
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST);GLES20.glUniformMatrix4fv(uMvp,1,false,identityMatrix,0)
+        GLES20.glEnableVertexAttribArray(aPos);GLES20.glVertexAttribPointer(aPos,3,GLES20.GL_FLOAT,false,24,backgroundBuffer)
+        backgroundBuffer.position(3);GLES20.glEnableVertexAttribArray(aColor);GLES20.glVertexAttribPointer(aColor,3,GLES20.GL_FLOAT,false,24,backgroundBuffer)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,6);GLES20.glEnable(GLES20.GL_DEPTH_TEST)
     }
     /**
@@ -143,11 +151,15 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
      */
     private fun drawVoidGlitches(now:Long){
         GLES20.glDisable(GLES20.GL_DEPTH_TEST)
-        val values=ArrayList<Float>(6*6*12)
+        val values=glitchVertices
+        var count=0
         fun quad(left:Float,bottom:Float,right:Float,top:Float,r:Float,g:Float,b:Float){
-            val points=floatArrayOf(left,bottom,0f,r,g,b,right,bottom,0f,r,g,b,right,top,0f,r,g,b,
-                left,bottom,0f,r,g,b,right,top,0f,r,g,b,left,top,0f,r,g,b)
-            points.forEach{values.add(it)}
+            fun vertex(x:Float,y:Float){
+                values[count++]=x;values[count++]=y;values[count++]=0f
+                values[count++]=r;values[count++]=g;values[count++]=b
+            }
+            vertex(left,bottom);vertex(right,bottom);vertex(right,top)
+            vertex(left,bottom);vertex(right,top);vertex(left,top)
         }
         // A distant fractured wall, kept low in the field of view.
         quad(-1f,-.48f,1f,-.18f,.012f,.018f,.045f)
@@ -166,17 +178,14 @@ class WorldRenderer(val world: NativeWorld) : GLSurfaceView.Renderer {
             quad(x,y,x+w,y+h,shade,shade*.9f,shade*1.8f)
             if(i%5==0)quad(x-.025f,y+.014f,x+w+.035f,y+.019f,.035f,.12f,.18f)
         }
-        val buffer=ByteBuffer.allocateDirect(values.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer()
-        values.forEach{buffer.put(it)}
-        buffer.position(0)
-        val identity=FloatArray(16);Matrix.setIdentityM(identity,0)
-        GLES20.glUniformMatrix4fv(uMvp,1,false,identity,0)
+        glitchBuffer.clear();glitchBuffer.put(values,0,count);glitchBuffer.position(0)
+        GLES20.glUniformMatrix4fv(uMvp,1,false,identityMatrix,0)
         GLES20.glEnableVertexAttribArray(aPos)
-        GLES20.glVertexAttribPointer(aPos,3,GLES20.GL_FLOAT,false,24,buffer)
-        buffer.position(3)
+        GLES20.glVertexAttribPointer(aPos,3,GLES20.GL_FLOAT,false,24,glitchBuffer)
+        glitchBuffer.position(3)
         GLES20.glEnableVertexAttribArray(aColor)
-        GLES20.glVertexAttribPointer(aColor,3,GLES20.GL_FLOAT,false,24,buffer)
-        GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,values.size/6)
+        GLES20.glVertexAttribPointer(aColor,3,GLES20.GL_FLOAT,false,24,glitchBuffer)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,count/6)
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
     }
     private fun updateChunks(cx:Int,cz:Int,manaCx:Int,manaCz:Int){
