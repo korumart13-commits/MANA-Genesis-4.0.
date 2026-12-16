@@ -81,6 +81,13 @@ jobs:
             adb shell monkey -p com.mana.virtualworld 1
             # Allow the app and Android system UI to settle on the larger emulator profile.
             sleep 45
+            # Capture diagnostics before assertions: the process may have crashed during startup.
+            adb logcat -d > native-logcat.txt
+            adb exec-out screencap -p > mana-native.png || true
+            echo "=== APP PROCESS ==="
+            adb shell pidof com.mana.virtualworld || true
+            echo "=== CRASH / FATAL / MANA LOGS ==="
+            grep -E 'FATAL EXCEPTION|AndroidRuntime|Fatal signal|ANR in|MANA_AVATAR|MANA glTF|MonoEngine|LiteRT|UnsatisfiedLinkError' native-logcat.txt | tail -n 160 || true
             adb shell pidof com.mana.virtualworld | grep -q '[0-9]'
             adb shell dumpsys activity activities | grep -F 'com.mana.virtualworld/com.mana.nativeworld.GameActivity'
             # Dismiss first-run Android/game dialogs using UIAutomator bounds.
