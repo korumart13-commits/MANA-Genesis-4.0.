@@ -20,7 +20,7 @@ concurrency:
 jobs:
   native-android:
     runs-on: ubuntu-22.04
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -32,20 +32,23 @@ jobs:
           gradle-version: '8.13'
       - uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools platforms;android-36 build-tools;36.0.0
-      - name: Bundle verified offline MANA language model
+          packages: platform-tools platforms;android-36 build-tools;36.0.0 ndk;27.2.12479018 cmake;3.22.1
+      - name: Bundle pinned offline GGUF model
         run: |
           ASSETS=game/mana-native/app/src/main/assets
           mkdir -p "$ASSETS"
-          MODEL="$ASSETS/mana-local-model.litertlm"
-          URL="https://huggingface.co/prathameshchougale/saley-gemma-3-1b-it-litertlm/resolve/b8a15be0bb0c7eba428f7e5830a40ccb1b662751/gemma3-1b-it-int4.litertlm"
+          MODEL="$ASSETS/mana-local-model.gguf"
+          URL="https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/daeb8e2d528a760970442092f6bf1e55c3b659eb/Qwen3-1.7B-Q4_K_M.gguf"
           curl --location --fail --retry 4 --retry-all-errors --connect-timeout 30 "$URL" --output "$MODEL"
-          test "$(stat -c %s "$MODEL")" = "584417280"
-          echo "1325ae366d31950f137c9c357b9fa89448b176d76998180c08ceaca78bba98be  $MODEL" | sha256sum --check --status
-          curl --location --fail --retry 3 "https://huggingface.co/prathameshchougale/saley-gemma-3-1b-it-litertlm/resolve/b8a15be0bb0c7eba428f7e5830a40ccb1b662751/GEMMA_TERMS_OF_USE_2026-04-01.txt" --output "$ASSETS/GEMMA_TERMS_OF_USE.txt"
-          curl --location --fail --retry 3 "https://huggingface.co/prathameshchougale/saley-gemma-3-1b-it-litertlm/resolve/b8a15be0bb0c7eba428f7e5830a40ccb1b662751/NOTICE.txt" --output "$ASSETS/GEMMA_NOTICE.txt"
-          test -s "$ASSETS/GEMMA_TERMS_OF_USE.txt"
-          test -s "$ASSETS/GEMMA_NOTICE.txt"
+          test "$(stat -c %s "$MODEL")" = "1282439264"
+          echo "d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5  $MODEL" | sha256sum --check --status
+          cat > "$ASSETS/MODEL_LICENSE_NOTICE.txt" <<'NOTICE'
+          Model: Qwen3-1.7B, Q4_K_M GGUF
+          Source: ggml-org/Qwen3-1.7B-GGUF
+          Pinned revision: daeb8e2d528a760970442092f6bf1e55c3b659eb
+          License: Apache-2.0 (upstream Qwen3-1.7B)
+          SHA-256: d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5
+          NOTICE
       - name: Run MANA brain unit tests
         run: gradle -p game/mana-native :mana-brain:test --no-daemon --max-workers=2
       - name: Run native world unit tests
@@ -59,17 +62,17 @@ jobs:
           unzip -t "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -E "^(package:|sdkVersion:|targetSdkVersion:|versionCode:|versionName:)"
-          unzip -p "$APK" assets/mana-local-model.litertlm | sha256sum | grep -F "1325ae366d31950f137c9c357b9fa89448b176d76998180c08ceaca78bba98be"
-          unzip -l "$APK" | grep -F "assets/mana-local-model.litertlm"
+          unzip -p "$APK" assets/mana-local-model.gguf | sha256sum | grep -F "d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5"
+          unzip -l "$APK" | grep -F "assets/mana-local-model.gguf"
       # Emulator startup is intentionally deferred to the user's independent QA pass.
       - name: Prepare uniquely named offline APK
         if: always() && !cancelled() && hashFiles('game/mana-native/app/build/outputs/apk/debug/app-debug.apk') != ''
-        run: cp game/mana-native/app/build/outputs/apk/debug/app-debug.apk MANA-World-OfflineAI-v0.2.0.apk
+        run: cp game/mana-native/app/build/outputs/apk/debug/app-debug.apk MANA-World-OfflineAI-v0.3.0.apk
       - name: Publish standalone APK
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: MANA-World-OfflineAI-v0.2.0
+          name: MANA-World-OfflineAI-v0.3.0
           path: MANA-World-OfflineAI-v0.2.0.apk
           if-no-files-found: ignore
           retention-days: 14
