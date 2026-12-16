@@ -38,8 +38,6 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.BufferedInputStream
 import java.util.zip.ZipInputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.Executors
 
@@ -400,20 +398,21 @@ class GameActivity : Activity() {
         val modelDir=File(base,"vosk-model-small-ru-0.22")
         if(File(modelDir,"am/final.mdl").isFile&&File(modelDir,"conf/model.conf").isFile){startVoskRecognizer(modelDir);return}
         voiceModelLoading=true
-        aiStatus="загрузка локального русского распознавания речи (~45 МБ)…"
+        aiStatus="подготовка встроенного русского распознавания речи…"
         worker.execute{
             val archive=File(base,"vosk-model-small-ru-0.22.zip")
             try{
                 base.mkdirs()
-                val connection=URL("https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip").openConnection() as HttpURLConnection
-                connection.connectTimeout=30000
-                connection.readTimeout=180000
-                connection.connect()
-                require(connection.responseCode in 200..299){"Не удалось загрузить русский голосовой модуль"}
-                connection.inputStream.use{input->archive.outputStream().buffered().use{output->
-                    val buffer=ByteArray(128*1024);var total=0L
-                    while(true){val count=input.read(buffer);if(count<0)break;total+=count;require(total<=120L*1024L*1024L){"Архив голосовой модели слишком большой"};output.write(buffer,0,count)}
-                }}
+                val bundledName="vosk-model-small-ru-0.22.zip"
+                val expectedSha="961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4"
+                if(!archive.isFile||runCatching{digest(archive)!=expectedSha}.getOrDefault(true)){
+                    if(archive.exists())archive.delete()
+                    require(assets.list("")?.contains(bundledName)==true){"В сборке отсутствует встроенная офлайн-модель русского голоса."}
+                    assets.open(bundledName).buffered().use{input->
+                        archive.outputStream().buffered(128*1024).use{output->input.copyTo(output,128*1024)}
+                    }
+                }
+                require(digest(archive)==expectedSha){"Контрольная сумма голосовой модели не совпала"}
                 ZipInputStream(BufferedInputStream(FileInputStream(archive))).use{zip->
                     var extractedBytes=0L
                     var entryCount=0
@@ -441,7 +440,7 @@ class GameActivity : Activity() {
                     }
                 }
                 archive.delete()
-                require(File(modelDir,"am/final.mdl").isFile&&File(modelDir,"conf/model.conf").isFile){"В архиве отсутствуют файлы русской модели"}
+                require(File(modelDir,"am/final.mdl").isFile&&File(modelDir,"conf/model.conf").isFile){"Встроенная голосовая модель повреждена или неполна"}
                 runOnUiThread{voiceModelLoading=false;if(voiceListening&&appInForeground)startVoskRecognizer(modelDir)}
             }catch(error:Exception){
                 archive.delete()
