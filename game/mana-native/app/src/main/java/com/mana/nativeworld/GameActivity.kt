@@ -949,11 +949,11 @@ private class MonoEngine(private val memory:File, private val development:ManaDe
                 val promptBudget=(24_000-SYSTEM.length-1_024).coerceAtLeast(2_048)
                 val boundedPrompt=prompt.takeLast(promptBudget)
                 val chatPrompt=buildString{
-                    append("<|im_start|>system\\n")
+                    append("<|im_start|>system\n")
                     append(SYSTEM)
-                    append("<|im_end|>\\n<|im_start|>user\\n")
+                    append("<|im_end|>\n<|im_start|>user\n")
                     append(boundedPrompt)
-                    append("<|im_end|>\\n<|im_start|>assistant\\n")
+                    append("<|im_end|>\n<|im_start|>assistant\n")
                 }
                 return activeRuntime.generate(activeHandle,chatPrompt,512,0.72f)
             }
