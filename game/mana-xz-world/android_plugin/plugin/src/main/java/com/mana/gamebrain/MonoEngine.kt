@@ -48,11 +48,11 @@ class MonoEngine(private val memoryFile: File) : AutoCloseable {
             val handle = modelHandle ?: error("Local MANA GGUF model is not loaded")
             val budget = (24_000 - WorldMind.SYSTEM_INSTRUCTION.length - 1_024).coerceAtLeast(2_048)
             val chatPrompt = buildString {
-                append("<|im_start|>system\\n")
+                append("<|im_start|>system\n")
                 append(WorldMind.SYSTEM_INSTRUCTION)
-                append("<|im_end|>\\n<|im_start|>user\\n")
+                append("<|im_end|>\n<|im_start|>user\n")
                 append(prompt.takeLast(budget))
-                append("<|im_end|>\\n<|im_start|>assistant\\n")
+                append("<|im_end|>\n<|im_start|>assistant\n")
             }
             val answer = activeRuntime.generate(handle, chatPrompt, 512, 0.72f)
             if (answer.isNotBlank()) onChunk(answer)
