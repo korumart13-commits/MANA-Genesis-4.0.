@@ -3,6 +3,7 @@ package com.mana.nativeworld
 import android.content.Context
 import com.mana.brain.InfantModality
 import com.mana.brain.InfantSignal
+import com.mana.brain.DevelopmentalCognitiveSubsystem
 import com.mana.brain.ManaInfantCore
 
 /**
@@ -36,10 +37,10 @@ class ManaDevelopmentLifecycle(context: Context) {
         Module("working_memory", "Рабочая память", 0f),
         Module("episodic_memory", "Эпизодическая память", 1f),
         Module("language", "Языковое мышление", 2f),
-        Module("affect", "Эмоционально-мотивационная система", 3f),
-        Module("social", "Социальное понимание", 4f),
+        Module("affect_regulation", "Эмоционально-мотивационная система", 3f),
+        Module("social_cognition", "Социальное понимание", 4f),
         Module("world_model", "Модель мира", 5f),
-        Module("planning", "Планирование действий", 6f),
+        Module("action_planning", "Планирование действий", 6f),
         Module("voice", "Голосовое взаимодействие", 7f),
         Module("creative_tools", "Творчество и инструменты мира", 8f),
         Module("reflection", "Рефлексия и обучение на последствиях", 9f),
@@ -51,6 +52,16 @@ class ManaDevelopmentLifecycle(context: Context) {
     @Volatile private var observedTurns = preferences.getInt("observed_turns", 0)
     @Volatile private var successfulActions = preferences.getInt("successful_actions", 0)
     @Volatile private var failedActions = preferences.getInt("failed_actions", 0)
+
+    init {
+        installDueModules()
+    }
+
+    private fun installDueModules() {
+        modules.filter { experience >= it.requiredExperience }.forEach { module ->
+            infantCore.installSubsystem(DevelopmentalCognitiveSubsystem(module.id))
+        }
+    }
 
     @Synchronized
     fun observeTurn(message: String, worldState: String, autonomous: Boolean) {
@@ -80,7 +91,8 @@ class ManaDevelopmentLifecycle(context: Context) {
             )
         }
         observedTurns++
-        experience = (experience + if (autonomous) 0.45f else 0.8f).coerceAtMost(12f)
+        experience = (experience + (if (autonomous) 0.45f else 0.8f)).coerceAtMost(12f)
+        installDueModules()
         persist()
     }
 
@@ -101,12 +113,14 @@ class ManaDevelopmentLifecycle(context: Context) {
             failedActions++
             experience = (experience + 0.2f).coerceAtMost(12f)
         }
+        installDueModules()
         persist()
     }
 
     @Synchronized
     fun snapshot(): Snapshot {
-        val active = modules.filter { experience >= it.requiredExperience }.map { it.title }
+        val installed = infantCore.installedSubsystemIds().toSet()
+        val active = modules.filter { it.id in installed }.map { it.title }
         val next = modules.firstOrNull { experience < it.requiredExperience }?.title
         val stage = when {
             experience < 2f -> "Начальное ядро"
