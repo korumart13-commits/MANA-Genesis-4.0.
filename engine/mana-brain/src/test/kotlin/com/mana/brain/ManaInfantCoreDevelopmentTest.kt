@@ -28,6 +28,7 @@ class ManaInfantCoreDevelopmentTest {
         )
         assertTrue("language" in result.activeSubsystems)
         assertTrue(result.affect.curiosity > 0.25)
+        assertTrue((result.moduleActivity["language"] ?: 0L) > 0L)
     }
 
     @Test
