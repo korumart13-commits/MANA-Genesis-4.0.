@@ -144,17 +144,17 @@ class ManaDevelopmentLifecycle(context: Context) {
         val state = snapshot()
         val coreState = infantCore.snapshot()
         return buildString {
-            append("ПРОФИЛЬ РАЗВИТИЯ ЕДИНОЙ MANA:\\n")
-            append("Этап: ${state.stage}; условный цифровой возраст: ${state.ageLabel}; опыт: ${"%.1f".format(java.util.Locale.ROOT, state.experience)}/12.\\n")
-            append("Уже освоенные контуры: ${state.activeModules.joinToString(", ")}.\\n")
-            state.nextModule?.let { append("Следующий контур для освоения: $it.\\n") }
-            append("Наблюдений: $observedTurns; успешных действий: $successfulActions; неудачных действий: $failedActions.\\n")
-            append("Краткосрочная память Infant Core: ${coreState.recentMemories.size} сигналов; любознательность: ${"%.2f".format(java.util.Locale.ROOT, coreState.affect.curiosity)}.\\n")
-            append("Осваивай новые навыки через реальные диалоги, наблюдения и подтверждённые результаты в игровом мире. Ошибка тоже является опытом. Не утверждай, что обучила веса нейросети: развитие здесь идёт через память, навыки и контекст единого ядра.\\n")
+            append("ПРОФИЛЬ РАЗВИТИЯ ЕДИНОЙ MANA:\n")
+            append("Этап: ${state.stage}; условный цифровой возраст: ${state.ageLabel}; опыт: ${"%.1f".format(java.util.Locale.ROOT, state.experience)}/12.\n")
+            append("Уже освоенные контуры: ${state.activeModules.joinToString(", ")}.\n")
+            state.nextModule?.let { append("Следующий контур для освоения: $it.\n") }
+            append("Наблюдений: $observedTurns; успешных действий: $successfulActions; неудачных действий: $failedActions.\n")
+            append("Краткосрочная память Infant Core: ${coreState.recentMemories.size} сигналов; любознательность: ${"%.2f".format(java.util.Locale.ROOT, coreState.affect.curiosity)}.\n")
+            append("Осваивай новые навыки через реальные диалоги, наблюдения и подтверждённые результаты в игровом мире. Ошибка тоже является опытом. Не утверждай, что обучила веса нейросети: развитие здесь идёт через память, навыки и контекст единого ядра.\n")
             if (!state.avatarUnlocked) {
-                append("3D-аватар подросткового облика пока не показывается: он появится после прохождения ускоренной программы развития. Сохраняй единую личность MANA до появления аватара.\\n")
+                append("3D-аватар подросткового облика пока не показывается: он появится после прохождения ускоренной программы развития. Сохраняй единую личность MANA до появления аватара.\n")
             } else {
-                append("Этап взросления завершён: используй существующую 3D-модель MANA как видимое воплощение той же самой личности и всех освоенных функций.\\n")
+                append("Этап взросления завершён: используй существующую 3D-модель MANA как видимое воплощение той же самой личности и всех освоенных функций.\n")
             }
         }
     }
