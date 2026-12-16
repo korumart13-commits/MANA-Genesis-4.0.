@@ -88,7 +88,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: MANA-World-OfflineAI-v0.3.0
-          path: MANA-World-OfflineAI-v0.2.0.apk
+          path: MANA-World-OfflineAI-v0.3.0.apk
           if-no-files-found: ignore
           retention-days: 14
       - name: Publish emulator evidence
