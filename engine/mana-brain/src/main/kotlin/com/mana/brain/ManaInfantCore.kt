@@ -63,7 +63,8 @@ data class InfantCoreSnapshot(
     val affect: InfantAffect,
     val activeGoal: InfantGoal?,
     val processedSignals: Long,
-    val activeSubsystems: List<String> = emptyList()
+    val activeSubsystems: List<String> = emptyList(),
+    val moduleActivity: Map<String, Long> = emptyMap()
 )
 
 /** A replaceable subsystem participating in the single Infant Core cycle. */
@@ -137,7 +138,8 @@ class ManaInfantCore(
         affect = affect,
         activeGoal = activeGoal,
         processedSignals = processedSignals,
-        activeSubsystems = subsystems.map { it.id }
+        activeSubsystems = subsystems.map { it.id },
+        moduleActivity = emptyMap()
     )
 
     companion object {
@@ -213,50 +215,58 @@ private class AssociationLearningSubsystem : InfantSubsystem {
 class DevelopmentalCognitiveSubsystem(override val id: String) : InfantSubsystem {
     override fun process(signal: InfantSignal, current: InfantCoreSnapshot): InfantCoreSnapshot {
         val content = signal.content.lowercase(java.util.Locale.ROOT)
+        val activity = current.moduleActivity + (id to ((current.moduleActivity[id] ?: 0L) + 1L))
+        val state = current.copy(moduleActivity = activity)
         return when (id) {
-            "episodic_memory" -> current
+            "episodic_memory" -> state.copy(attention = state.recentMemories.lastOrNull() ?: state.attention)
             "language" -> if (signal.modality == InfantModality.TEXT) {
-                current.copy(affect = current.affect.copy(
-                    curiosity = (current.affect.curiosity + 0.015).coerceIn(0.0, 1.0)
+                state.copy(affect = state.affect.copy(
+                    curiosity = (state.affect.curiosity + 0.015).coerceIn(0.0, 1.0)
                 ))
-            } else current
-            "affect_regulation" -> current.copy(affect = current.affect.copy(
-                arousal = (current.affect.arousal * 0.96).coerceIn(0.0, 1.0)
+            } else state
+            "affect_regulation" -> state.copy(affect = state.affect.copy(
+                arousal = (state.affect.arousal * 0.96).coerceIn(0.0, 1.0)
             ))
             "social_cognition" -> if (signal.source == "player") {
-                current.copy(affect = current.affect.copy(
-                    valence = (current.affect.valence + 0.02).coerceIn(-1.0, 1.0)
+                state.copy(affect = state.affect.copy(
+                    valence = (state.affect.valence + 0.02).coerceIn(-1.0, 1.0)
                 ))
-            } else current
-            "world_model" -> current
-            "action_planning" -> if (current.activeGoal == null && signal.source != "internal") {
-                current.copy(activeGoal = InfantGoal(
+            } else state
+            "world_model" -> if (signal.source == "world_observation") {
+                state.copy(attention = state.recentMemories.lastOrNull() ?: state.attention)
+            } else state
+            "action_planning" -> if (state.activeGoal == null && signal.source != "internal") {
+                state.copy(activeGoal = InfantGoal(
                     description = "Explore: " + signal.content.take(100),
                     priority = signal.importance,
                     createdAtMs = signal.timestampMs
                 ))
-            } else current
-            "voice" -> if (signal.modality == InfantModality.AUDIO) current else current
-            "creative_tools" -> if (signal.modality == InfantModality.ACTION_RESULT) {
-                current.copy(affect = current.affect.copy(
-                    curiosity = (current.affect.curiosity + 0.025).coerceIn(0.0, 1.0)
+            } else state
+            "voice" -> if (signal.modality == InfantModality.AUDIO) {
+                state.copy(affect = state.affect.copy(
+                    arousal = (state.affect.arousal + 0.02).coerceIn(0.0, 1.0)
                 ))
-            } else current
+            } else state
+            "creative_tools" -> if (signal.modality == InfantModality.ACTION_RESULT) {
+                state.copy(affect = state.affect.copy(
+                    curiosity = (state.affect.curiosity + 0.025).coerceIn(0.0, 1.0)
+                ))
+            } else state
             "reflection" -> if (signal.modality == InfantModality.ACTION_RESULT) {
                 val outcome = if ("успешно" in content) 0.04 else -0.025
-                current.copy(affect = current.affect.copy(
-                    valence = (current.affect.valence + outcome).coerceIn(-1.0, 1.0)
+                state.copy(affect = state.affect.copy(
+                    valence = (state.affect.valence + outcome).coerceIn(-1.0, 1.0)
                 ))
-            } else current
-            "autonomous_goals" -> if (signal.source == "internal" && current.activeGoal == null) {
-                current.copy(activeGoal = InfantGoal(
+            } else state
+            "autonomous_goals" -> if (signal.source == "internal" && state.activeGoal == null) {
+                state.copy(activeGoal = InfantGoal(
                     description = "Investigate: " + signal.content.take(100),
                     priority = signal.importance,
                     createdAtMs = signal.timestampMs
                 ))
-            } else current
-            "integrated_identity" -> current
-            else -> current
+            } else state
+            "integrated_identity" -> state
+            else -> state
         }
     }
 }
