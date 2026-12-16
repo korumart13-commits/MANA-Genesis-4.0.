@@ -109,7 +109,6 @@ class ManaInfantCore(
 
     @Synchronized
     fun observe(signal: InfantSignal): InfantCoreSnapshot {
-        val prior = snapshot()
         val trace = MemoryTrace(
             id = nextMemoryId++,
             content = signal.content,
