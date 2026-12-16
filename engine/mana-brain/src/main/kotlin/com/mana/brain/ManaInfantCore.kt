@@ -86,6 +86,7 @@ class ManaInfantCore(
     private var attention: MemoryTrace? = null
     private var affect = InfantAffect()
     private var activeGoal: InfantGoal? = null
+    private var moduleActivity: Map<String, Long> = emptyMap()
     private var nextMemoryId = 1L
     private var processedSignals = 0L
 
@@ -128,6 +129,7 @@ class ManaInfantCore(
         attention = state.attention ?: trace
         affect = state.affect
         activeGoal = state.activeGoal
+        moduleActivity = state.moduleActivity
         return snapshot()
     }
 
@@ -139,7 +141,7 @@ class ManaInfantCore(
         activeGoal = activeGoal,
         processedSignals = processedSignals,
         activeSubsystems = subsystems.map { it.id },
-        moduleActivity = emptyMap()
+        moduleActivity = moduleActivity
     )
 
     companion object {
