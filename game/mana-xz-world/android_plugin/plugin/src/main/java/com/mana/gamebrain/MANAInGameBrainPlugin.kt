@@ -106,6 +106,12 @@ class MANAInGameBrainPlugin(godot: Godot) : GodotPlugin(godot) {
         }
     }
 
+    private fun requireGguf(file: File) {
+        require(file.isFile && file.canRead() && file.length() > 1024L * 1024L) { "Файл GGUF отсутствует или слишком мал" }
+        val magic = ByteArray(4)
+        file.inputStream().use { input -> require(input.read(magic) == 4 && magic.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))) { "Файл не имеет сигнатуру GGUF" } }
+    }
+
     private fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().buffered().use { input ->
@@ -151,7 +157,8 @@ class MANAInGameBrainPlugin(godot: Godot) : GodotPlugin(godot) {
                 requireNotNull(input) { "Не удалось открыть выбранный файл" }
                 target.outputStream().use { output -> input.copyTo(output) }
             }
-            require(target.length() > 1024L * 1024L && target.extension.equals("gguf", ignoreCase = true)) { "Выбранный файл не является моделью GGUF" }
+            requireGguf(target)
+            requireGguf(target)
             val localEngine = monoEngine ?: MonoEngine(File(host.filesDir, "mana/game-memory.txt")).also { monoEngine = it }
             localEngine.loadModel(target)
             emitSignal("mana_model_ready", localEngine.modelName())
@@ -162,6 +169,7 @@ class MANAInGameBrainPlugin(godot: Godot) : GodotPlugin(godot) {
 
     private fun loadModel(file: File) {
         val host = activity ?: error("Android Activity недоступна")
+        requireGguf(file)
         val localEngine = monoEngine ?: MonoEngine(File(host.filesDir, "mana/game-memory.txt")).also { monoEngine = it }
         localEngine.loadModel(file)
         emitSignal("mana_model_ready", localEngine.modelName())
