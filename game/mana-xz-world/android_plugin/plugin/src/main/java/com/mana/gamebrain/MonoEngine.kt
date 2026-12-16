@@ -1,17 +1,10 @@
 package com.mana.gamebrain
 
 import android.util.Log
-import com.google.ai.edge.litertlm.Backend
-import com.google.ai.edge.litertlm.Conversation
-import com.google.ai.edge.litertlm.ConversationConfig
-import com.google.ai.edge.litertlm.Contents
-import com.google.ai.edge.litertlm.Engine
-import com.google.ai.edge.litertlm.EngineConfig
-import com.google.ai.edge.litertlm.SamplerConfig
+import com.mana.os.core.JniManaLlamaCppRuntime
 import com.mana.brain.BrainRequest
 import com.mana.brain.InferenceProvider
 import com.mana.brain.ManaBrain
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import java.io.File
@@ -28,77 +21,55 @@ class MonoEngine(private val memoryFile: File) : AutoCloseable {
         suspend fun generate(prompt: String, onChunk: (String) -> Unit): String
     }
 
-    private class LiteRtBackend : LocalBackend {
-        private var engine: Engine? = null
-        private var conversation: Conversation? = null
+    private class LlamaCppBackend : LocalBackend {
+        private var runtime: JniManaLlamaCppRuntime? = null
+        private var modelHandle: Long? = null
         private var activeName = ""
 
         override fun load(file: File) {
             close()
-            var candidate: Engine? = null
-            try {
-                candidate = Engine(EngineConfig(
-                    modelPath = file.absolutePath,
-                    backend = Backend.GPU(),
-                    cacheDir = File(file.parentFile, "cache").absolutePath
-                ))
-                candidate.initialize()
-            } catch (gpuError: Exception) {
-                Log.w(TAG, "GPU unavailable; retrying on CPU", gpuError)
-                runCatching { candidate?.close() }
-                candidate = createCpuEngine(file)
-            } catch (gpuError: LinkageError) {
-                Log.w(TAG, "GPU runtime unavailable; retrying on CPU", gpuError)
-                runCatching { candidate?.close() }
-                candidate = createCpuEngine(file)
+            require(file.extension.equals("gguf", ignoreCase = true)) {
+                "MANA offline runtime requires a GGUF model."
             }
-            val readyEngine = requireNotNull(candidate)
-            try {
-                val session = readyEngine.createConversation(ConversationConfig(
-                    systemInstruction = Contents.of(WorldMind.SYSTEM_INSTRUCTION),
-                    samplerConfig = SamplerConfig(topK = 40, topP = 0.92, temperature = 0.72)
-                ))
-                engine = readyEngine
-                conversation = session
-                activeName = file.name
-            } catch (error: Exception) {
-                runCatching { readyEngine.close() }
-                throw error
-            }
+            val candidate = JniManaLlamaCppRuntime()
+            val threads = Runtime.getRuntime().availableProcessors().coerceAtLeast(1).coerceAtMost(6)
+            val handle = candidate.loadModel(file.absolutePath, 8_192, threads)
+            check(handle != 0L) { "llama.cpp could not load the GGUF model." }
+            runtime = candidate
+            modelHandle = handle
+            activeName = "${file.name} · llama.cpp CPU"
         }
 
-        private fun createCpuEngine(file: File): Engine =
-            Engine(EngineConfig(
-                modelPath = file.absolutePath,
-                backend = Backend.CPU(threadCount = Runtime.getRuntime().availableProcessors().coerceIn(2, 6)),
-                cacheDir = File(file.parentFile, "cache").absolutePath
-            )).also { it.initialize() }
-
-        override fun ready() = conversation != null
+        override fun ready() = runtime != null && modelHandle != null
         override fun name() = activeName
 
         override suspend fun generate(prompt: String, onChunk: (String) -> Unit): String {
-            val session = conversation ?: error("Local model is not loaded")
-            val result = StringBuilder()
-            session.sendMessageAsync(prompt).collect { chunk ->
-                val part = chunk.toString()
-                result.append(part)
-                onChunk(part)
+            val activeRuntime = runtime ?: error("Local MANA runtime is not loaded")
+            val handle = modelHandle ?: error("Local MANA GGUF model is not loaded")
+            val budget = (24_000 - WorldMind.SYSTEM_INSTRUCTION.length - 1_024).coerceAtLeast(2_048)
+            val chatPrompt = buildString {
+                append("<|im_start|>system\\n")
+                append(WorldMind.SYSTEM_INSTRUCTION)
+                append("<|im_end|>\\n<|im_start|>user\\n")
+                append(prompt.takeLast(budget))
+                append("<|im_end|>\\n<|im_start|>assistant\\n")
             }
-            return result.toString()
+            val answer = activeRuntime.generate(handle, chatPrompt, 512, 0.72f)
+            if (answer.isNotBlank()) onChunk(answer)
+            return answer
         }
 
         override fun close() {
-            runCatching { conversation?.close() }
-            conversation = null
-            runCatching { engine?.close() }
-            engine = null
+            val handle = modelHandle
+            if (handle != null) runCatching { runtime?.releaseModel(handle) }
+            modelHandle = null
+            runtime = null
             activeName = ""
         }
     }
 
     private val stopped = AtomicBoolean(false)
-    private val backend: LocalBackend = LiteRtBackend()
+    private val backend: LocalBackend = LlamaCppBackend()
     private val worldMind = WorldMind(memoryFile)
     private val allowedActions = setOf(
         "follow_player", "explore", "rest", "gather", "build_house",
@@ -108,7 +79,7 @@ class MonoEngine(private val memoryFile: File) : AutoCloseable {
 
     @Synchronized fun loadModel(file: File) {
         check(!stopped.get()) { "MonoEngine is stopped" }
-        require(file.isFile && file.canRead() && file.length() > 1024L * 1024L) {
+        require(file.isFile && file.canRead() && file.length() > 1024L * 1024L && file.extension.equals("gguf", ignoreCase = true)) {
             "Local model file is missing, unreadable or too small"
         }
         backend.load(file.canonicalFile)
