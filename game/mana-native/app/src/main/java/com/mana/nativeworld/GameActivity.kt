@@ -457,7 +457,7 @@ class GameActivity : Activity() {
             try{
                 val created=ManaVoiceInput(modelDir,
                     onPartial={partial->runOnUiThread{if(voiceListening&&appInForeground)aiStatus="слышу: ${partial.take(48)}"}},
-                    onText={text->runOnUiThread{if(voiceListening&&appInForeground&&text.isNotBlank()){aiStatus="голосовой диалог активен";sendToMana(text)}}},
+                    onText={text->runOnUiThread{if(voiceListening&&appInForeground&&text.isNotBlank()){aiStatus="голосовой диалог активен";sendToMana(text,true)}}},
                     onError={message->runOnUiThread{if(voiceListening&&appInForeground)Toast.makeText(this,message,Toast.LENGTH_SHORT).show()}}
                 )
                 input=created
@@ -737,7 +737,7 @@ class GameActivity : Activity() {
         val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(20,8,20,8);addView(input)}
         AlertDialog.Builder(this).setTitle("Разговор с MANA").setView(box).setPositiveButton("Отправить"){_,_->sendToMana(input.text.toString())}.setNeutralButton("Запустить встроенный ИИ"){_,_->worker.execute{prepareExistingModel()}}.setNegativeButton("Закрыть",null).show()
     }
-    private fun sendToMana(message:String){
+    private fun sendToMana(message:String,fromVoice:Boolean=false){
         if(message.isBlank())return
         if(message.trim().startsWith("/")){
             val result=GameCommands.run(message,world)
@@ -756,7 +756,7 @@ class GameActivity : Activity() {
                 val attached=synchronized(attachmentNotes){attachmentNotes.takeLast(6).joinToString("\n\n")}
                 val promptMessage=if(attached.isBlank())message else "$message\n\nФАЙЛЫ, ПЕРЕДАННЫЕ ИГРОКОМ:\n$attached"
                 val images=synchronized(attachmentImages){attachmentImages.toList().also{attachmentImages.clear()}}
-                val turn=engine.respond(promptMessage,world.snapshot(),images)
+                val turn=engine.respond(promptMessage,world.snapshot(),images,voiceInput=fromVoice)
                 turn.worldAction?.let{json->val command=JSONObject(json);val type=command.optString("type");runOnUiThread{val ok=when(type){"cast_spell"->castManaSpell(command.optString("spell"));"world_program"->GameCommands.executeManaProgram(command,world);"set_goal"->world.setManaGoal(command.optString("goal"));else->world.applyAction(type,command)};world.recordManaAction(type,ok);development.recordWorldOutcome(type,ok);saveWorldAsync();val outcomeState=world.snapshot();runCatching{worker.execute{mono?.recordOutcome(type,ok,outcomeState)}};gl.requestRender()}}
                 runOnUiThread{val answer=turn.text.ifBlank{"Я обдумываю следующий шаг…"};AlertDialog.Builder(this).setTitle("MANA").setMessage(answer).setPositiveButton("Хорошо",null).show();tts?.speak(answer,TextToSpeech.QUEUE_FLUSH,null,"mana-reply")}
             }catch(e:Exception){runOnUiThread{Toast.makeText(this,e.message?: "Ошибка MANA",Toast.LENGTH_LONG).show()}}
@@ -1070,10 +1070,10 @@ private class MonoEngine(private val memory:File, private val development:ManaDe
         return null
     }
 
-    fun respond(message:String,state:String,imagePaths:List<String> = emptyList(),autonomous:Boolean=false):Turn{
+    fun respond(message:String,state:String,imagePaths:List<String> = emptyList(),autonomous:Boolean=false,voiceInput:Boolean=false):Turn{
         if(conversation==null)error("Локальная модель не загружена")
         handleExplicitMemory(message)?.let{return Turn(it,null)}
-        development.observeTurn(message,state,autonomous)
+        development.observeTurn(message,state,autonomous,if(voiceInput)InfantModality.AUDIO else InfantModality.TEXT)
         val developmentContext=development.promptContext()
         val history=if(memory.exists())memory.readText().takeLast(5000)else ""
         val facts=explicitFacts().joinToString("\n").ifBlank{"Пока нет фактов, которые игрок отдельно попросил сохранить."}
