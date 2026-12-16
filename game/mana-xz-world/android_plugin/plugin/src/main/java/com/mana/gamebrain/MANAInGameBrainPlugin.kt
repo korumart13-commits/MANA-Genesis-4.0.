@@ -109,7 +109,7 @@ class MANAInGameBrainPlugin(godot: Godot) : GodotPlugin(godot) {
     private fun requireGguf(file: File) {
         require(file.isFile && file.canRead() && file.length() > 1024L * 1024L) { "Файл GGUF отсутствует или слишком мал" }
         val magic = ByteArray(4)
-        file.inputStream().use { input -> require(input.read(magic) == 4 && magic.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))) { "Файл не имеет сигнатуру GGUF" } }
+        file.inputStream().use { input -> require(input.read(magic) == 4 && magic.contentEquals(byteArrayOf(0x47.toByte(), 0x47.toByte(), 0x55.toByte(), 0x46.toByte()))) { "Файл не имеет сигнатуру GGUF" } }
     }
 
     private fun sha256(file: File): String {
