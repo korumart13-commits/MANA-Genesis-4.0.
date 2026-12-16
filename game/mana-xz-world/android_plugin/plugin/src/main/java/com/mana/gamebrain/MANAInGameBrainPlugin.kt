@@ -11,22 +11,10 @@ import org.godotengine.godot.Godot
 import org.godotengine.godot.plugin.GodotPlugin
 import org.godotengine.godot.plugin.SignalInfo
 import org.godotengine.godot.plugin.UsedByGodot
-import com.google.ai.edge.litertlm.Backend
-import com.google.ai.edge.litertlm.Engine
-import com.google.ai.edge.litertlm.EngineConfig
-import com.google.ai.edge.litertlm.Conversation
-import com.google.ai.edge.litertlm.ConversationConfig
-import com.google.ai.edge.litertlm.Contents
-import com.google.ai.edge.litertlm.SamplerConfig
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.flow.collect
 import org.json.JSONObject
 import java.io.File
 import java.util.Locale
-import java.net.HttpURLConnection
-import java.net.URL
 import java.security.MessageDigest
-import android.os.StatFs
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -84,65 +72,32 @@ class MANAInGameBrainPlugin(godot: Godot) : GodotPlugin(godot) {
             return
         }
         val modelDir = File(host.filesDir, "mana/models")
-        val target = File(modelDir, "mana-local-model.litertlm")
-        val expectedSha256 = "ab7838cdfc8f77e54d8ca45eadceb20452d9f01e4bfade03e5dce27911b27e42"
-        val modelUrl = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/95d108359598714b42933b5efff29987823e688b/gemma-4-E2B-it.litertlm"
-        val temporary = File(modelDir, "mana-local-model.litertlm.partial")
+        val target = File(modelDir, "selected-model.gguf")
+        val expectedBytes = 1_282_439_264L
+        val expectedSha256 = "d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5"
+        val temporary = File(modelDir, "selected-model.gguf.partial")
         try {
             if (!modelDir.exists() && !modelDir.mkdirs()) error("Не удалось создать каталог локальной модели")
-            if (target.isFile && target.length() > 2_000_000_000L && sha256(target) == expectedSha256) {
-                val localEngine = monoEngine ?: MonoEngine(File(host.filesDir, "mana/game-memory.txt")).also { monoEngine = it }
-                localEngine.loadModel(target)
-                emitSignal("mana_model_ready", localEngine.modelName())
-                return
-            }
-            val available = StatFs(host.filesDir.absolutePath).availableBytes
-            require(available >= 3_000_000_000L) {
-                "Для локального ИИ нужно освободить не менее 3 ГБ памяти телефона"
-            }
-            temporary.delete()
-            emitSignal("mana_model_download_progress", "Подключаюсь к источнику локальной модели…")
-            val connection = (URL(modelUrl).openConnection() as HttpURLConnection).apply {
-                instanceFollowRedirects = true
-                connectTimeout = 30_000
-                readTimeout = 60_000
-                requestMethod = "GET"
-                setRequestProperty("User-Agent", "MANA-Virtual-World/1.0")
-            }
-            try {
-                connection.connect()
-                require(connection.responseCode == HttpURLConnection.HTTP_OK) {
-                    "Источник модели вернул HTTP ${connection.responseCode}"
+            if (!target.isFile) {
+                val bundledName = "mana-local-model.gguf"
+                require(host.assets.list("")?.contains(bundledName) == true) {
+                    "На устройстве нет GGUF-модели. Скачивание на самом устройстве отключено: установи полный офлайн-пакет или импортируй GGUF."
                 }
-                val digest = MessageDigest.getInstance("SHA-256")
-                var downloaded = 0L
-                connection.inputStream.use { input ->
-                    temporary.outputStream().buffered(1024 * 1024).use { output ->
-                        val buffer = ByteArray(1024 * 1024)
-                        var lastReported = 0L
-                        while (true) {
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            output.write(buffer, 0, count)
-                            digest.update(buffer, 0, count)
-                            downloaded += count
-                            if (downloaded - lastReported >= 32L * 1024L * 1024L) {
-                                lastReported = downloaded
-                                emitSignal("mana_model_download_progress", "Загружено %.2f ГБ".format(downloaded / 1_000_000_000.0))
-                            }
-                            if (downloaded > 3_000_000_000L) error("Размер файла модели превысил безопасный предел")
-                        }
-                    }
+                temporary.delete()
+                host.assets.open(bundledName).buffered().use { input ->
+                    temporary.outputStream().buffered(1024 * 1024).use { output -> input.copyTo(output, 1024 * 1024) }
                 }
-                require(downloaded > 2_000_000_000L) { "Файл модели загружен не полностью" }
-                val actual = digest.digest().joinToString("") { "%02x".format(it) }
-                require(actual == expectedSha256) { "Контрольная сумма локальной модели не совпала; файл отклонён" }
-            } finally {
-                connection.disconnect()
+                require(temporary.length() == expectedBytes && sha256(temporary) == expectedSha256) {
+                    "Встроенная GGUF-модель не прошла проверку целостности."
+                }
+                if (target.exists()) require(target.delete()) { "Не удалось заменить старую модель" }
+                require(temporary.renameTo(target)) { "Не удалось установить встроенную GGUF-модель" }
             }
-            if (target.exists()) target.delete()
-            check(temporary.renameTo(target)) { "Не удалось сохранить проверенную локальную модель" }
+            require(target.length() == expectedBytes && sha256(target) == expectedSha256) {
+                "Локальная GGUF-модель повреждена или не соответствует закреплённой версии."
+            }
             val localEngine = monoEngine ?: MonoEngine(File(host.filesDir, "mana/game-memory.txt")).also { monoEngine = it }
+            require(target.length() > 1024L * 1024L && target.extension.equals("gguf", ignoreCase = true)) { "Выбранный файл не является моделью GGUF" }
             localEngine.loadModel(target)
             emitSignal("mana_model_ready", localEngine.modelName())
         } catch (error: Exception) {
@@ -191,12 +146,12 @@ class MANAInGameBrainPlugin(godot: Godot) : GodotPlugin(godot) {
             val host = activity ?: error("Android Activity недоступна")
             val dir = File(host.filesDir, "mana/models")
             if (!dir.exists() && !dir.mkdirs()) error("Не удалось создать каталог модели")
-            val target = File(dir, "mana-local-model.litertlm")
+            val target = File(dir, "selected-model.gguf")
             host.contentResolver.openInputStream(uri).use { input ->
                 requireNotNull(input) { "Не удалось открыть выбранный файл" }
                 target.outputStream().use { output -> input.copyTo(output) }
             }
-            require(target.length() > 1024L * 1024L) { "Файл слишком мал для модели LiteRT-LM" }
+            require(target.length() > 1024L * 1024L && target.extension.equals("gguf", ignoreCase = true)) { "Выбранный файл не является моделью GGUF" }
             val localEngine = monoEngine ?: MonoEngine(File(host.filesDir, "mana/game-memory.txt")).also { monoEngine = it }
             localEngine.loadModel(target)
             emitSignal("mana_model_ready", localEngine.modelName())
@@ -228,7 +183,7 @@ class MANAInGameBrainPlugin(godot: Godot) : GodotPlugin(godot) {
         if (clean.isEmpty()) return
         worker.execute {
             try {
-                val localEngine = monoEngine ?: error("Сначала выбери локальную модель .litertlm")
+                val localEngine = monoEngine ?: error("Сначала выбери локальную модель .gguf")
                 val turn = localEngine.respond(clean, worldState) { part ->
                     emitSignal("mana_response_chunk", part)
                 }
