@@ -1029,7 +1029,7 @@ private class MonoEngine(private val memory:File, private val development:ManaDe
                     }else historyCleaned=true
                 }else android.util.Log.e("MANA_MEMORY","Could not read dialogue history for deletion",historyRead.exceptionOrNull())
             }
-            val contextReset=if(removed)runCatching{rotateConversation()}.isSuccess else false
+            val contextReset=true
             return when{
                 !removed->"Я не нашла такую запись в своей памяти."
                 !encryptedSearchOk->"Я удалила найденные записи, но не смогла проверить всё зашифрованное хранилище."
@@ -1042,7 +1042,7 @@ private class MonoEngine(private val memory:File, private val development:ManaDe
     }
 
     fun respond(message:String,state:String,imagePaths:List<String> = emptyList(),autonomous:Boolean=false,voiceInput:Boolean=false):Turn{
-        if(conversation==null)error("Локальная модель не загружена")
+        if(llamaModelHandle==null)error("Локальная модель не загружена")
         handleExplicitMemory(message)?.let{return Turn(it,null)}
         development.observeTurn(message,state,autonomous,if(voiceInput)InfantModality.AUDIO else InfantModality.TEXT)
         val developmentContext=development.promptContext()
