@@ -64,14 +64,9 @@ class ManaDevelopmentLifecycle(context: Context) {
     }
 
     @Synchronized
-    fun observeTurn(message: String, worldState: String, autonomous: Boolean) {
+    fun observeTurn(message: String, worldState: String, autonomous: Boolean, modality: InfantModality = InfantModality.TEXT) {
         val clean = message.trim().take(2_000)
         if (clean.isBlank()) return
-        val modality = if (clean.startsWith("[voice]", ignoreCase = true)) {
-            InfantModality.AUDIO
-        } else {
-            InfantModality.TEXT
-        }
         infantCore.observe(
             InfantSignal(
                 content = clean,
