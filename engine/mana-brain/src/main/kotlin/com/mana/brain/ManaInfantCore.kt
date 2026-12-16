@@ -62,7 +62,8 @@ data class InfantCoreSnapshot(
     val recentMemories: List<MemoryTrace>,
     val affect: InfantAffect,
     val activeGoal: InfantGoal?,
-    val processedSignals: Long
+    val processedSignals: Long,
+    val activeSubsystems: List<String> = emptyList()
 )
 
 /** A replaceable subsystem participating in the single Infant Core cycle. */
@@ -77,8 +78,9 @@ interface InfantSubsystem {
  */
 class ManaInfantCore(
     private val memoryCapacity: Int = DEFAULT_MEMORY_CAPACITY,
-    private val subsystems: List<InfantSubsystem> = defaultSubsystems()
+    initialSubsystems: List<InfantSubsystem> = defaultSubsystems()
 ) {
+    private val subsystems = initialSubsystems.toMutableList()
     private val memories = ArrayDeque<MemoryTrace>()
     private var attention: MemoryTrace? = null
     private var affect = InfantAffect()
@@ -92,6 +94,16 @@ class ManaInfantCore(
             "Subsystem identifiers must be unique"
         }
     }
+
+    @Synchronized
+    fun installSubsystem(subsystem: InfantSubsystem): Boolean {
+        if (subsystems.any { it.id == subsystem.id }) return false
+        subsystems.add(subsystem)
+        return true
+    }
+
+    @Synchronized
+    fun installedSubsystemIds(): List<String> = subsystems.map { it.id }
 
     @Synchronized
     fun observe(signal: InfantSignal): InfantCoreSnapshot {
@@ -124,7 +136,8 @@ class ManaInfantCore(
         recentMemories = memories.toList(),
         affect = affect,
         activeGoal = activeGoal,
-        processedSignals = processedSignals
+        processedSignals = processedSignals,
+        activeSubsystems = subsystems.map { it.id }
     )
 
     companion object {
@@ -133,6 +146,7 @@ class ManaInfantCore(
         fun defaultSubsystems(): List<InfantSubsystem> = listOf(
             PerceptionSubsystem(),
             AttentionSubsystem(),
+            WorkingMemorySubsystem(),
             AffectSubsystem(),
             GoalSubsystem(),
             AssociationLearningSubsystem()
@@ -189,4 +203,65 @@ private class AssociationLearningSubsystem : InfantSubsystem {
         // Semantic embeddings and learned association weights are a later module.
         return current
     }
+}
+
+
+/**
+ * A small developmental subsystem installed into the same MANA core as skills
+ * become available. Each module receives the same event stream and shared state.
+ */
+class DevelopmentalCognitiveSubsystem(override val id: String) : InfantSubsystem {
+    override fun process(signal: InfantSignal, current: InfantCoreSnapshot): InfantCoreSnapshot {
+        val content = signal.content.lowercase(java.util.Locale.ROOT)
+        return when (id) {
+            "episodic_memory" -> current
+            "language" -> if (signal.modality == InfantModality.TEXT) {
+                current.copy(affect = current.affect.copy(
+                    curiosity = (current.affect.curiosity + 0.015).coerceIn(0.0, 1.0)
+                ))
+            } else current
+            "affect_regulation" -> current.copy(affect = current.affect.copy(
+                arousal = (current.affect.arousal * 0.96).coerceIn(0.0, 1.0)
+            ))
+            "social_cognition" -> if (signal.source == "player") {
+                current.copy(affect = current.affect.copy(
+                    valence = (current.affect.valence + 0.02).coerceIn(-1.0, 1.0)
+                ))
+            } else current
+            "world_model" -> current
+            "action_planning" -> if (current.activeGoal == null && signal.source != "internal") {
+                current.copy(activeGoal = InfantGoal(
+                    description = "Explore: " + signal.content.take(100),
+                    priority = signal.importance,
+                    createdAtMs = signal.timestampMs
+                ))
+            } else current
+            "voice" -> if (signal.modality == InfantModality.AUDIO) current else current
+            "creative_tools" -> if (signal.modality == InfantModality.ACTION_RESULT) {
+                current.copy(affect = current.affect.copy(
+                    curiosity = (current.affect.curiosity + 0.025).coerceIn(0.0, 1.0)
+                ))
+            } else current
+            "reflection" -> if (signal.modality == InfantModality.ACTION_RESULT) {
+                val outcome = if ("успешно" in content) 0.04 else -0.025
+                current.copy(affect = current.affect.copy(
+                    valence = (current.affect.valence + outcome).coerceIn(-1.0, 1.0)
+                ))
+            } else current
+            "autonomous_goals" -> if (signal.source == "internal" && current.activeGoal == null) {
+                current.copy(activeGoal = InfantGoal(
+                    description = "Investigate: " + signal.content.take(100),
+                    priority = signal.importance,
+                    createdAtMs = signal.timestampMs
+                ))
+            } else current
+            "integrated_identity" -> current
+            else -> current
+        }
+    }
+}
+
+private class WorkingMemorySubsystem : InfantSubsystem {
+    override val id = "working_memory"
+    override fun process(signal: InfantSignal, current: InfantCoreSnapshot): InfantCoreSnapshot = current
 }
