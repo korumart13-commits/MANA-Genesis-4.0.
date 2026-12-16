@@ -81,7 +81,7 @@ class GameActivity : Activity() {
     private val avatarUpdater=object:Runnable{
         override fun run(){
             if(!appInForeground)return
-            if(::manaAvatar.isInitialized){world.manaModelReady=manaAvatar.isModelReady&&development.avatarUnlocked();updateManaAvatarProjection()}
+            if(::manaAvatar.isInitialized){world.manaModelReady=manaAvatar.isModelReady;updateManaAvatarProjection()}
             handler.postDelayed(this,100L)
         }
     }
