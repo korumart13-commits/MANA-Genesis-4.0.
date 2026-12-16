@@ -49,6 +49,20 @@ jobs:
           License: Apache-2.0 (upstream Qwen3-1.7B)
           SHA-256: d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5
           NOTICE
+      - name: Bundle pinned offline Russian Vosk speech model
+        run: |
+          ASSETS=game/mana-native/app/src/main/assets
+          mkdir -p "$ASSETS"
+          VOICE="$ASSETS/vosk-model-small-ru-0.22.zip"
+          URL="https://github.com/BartekReterski/VoskModels/releases/download/v1/vosk-model-small-ru-0.22.zip"
+          curl --location --fail --retry 4 --retry-all-errors --connect-timeout 30 "$URL" --output "$VOICE"
+          echo "961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4  $VOICE" | sha256sum --check --status
+          cat >> "$ASSETS/MODEL_LICENSE_NOTICE.txt" <<'NOTICE'
+          Voice model: Vosk small Russian 0.22
+          Source: alphacephei.com/vosk/models (mirrored release asset)
+          License: Apache-2.0
+          SHA-256: 961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4
+          NOTICE
       - name: Run MANA brain unit tests
         run: gradle -p game/mana-native :mana-brain:test --no-daemon --max-workers=2
       - name: Run native world unit tests
@@ -64,6 +78,7 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -E "^(package:|sdkVersion:|targetSdkVersion:|versionCode:|versionName:)"
           unzip -p "$APK" assets/mana-local-model.gguf | sha256sum | grep -F "d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5"
           unzip -l "$APK" | grep -F "assets/mana-local-model.gguf"
+          unzip -l "$APK" | grep -F "assets/vosk-model-small-ru-0.22.zip"
       # Emulator startup is intentionally deferred to the user's independent QA pass.
       - name: Prepare uniquely named offline APK
         if: always() && !cancelled() && hashFiles('game/mana-native/app/build/outputs/apk/debug/app-debug.apk') != ''
