@@ -149,7 +149,15 @@ def main() -> int:
         "catalog_status": report["firmware_catalog"].get("status"),
         "catalog_release_count": len(report["firmware_catalog"].get("exact_model_releases", [])),
         "repository_searches": [
-            {"query": x["query"], "status": x["status"], "total_count": x.get("total_count")}
+            {
+                "query": x["query"],
+                "status": x["status"],
+                "total_count": x.get("total_count"),
+                "repositories": [
+                    {"full_name": item.get("full_name"), "description": item.get("description"), "html_url": item.get("html_url"), "pushed_at": item.get("pushed_at")}
+                    for item in x.get("repositories", [])[:5]
+                ],
+            }
             for x in report["public_kernel_and_device_tree_search"]
         ],
         "no_download_or_flash": True,
