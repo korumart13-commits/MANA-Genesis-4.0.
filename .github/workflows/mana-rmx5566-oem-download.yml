@@ -44,7 +44,7 @@ jobs:
           import requests
           from tomboy_pro import QueryConfig, query_update, process_ota_version, get_redirect_url
 
-          OTA = "RMX5566_11.F.04_2040_202611042014"
+          OTA = "RMX5566_11.F.03_2030_202610170441"
           MODEL = "RMX5566RU"
           REGION = "ru"
           EXPECTED_MD5 = "5c17710e34b7cbfbe6e4ec1197365fd7"
@@ -117,7 +117,8 @@ jobs:
               "target": "RMX5566RU / RE645F",
               "from_build": "RMX5566_16.0.5.1310(EX01)",
               "to_build": "RMX5566_16.0.5.1320(EX01)",
-              "ota_version": OTA,
+              "query_from_ota_version": OTA,
+              "reported_target_ota_version": "RMX5566_11.F.04_2040_202611042014",
               "component": component.name,
               "component_version": component.version,
               "bytes_downloaded": total,
