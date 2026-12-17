@@ -756,7 +756,7 @@ class MainActivity : Activity() {
         })
         modelStatus = label(if (localRuntime.isReady()) "Модель: ${localRuntime.modelName()}" else "Модель не выбрана • импортируй .litertlm", 11, muted, false)
         overlay.addView(modelStatus)
-        lateinit var conversationMemoryAction: TextView
+        var conversationMemoryAction: TextView? = null
         conversationMemoryAction = action(
             if (getSharedPreferences("mana.settings", MODE_PRIVATE).getBoolean("conversation_memory_enabled", false))
                 "Память разговоров: ВКЛ • только локально"
@@ -765,7 +765,7 @@ class MainActivity : Activity() {
             val preferences = getSharedPreferences("mana.settings", MODE_PRIVATE)
             val enabled = !preferences.getBoolean("conversation_memory_enabled", false)
             preferences.edit().putBoolean("conversation_memory_enabled", enabled).apply()
-            conversationMemoryAction.text = if (enabled) {
+            conversationMemoryAction?.text = if (enabled) {
                 "Память разговоров: ВКЛ • только локально"
             } else {
                 "Память разговоров: ВЫКЛ"
@@ -775,7 +775,7 @@ class MainActivity : Activity() {
                 else "Автоматическое сохранение новых разговоров выключено. Уже сохранённые записи остаются в разделе «Память»."
             )
         }
-        overlay.addView(conversationMemoryAction, LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(4) })
+        overlay.addView(checkNotNull(conversationMemoryAction), LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(4) })
         overlay.addView(action("Выбрать локальную модель (.litertlm)") { chooseModelFile() }.apply {
             setPadding(0, dp(10), 0, dp(10))
         })
