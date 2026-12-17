@@ -23,6 +23,15 @@ echo "Installing APK: $APK"
 adb logcat -c
 adb install -r "$APK"
 
+# Verify that MANA Voice is registered as an input method inside the same APK.
+IME_ID="$PACKAGE/.ManaVoiceKeyboardService"
+IME_LIST="$(adb shell ime list -a)"
+grep -F "$IME_ID" <<< "$IME_LIST"
+adb shell ime enable "$IME_ID"
+adb shell ime set "$IME_ID"
+IME_STATE="$(adb shell dumpsys input_method)"
+grep -F "$IME_ID" <<< "$IME_STATE"
+
 # Android 11+ restricts the adb shell user from creating files below
 # /sdcard/Android/data. Stage with adb in /data/local/tmp, then copy as
 # the debuggable app UID into its private files directory.
