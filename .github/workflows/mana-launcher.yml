@@ -17,6 +17,8 @@ on:
       - 'tools/stage_mana_aosp_prebuilt.sh'
       - 'tools/test_stage_mana_aosp_prebuilt.sh'
       - 'tools/verify_mana_platform_signature.sh'
+      - 'tools/verify_mana_emulator.sh'
+      - 'launcher/app/src/androidTest/**'
   pull_request:
     paths:
       - 'launcher/**'
@@ -27,6 +29,8 @@ on:
       - 'engine/mana-brain/**'
       - 'os/core/**'
       - '.github/workflows/mana-launcher.yml'
+      - 'tools/verify_mana_emulator.sh'
+      - 'launcher/app/src/androidTest/**'
   workflow_dispatch:
 
 permissions:
