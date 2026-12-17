@@ -273,33 +273,34 @@ jobs:
           MANA Genesis 4.0 — единый установочный комплект
           
           Содержимое единого архива:
-          - MANA-Martynova-Genesis-4.0.apk — устанавливаемый APK приложения MANA.
-          - MANA-Local-Core-E2B.litertlm — локальная модель ИИ локальная модель MANA Local Core E2B (базовые веса Gemma 4 E2B; это файл модели, не APK).
+          - MANA-Genesis-4.0.apk — единственный устанавливаемый APK со всеми модулями MANA.
+          - MANA-Local-Core-E2B.litertlm — MANA Local Core E2B (базовые веса Gemma 4 E2B; это файл модели, не APK).
           - MANA-Genesis-4.0-source-project.zip — полный отслеживаемый исходный проект, модули,
             системные интерфейсы, задачи, документация и GitHub Actions на момент сборки.
           
           Установка:
           1. Распакуйте этот архив в память телефона.
-          2. Установите MANA-Martynova-Genesis-4.0.apk (название приложения на телефоне: MANA Martynova).
+          2. Установите MANA-Genesis-4.0.apk (название приложения на телефоне: MANA).
           3. Откройте MANA, предоставьте необходимые разрешения.
-          4. В разделе локальной модели выберите импорт файла .litertlm и укажите MANA-Martynova-AI-Gemma4-E2B.litertlm.
+          4. В разделе локальной модели выберите импорт файла .litertlm и укажите MANA-Local-Core-E2B.litertlm.
           5. Дождитесь проверки SHA-256 и загрузки модели в LiteRT-LM.
           
           Модель не встроена внутрь APK: она поставляется рядом в этом едином архиве,
           чтобы Android Package Installer не пытался установить многогигабайтный APK.
           Для импорта потребуется свободное место под архив, распакованную модель
-          и рабочие данные. Производительность Gemma на RMX5566RU ещё должна быть
+          и рабочие данные. Производительность MANA Local Core E2B на RMX5566RU ещё должна быть
           проверена на самом устройстве.
           
-          Базовая модель: Gemma 4 E2B LiteRT-LM (поставщик и лицензия указаны прозрачно; собственные обученные веса MANA ещё не созданы).\nИсточник: https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm
+          Базовые веса: Gemma 4 E2B LiteRT-LM. Поставщик и лицензия указаны прозрачно; собственные обученные веса MANA ещё не созданы.
+Источник: https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm
           Лицензия модели: Apache-2.0. Движок LiteRT-LM поставляется как Android dependency.
           
           Это APK + локальная модель + исходный проект, не прошивка и не OTA-образ RMX5566RU.
           EOF
-          (cd release/offline && sha256sum MANA-Martynova-Genesis-4.0.apk MANA-Martynova-AI-Gemma4-E2B.litertlm MANA-Genesis-4.0-source-project.zip > SHA256SUMS.txt)
-          (cd release/offline && zip -0 -q ../MANA-Genesis-4.0-FULL-PACKAGE.zip MANA-Martynova-Genesis-4.0.apk MANA-Martynova-AI-Gemma4-E2B.litertlm MANA-Genesis-4.0-source-project.zip README-FIRST-RU.txt SHA256SUMS.txt)
-          sha256sum release/MANA-Martynova-FULL-PACKAGE.zip > release/MANA-Genesis-4.0-FULL-PACKAGE.zip.sha256
-      - name: Verify Gemma inference and MANA lifecycle on Android 16 emulator
+          (cd release/offline && sha256sum MANA-Genesis-4.0.apk MANA-Local-Core-E2B.litertlm MANA-Genesis-4.0-source-project.zip > SHA256SUMS.txt)
+          (cd release/offline && zip -0 -q ../MANA-Genesis-4.0-FULL-PACKAGE.zip MANA-Genesis-4.0.apk MANA-Local-Core-E2B.litertlm MANA-Genesis-4.0-source-project.zip README-FIRST-RU.txt SHA256SUMS.txt)
+          sha256sum release/MANA-Genesis-4.0-FULL-PACKAGE.zip > release/MANA-Genesis-4.0-FULL-PACKAGE.zip.sha256
+      - name: Verify MANA Local Core inference and MANA lifecycle on Android 16 emulator
         timeout-minutes: 90
         shell: bash
         run: |
@@ -346,10 +347,10 @@ jobs:
       - name: Upload complete offline MANA bundle (APK + 2.59 GB model)
         uses: actions/upload-artifact@v4
         with:
-          name: MANA-Martynova-FULL-PACKAGE-APK-AND-AI
+          name: MANA-Genesis-4.0-FULL-PACKAGE-APK-AND-AI
           path: |
-            release/MANA-Martynova-FULL-PACKAGE.zip
-            release/MANA-Martynova-FULL-PACKAGE.zip.sha256
+            release/MANA-Genesis-4.0-FULL-PACKAGE.zip
+            release/MANA-Genesis-4.0-FULL-PACKAGE.zip.sha256
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
