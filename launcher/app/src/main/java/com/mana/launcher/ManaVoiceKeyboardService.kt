@@ -33,7 +33,7 @@ class ManaVoiceKeyboardService : InputMethodService() {
 
     private val raised = Color.argb(198, 16, 43, 80)
     private val accent = Color.rgb(84, 200, 245)
-    private val foreground = Color.rgb(234, 244, 255)
+    private val keyTextColor = Color.rgb(234, 244, 255)
     private val mainHandler = Handler(Looper.getMainLooper())
     private var languageIndex = 0
     private var translationIndex = 0
@@ -137,7 +137,7 @@ class ManaVoiceKeyboardService : InputMethodService() {
             val view = TextView(this).apply {
                 text = key
                 textSize = if (key.length > 2) 12f else 16f
-                setTextColor(foreground)
+                setTextColor(keyTextColor)
                 gravity = Gravity.CENTER
                 background = rounded(raised, 9)
                 setOnClickListener {
@@ -180,7 +180,7 @@ class ManaVoiceKeyboardService : InputMethodService() {
             text = title
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(foreground)
+            setTextColor(keyTextColor)
             gravity = Gravity.CENTER
             background = rounded(Color.argb(205, 23, 68, 112), 9)
             setOnClickListener { click() }
@@ -195,7 +195,7 @@ class ManaVoiceKeyboardService : InputMethodService() {
             text = title
             textSize = if (title.length > 4) 9f else 12f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(foreground)
+            setTextColor(keyTextColor)
             gravity = Gravity.CENTER
             background = rounded(Color.argb(194, 20, 56, 94), 8)
             setPadding(dp(5), 0, dp(5), 0)
