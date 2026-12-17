@@ -317,8 +317,8 @@ jobs:
         run: |
           set -euo pipefail
           IMAGE="system-images;android-36;google_apis;x86_64"
-          sdkmanager --install "$IMAGE" "platform-tools" "emulator"
           yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --install "$IMAGE" "platform-tools" "emulator"
           echo "no" | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
             --name mana-api36 --package "$IMAGE" --device pixel_6 --force
           "$ANDROID_HOME/emulator/emulator" -avd mana-api36 -no-window -no-audio \
