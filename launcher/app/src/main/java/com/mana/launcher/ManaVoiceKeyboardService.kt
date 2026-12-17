@@ -297,13 +297,13 @@ class ManaVoiceKeyboardService : InputMethodService() {
             toast("Разреши MANA доступ к микрофону в настройках приложения.")
             return
         }
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            toast("На устройстве нет доступной службы распознавания речи.")
+        if (Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+            toast("Офлайн-распознавание недоступно. Сетевой вариант можно включить только отдельно в MANA с подтверждением.")
             return
         }
         runCatching {
             speechRecognizer?.destroy()
-            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
+            speechRecognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this).apply {
                 setRecognitionListener(object : RecognitionListener {
                     override fun onReadyForSpeech(params: Bundle?) { toast("Слушаю…") }
                     override fun onBeginningOfSpeech() {}
@@ -326,6 +326,7 @@ class ManaVoiceKeyboardService : InputMethodService() {
                         else -> "ja-JP"
                     })
                     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                 }
                 startListening(intent)
             }
