@@ -1,0 +1,118 @@
+{
+  "templateVersion": "1.0",
+  "world": {
+    "name": "MANA World",
+    "theme": "cinematic_non_voxel_3d",
+    "startingScene": "glitch_void_behind_wall",
+    "minimumLandKm": 190,
+    "streamingGeneration": true,
+    "starterResources": "minimal"
+  },
+  "mana": {
+    "role": "world_goddess",
+    "isCentralCharacter": true,
+    "appearanceAsset": "mana_avatar_genesis.gltf",
+    "presenceModes": [
+      "visible",
+      "translucent",
+      "shadow",
+      "hidden"
+    ],
+    "shadowBehavior": [
+      "follow_at_distance",
+      "observe",
+      "appear",
+      "disappear",
+      "locate_marker"
+    ],
+    "animations": [
+      "Idle",
+      "Listening",
+      "Thinking",
+      "Speaking",
+      "Happy",
+      "Playful",
+      "Wave",
+      "Walk",
+      "Run",
+      "Nod",
+      "Laugh",
+      "Dance",
+      "Sit",
+      "Surprised"
+    ],
+    "autonomyWhileGameOpen": true,
+    "voiceOnlyWhileForeground": true,
+    "claimsConsciousness": false
+  },
+  "authority": {
+    "scope": "game_world_only",
+    "canCreate": [
+      "terrain",
+      "water",
+      "biomes",
+      "buildings",
+      "interiors",
+      "items",
+      "resources",
+      "animals",
+      "npcs",
+      "golems",
+      "professions",
+      "quests",
+      "events",
+      "locations",
+      "world_rules"
+    ],
+    "supportsUndo": true,
+    "checkpointRestore": true
+  },
+  "player": {
+    "camera": "first_person_only",
+    "visibleThirdPersonAvatar": false,
+    "controls": [
+      "joystick",
+      "jump",
+      "hotbar",
+      "inventory",
+      "craft_without_bench",
+      "hold_to_break",
+      "tap_to_place",
+      "minimap",
+      "cheat_panel",
+      "overlord"
+    ],
+    "creativeModeCommand": "маст"
+  },
+  "agent": {
+    "cycle": [
+      "understand_intent",
+      "plan",
+      "check_tools",
+      "execute_world_actions",
+      "verify_in_engine",
+      "save_journal",
+      "report_truthfully"
+    ],
+    "memoryIntegration": "reuse_existing_mana_memory"
+  },
+  "toolContracts": [
+    "spawn_entity",
+    "remove_entity",
+    "set_transform",
+    "sculpt_terrain",
+    "set_weather",
+    "set_time",
+    "create_building",
+    "create_item",
+    "create_npc",
+    "assign_profession",
+    "create_quest",
+    "set_world_rule",
+    "save_checkpoint",
+    "undo_action",
+    "restore_checkpoint",
+    "locate_mana"
+  ],
+  "implementationStatus": "declarative_template_not_yet_wired_to_runtime"
+}

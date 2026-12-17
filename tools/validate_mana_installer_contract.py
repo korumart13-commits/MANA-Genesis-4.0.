@@ -49,8 +49,8 @@ assert vendor_model_name not in requirements and vendor_model_name.lower() not i
 
 assert "INSTALL_MANA_XZ.apk" in workflow
 assert "SHA256SUMS.txt" in workflow
-assert "MANA-XZ-FULL-INSTALLER.zip" in workflow
-assert "MANA-XZ-FULL-INSTALLER" in workflow
+assert "MANA-XZ-LAUNCHER-ONLY-PACKAGE-NOT-ROM.zip" in workflow
+assert "MANA-XZ-LAUNCHER-ONLY-PACKAGE-NOT-ROM" in workflow
 assert "Assemble MANA XZ installer without bundled local model" in workflow
 for forbidden in ("models/" + vendor_model_name, "2_588_147_712", "MANA-Martynova-FULL-PACKAGE"):
     assert forbidden not in workflow, f"Vendor-specific model packaging remains in workflow: {forbidden}"

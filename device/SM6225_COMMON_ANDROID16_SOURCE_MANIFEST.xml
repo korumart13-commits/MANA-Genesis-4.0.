@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <!--
+    Pinned Android 16 / LineageOS 23.2 SM6225 common-source references.
+    These are SoC-level HAL/policy repositories, NOT an RMX5566RU device tree
+    and NOT proprietary vendor blobs.
+  -->
+  <remote name="github" fetch="https://github.com/" />
+  <default remote="github" sync-j="4" />
+  <project name="uzbforce/android_hardware_qcom-caf_sm6225_display" path="hardware/qcom-caf/sm6225/display" revision="2bc7ebace01996c1725593fd10e64962154d0518" />
+  <project name="uzbforce/android_device_qcom_sepolicy_vndr_sm6225" path="device/qcom/sepolicy_vndr/sm6225" revision="5429896afe3169e55f7c5a33e5a15447f5f6ee44" />
+  <project name="uzbforce/android_hardware_qcom-caf_sm6225_media" path="hardware/qcom-caf/sm6225/media" revision="03414335fa7fa9783a51a9e6ac38f6cbd9029205" />
+  <project name="uzbforce/android_hardware_qcom-caf_sm6225_audio_primary-hal" path="hardware/qcom-caf/sm6225/audio/primary-hal" revision="6f77f956487bddc892b0a054fe00de05638f724d" />
+  <project name="uzbforce/android_hardware_qcom-caf_sm6225_audio_agm" path="hardware/qcom-caf/sm6225/audio/agm" revision="0e2e45e0891bd8f0059e9c6af02868e66da26e4d" />
+  <project name="uzbforce/android_hardware_qcom-caf_sm6225_data-ipa-cfg-mgr" path="hardware/qcom-caf/sm6225/data-ipa-cfg-mgr" revision="9252e280accd6a2799fa7e01969abd11104fe8c8" />
+</manifest>

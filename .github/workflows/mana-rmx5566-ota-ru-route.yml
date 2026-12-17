@@ -1,0 +1,120 @@
+name: MANA RMX5566RU OTA route verification
+# Independent query path: synthetic request identity only; no firmware bytes are downloaded.
+
+on:
+  push:
+    branches:
+      - chatgpt/mana-offline-ai-bundle
+    paths:
+      - '.github/workflows/mana-rmx5566-ota-ru-route.yml'
+  pull_request:
+    paths:
+      - '.github/workflows/mana-rmx5566-ota-ru-route.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mana-rmx5566-ota-ru-route-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  query:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout MANA metadata
+        uses: actions/checkout@v4
+      - name: Checkout OPlus-Tracker at pinned LGPL-3.0 revision
+        uses: actions/checkout@v4
+        with:
+          repository: JerryTse-OSS/OPlus-Tracker
+          ref: 5fb63e1859f0c957b503e4fc941d142d46808e5a
+          path: external/OPlus-Tracker
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install query dependencies
+        working-directory: external/OPlus-Tracker
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+      - name: Query exact RMX5566RU regional route without personal identifiers
+        working-directory: external/OPlus-Tracker
+        run: |
+          python - <<'PY'
+          import json
+          import pathlib
+          import sys
+          from tomboy_pro import QueryConfig, query_update, process_ota_version
+
+          ota = "RMX5566_11.F.03_2030_202610170441"
+          # The handset reports product RMX5566RU and NV carrier 00110111.
+          # Use the RU route, exact model override and a zero placeholder GUID.
+          # The client generates a random request device token; no owner's IMEI,
+          # serial, Android ID, or account credential is read or transmitted.
+          region = "ru"
+          processed_ota, model = process_ota_version(ota, region, "0", "0", "RMX5566RU")
+          cfg = QueryConfig(
+              ota_version=processed_ota,
+              model=model,
+              region=region,
+              mode="manual",
+              guid="0" * 64,
+              nvid="00110111",
+              has_custom_model=True,
+          )
+          result = query_update(cfg)
+          report = {
+              "target": "RMX5566RU / RE645F",
+              "current_build": "RMX5566_16.0.5.1310(EX01)",
+              "ota_query": ota,
+              "route": region,
+              "model_sent": model,
+              "nv_carrier": "00110111",
+              "personal_imei_sent": False,
+              "personal_serial_sent": False,
+              "guid": "zero_placeholder",
+              "success": bool(result.success),
+              "response_code": result.response_code,
+              "error": result.error,
+              "metadata": {
+                  "version": (result.data or {}).get("version"),
+                  "ota_version": (result.data or {}).get("ota_version"),
+                  "security_patch": (result.data or {}).get("security_patch"),
+                  "published_time": result.published_time,
+              } if result.success else None,
+              "components": [
+                  {
+                      "name": c.name,
+                      "version": c.version,
+                      "size_bytes": int(c.size) if str(c.size).isdigit() else None,
+                      "md5": c.md5,
+                      "has_download_link": bool(c.link and c.link != "N/A"),
+                  } for c in (result.components or [])
+              ],
+              "opex_packages": [
+                  {"version_name": o.version_name, "business_code": o.business_code, "zip_hash": o.zip_hash}
+                  for o in (result.opex_list or [])
+              ],
+              "downloaded": False,
+              "device_modified": False,
+              "signed_urls_in_report": False,
+          }
+          pathlib.Path("../../rmx5566-ru-route-report.json").write_text(
+              json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+          )
+          print(json.dumps({k:v for k,v in report.items() if k not in ("components","opex_packages")}, ensure_ascii=False))
+          if result.success:
+              print("OTA response received; component inventory recorded without signed URLs.")
+          else:
+              print("No usable OTA payload returned for this route.")
+          PY
+      - name: Upload sanitized route report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-RMX5566-RU-Route-Query
+          path: rmx5566-ru-route-report.json
+          if-no-files-found: error
+          retention-days: 30

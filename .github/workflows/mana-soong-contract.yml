@@ -75,7 +75,20 @@ jobs:
           assert "RemoteException | SecurityException" in brain_source
           assert "ENGINE_PERMISSION_DENIED" in brain_source
 
+          launcher_manifest = ET.parse("launcher/app/src/main/AndroidManifest.xml").getroot()
+          signature_permission = launcher_manifest.find("./permission[@android:name='com.mana.permission.BIND_BRAIN']", {
+              "android": "http://schemas.android.com/apk/res/android"
+          })
+          assert signature_permission is not None
+          assert signature_permission.attrib["{http://schemas.android.com/apk/res/android}protectionLevel"] == "signature"
+
           brain = ET.parse("system/mana/services/ManaBrainService/AndroidManifest.xml").getroot()
+          assert brain.find("./permission[@android:name='com.mana.permission.BIND_BRAIN']", {
+              "android": "http://schemas.android.com/apk/res/android"
+          }) is None
+          assert brain.find("./uses-permission[@android:name='com.mana.permission.BIND_BRAIN']", {
+              "android": "http://schemas.android.com/apk/res/android"
+          }) is not None
           service = brain.find("./application/service[@android:name='.ManaBrainService']", {
               "android": "http://schemas.android.com/apk/res/android"
           })

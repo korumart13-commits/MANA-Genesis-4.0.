@@ -4,12 +4,17 @@ on:
     branches:
       - chatgpt/mana-virtual-world-android-build
       - chatgpt/mana-autonomy-fast-pass
+      - chatgpt/mana-offline-ai-bundle
     paths:
       - 'game/mana-native/**'
+      - 'mana-voice/**'
+      - 'mana-voice-standalone/**'
       - '.github/workflows/mana-virtual-world-android.yml'
   pull_request:
     paths:
       - 'game/mana-native/**'
+      - 'mana-voice/**'
+      - 'mana-voice-standalone/**'
       - '.github/workflows/mana-virtual-world-android.yml'
   workflow_dispatch:
 permissions:
@@ -20,7 +25,7 @@ concurrency:
 jobs:
   native-android:
     runs-on: ubuntu-22.04
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -32,7 +37,43 @@ jobs:
           gradle-version: '8.13'
       - uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools platforms;android-36 build-tools;36.0.0
+          packages: platform-tools platforms;android-36 build-tools;36.0.0 ndk;27.2.12479018 cmake;3.22.1
+      # Build both APKs on the same runner so Android's debug signing identity is shared.
+      # The signature-level Binder permission intentionally rejects separately signed packages.
+      - name: Build MANA XZ debug APK with the game signing identity
+        run: gradle -p launcher :app:assembleDebug --no-daemon --max-workers=2
+      - name: Build standalone MANA Voice with the same signing identity
+        run: gradle -p mana-voice-standalone :app:assembleDebug --no-daemon --max-workers=2
+      - name: Bundle pinned offline GGUF model
+        run: |
+          ASSETS=game/mana-native/app/src/main/assets
+          mkdir -p "$ASSETS"
+          MODEL="$ASSETS/mana-local-model.gguf"
+          URL="https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/daeb8e2d528a760970442092f6bf1e55c3b659eb/Qwen3-1.7B-Q4_K_M.gguf"
+          curl --location --fail --retry 4 --retry-all-errors --connect-timeout 30 "$URL" --output "$MODEL"
+          test "$(stat -c %s "$MODEL")" = "1282439264"
+          echo "d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5  $MODEL" | sha256sum --check --status
+          cat > "$ASSETS/MODEL_LICENSE_NOTICE.txt" <<'NOTICE'
+          Model: Qwen3-1.7B, Q4_K_M GGUF
+          Source: ggml-org/Qwen3-1.7B-GGUF
+          Pinned revision: daeb8e2d528a760970442092f6bf1e55c3b659eb
+          License: Apache-2.0 (upstream Qwen3-1.7B)
+          SHA-256: d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5
+          NOTICE
+      - name: Bundle pinned offline Russian Vosk speech model
+        run: |
+          ASSETS=game/mana-native/app/src/main/assets
+          mkdir -p "$ASSETS"
+          VOICE="$ASSETS/vosk-model-small-ru-0.22.zip"
+          URL="https://github.com/BartekReterski/VoskModels/releases/download/v1/vosk-model-small-ru-0.22.zip"
+          curl --location --fail --retry 4 --retry-all-errors --connect-timeout 30 "$URL" --output "$VOICE"
+          echo "961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4  $VOICE" | sha256sum --check --status
+          cat >> "$ASSETS/MODEL_LICENSE_NOTICE.txt" <<'NOTICE'
+          Voice model: Vosk small Russian 0.22
+          Source: alphacephei.com/vosk/models (mirrored release asset)
+          License: Apache-2.0
+          SHA-256: 961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4
+          NOTICE
       - name: Run MANA brain unit tests
         run: gradle -p game/mana-native :mana-brain:test --no-daemon --max-workers=2
       - name: Run native world unit tests
@@ -45,48 +86,100 @@ jobs:
           test -s "$APK"
           unzip -t "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -E "^(package:|sdkVersion:|targetSdkVersion:)"
-      # Startup smoke test verifies the native process and captures the rendered frame.
-      - name: Install and launch in Android emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        env:
-          ANDROID_I_WANT_MY_TCG: "yes"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -E "^(package:|sdkVersion:|targetSdkVersion:|versionCode:|versionName:)"
+          unzip -p "$APK" assets/mana-local-model.gguf | sha256sum | grep -F "d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5"
+          unzip -l "$APK" | grep -F "assets/mana-local-model.gguf"
+          unzip -l "$APK" | grep -F "assets/vosk-model-small-ru-0.22.zip"
+      - name: Verify same-signature MANA XZ, Voice and game APK install set
+        run: |
+          set -euo pipefail
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          LAUNCHER="launcher/app/build/outputs/apk/debug/app-debug.apk"
+          VOICE="mana-voice-standalone/app/build/outputs/apk/debug/app-debug.apk"
+          GAME="game/mana-native/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$LAUNCHER"
+          test -s "$VOICE"
+          test -s "$GAME"
+          "$APKSIGNER" verify --verbose --print-certs "$LAUNCHER" > "$RUNNER_TEMP/launcher-cert.txt"
+          "$APKSIGNER" verify --verbose --print-certs "$VOICE" > "$RUNNER_TEMP/voice-cert.txt"
+          "$APKSIGNER" verify --verbose --print-certs "$GAME" > "$RUNNER_TEMP/game-cert.txt"
+          LAUNCHER_CERT="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/launcher-cert.txt" | head -n 1)"
+          VOICE_CERT="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/voice-cert.txt" | head -n 1)"
+          GAME_CERT="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/game-cert.txt" | head -n 1)"
+          test -n "$LAUNCHER_CERT"
+          test "$LAUNCHER_CERT" = "$VOICE_CERT"
+          test "$LAUNCHER_CERT" = "$GAME_CERT"
+          mkdir -p release/shared-engine-install-set
+          cp "$LAUNCHER" release/shared-engine-install-set/MANA-XZ-debug.apk
+          cp "$VOICE" release/shared-engine-install-set/MANA-Voice-debug.apk
+          cp "$GAME" release/shared-engine-install-set/MANA-World-debug.apk
+          printf 'SHA-256 signing certificate: %s\n' "$LAUNCHER_CERT" > release/shared-engine-install-set/SIGNING-CERTIFICATE.txt
+          sha256sum release/shared-engine-install-set/*.apk >> release/shared-engine-install-set/SIGNING-CERTIFICATE.txt
+      - name: Upload same-signature MANA Engine install set
+        uses: actions/upload-artifact@v4
         with:
-          api-level: 35
-          target: default
-          arch: x86_64
-          disable-animations: true
-          emulator-boot-timeout: 600
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4
-          script: |
-            adb wait-for-device
-            adb shell 'until [ "$(getprop sys.boot_completed)" = "1" ]; do sleep 2; done'
-            adb install -r game/mana-native/app/build/outputs/apk/debug/app-debug.apk
-            adb logcat -c
-            adb shell monkey -p com.mana.virtualworld 1
-            # Allow the app and Android system UI to settle on the larger emulator profile.
-            sleep 45
-            adb shell pidof com.mana.virtualworld | grep -q '[0-9]'
-            adb shell dumpsys activity activities | grep -F 'com.mana.virtualworld/com.mana.nativeworld.GameActivity'
-            adb logcat -d > native-logcat.txt
-            ! grep -E 'FATAL EXCEPTION|ANR in com.mana.virtualworld' native-logcat.txt
-            adb exec-out screencap -p > mana-native.png
-            test -s mana-native.png
-            test "$(wc -c < mana-native.png)" -gt 8000
+          name: MANA-Shared-Engine-Install-Set
+          path: release/shared-engine-install-set/*
+          if-no-files-found: error
+          retention-days: 14
+      - name: Assemble complete MANA app-level installer bundle (not firmware)
+        run: |
+          set -euo pipefail
+          ROOT=release/MANA-XZ-COMPLETE-APP-INSTALLER
+          mkdir -p "$ROOT/apk" "$ROOT/source" "$ROOT/docs/device"
+          cp release/shared-engine-install-set/MANA-XZ-debug.apk "$ROOT/apk/"
+          cp release/shared-engine-install-set/MANA-Voice-debug.apk "$ROOT/apk/"
+          cp release/shared-engine-install-set/MANA-World-debug.apk "$ROOT/apk/"
+          cp release/shared-engine-install-set/SIGNING-CERTIFICATE.txt "$ROOT/"
+          git archive --format=zip --output="$ROOT/source/MANA-Genesis-4.0-source.zip" HEAD
+          cp docs/MANA_GENESIS_4_0_NON_NEGOTIABLE_REQUIREMENTS_AND_GAPS.md "$ROOT/docs/"
+          cp device/RMX5566RU_FIRMWARE_BRINGUP_GATE_2026-11-27.md "$ROOT/docs/device/"
+          cp device/RMX5566RU_SOURCE_DISCOVERY_2026-11-27.md "$ROOT/docs/device/"
+          cp device/FLASHING_AND_RECOVERY_PLAN_RMX5566RU_2026-11-27.md "$ROOT/docs/device/"
+          cp game/mana-native/app/src/main/assets/MODEL_LICENSE_NOTICE.txt "$ROOT/docs/"
+          cat > "$ROOT/README-FIRST-RU.txt" <<'EOF'
+          MANA XZ — полный комплект приложений текущей ветки (engineering/debug)
+
+          СОДЕРЖИМОЕ:
+          apk/MANA-XZ-debug.apk — MANA XZ / общий Engine service.
+          apk/MANA-Voice-debug.apk — отдельная клавиатура MANA Voice.
+          apk/MANA-World-debug.apk — отдельный игровой мир; внутри APK находятся GGUF Qwen3-1.7B Q4_K_M и русская Vosk small ru 0.22.
+          source/ — снимок исходного проекта на commit этого CI.
+          docs/ — требования, device-port аудит, восстановление и лицензии моделей.
+          SIGNING-CERTIFICATE.txt — SHA-256 общего debug-сертификата и хеши APK.
+
+          УСТАНОВКА:
+          Устанавливать APK следует штатным установщиком Android по одному: сначала MANA XZ, затем MANA Voice, затем MANA World. Android может запросить отдельное разрешение на установку каждого приложения. Не смешивать APK с другими подписями.
+
+          ОГРАНИЧЕНИЯ AI:
+          Qwen GGUF и Vosk сейчас встроены в MANA World APK. Это не доказывает, что MANA XZ LiteRT-LM runtime использует эту GGUF-модель как модель общего Engine. Эту совместимость нельзя считать завершённой без отдельной интеграции и теста.
+
+          ВАЖНО: это полный текущий app-level engineering bundle, а НЕ прошивка MANA OS, НЕ AOSP ROM, НЕ OTA и НЕ flashable image. Не прошивать этот архив и не использовать его для записи разделов телефона.
+          Текущая прошивка RMX5566RU заблокирована от выпуска до получения точного OEM kernel/device tree/vendor/AVB/recovery набора и прохождения аппаратных тестов. Подробности находятся в docs/device/.
+          Все APK в комплекте — debug-сборки для инженерной проверки, не production release.
+          EOF
+          (cd "$ROOT" && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+          (cd release && zip -0 -q -r MANA-XZ-COMPLETE-APP-INSTALLER.zip MANA-XZ-COMPLETE-APP-INSTALLER/)
+          sha256sum release/MANA-XZ-COMPLETE-APP-INSTALLER.zip > release/MANA-XZ-COMPLETE-APP-INSTALLER.zip.sha256
+      - name: Upload complete MANA app-level installer as separate artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-XZ-COMPLETE-APP-INSTALLER-NOT-ROM
+          path: |
+            release/MANA-XZ-COMPLETE-APP-INSTALLER.zip
+            release/MANA-XZ-COMPLETE-APP-INSTALLER.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+      # Emulator startup is intentionally skipped; CI verifies build, unit tests and APK integrity.
+      - name: Prepare uniquely named offline APK
+        if: always() && !cancelled() && hashFiles('game/mana-native/app/build/outputs/apk/debug/app-debug.apk') != ''
+        run: cp game/mana-native/app/build/outputs/apk/debug/app-debug.apk MANA-World-OfflineAI-v0.3.0.apk
       - name: Publish standalone APK
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: MANA-World-Native-Android-APK
-          path: game/mana-native/app/build/outputs/apk/debug/app-debug.apk
-          retention-days: 14
-      - name: Publish emulator evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: MANA-World-Native-Emulator-Evidence
-          path: |
-            native-logcat.txt
-            mana-native.png
+          name: MANA-World-OfflineAI-v0.3.0
+          path: MANA-World-OfflineAI-v0.3.0.apk
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 14

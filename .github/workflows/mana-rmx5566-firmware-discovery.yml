@@ -1,0 +1,208 @@
+name: MANA RMX5566 firmware and vendor-source discovery
+
+on:
+  push:
+    branches:
+      - chatgpt/mana-offline-ai-bundle
+    paths:
+      - 'tools/discover_rmx5566_firmware.py'
+      - '.github/workflows/mana-rmx5566-firmware-discovery.yml'
+      - 'device/**'
+  pull_request:
+    paths:
+      - 'tools/discover_rmx5566_firmware.py'
+      - '.github/workflows/mana-rmx5566-firmware-discovery.yml'
+      - 'device/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mana-rmx5566-firmware-discovery-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Query exact RMX5566 OTA catalog and public source indexes
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python tools/discover_rmx5566_firmware.py --output firmware-discovery-report.json
+      - name: Upload sanitized firmware discovery report
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-RMX5566-Firmware-and-Vendor-Source-Discovery
+          path: firmware-discovery-report.json
+          if-no-files-found: error
+          retention-days: 30
+
+  query-ru-route:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout MANA metadata
+        uses: actions/checkout@v4
+      - name: Checkout OPlus-Tracker at pinned LGPL-3.0 revision
+        uses: actions/checkout@v4
+        with:
+          repository: JerryTse-OSS/OPlus-Tracker
+          ref: 5fb63e1859f0c957b503e4fc941d142d46808e5a
+          path: external/OPlus-Tracker
+      - name: Checkout read-only OTA ZIP inspector at pinned MIT revision
+        uses: actions/checkout@v4
+        with:
+          repository: nirupha/oplus-ota
+          ref: 418678b9d1ff3f734434cebaf1ac132093168ab5
+          path: external/oplus-ota
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install query dependencies
+        working-directory: external/OPlus-Tracker
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+      - name: Query exact RMX5566RU regional route without personal identifiers
+        working-directory: external/OPlus-Tracker
+        run: |
+          python - <<'PY'
+          import json, os, pathlib, runpy
+          from urllib.parse import urlparse
+          inspector_path = pathlib.Path("../oplus-ota/oplus-ota")
+          # Extend the metadata-only ZIP probe to expose pre/post build constraints.
+          inspector_text = inspector_path.read_text()
+          nl = chr(10)
+          inspector_text = inspector_text.replace(
+              '"entries": None}',
+              '"entries": None, "pre_build": None, "pre_build_incremental": None, "post_build": None, "post_build_incremental": None}'
+          )
+          inspector_text = inspector_text.replace(
+              '                if k == "ota_version":',
+              '                if k == "pre-build":' + nl +
+              '                    info["pre_build"] = v' + nl +
+              '                elif k == "pre-build-incremental":' + nl +
+              '                    info["pre_build_incremental"] = v' + nl +
+              '                elif k == "post-build":' + nl +
+              '                    info["post_build"] = v' + nl +
+              '                elif k == "post-build-incremental":' + nl +
+              '                    info["post_build_incremental"] = v' + nl +
+              '                elif k == "ota_version":'
+          )
+          inspector_text = inspector_text.replace(
+              'http_head(url, {"User-Agent": UA})',
+              "http_head(url, OTA_HEADERS)"
+          )
+          inspector_text = inspector_text.replace(
+              '"User-Agent": UA},',
+              '"User-Agent": UA, "userId": "oplus-ota|16002018"},'
+          )
+          inspector_text = inspector_text.replace(
+              '"entries": None, "pre_build": None, "pre_build_incremental": None, "post_build": None, "post_build_incremental": None}',
+              '"entries": None, "pre_build": None, "pre_build_incremental": None, "post_build": None, "post_build_incremental": None, "probe_error": None}'
+          )
+          inspector_text = inspector_text.replace(
+              '    except Exception:' + nl + '        pass' + nl + '    return info',
+              '    except Exception as exc:' + nl + '        info["probe_error"] = type(exc).__name__' + nl + '    return info'
+          )
+          inspector_path.write_text(inspector_text)
+          inspector = runpy.run_path(str(inspector_path))
+
+          # Retain the package transport type exposed by the upstream response model.
+          source = pathlib.Path("tomboy_pro.py")
+          source_text = source.read_text()
+          nl = chr(10)
+          source_text = source_text.replace(
+              "    md5: str" + nl + "    auto_url: str",
+              "    md5: str" + nl + "    auto_url: str" + nl + '    component_type: str = "N/A"'
+          )
+          source_text = source_text.replace(
+              "                    auto_url=auto_url," + nl + "                    expires_time=expires,",
+              "                    auto_url=auto_url," + nl + '                    component_type=pkts.get("type", "N/A"),' + nl + "                    expires_time=expires,"
+          )
+          source.write_text(source_text)
+          from tomboy_pro import QueryConfig, query_update, process_ota_version
+
+          def inspect_package(url):
+              if not url or url == "N/A":
+                  return None
+              try:
+                  source = inspector["Source"](url)
+                  direct = source.direct()
+                  info = inspector["probe_ota"](direct)
+                  names = [entry[0] for entry in (info.get("entries") or [])]
+                  return {
+                      "probe_size_bytes": info.get("size"),
+                      "probe_md5": info.get("md5"),
+                      "ota_id": info.get("ota_id"),
+                      "product": info.get("product"),
+                      "version": info.get("version"),
+                      "device": info.get("device"),
+                      "android": info.get("android"),
+                      "security_patch": info.get("patch"),
+                      "pre_build": info.get("pre_build"),
+                      "pre_build_incremental": info.get("pre_build_incremental"),
+                      "post_build": info.get("post_build"),
+                      "post_build_incremental": info.get("post_build_incremental"),
+                      "zip_entry_count": len(names),
+                      "has_payload_bin": "payload.bin" in names,
+                      "has_android_metadata": "META-INF/com/android/metadata" in names,
+                      "has_boot_image": any(n.endswith("boot.img") for n in names),
+                      "has_vendor_image": any(n.endswith("vendor.img") for n in names),
+                  }
+              except Exception as exc:
+                  return {"error": type(exc).__name__}
+
+          ota = "RMX5566_11.F.03_2030_202610170441"
+          region = "ru"
+          processed_ota, model = process_ota_version(ota, region, "0", "0", "RMX5566RU")
+          cfg = QueryConfig(
+              ota_version=processed_ota, model=model, region=region, mode="manual",
+              guid="0" * 64, nvid="00110111", has_custom_model=True,
+          )
+          result = query_update(cfg)
+          report = {
+              "target": "RMX5566RU / RE645F",
+              "current_build": "RMX5566_16.0.5.1310(EX01)",
+              "ota_query": ota, "route": region, "model_sent": model,
+              "nv_carrier": "00110111", "personal_imei_sent": False,
+              "personal_serial_sent": False, "guid": "zero_placeholder",
+              "success": bool(result.success), "response_code": result.response_code,
+              "error": result.error,
+              "metadata": {
+                  "version": (result.data or {}).get("version"),
+                  "ota_version": (result.data or {}).get("ota_version"),
+                  "security_patch": (result.data or {}).get("security_patch"),
+                  "published_time": result.published_time,
+              } if result.success else None,
+              "components": [{
+                  "name": c.name, "version": c.version,
+                  "size_bytes": int(c.size) if str(c.size).isdigit() else None,
+                  "md5": c.md5, "component_type": getattr(c, "component_type", "N/A"),
+                  "has_download_link": bool(c.original_link and c.original_link != "N/A"),
+                  "package_probe": inspect_package(c.original_link)
+              } for c in (result.components or [])],
+              "opex_packages": [{
+                  "version_name": o.version_name, "business_code": o.business_code,
+                  "zip_hash": o.zip_hash
+              } for o in (result.opex_list or [])],
+              "downloaded": False, "device_modified": False,
+              "signed_urls_in_report": False,
+          }
+          out = pathlib.Path(os.environ["GITHUB_WORKSPACE"]) / "rmx5566-ru-route-report.json"
+          out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
+          print(json.dumps({k:v for k,v in report.items() if k not in ("components","opex_packages")}, ensure_ascii=False))
+          PY
+      - name: Upload sanitized RU route report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-RMX5566-RU-Route-Query
+          path: rmx5566-ru-route-report.json
+          if-no-files-found: error
+          retention-days: 30

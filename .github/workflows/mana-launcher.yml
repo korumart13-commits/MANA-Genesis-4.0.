@@ -6,6 +6,7 @@ on:
       - 'chatgpt/**'
     paths:
       - 'launcher/**'
+      - 'mana-voice/**'
       - 'system/mana/**'
       - 'platform/**'
       - 'device/**'
@@ -13,19 +14,18 @@ on:
       - 'engine/mana-brain/**'
       - 'os/core/**'
       - '.github/workflows/mana-launcher.yml'
-      - '.github/workflows/mana-emulator-smoke.yml'
       - 'tools/validate_mana_gltf.py'
       - 'tools/validate_mana_installer_contract.py'
       - 'tools/validate_mana_game_pack.py'
       - 'game/mana-xz-world/**'
-      - 'tools/ci/mana-emulator-smoke.sh'
       - 'tools/stage_mana_aosp_prebuilt.sh'
       - 'tools/test_stage_mana_aosp_prebuilt.sh'
       - 'tools/verify_mana_platform_signature.sh'
-      - 'tools/ci/mana-emulator-smoke.sh'
   pull_request:
     paths:
       - 'launcher/**'
+      - 'mana-voice/**'
+      - 'mana-voice-standalone/**'
       - 'system/mana/**'
       - 'platform/**'
       - 'device/**'
@@ -33,7 +33,6 @@ on:
       - 'engine/mana-brain/**'
       - 'os/core/**'
       - '.github/workflows/mana-launcher.yml'
-      - '.github/workflows/mana-emulator-smoke.yml'
       - 'tools/validate_mana_gltf.py'
       - 'tools/validate_mana_game_pack.py'
       - 'tools/validate_mana_installer_contract.py'
@@ -45,7 +44,7 @@ permissions:
 
 concurrency:
   group: mana-launcher-${{ github.event.pull_request.head.ref || github.ref_name }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 
 jobs:
@@ -194,7 +193,7 @@ jobs:
           ! grep -F 'privileged: true' system/mana/services/ManaBrainService/Android.bp
           grep -F 'privileged: false' system/mana/services/ManaBrainService/Android.bp
           ! grep -F 'privileged: true' system/mana/services/ManaBrainService/Android.bp
-          grep -F 'android:protectionLevel="signature"' system/mana/services/ManaBrainService/AndroidManifest.xml
+          grep -F 'android:protectionLevel="signature"' launcher/app/src/main/AndroidManifest.xml
           grep -F 'android:permission="com.mana.permission.BIND_BRAIN"' system/mana/services/ManaBrainService/AndroidManifest.xml
           grep -F 'checkCallingPermission(BIND_PERMISSION)' system/mana/services/ManaBrainService/src/com/mana/system/brain/ManaBrainService.java
           grep -F 'STATE_DISCONNECTED = "UNAVAILABLE_ENGINE_BACKEND_DISCONNECTED"' system/mana/services/ManaBrainService/src/com/mana/system/brain/ManaBrainService.java
@@ -296,15 +295,16 @@ jobs:
           cp launcher/LOCAL_MODEL_SETUP.md "$PACKAGE/docs/LOCAL_MODEL_SETUP_RU.md"
           cp docs/MANA_GENESIS_4_0_NON_NEGOTIABLE_REQUIREMENTS_AND_GAPS.md "$PACKAGE/docs/MASTER_REQUIREMENTS_RU.md"
           cat > "$PACKAGE/README-FIRST-RU.txt" <<'EOF'
-          MANA XZ — установочный комплект MANA Genesis 4.0
+          MANA XZ — отдельный пакет только приложения Launcher
           
           СТРУКТУРА:
-          installer/INSTALL_MANA_XZ.apk — Android-приложение MANA XZ.
+          installer/INSTALL_MANA_XZ.apk — только APK приложения MANA XZ.
           source/MANA-XZ-source-project.zip — исходный проект этой сборки.
           docs/ — документация и требования проекта.
           SHA256SUMS.txt — контрольные суммы файлов комплекта.
           
           ВАЖНО:
+          Это пакет только приложения MANA XZ. MANA Voice и MANA World находятся в отдельном общем install bundle.
           Комплект не содержит локальную языковую модель и не скачивает её автоматически.
           Облачные AI-провайдеры подключаются владельцем отдельно с собственными API-ключами
           и подтверждением отправки каждого запроса. Без настроенного провайдера ответы AI
@@ -316,7 +316,7 @@ jobs:
           3. Открой MANA XZ и выдай только необходимые разрешения.
           
           APK — тестовая debug-сборка. Для постоянных обновлений нужна стабильная release-подпись.
-          Это Android-приложение/прототип, не прошивка MANA OS и не ROM.
+          Это только APK приложения/прототип, не полный комплект приложений, не прошивка MANA OS и не ROM.
           EOF
           cat > "$PACKAGE/INSTALL_REPORT_TEMPLATE.txt" <<'EOF'
           MANA XZ — отчёт установки
@@ -328,16 +328,16 @@ jobs:
           Примечания / ошибки: __________________
           EOF
           (cd "$PACKAGE" && sha256sum installer/INSTALL_MANA_XZ.apk source/MANA-XZ-source-project.zip docs/LOCAL_MODEL_SETUP_RU.md docs/MASTER_REQUIREMENTS_RU.md README-FIRST-RU.txt INSTALL_REPORT_TEMPLATE.txt > SHA256SUMS.txt)
-          (cd release/offline && zip -0 -q -r ../MANA-XZ-FULL-INSTALLER.zip MANA-XZ/)
-          sha256sum release/MANA-XZ-FULL-INSTALLER.zip > release/MANA-XZ-FULL-INSTALLER.zip.sha256
+          (cd release/offline && zip -0 -q -r ../MANA-XZ-LAUNCHER-ONLY-PACKAGE-NOT-ROM.zip MANA-XZ/)
+          sha256sum release/MANA-XZ-LAUNCHER-ONLY-PACKAGE-NOT-ROM.zip > release/MANA-XZ-LAUNCHER-ONLY-PACKAGE-NOT-ROM.zip.sha256
 
       - name: Upload one-button MANA installer and source bundle
         uses: actions/upload-artifact@v4
         with:
-          name: MANA-XZ-FULL-INSTALLER
+          name: MANA-XZ-LAUNCHER-ONLY-PACKAGE-NOT-ROM
           path: |
-            release/MANA-XZ-FULL-INSTALLER.zip
-            release/MANA-XZ-FULL-INSTALLER.zip.sha256
+            release/MANA-XZ-LAUNCHER-ONLY-PACKAGE-NOT-ROM.zip
+            release/MANA-XZ-LAUNCHER-ONLY-PACKAGE-NOT-ROM.zip.sha256
           if-no-files-found: error
           compression-level: 0
           retention-days: 14

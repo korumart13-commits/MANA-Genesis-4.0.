@@ -1,0 +1,145 @@
+name: MANA RMX5566RU OEM package retrieval
+on:
+  push:
+    branches:
+      - chatgpt/mana-offline-ai-bundle
+    paths:
+      - .github/workflows/mana-rmx5566-oem-download.yml
+  pull_request:
+    paths:
+      - .github/workflows/mana-rmx5566-oem-download.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  retrieve-oem-package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Checkout MANA source
+        uses: actions/checkout@v4
+      - name: Checkout pinned OPPO/Realme OTA client
+        uses: actions/checkout@v4
+        with:
+          repository: JerryTse-OSS/OPlus-Tracker
+          ref: 5fb63e1859f0c957b503e4fc941d142d46808e5a
+          path: external/OPlus-Tracker
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install OTA client dependencies
+        working-directory: external/OPlus-Tracker
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+      - name: Query exact RMX5566RU update and download package
+        working-directory: external/OPlus-Tracker
+        env:
+          GITHUB_WORKSPACE: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib, json, os, pathlib, shutil, sys, time
+          import requests
+          from tomboy_pro import QueryConfig, query_update, process_ota_version, get_redirect_url
+
+          OTA = "RMX5566_11.F.03_2030_202610170441"
+          MODEL = "RMX5566RU"
+          REGION = "ru"
+          EXPECTED_MD5 = "5c17710e34b7cbfbe6e4ec1197365fd7"
+          EXPECTED_SIZE = 7284202875
+          OUT = pathlib.Path(os.environ["GITHUB_WORKSPACE"]) / "oem-package"
+          OUT.mkdir(parents=True, exist_ok=True)
+
+          processed_ota, model = process_ota_version(OTA, REGION, "0", "0", MODEL)
+          cfg = QueryConfig(
+              ota_version=processed_ota, model=model, region=REGION, mode="manual",
+              guid="0" * 64, nvid="00110111", has_custom_model=True,
+          )
+          result = query_update(cfg)
+          if not result.success:
+              raise SystemExit(f"OEM OTA query failed: HTTP/API code={result.response_code}, error={result.error}")
+          components = result.components or []
+          component = next((c for c in components if c.name == "my_manifest"), None)
+          if component is None:
+              raise SystemExit("Exact OTA query did not return the expected my_manifest component")
+
+          # The signed CDN URL is short-lived. Query first, then download immediately.
+          url = component.link
+          if "downloadCheck" in (component.original_link or ""):
+              fresh = get_redirect_url(component.original_link)
+              if fresh and fresh != component.original_link:
+                  url = fresh
+          if not url or url == "N/A":
+              raise SystemExit("OEM endpoint did not return a usable package URL")
+
+          expected_size = int(component.size) if str(component.size).isdigit() else EXPECTED_SIZE
+          if expected_size != EXPECTED_SIZE:
+              raise SystemExit(f"Package size changed; expected metadata {EXPECTED_SIZE}, got {expected_size}. Stop for review.")
+          free = shutil.disk_usage(OUT).free
+          if free < expected_size + 2_000_000_000:
+              raise SystemExit(f"Insufficient runner disk space: free={free}, required>{expected_size + 2_000_000_000}")
+
+          headers = {
+              "User-Agent": "Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 Chrome/112.0.0.0 Mobile Safari/537.36",
+              "Accept": "*/*",
+              "Accept-Language": "zh-CN,zh;q=0.9",
+              "userId": "oplus-ota|00000001",
+          }
+          target = OUT / "RMX5566RU_16.0.5.1320_my_manifest.bin"
+          md5 = hashlib.md5()
+          total = 0
+          with requests.get(url, headers=headers, stream=True, allow_redirects=True, timeout=(30, 300)) as response:
+              response.raise_for_status()
+              declared_length = response.headers.get("Content-Length")
+              if declared_length and int(declared_length) != expected_size:
+                  raise SystemExit(f"CDN length mismatch: {declared_length} != {expected_size}")
+              with target.open("wb") as stream:
+                  for chunk in response.iter_content(chunk_size=8 * 1024 * 1024):
+                      if not chunk:
+                          continue
+                      stream.write(chunk)
+                      md5.update(chunk)
+                      total += len(chunk)
+                      if total > expected_size:
+                          raise SystemExit("Downloaded bytes exceed OEM metadata size; aborting")
+                      if total % (512 * 1024 * 1024) < 8 * 1024 * 1024:
+                          print(f"Downloaded {total}/{expected_size} bytes", flush=True)
+
+          actual_md5 = md5.hexdigest()
+          if total != expected_size:
+              raise SystemExit(f"Incomplete OEM component: {total} != {expected_size}")
+          if actual_md5.lower() != EXPECTED_MD5:
+              raise SystemExit(f"OEM MD5 mismatch: {actual_md5} != {EXPECTED_MD5}")
+
+          report = {
+              "target": "RMX5566RU / RE645F",
+              "from_build": "RMX5566_16.0.5.1310(EX01)",
+              "to_build": "RMX5566_16.0.5.1320(EX01)",
+              "query_from_ota_version": OTA,
+              "reported_target_ota_version": "RMX5566_11.F.04_2040_202611042014",
+              "component": component.name,
+              "component_version": component.version,
+              "bytes_downloaded": total,
+              "reported_bytes": expected_size,
+              "md5": actual_md5,
+              "md5_verified": True,
+              "downloaded_from_oem_endpoint": True,
+              "personal_imei_sent": False,
+              "personal_serial_sent": False,
+              "extracted": False,
+              "flashed": False,
+              "package_type": "not yet established; component name alone is not proof of full OTA",
+          }
+          (OUT / "OEM_PACKAGE_REPORT.json").write_text(json.dumps(report, indent=2) + "\n")
+          print(json.dumps(report, indent=2))
+          PY
+      - name: Upload verified OEM package
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-RMX5566RU-OEM-16.0.5.1320
+          path: oem-package/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

@@ -17,5 +17,6 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "ManaNativeWorld"
-include(":app", ":mana-brain")
+include(":app", ":mana-brain", ":core")
+project(":core").projectDir = file("../../os/core")
 project(":mana-brain").projectDir = file("../../engine/mana-brain")

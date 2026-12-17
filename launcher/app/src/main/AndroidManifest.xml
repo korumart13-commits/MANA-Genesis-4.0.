@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <permission android:name="com.mana.permission.BIND_BRAIN" android:protectionLevel="signature" />
     <uses-permission android:name="com.mana.permission.BIND_BRAIN" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -22,6 +23,7 @@
         </intent>
     </queries>
     <application
+        android:name="com.mana.launcher.ManaApplication"
         android:allowBackup="false"
         android:label="MANA XZ"
         android:theme="@android:style/Theme.Material.NoActionBar"
@@ -46,6 +48,23 @@
             <intent-filter>
                 <action android:name="android.service.voice.VoiceInteractionSessionService" />
             </intent-filter>
+        </service>
+        <provider
+            android:name="com.mana.voice.ManaStickerProvider"
+            android:authorities="com.mana.voice.stickers"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+        <service
+            android:name="com.mana.voice.ManaImeService"
+            android:label="MANA Voice"
+            android:permission="android.permission.BIND_INPUT_METHOD"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/method" />
         </service>
         <service
             android:name=".ManaEngineBridgeService"
