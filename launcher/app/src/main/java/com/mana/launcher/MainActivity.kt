@@ -579,10 +579,10 @@ class MainActivity : Activity() {
         })
         card.addView(action("Настроить Yandex AI Studio и VK") { startActivity(Intent(this, ManaIntegrationSettingsActivity::class.java)) })
         card.addView(action("Устройства MANA • часы, наушники, автомобиль") { startActivity(Intent(this, ManaDevicesActivity::class.java)) })
-        card.addView(label("Локальный движок LiteRT-LM включён в APK. Для офлайн-ответов отдельно загрузи официальную модель Gemma 4 E2B (2,59 ГБ).", 12, accentSoft, true))
-        card.addView(action("Загрузить и подключить локальную модель Gemma 4 E2B (2,59 ГБ)") { downloadOfficialModel() })
+        card.addView(label("Локальный движок LiteRT-LM включён в APK. Для офлайн-ответов отдельно загрузи модель MANA Local Core E2B (базовые веса Gemma 4 E2B, 2,59 ГБ).", 12, accentSoft, true))
+        card.addView(action("Загрузить и подключить MANA Local Core E2B (базовые веса Gemma 4 E2B, 2,59 ГБ)") { downloadOfficialModel() })
         card.addView(action("Открыть Smart Receptionist") { showReceptionist() })
-        card.addView(label(if (localRuntime.isReady()) "Локальная модель активна: ${localRuntime.modelName()}" else "Движок готов; веса модели ещё не установлены. Подключи Gemma 4 E2B через Wi-Fi.", 12, muted, false))
+        card.addView(label(if (localRuntime.isReady()) "Локальная модель активна: ${localRuntime.modelName()}" else "Движок готов; веса модели ещё не установлены. Подключи MANA Local Core E2B через Wi-Fi.", 12, muted, false))
         val p = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(19) }
         content.addView(card, p)
 
@@ -779,10 +779,10 @@ class MainActivity : Activity() {
         overlay.addView(action("Выбрать локальную модель (.litertlm)") { chooseModelFile() }.apply {
             setPadding(0, dp(10), 0, dp(10))
         })
-        overlay.addView(action("Каталог Gemma 4 E2B • около 2,58 ГБ") {
+        overlay.addView(action("Каталог MANA Local Core E2B • около 2,58 ГБ") {
             AlertDialog.Builder(this)
                 .setTitle("Локальная модель MANA")
-                .setMessage("Gemma 4 E2B IT — кандидат для проверки на этом телефоне. Загрузка около 2,58 ГБ. Производительность на RMX5566RU ещё не измерена. Открыть официальный репозиторий модели?")
+                .setMessage("MANA Local Core E2B использует базовые веса Gemma 4 E2B; совместимость ещё проверяется на этом телефоне. Загрузка около 2,58 ГБ. Производительность на RMX5566RU ещё не измерена. Открыть официальный репозиторий модели?")
                 .setNegativeButton("Не сейчас", null)
                 .setPositiveButton("Открыть источник") { _, _ ->
                     startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm")))
@@ -1447,8 +1447,8 @@ class MainActivity : Activity() {
         val catalog = modelCatalog
         if (catalog == null) { showMessage("Хранилище загрузок Android недоступно."); return }
         AlertDialog.Builder(this)
-            .setTitle("Условия модели Gemma 4 E2B")
-            .setMessage("Gemma 4 E2B распространяется под Apache 2.0. Перед загрузкой ознакомься с лицензией и официальной карточкой модели. Модель занимает 2,59 ГБ. Загрузка идёт только по Wi-Fi; после неё MANA проверит точный размер и SHA-256. Продолжая, ты подтверждаешь, что прочитал лицензию Apache 2.0.")
+            .setTitle("Условия базовых весов MANA Local Core")
+            .setMessage("Базовые веса MANA Local Core (Gemma 4 E2B) распространяются под Apache 2.0. Перед загрузкой ознакомься с лицензией и официальной карточкой модели. Модель занимает 2,59 ГБ. Загрузка идёт только по Wi-Fi; после неё MANA проверит точный размер и SHA-256. Продолжая, ты подтверждаешь, что прочитал лицензию Apache 2.0.")
             .setNegativeButton("Отмена", null)
              .setNeutralButton("Открыть карточку модели") { _, _ ->
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm")))
@@ -1460,7 +1460,7 @@ class MainActivity : Activity() {
                         activateCompletedModelDownload()
                         showMessage("Официальная модель проверена. Подключаю её к локальному движку…")
                     } else {
-                        showMessage("Загрузка Gemma 4 E2B началась через Android Download Manager. Загрузка разрешена только по Wi-Fi. После завершения вернись в MANA — файл будет проверен и подключён.")
+                        showMessage("Загрузка MANA Local Core E2B началась через Android Download Manager. Загрузка разрешена только по Wi-Fi. После завершения вернись в MANA — файл будет проверен и подключён.")
                     }
                 } catch (error: Exception) {
                     showMessage("Не удалось начать загрузку: " + error.message)
@@ -1478,7 +1478,7 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         result.onSuccess { name ->
                             modelStatus?.text = "Официальная модель проверена и активна: " + name
-                            showMessage("Gemma 4 E2B прошла проверку SHA-256 и подключена к локальному MANA Brain.")
+                            showMessage("MANA Local Core E2B прошла проверку SHA-256 и подключена к локальному MANA Brain.")
                         }.onFailure { error ->
                             modelStatus?.text = "Модель скачана, но не запустилась: " + error.message
                             showMessage("LiteRT-LM не смог загрузить модель: " + error.message)
