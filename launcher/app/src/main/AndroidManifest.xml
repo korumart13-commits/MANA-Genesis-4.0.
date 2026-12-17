@@ -21,6 +21,18 @@
             <action android:name="android.speech.RecognitionService" />
         </intent>
     </queries>
+        <service
+            android:name=".ManaVoiceKeyboardService"
+            android:label="@string/mana_voice_keyboard"
+            android:permission="android.permission.BIND_INPUT_METHOD"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/mana_voice_keyboard" />
+        </service>
     <application
         android:allowBackup="false"
         android:label="MANA Martynova"
