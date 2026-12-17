@@ -172,6 +172,7 @@ jobs:
           ! grep -F 'ManaBrainService' system/mana/mana_product.mk
           grep -F 'com.mana.system.brain.ManaBrainService' launcher/app/src/main/AndroidManifest.xml
           grep -F 'android:process=":brain"' launcher/app/src/main/AndroidManifest.xml
+          grep -F 'android:permission="com.mana.permission.BIND_BRAIN"' launcher/app/src/main/AndroidManifest.xml
           grep -F 'android:protectionLevel="signature"' launcher/app/src/main/AndroidManifest.xml
           grep -F 'class ManaBrainService' launcher/app/src/main/java/com/mana/system/brain/ManaBrainService.java
           ! grep -F 'ManaAssistant' system/mana/mana_product.mk
