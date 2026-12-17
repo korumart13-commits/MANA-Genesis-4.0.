@@ -165,3 +165,31 @@ Regression tests cover playful requests, positive greetings/thanks, explicit ser
 ## 14. Encrypted avatar emotion journal — implementation
 
 The Brain-selected avatar directive is now recorded through a dedicated AES-GCM encrypted diary file at the app-private path `mana/avatar-emotions.bin`, with its own Android Keystore alias `mana.avatar.emotions.v1`. Journal writes are best-effort and must not interrupt inference. Only Brain decisions are recorded; transient TTS speaking toggles and manual preview changes are not logged as emotional events. A read-only in-app journal screen displays timestamps, selected animation, intensity, and the Brain policy reason. These are expressive UI states, not claims of subjective human feelings.
+
+## 15. One user-facing MANA application — no product splitting
+
+The release product is one installable MANA APK with package `com.mana.launcher`. MANA Brain, Engine, memory, diary, avatar, Life Manager, adaptive knowledge, Future Updates, receptionist, diagnostics, settings and control-center screens are internal modules, activities or services inside that one application. Internal code modules do not become separate user-facing MANA apps.
+
+For the AOSP product manifest:
+- `ManaLauncher` is the single user-facing APK module and is staged from the Gradle-built integrated MANA application.
+- `ManaBrainService` is compiled into the same `com.mana.launcher` APK and runs in its internal `:brain` process; there is no separate Brain APK in `PRODUCT_PACKAGES`.
+- Standalone `ManaSettings` and `ManaControlCenter` packages are excluded from `PRODUCT_PACKAGES`; their controls are provided inside the MANA application.
+- Do not add a separate MANA Assistant, launcher, settings, control-center, voice or avatar APK as a parallel product.
+
+**Mana Voice keyboard requirement:** the custom Russian/English/Japanese keyboard, voice input, number row, emoji/sticker panel, translator entry and MANA visual theme must be implemented as an InputMethodService inside the same `com.mana.launcher` APK. A separate keyboard APK is not acceptable. An initial `ManaVoiceKeyboardService` is now registered inside the same APK with RU/EN/JA layouts, number row, emoji/sticker panels, on-device speech input (network recognition requires separate consent), local-only translation and a route to IME settings. The keyboard now draws a faint MANA portrait watermark with the lightning-through-infinity chest mark behind translucent keys. This is a lightweight vector-style backdrop, not the full 3D avatar render. CI compilation, emulator interaction tests and final visual validation remain. Do not describe the keyboard as device-validated until it is enabled and tested on RMX5566.
+
+The in-app Control Center now opens the official Android settings panels for Wi-Fi, Bluetooth, mobile network, display, sound, battery, location, notifications, security and MANA permissions. It never writes protected system settings directly or bypasses Android permission flows.
+
+## 16. MANA World — deferred until the MANA core is complete
+
+MANA World is not a separate game product. It is an in-app digital space belonging to the same MANA identity and runtime. Work on the world is explicitly deferred until the MANA personality, Brain, memory, voice, avatar, Engine and core OS acceptance gates are met.
+
+The initial world must be genuinely empty:
+- No prebuilt terrain, buildings, houses, trees, villages, animals, NPCs, decorations, items or baked texture packs.
+- No copied Minecraft block textures or Minecraft visual presentation.
+- MANA generates geometry, materials, textures, objects, characters, creatures and environment at runtime when creation or interaction requires them.
+- Minecraft-like crafting, inventory and creative mechanics may exist as simulation rules, but the world presentation is a continuous 3D environment rather than a block world.
+- MANA exists in the world as the same persistent personality and avatar used by the rest of the application. The owner participates through a configurable player avatar; this is not merely a command console.
+- The space is a digital room/laboratory for MANA to create, explore, test capabilities and interact with the owner. It must not be pre-filled with content simply to look complete at first launch.
+
+Do not start a parallel game APK or divert core engineering time to world assets before the MANA core is ready.

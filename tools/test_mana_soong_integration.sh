@@ -1,61 +1,57 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-bash -n tools/run_mana_soong_integration.sh
-grep -F 'm nothing --no-skip-soong-tests' tools/run_mana_soong_integration.sh
-grep -F 'PLATFORM_SDK_VERSION="$(get_build_var PLATFORM_SDK_VERSION)"' tools/run_mana_soong_integration.sh
-grep -F 'PLATFORM_SDK_VERSION" == "36"' tools/run_mana_soong_integration.sh
-grep -F 'get_build_var PRODUCT_PACKAGES' tools/run_mana_soong_integration.sh
-grep -F 'ManaBrainService ManaLauncher' tools/run_mana_soong_integration.sh
-grep -F 'mana-brain-interface' tools/run_mana_soong_integration.sh
-grep -F 'ManaBrainService' tools/run_mana_soong_integration.sh
-grep -F 'ManaLauncher' tools/run_mana_soong_integration.sh
-grep -F 'ManaBrainBinderIntegrationTests' tools/run_mana_soong_integration.sh
-grep -F 'verify_mana_platform_signature.sh' tools/run_mana_soong_integration.sh
-grep -F 'ManaLauncher.apk' tools/run_mana_soong_integration.sh
-grep -F 'pm path com.mana.system.brain' tools/run_mana_soong_integration.sh
-grep -F 'pm path com.mana.launcher' tools/run_mana_soong_integration.sh
-grep -F 'atest --host mana-brain-request-policy-tests' tools/run_mana_soong_integration.sh
-grep -F 'atest ManaBrainBinderIntegrationTests' tools/run_mana_soong_integration.sh
-grep -F 'ManaBrainService.apk' tools/run_mana_soong_integration.sh
-grep -F 'verify_mana_platform_signature.sh' tools/run_mana_soong_integration.sh
-grep -F '"$BRAIN_SIGNED_APK"' tools/run_mana_soong_integration.sh
-grep -F 'android_app_import' tools/stage_mana_aosp_prebuilt.sh
-grep -F 'certificate: "platform"' tools/stage_mana_aosp_prebuilt.sh
-grep -F 'android:permission="com.mana.permission.BIND_BRAIN"' launcher/app/src/main/AndroidManifest.xml
-grep -F 'android:permission="com.mana.permission.BIND_BRAIN"' system/mana/services/ManaBrainService/AndroidManifest.xml
-grep -F 'com.mana.launcher.ManaEngineBridgeService' system/mana/services/ManaBrainService/src/com/mana/system/brain/ManaBrainService.java
-grep -F 'MAX_BACKEND_REBIND_ATTEMPTS = 5' system/mana/services/ManaBrainService/src/com/mana/system/brain/ManaBrainService.java
-grep -F 'BACKEND_REBIND_BASE_MS = 2_000L' system/mana/services/ManaBrainService/src/com/mana/system/brain/ManaBrainService.java
-grep -F 'BACKEND_CONNECT_TIMEOUT_MS = 15_000L' system/mana/services/ManaBrainService/src/com/mana/system/brain/ManaBrainService.java
-grep -F 'REQUEST_CALLBACK_TIMEOUT_MS = 185_000L' system/mana/services/ManaBrainService/src/com/mana/system/brain/ManaBrainService.java
-grep -F 'end-to-end service deadline' system/mana/services/ManaBrainService/src/com/mana/system/brain/ManaBrainService.java
-grep -F 'pendingRequestTimeouts' system/mana/services/ManaBrainService/src/com/mana/system/brain/ManaBrainService.java
-grep -F 'boolean isDelivered()' system/mana/services/ManaBrainService/src/com/mana/system/brain/ManaBrainTerminalCallbackGate.java
-grep -F 'ENGINE_TIMEOUT' system/mana/services/ManaBrainService/src/com/mana/system/brain/ManaBrainService.java
-grep -F 'Ignoring duplicate or late MANA Engine result callback.' system/mana/services/ManaBrainService/src/com/mana/system/brain/ManaBrainService.java
-grep -F 'backendConnectTimeout' system/mana/services/ManaBrainService/src/com/mana/system/brain/ManaBrainService.java
-grep -F 'scheduleBackendRebind()' system/mana/services/ManaBrainService/src/com/mana/system/brain/ManaBrainService.java
-grep -F 'RemoteException | SecurityException' system/mana/services/ManaBrainService/src/com/mana/system/brain/ManaBrainService.java
-grep -F 'ENGINE_PERMISSION_DENIED' system/mana/services/ManaBrainService/src/com/mana/system/brain/ManaBrainService.java
-grep -F 'ManaBrainTerminalCallbackGate terminalGate' system/mana/services/ManaBrainService/src/com/mana/system/brain/ManaBrainService.java
-grep -F 'forwardToEngine(request, callback, terminalGate, requestTimeout)' system/mana/services/ManaBrainService/src/com/mana/system/brain/ManaBrainService.java
-grep -F 'boolean tryDeliver()' system/mana/services/ManaBrainService/src/com/mana/system/brain/ManaBrainTerminalCallbackGate.java
-grep -F 'concurrentCallbacksOnlyDeliverOnce' system/mana/services/ManaBrainService/tests/src/com/mana/system/brain/ManaBrainTerminalCallbackGateTest.java
-grep -F 'ManaBrainTerminalCallbackGateTest.java' system/mana/services/ManaBrainService/Android.bp
-grep -F '"READY_NO_LOCAL_MODEL".equals(engineState)' system/mana/services/ManaBrainService/src/com/mana/system/brain/ManaBrainService.java
-grep -F 'getProtocolVersion()' system/mana/tests/ManaBrainBinderIntegration/src/com/mana/system/brain/tests/ManaBrainBinderIntegrationTest.java
-grep -F 'UNAVAILABLE_ENGINE_BACKEND_DISCONNECTED' system/mana/tests/ManaBrainBinderIntegration/src/com/mana/system/brain/tests/ManaBrainBinderIntegrationTest.java
-grep -F 'brain.think(request' system/mana/tests/ManaBrainBinderIntegration/src/com/mana/system/brain/tests/ManaBrainBinderIntegrationTest.java
-grep -F 'IManaBrainCallback.Stub()' system/mana/tests/ManaBrainBinderIntegration/src/com/mana/system/brain/tests/ManaBrainBinderIntegrationTest.java
-grep -F '"ENGINE_ERROR"' system/mana/tests/ManaBrainBinderIntegration/src/com/mana/system/brain/tests/ManaBrainBinderIntegrationTest.java
-grep -F 'Local inference is unavailable and cloud processing is not permitted.' system/mana/tests/ManaBrainBinderIntegration/src/com/mana/system/brain/tests/ManaBrainBinderIntegrationTest.java
-grep -F '"READY".equals(state)' system/mana/tests/ManaBrainBinderIntegration/src/com/mana/system/brain/tests/ManaBrainBinderIntegrationTest.java
-grep -F '"READY_NO_LOCAL_MODEL".equals(state)' system/mana/tests/ManaBrainBinderIntegration/src/com/mana/system/brain/tests/ManaBrainBinderIntegrationTest.java
-grep -F 'Boolean.TRUE.equals(resultLocal.get())' system/mana/tests/ManaBrainBinderIntegration/src/com/mana/system/brain/tests/ManaBrainBinderIntegrationTest.java
-grep -F 'callbackCount.get()' system/mana/tests/ManaBrainBinderIntegration/src/com/mana/system/brain/tests/ManaBrainBinderIntegrationTest.java
-grep -F 'callbackDelivered.await(180, TimeUnit.SECONDS)' system/mana/tests/ManaBrainBinderIntegration/src/com/mana/system/brain/tests/ManaBrainBinderIntegrationTest.java
-grep -F 'android:targetPackage="com.mana.system.brain"' system/mana/tests/ManaBrainBinderIntegration/AndroidManifest.xml
-grep -F 'getInstrumentation().getContext()' system/mana/tests/ManaBrainBinderIntegration/src/com/mana/system/brain/tests/ManaBrainBinderIntegrationTest.java
-grep -F 'context.checkSelfPermission("com.mana.permission.BIND_BRAIN")' system/mana/tests/ManaBrainBinderIntegration/src/com/mana/system/brain/tests/ManaBrainBinderIntegrationTest.java
-echo "MANA Soong and Binder integration contract checks passed."
+RUN_SCRIPT="tools/run_mana_soong_integration.sh"
+STAGE_SCRIPT="tools/stage_mana_aosp_prebuilt.sh"
+VERIFY_SCRIPT="tools/verify_mana_platform_signature.sh"
+APP_MANIFEST="launcher/app/src/main/AndroidManifest.xml"
+BRAIN_SOURCE="system/mana/services/ManaBrainService/src/com/mana/system/brain/ManaBrainService.java"
+BRAIN_TEST="system/mana/tests/ManaBrainBinderIntegration/src/com/mana/system/brain/tests/ManaBrainBinderIntegrationTest.java"
+BRAIN_TEST_MANIFEST="system/mana/tests/ManaBrainBinderIntegration/AndroidManifest.xml"
+
+bash -n "$RUN_SCRIPT"
+grep -F 'PLATFORM_SDK_VERSION="$(get_build_var PLATFORM_SDK_VERSION)"' "$RUN_SCRIPT"
+grep -F 'PLATFORM_SDK_VERSION" == "36"' "$RUN_SCRIPT"
+grep -F 'get_build_var PRODUCT_PACKAGES' "$RUN_SCRIPT"
+grep -F 'grep -Fxq "ManaLauncher"' "$RUN_SCRIPT"
+grep -F 'ManaBrainService|ManaSettings|ManaControlCenter|ManaAssistant' "$RUN_SCRIPT"
+grep -F 'mana-brain-interface' "$RUN_SCRIPT"
+grep -F 'ManaLauncher' "$RUN_SCRIPT"
+grep -F 'ManaBrainBinderIntegrationTests' "$RUN_SCRIPT"
+grep -F 'verify_mana_platform_signature.sh' "$RUN_SCRIPT"
+grep -F '"$AOSP_TOP" "$SIGNED_APK"' "$RUN_SCRIPT"
+grep -F 'pm path com.mana.launcher' "$RUN_SCRIPT"
+! grep -F 'BRAIN_SIGNED_APK' "$RUN_SCRIPT"
+! grep -F 'ManaBrainService.apk' "$RUN_SCRIPT"
+! grep -F 'pm path com.mana.system.brain' "$RUN_SCRIPT"
+
+grep -F 'android_app_import {' "$STAGE_SCRIPT"
+grep -F 'certificate: "platform"' "$STAGE_SCRIPT"
+grep -F 'ManaEngineBridgeService' "$STAGE_SCRIPT"
+grep -F 'com.mana.system.brain.ManaBrainService' "$STAGE_SCRIPT"
+grep -F 'ManaVoiceKeyboardService' "$STAGE_SCRIPT"
+
+grep -F 'single integrated MANA APK' "$VERIFY_SCRIPT"
+grep -F 'com.mana.system.brain.ManaBrainService' "$VERIFY_SCRIPT"
+grep -F 'ManaVoiceKeyboardService' "$VERIFY_SCRIPT"
+! grep -F 'SIGNED_BRAIN_APK' "$VERIFY_SCRIPT"
+
+grep -F 'ManaLauncher' system/mana/mana_product.mk
+! grep -F 'ManaBrainService' system/mana/mana_product.mk
+! grep -F 'ManaSettings' system/mana/mana_product.mk
+! grep -F 'ManaControlCenter' system/mana/mana_product.mk
+grep -F 'com.mana.system.brain.ManaBrainService' "$APP_MANIFEST"
+grep -F 'android:process=":brain"' "$APP_MANIFEST"
+grep -F 'android:permission="com.mana.permission.BIND_BRAIN"' "$APP_MANIFEST"
+grep -F 'ManaVoiceKeyboardService' "$APP_MANIFEST"
+
+grep -F 'com.mana.launcher' "$BRAIN_TEST"
+grep -F 'new ComponentName("com.mana.launcher"' "$BRAIN_TEST"
+grep -F 'android:targetPackage="com.mana.launcher"' "$BRAIN_TEST_MANIFEST"
+! grep -F 'com.mana.system.brain", ' "$BRAIN_TEST"
+
+grep -F 'MAX_BACKEND_REBIND_ATTEMPTS = 5' "$BRAIN_SOURCE"
+grep -F 'BACKEND_CONNECT_TIMEOUT_MS = 15_000L' "$BRAIN_SOURCE"
+grep -F 'ManaBrainTerminalCallbackGate terminalGate' "$BRAIN_SOURCE"
+grep -F 'ENGINE_PERMISSION_DENIED' "$BRAIN_SOURCE"
+echo "MANA single-APK Soong and Binder integration contract checks passed."
