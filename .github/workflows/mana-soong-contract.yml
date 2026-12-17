@@ -75,11 +75,29 @@ jobs:
           assert "RemoteException | SecurityException" in brain_source
           assert "ENGINE_PERMISSION_DENIED" in brain_source
 
+          embedded_brain_source = pathlib.Path("launcher/app/src/main/java/com/mana/system/brain/ManaBrainService.java").read_text()
+          embedded_policy_source = pathlib.Path("launcher/app/src/main/java/com/mana/system/brain/ManaBrainRequestPolicy.java").read_text()
+          embedded_gate_source = pathlib.Path("launcher/app/src/main/java/com/mana/system/brain/ManaBrainTerminalCallbackGate.java").read_text()
+          assert embedded_brain_source == brain_source, "The single APK must contain the same tested Brain Binder service source."
+          assert embedded_policy_source == pathlib.Path("system/mana/services/ManaBrainService/src/com/mana/system/brain/ManaBrainRequestPolicy.java").read_text()
+          assert embedded_gate_source == pathlib.Path("system/mana/services/ManaBrainService/src/com/mana/system/brain/ManaBrainTerminalCallbackGate.java").read_text()
+          embedded_service = app.find("./application/service[@android:name='com.mana.system.brain.ManaBrainService']", {
+              "android": "http://schemas.android.com/apk/res/android"
+          })
+          assert embedded_service is not None
+          assert embedded_service.attrib["{http://schemas.android.com/apk/res/android}permission"] == "com.mana.permission.BIND_BRAIN"
+          assert embedded_service.attrib["{http://schemas.android.com/apk/res/android}process"] == ":brain"
+          permission = app.find("./permission[@android:name='com.mana.permission.BIND_BRAIN']", {
+              "android": "http://schemas.android.com/apk/res/android"
+          })
+          assert permission is not None
+          assert permission.attrib["{http://schemas.android.com/apk/res/android}protectionLevel"] == "signature"
+
           brain = ET.parse("system/mana/services/ManaBrainService/AndroidManifest.xml").getroot()
           service = brain.find("./application/service[@android:name='.ManaBrainService']", {
               "android": "http://schemas.android.com/apk/res/android"
           })
           assert service is not None
           assert service.attrib["{http://schemas.android.com/apk/res/android}permission"] == "com.mana.permission.BIND_BRAIN"
-          print("Validated the platform-signed Binder integration test and both service permission boundaries.")
+          print("Validated one-APK Brain Binder integration, source parity, signature permission and the platform-facing service contract.")
           PY
