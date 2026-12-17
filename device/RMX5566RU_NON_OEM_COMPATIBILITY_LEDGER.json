@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "target": {
+    "model": "RMX5566RU",
+    "device": "RE645F",
+    "soc": "Qualcomm SM6225",
+    "platform": "bengal",
+    "android_api": 36,
+    "kernel_release": "5.15.197-android13-8-o-01074-gdfa4acfa411e",
+    "build": "RMX5566_16.0.5.1310(EX01)"
+  },
+  "strategy": "android16_aosp_lineage23_2_non_oem",
+  "flashable": false,
+  "emulator_testing": false,
+  "items": [
+    {"component":"SoC display HAL source","status":"pinned_source","evidence":"device/SM6225_COMMON_ANDROID16_SOURCE_MANIFEST.xml","allowed_use":"source integration only"},
+    {"component":"SoC media HAL source","status":"pinned_source","evidence":"device/SM6225_COMMON_ANDROID16_SOURCE_MANIFEST.xml","allowed_use":"source integration only"},
+    {"component":"SoC audio HAL source","status":"pinned_source","evidence":"device/SM6225_COMMON_ANDROID16_SOURCE_MANIFEST.xml","allowed_use":"source integration only"},
+    {"component":"SoC data IPA source","status":"pinned_source","evidence":"device/SM6225_COMMON_ANDROID16_SOURCE_MANIFEST.xml","allowed_use":"source integration only"},
+    {"component":"SM6225 vendor SELinux policy source","status":"pinned_source","evidence":"device/SM6225_COMMON_ANDROID16_SOURCE_MANIFEST.xml","allowed_use":"policy baseline; device rules unverified"},
+    {"component":"Exact RMX5566 device tree","status":"missing","allowed_use":"none"},
+    {"component":"Exact OEM kernel source and defconfig","status":"unverified","allowed_use":"none"},
+    {"component":"Exact DTB/DTBO and module ABI","status":"unverified","allowed_use":"none"},
+    {"component":"Camera/display/touch/sensor proprietary blobs","status":"missing","allowed_use":"none"},
+    {"component":"Modem/RIL/Wi-Fi/Bluetooth proprietary components","status":"missing","allowed_use":"none"},
+    {"component":"VINTF device manifest and compatibility result","status":"partial_inventory_only","allowed_use":"audit only"},
+    {"component":"Partition map and dynamic partition metadata","status":"partial_inventory_only","allowed_use":"audit only"},
+    {"component":"AVB signing and rollback chain","status":"unverified","allowed_use":"none"},
+    {"component":"Stock restore and recovery validation","status":"missing","allowed_use":"none"}
+  ],
+  "release_gate": {
+    "generic_build_may_be_created": true,
+    "device_images_may_be_created": false,
+    "ota_may_be_created": false,
+    "flash_authorized": false
+  }
+}
