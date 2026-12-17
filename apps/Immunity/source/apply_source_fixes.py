@@ -28,29 +28,29 @@ manifest_text = manifest_file.read_text()
 if "android.permission.QUERY_ALL_PACKAGES" in manifest_text:
     if "xmlns:tools=" not in manifest_text:
         manifest_text = re.sub(
-            r"<manifest\\b",
+            r"<manifest\b",
             '<manifest xmlns:tools="http://schemas.android.com/tools"',
             manifest_text,
             count=1,
         )
     permission_pattern = re.compile(
-        r'(<uses-permission\\b(?=[^>]*android:name=["\\']android\\.permission\\.QUERY_ALL_PACKAGES["\\'])[^>]*?)(\\s*/?>)'
+        r"""(<uses-permission\b(?=[^>]*android:name=["']android\.permission\.QUERY_ALL_PACKAGES["'])[^>]*?)(\s*/?>)"""
     )
-    if "tools:ignore=\\"QueryAllPackagesPermission\\"" not in manifest_text:
+    if 'tools:ignore="QueryAllPackagesPermission"' not in manifest_text:
         manifest_text, replacements = permission_pattern.subn(
-            r'\\1 tools:ignore="QueryAllPackagesPermission"\\2',
+            r'\1 tools:ignore="QueryAllPackagesPermission"\2',
             manifest_text,
             count=1,
         )
         if replacements != 1:
             raise SystemExit("Could not annotate QUERY_ALL_PACKAGES for the security inventory use case")
-    if "tools:ignore=\\"QueryAllPackagesPermission\\"" not in manifest_text:
+    if 'tools:ignore="QueryAllPackagesPermission"' not in manifest_text:
         raise SystemExit("QUERY_ALL_PACKAGES lint annotation is missing")
     manifest_file.write_text(manifest_text)
 
 test_file = root / "tests" / "source_sanity.py"
 test_text = test_file.read_text()
-assertion = '\\napp_gradle = (ROOT / "app/build.gradle.kts").read_text()\\nassert "buildFeatures" in app_gradle and "aidl = true" in app_gradle\\n'
+assertion = '\napp_gradle = (ROOT / "app/build.gradle.kts").read_text()\nassert "buildFeatures" in app_gradle and "aidl = true" in app_gradle\n'
 if "aidl = true" not in test_text:
     test_file.write_text(test_text + assertion)
 
