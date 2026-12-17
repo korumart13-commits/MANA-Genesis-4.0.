@@ -36,6 +36,7 @@ class ManaEngineService : Service() {
     }
 
     private val localBinder = LocalBinder()
+    private var immunityBridgeClient: ManaImmunityBridgeClient? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -71,6 +72,17 @@ class ManaEngineService : Service() {
         }
         try {
             ManaEngineProcessOwner.acquire(this, ManaAndroidKeyProvider())
+            // Immunity is optional: a missing app or a different signing certificate must
+            // never prevent the core MANA Engine from starting.
+            immunityBridgeClient = ManaImmunityBridgeClient(this).also { client ->
+                client.bind { connected, reason ->
+                    if (connected) {
+                        android.util.Log.i("MANA-Immunity", "Signature-protected Immunity bridge connected")
+                    } else {
+                        android.util.Log.i("MANA-Immunity", reason ?: "Immunity bridge is unavailable")
+                    }
+                }
+            }
             startGenesisBootstrapJobs()
         } catch (error: Exception) {
             android.util.Log.e("MANA", "Unable to initialize MANA Engine in service", error)
@@ -116,6 +128,8 @@ class ManaEngineService : Service() {
     override fun onBind(intent: Intent?): IBinder = localBinder
 
     override fun onDestroy() {
+        immunityBridgeClient?.close()
+        immunityBridgeClient = null
         ManaEngineProcessOwner.release()
         super.onDestroy()
     }
