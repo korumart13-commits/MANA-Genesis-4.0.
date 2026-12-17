@@ -74,18 +74,12 @@ jobs:
           source = pathlib.Path("tomboy_pro.py")
           source_text = source.read_text()
           source_text = source_text.replace(
-              """    md5: str
-              auto_url: str""",
-              """    md5: str
-              auto_url: str
-              component_type: str = "N/A""""
+              "    md5: str\\n    auto_url: str",
+              "    md5: str\\n    auto_url: str\\n    component_type: str = \\"N/A\\""
           )
           source_text = source_text.replace(
-              """                    auto_url=auto_url,
-                              expires_time=expires,""",
-              """                    auto_url=auto_url,
-                              component_type=pkts.get("type", "N/A"),
-                              expires_time=expires,"""
+              "                    auto_url=auto_url,\\n                    expires_time=expires,",
+              "                    auto_url=auto_url,\\n                    component_type=pkts.get(\\"type\\", \\"N/A\\"),\\n                    expires_time=expires,"
           )
           source.write_text(source_text)
 
