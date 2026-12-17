@@ -34,6 +34,10 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools platforms;android-36 build-tools;36.0.0 ndk;27.2.12479018 cmake;3.22.1
+      # Build both APKs on the same runner so Android's debug signing identity is shared.
+      # The signature-level Binder permission intentionally rejects separately signed packages.
+      - name: Build MANA XZ debug APK with the game signing identity
+        run: gradle -p launcher :app:assembleDebug --no-daemon --max-workers=2
       - name: Bundle pinned offline GGUF model
         run: |
           ASSETS=game/mana-native/app/src/main/assets
@@ -80,6 +84,32 @@ jobs:
           unzip -p "$APK" assets/mana-local-model.gguf | sha256sum | grep -F "d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5"
           unzip -l "$APK" | grep -F "assets/mana-local-model.gguf"
           unzip -l "$APK" | grep -F "assets/vosk-model-small-ru-0.22.zip"
+      - name: Verify same-signature MANA XZ and game APK pair
+        run: |
+          set -euo pipefail
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          LAUNCHER="launcher/app/build/outputs/apk/debug/app-debug.apk"
+          GAME="game/mana-native/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$LAUNCHER"
+          test -s "$GAME"
+          "$APKSIGNER" verify --verbose --print-certs "$LAUNCHER" > "$RUNNER_TEMP/launcher-cert.txt"
+          "$APKSIGNER" verify --verbose --print-certs "$GAME" > "$RUNNER_TEMP/game-cert.txt"
+          LAUNCHER_CERT="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/launcher-cert.txt" | head -n 1)"
+          GAME_CERT="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/game-cert.txt" | head -n 1)"
+          test -n "$LAUNCHER_CERT"
+          test "$LAUNCHER_CERT" = "$GAME_CERT"
+          mkdir -p release/shared-engine-pair
+          cp "$LAUNCHER" release/shared-engine-pair/MANA-XZ-debug.apk
+          cp "$GAME" release/shared-engine-pair/MANA-World-debug.apk
+          printf 'SHA-256 signing certificate: %s\n' "$LAUNCHER_CERT" > release/shared-engine-pair/SIGNING-CERTIFICATE.txt
+          sha256sum release/shared-engine-pair/*.apk >> release/shared-engine-pair/SIGNING-CERTIFICATE.txt
+      - name: Upload same-signature MANA XZ and game APK pair
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-Shared-Engine-Debug-Pair
+          path: release/shared-engine-pair/*
+          if-no-files-found: error
+          retention-days: 14
       # Emulator startup is intentionally skipped; CI verifies build, unit tests and APK integrity.
       - name: Prepare uniquely named offline APK
         if: always() && !cancelled() && hashFiles('game/mana-native/app/build/outputs/apk/debug/app-debug.apk') != ''
