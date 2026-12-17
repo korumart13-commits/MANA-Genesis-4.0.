@@ -1489,7 +1489,7 @@ class MainActivity : Activity() {
                             runCatching {
                                 memoryService?.remember(
                                     category = "Эпизод общения",
-                                    content = "Вопрос владельца: ${prompt.take(1800)}\\nОтвет MANA: ${response.text.take(3200)}"
+                                    content = "Вопрос владельца: ${prompt.take(1800)}\nОтвет MANA: ${response.text.take(3200)}"
                                 )
                             }.onFailure { error ->
                                 android.util.Log.w("MANA-Memory", "Conversation memory was not saved", error)
