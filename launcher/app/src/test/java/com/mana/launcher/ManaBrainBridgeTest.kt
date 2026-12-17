@@ -1,6 +1,7 @@
 package com.mana.launcher
 
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
 import kotlinx.coroutines.runBlocking
@@ -71,7 +72,7 @@ class ManaBrainBridgeTest {
         assertTrue("A request after shutdown must fail", succeeded == false)
     }
     @Test
-    fun localInferenceReceivesTheSameUnifiedPersonaAsCloudInference() = runBlocking {
+    fun localInferenceReceivesUserPromptWithoutDuplicatingRuntimeSystemInstruction() = runBlocking {
         var receivedPrompt: String? = null
         val runtime = object : LocalInferenceRuntime {
             override fun isReady() = true
@@ -94,9 +95,7 @@ class ManaBrainBridgeTest {
 
         val response = ManaBrainBridge(runtime, emptyList()).respondDetailed("Проверь характер MANA")
 
-        assertTrue(receivedPrompt.orEmpty().contains(ManaPersona.SYSTEM_PROMPT))
-        assertTrue(receivedPrompt.orEmpty().contains("Запрос владельца:"))
-        assertTrue(receivedPrompt.orEmpty().endsWith("Проверь характер MANA"))
+        assertEquals("Проверь характер MANA", receivedPrompt)
         assertTrue(response.local)
     }
 }
