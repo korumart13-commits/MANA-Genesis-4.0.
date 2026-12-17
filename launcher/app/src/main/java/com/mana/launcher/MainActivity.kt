@@ -716,6 +716,25 @@ class MainActivity : Activity() {
         })
         modelStatus = label(if (localRuntime.isReady()) "Модель: ${localRuntime.modelName()}" else "Модель не выбрана • импортируй .litertlm", 11, muted, false)
         overlay.addView(modelStatus)
+        val conversationMemoryAction = action(
+            if (getSharedPreferences("mana.settings", MODE_PRIVATE).getBoolean("conversation_memory_enabled", false))
+                "Память разговоров: ВКЛ • только локально"
+            else "Память разговоров: ВЫКЛ"
+        ) {
+            val preferences = getSharedPreferences("mana.settings", MODE_PRIVATE)
+            val enabled = !preferences.getBoolean("conversation_memory_enabled", false)
+            preferences.edit().putBoolean("conversation_memory_enabled", enabled).apply()
+            (it as? TextView)?.text = if (enabled) {
+                "Память разговоров: ВКЛ • только локально"
+            } else {
+                "Память разговоров: ВЫКЛ"
+            }
+            showMessage(
+                if (enabled) "MANA будет сохранять обычные диалоги в зашифрованную память телефона. Чувствительные запросы сохраняться не будут."
+                else "Автоматическое сохранение новых разговоров выключено. Уже сохранённые записи остаются в разделе «Память»."
+            )
+        }
+        overlay.addView(conversationMemoryAction, LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(4) })
         overlay.addView(action("Выбрать локальную модель (.litertlm)") { chooseModelFile() }.apply {
             setPadding(0, dp(10), 0, dp(10))
         })
@@ -1462,6 +1481,18 @@ class MainActivity : Activity() {
                                 includePersonalMemory = true,
                                 memoryQuery = prompt
                             )
+                        }
+                        val rememberConversation = getSharedPreferences("mana.settings", MODE_PRIVATE)
+                            .getBoolean("conversation_memory_enabled", false)
+                        if (rememberConversation && !sensitive) {
+                            runCatching {
+                                memoryService?.remember(
+                                    category = "Эпизод общения",
+                                    content = "Вопрос владельца: ${prompt.take(1800)}\\nОтвет MANA: ${response.text.take(3200)}"
+                                )
+                            }.onFailure { error ->
+                                android.util.Log.w("MANA-Memory", "Conversation memory was not saved", error)
+                            }
                         }
                         runOnUiThread {
                             chatOutput?.text = "Ты: $prompt\n\n${response.text}"
