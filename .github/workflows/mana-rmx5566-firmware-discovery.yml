@@ -72,12 +72,8 @@ jobs:
         working-directory: external/OPlus-Tracker
         run: |
           python - <<'PY'
-          import importlib.util, json, os, pathlib
+          import json, os, pathlib, runpy
           inspector_path = pathlib.Path("../oplus-ota/oplus-ota")
-          spec = importlib.util.spec_from_file_location("oplus_ota_inspector", inspector_path)
-          inspector = importlib.util.module_from_spec(spec)
-          spec.loader.exec_module(inspector)
-
           # Extend the metadata-only ZIP probe to expose pre/post build constraints.
           inspector_text = inspector_path.read_text()
           nl = chr(10)
@@ -98,9 +94,7 @@ jobs:
               '                elif k == "ota_version":'
           )
           inspector_path.write_text(inspector_text)
-          spec = importlib.util.spec_from_file_location("oplus_ota_inspector", inspector_path)
-          inspector = importlib.util.module_from_spec(spec)
-          spec.loader.exec_module(inspector)
+          inspector = runpy.run_path(str(inspector_path))
 
           # Retain the package transport type exposed by the upstream response model.
           source = pathlib.Path("tomboy_pro.py")
@@ -121,9 +115,9 @@ jobs:
               if not url or url == "N/A":
                   return None
               try:
-                  source = inspector.Source(url)
+                  source = inspector["Source"](url)
                   direct = source.direct()
-                  info = inspector.probe_ota(direct)
+                  info = inspector["probe_ota"](direct)
                   names = [entry[0] for entry in (info.get("entries") or [])]
                   return {
                       "probe_size_bytes": info.get("size"),
