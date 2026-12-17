@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Verify the one integrated MANA APK against the exact AOSP platform certificate.
+# Verify the single integrated MANA APK against the exact AOSP platform certificate.
 # The Brain Binder endpoint and all user-facing modules are inside this same APK.
 # Usage: tools/verify_mana_platform_signature.sh <AOSP_TOP> <SIGNED_MANA_APK> [PLATFORM_CERT]
 set -euo pipefail
