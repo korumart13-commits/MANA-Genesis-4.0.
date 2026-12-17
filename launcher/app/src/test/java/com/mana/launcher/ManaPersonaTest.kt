@@ -17,7 +17,7 @@ class ManaPersonaTest {
         assertTrue(prompt.contains("Проявляй инициативу"))
         assertTrue(prompt.contains("замечай собственные ошибки"))
         assertTrue(prompt.contains("Не совершай ошибки намеренно"))
-        assertTrue(prompt.contains("долговременной памяти"))
+        assertTrue(prompt.contains("долговременную память"))
     }
 
     @Test fun digitalWorldAndEmotionalExpressionArePartOfTheSameIdentity() {
