@@ -41,8 +41,8 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           product = Path('system/mana/mana_product.mk').read_text()
-          expected = ['ManaLauncher', 'ManaBrainService']
-          excluded = ['ManaAssistant', 'ManaSettings', 'ManaControlCenter']
+          expected = ['ManaLauncher']
+          excluded = ['ManaAssistant', 'ManaSettings', 'ManaControlCenter', 'ManaBrainService']
           missing = [name for name in expected if name not in product]
           installed_legacy = [name for name in excluded if name in product]
           assert not missing, f'Missing MANA product packages: {missing}'
