@@ -57,6 +57,10 @@ grep -q 'com.mana.system.brain.ManaBrainService' <<<"$MANIFEST" || {
   echo "ERROR: APK manifest does not declare the in-app MANA Brain Binder service." >&2
   exit 1
 }
+grep -q 'ManaVoiceKeyboardService' <<<"$MANIFEST" || {
+  echo "ERROR: APK manifest does not declare the in-app MANA Voice keyboard." >&2
+  exit 1
+}
 grep -q 'com.mana.permission.BIND_BRAIN' <<<"$MANIFEST" || {
   echo "ERROR: APK manifest is missing the MANA signature bind permission." >&2
   exit 1
