@@ -36,6 +36,8 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.11.00"))
     implementation(project(":core"))
     implementation(project(":brain"))
+    // Kiora is an embedded execution runtime inside the single MANA app, not a second app.
+    implementation(project(":kiora-core"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")
@@ -44,7 +46,7 @@ dependencies {
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.17.1")
     implementation("io.github.sceneview:sceneview:4.18.0")
     implementation("androidx.activity:activity-compose:1.10.1")
-    implementation("androidx.lifecycle:lifecycle-service:2.10.0")
+    implementation("androidx.lifecycle:lifecycle-service:2.10.2")
     implementation("androidx.work:work-runtime-ktx:2.10.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     testImplementation("junit:junit:4.13.2")
