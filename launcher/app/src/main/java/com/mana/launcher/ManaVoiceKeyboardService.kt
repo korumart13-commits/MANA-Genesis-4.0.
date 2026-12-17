@@ -31,7 +31,7 @@ import kotlinx.coroutines.runBlocking
 class ManaVoiceKeyboardService : InputMethodService() {
     private enum class Panel { LETTERS, EMOJI, STICKERS }
 
-    private val raised = Color.rgb(16, 43, 80)
+    private val raised = Color.argb(198, 16, 43, 80)
     private val accent = Color.rgb(84, 200, 245)
     private val foreground = Color.rgb(234, 244, 255)
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -182,7 +182,7 @@ class ManaVoiceKeyboardService : InputMethodService() {
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(foreground)
             gravity = Gravity.CENTER
-            background = rounded(Color.rgb(23, 68, 112), 9)
+            background = rounded(Color.argb(205, 23, 68, 112), 9)
             setOnClickListener { click() }
         }
         parent.addView(view, LinearLayout.LayoutParams(0, dp(40), weight).apply {
@@ -197,7 +197,7 @@ class ManaVoiceKeyboardService : InputMethodService() {
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(foreground)
             gravity = Gravity.CENTER
-            background = rounded(Color.rgb(20, 56, 94), 8)
+            background = rounded(Color.argb(194, 20, 56, 94), 8)
             setPadding(dp(5), 0, dp(5), 0)
             setOnClickListener { click() }
             layoutParams = LinearLayout.LayoutParams(-2, dp(31)).apply {
