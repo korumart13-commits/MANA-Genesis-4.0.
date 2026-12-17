@@ -2,6 +2,8 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 android {
     namespace = "com.mana.nativeworld"
     compileSdk = 36
+    buildFeatures { aidl = true }
+    sourceSets { getByName("main") { aidl.srcDir("../../../system/mana/interfaces/src") } }
     ndkVersion = "27.2.12479018"
     defaultConfig {
         applicationId = "com.mana.virtualworld"
