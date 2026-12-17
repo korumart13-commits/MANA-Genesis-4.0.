@@ -172,7 +172,7 @@ The release product is one installable MANA APK with package `com.mana.launcher`
 
 For the AOSP product manifest:
 - `ManaLauncher` is the single user-facing APK module and is staged from the Gradle-built integrated MANA application.
-- `ManaBrainService` may remain as an internal platform Binder bridge only; it is not a second user-facing app.
+- `ManaBrainService` is compiled into the same `com.mana.launcher` APK and runs in its internal `:brain` process; there is no separate Brain APK in `PRODUCT_PACKAGES`.
 - Standalone `ManaSettings` and `ManaControlCenter` packages are excluded from `PRODUCT_PACKAGES`; their controls are provided inside the MANA application.
 - Do not add a separate MANA Assistant, launcher, settings, control-center, voice or avatar APK as a parallel product.
 
