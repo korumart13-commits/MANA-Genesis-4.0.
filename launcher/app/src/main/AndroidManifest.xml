@@ -21,6 +21,11 @@
             <action android:name="android.speech.RecognitionService" />
         </intent>
     </queries>
+    <application
+        android:allowBackup="false"
+        android:label="MANA Martynova"
+        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:usesCleartextTraffic="false">
         <service
             android:name=".ManaVoiceKeyboardService"
             android:label="@string/mana_voice_keyboard"
@@ -33,11 +38,6 @@
                 android:name="android.view.im"
                 android:resource="@xml/mana_voice_keyboard" />
         </service>
-    <application
-        android:allowBackup="false"
-        android:label="MANA Martynova"
-        android:theme="@android:style/Theme.Material.NoActionBar"
-        android:usesCleartextTraffic="false">
         <uses-native-library android:name="libvndksupport.so" android:required="false"/>
         <uses-native-library android:name="libOpenCL.so" android:required="false"/>
         <service
