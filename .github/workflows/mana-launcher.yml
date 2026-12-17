@@ -169,7 +169,11 @@ jobs:
           test -f system/mana/services/ManaBrainService/Android.bp
           test -f system/mana/services/ManaBrainService/AndroidManifest.xml
           grep -F 'ManaLauncher' system/mana/mana_product.mk
-          grep -F 'ManaBrainService' system/mana/mana_product.mk
+          ! grep -F 'ManaBrainService' system/mana/mana_product.mk
+          grep -F 'com.mana.system.brain.ManaBrainService' launcher/app/src/main/AndroidManifest.xml
+          grep -F 'android:process=":brain"' launcher/app/src/main/AndroidManifest.xml
+          grep -F 'android:protectionLevel="signature"' launcher/app/src/main/AndroidManifest.xml
+          grep -F 'class ManaBrainService' launcher/app/src/main/java/com/mana/system/brain/ManaBrainService.java
           ! grep -F 'ManaAssistant' system/mana/mana_product.mk
           ! grep -F 'ManaSettings' system/mana/mana_product.mk
           ! grep -F 'ManaControlCenter' system/mana/mana_product.mk
