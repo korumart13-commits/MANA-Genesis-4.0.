@@ -1,6 +1,5 @@
-# One user-facing MANA application. Settings and Control Center are screens inside
-# the same Gradle-built ManaLauncher APK; do not install duplicate standalone apps.
-# ManaBrainService is an internal platform Binder bridge, not a second user-facing app.
+# Exactly one user-facing MANA APK. The app contains the Brain Binder service,
+# Engine, settings, Control Center, voice keyboard, avatar and all MANA modules.
+# Do not install standalone Brain, Settings, Control Center, Assistant or Voice APKs.
 PRODUCT_PACKAGES += \
-    ManaLauncher \
-    ManaBrainService
+    ManaLauncher
