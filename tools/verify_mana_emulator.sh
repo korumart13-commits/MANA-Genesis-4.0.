@@ -44,15 +44,16 @@ adb shell am start -W -n "$PACKAGE/.MainActivity"
 sleep 15
 adb shell pidof "$PACKAGE"
 
-# Repeat real cold starts without relying on Android's input/keyevent service.
-# The emulator-runner previously failed at keyevent 82 with a broken pipe before
-# the test script started; explicit process restarts keep this gate deterministic.
-for cycle in $(seq 1 5); do
-  adb shell am force-stop "$PACKAGE"
+# Exercise 30 foreground/background/relaunch cycles without Android's flaky
+# input/keyevent service. Move to the HOME activity through ActivityManager instead.
+for cycle in $(seq 1 30); do
+  adb shell am start -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null
+  sleep 3
   adb shell am start -W -n "$PACKAGE/.MainActivity"
-  sleep 8
+  sleep 3
   adb shell pidof "$PACKAGE" >/dev/null
   adb shell dumpsys activity services "$PACKAGE" | grep -q "ManaEngineService"
+  sleep 54
 done
 
 adb logcat -d > "$RESULTS/logcat.txt"
@@ -64,4 +65,4 @@ if grep -E 'FATAL EXCEPTION|Fatal signal|SIGSEGV|ANR in com\.mana\.launcher' "$R
   exit 1
 fi
 
-echo "PASS: APK installed, Gemma staged in app-private storage, instrumented inference tests completed, and 5 MANA Engine cold-start cycles completed."
+echo "PASS: APK installed, Gemma staged in app-private storage, instrumented inference tests completed, and 30 foreground/background/relaunch cycles completed."
