@@ -1,4 +1,5 @@
 name: MANA RMX5566RU OTA route verification
+# Independent query path: synthetic request identity only; no firmware bytes are downloaded.
 
 on:
   push:
