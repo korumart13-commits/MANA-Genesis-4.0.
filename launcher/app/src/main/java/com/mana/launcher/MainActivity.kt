@@ -9,6 +9,9 @@ import android.content.Intent
 import android.content.ComponentName
 import android.content.ServiceConnection
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.content.pm.ResolveInfo
 import android.graphics.Canvas
 import android.graphics.Color
@@ -99,31 +102,21 @@ class MainActivity : Activity() {
     private var reconnectController: ManaEngineReconnectController? = null
     private var activityResumed = false
     private var uiInitialized = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var engineInitializationPoll: Runnable? = null
     private val manaEngineConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
-            val binder = service as? ManaEngineService.LocalBinder ?: return
-            if (!binder.isInitialized()) {
-                runCatching { unbindService(this) }
-                manaEngineBound = false
-                reconnectController?.onFailure()
-                showEngineUnavailableScreen("MANA Engine не смог запуститься. Доступна диагностика; ядро не будет имитировать готовность.")
+            val binder = service as? ManaEngineService.LocalBinder
+            if (binder == null) {
+                failEngineConnection("Android вернул несовместимый Binder для MANA Engine.")
                 return
             }
-            reconnectController?.onConnected()
             manaEngineBinder = binder
-            localRuntime = binder.localModelRuntime()
-            cloudGateway = binder.cloudGateway()
-            yandexProvider = binder.yandexProvider()
-            memoryService = binder.memoryService()
-            initializeUiAfterEngineConnected()
-            modelStatus?.text = if (binder.isReady()) {
-                "MANA Engine подключён и готов."
-            } else {
-                "MANA Engine подключён; выполняется инициализация."
-            }
+            awaitEngineInitialization(binder)
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
+            cancelEngineInitializationPoll()
             manaEngineBinder = null
             manaEngineBound = false
             runCatching { unbindService(this) }
@@ -132,6 +125,7 @@ class MainActivity : Activity() {
         }
 
         override fun onBindingDied(name: ComponentName?) {
+            cancelEngineInitializationPoll()
             manaEngineBinder = null
             modelStatus?.text = "Соединение со службой MANA Engine завершилось."
             if (manaEngineBound) {
@@ -142,6 +136,7 @@ class MainActivity : Activity() {
         }
 
         override fun onNullBinding(name: ComponentName?) {
+            cancelEngineInitializationPoll()
             manaEngineBinder = null
             modelStatus?.text = "Служба MANA Engine не предоставила Binder-интерфейс."
             if (manaEngineBound) {
@@ -241,6 +236,71 @@ class MainActivity : Activity() {
             showEngineUnavailableScreen("Не удалось подключиться: ${error.message ?: error.javaClass.simpleName}")
             reconnectController?.onFailure()
         }
+    }
+
+    private fun cancelEngineInitializationPoll() {
+        engineInitializationPoll?.let(mainHandler::removeCallbacks)
+        engineInitializationPoll = null
+    }
+
+    private fun failEngineConnection(message: String) {
+        cancelEngineInitializationPoll()
+        manaEngineBinder = null
+        if (manaEngineBound) {
+            runCatching { unbindService(manaEngineConnection) }
+            manaEngineBound = false
+        }
+        showEngineUnavailableScreen(message)
+        reconnectController?.onFailure()
+    }
+
+    /**
+     * Engine composition is asynchronous. Keep the Binder connected while Keystore,
+     * encrypted memory and runtime startup finish; never mistake "not ready yet" for failure.
+     */
+    private fun awaitEngineInitialization(binder: ManaEngineService.LocalBinder) {
+        cancelEngineInitializationPoll()
+        val startedAt = SystemClock.elapsedRealtime()
+        val poll = object : Runnable {
+            override fun run() {
+                if (manaEngineBinder !== binder || !manaEngineBound) return
+                if (!binder.isInitializationComplete()) {
+                    if (SystemClock.elapsedRealtime() - startedAt >= ENGINE_INITIALIZATION_TIMEOUT_MS) {
+                        failEngineConnection("Запуск MANA Engine занял больше 90 секунд. Служба не объявлена готовой; можно повторить подключение или открыть диагностику.")
+                    } else {
+                        mainHandler.postDelayed(this, ENGINE_INITIALIZATION_POLL_MS)
+                    }
+                    return
+                }
+
+                engineInitializationPoll = null
+                val initializationError = binder.initializationError()
+                if (initializationError != null || !binder.isInitialized()) {
+                    failEngineConnection(
+                        "MANA Engine не запустился: ${initializationError ?: "служба завершила инициализацию без готового ядра"}"
+                    )
+                    return
+                }
+
+                try {
+                    reconnectController?.onConnected()
+                    localRuntime = binder.localModelRuntime()
+                    cloudGateway = binder.cloudGateway()
+                    yandexProvider = binder.yandexProvider()
+                    memoryService = binder.memoryService()
+                    initializeUiAfterEngineConnected()
+                    modelStatus?.text = if (binder.isReady()) {
+                        "MANA Engine подключён. Статус локальной модели проверяется отдельно."
+                    } else {
+                        "MANA Engine запущен; локальная модель ещё не готова."
+                    }
+                } catch (error: Exception) {
+                    failEngineConnection("MANA Engine запустился не полностью: ${error.message ?: error.javaClass.simpleName}")
+                }
+            }
+        }
+        engineInitializationPoll = poll
+        mainHandler.post(poll)
     }
 
     private fun showEngineUnavailableScreen(message: String) {
@@ -1611,6 +1671,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        cancelEngineInitializationPoll()
         reconnectController?.cancel()
         if (manaEngineBound) {
             runCatching { unbindService(manaEngineConnection) }
@@ -1656,6 +1717,11 @@ class MainActivity : Activity() {
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    companion object {
+        private const val ENGINE_INITIALIZATION_POLL_MS = 250L
+        private const val ENGINE_INITIALIZATION_TIMEOUT_MS = 90_000L
+    }
 
     private inner class AvatarDragListener : View.OnTouchListener {
         private var downX = 0f
