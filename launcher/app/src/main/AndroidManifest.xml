@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <permission android:name="com.mana.permission.BIND_BRAIN" android:protectionLevel="signature" />
     <uses-permission android:name="com.mana.permission.BIND_BRAIN" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -26,6 +27,17 @@
         android:label="MANA Martynova"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:usesCleartextTraffic="false">
+        <service
+            android:name="com.mana.system.brain.ManaBrainService"
+            android:label="@string/mana_brain_service"
+            android:description="@string/mana_brain_service_description"
+            android:permission="com.mana.permission.BIND_BRAIN"
+            android:process=":brain"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.mana.action.BIND_BRAIN" />
+            </intent-filter>
+        </service>
         <service
             android:name=".ManaVoiceKeyboardService"
             android:label="@string/mana_voice_keyboard"
