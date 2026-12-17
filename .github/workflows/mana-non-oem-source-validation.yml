@@ -1,0 +1,93 @@
+name: MANA non-OEM source contract
+
+on:
+  pull_request:
+    paths:
+      - "device/SM6225_COMMON_ANDROID16_SOURCE_MANIFEST.xml"
+      - "device/RMX5566RU_NON_OEM_COMPATIBILITY_LEDGER.json"
+      - "device/MANA_OS_NON_OEM_RMX5566_STRATEGY_RU.md"
+      - ".github/workflows/mana-non-oem-source-validation.yml"
+  push:
+    branches:
+      - "chatgpt/mana-aosp-non-oem-base"
+    paths:
+      - "device/SM6225_COMMON_ANDROID16_SOURCE_MANIFEST.xml"
+      - "device/RMX5566RU_NON_OEM_COMPATIBILITY_LEDGER.json"
+      - "device/MANA_OS_NON_OEM_RMX5566_STRATEGY_RU.md"
+      - ".github/workflows/mana-non-oem-source-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  source-contract:
+    name: Validate source pins and device safety gates
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Validate manifest, ledger and non-flashable gates
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json
+          import re
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          manifest_path = Path("device/SM6225_COMMON_ANDROID16_SOURCE_MANIFEST.xml")
+          ledger_path = Path("device/RMX5566RU_NON_OEM_COMPATIBILITY_LEDGER.json")
+          strategy_path = Path("device/MANA_OS_NON_OEM_RMX5566_STRATEGY_RU.md")
+
+          root = ET.parse(manifest_path).getroot()
+          projects = root.findall("project")
+          assert len(projects) >= 5, "Expected pinned SM6225 common source projects"
+          seen_paths = set()
+          for project in projects:
+              name = project.attrib.get("name", "")
+              path = project.attrib.get("path", "")
+              revision = project.attrib.get("revision", "")
+              assert name.startswith("uzbforce/"), f"Unexpected source namespace: {name}"
+              assert path and path not in seen_paths, f"Missing/duplicate project path: {path}"
+              assert re.fullmatch(r"[0-9a-f]{40}", revision), f"Revision is not immutable SHA: {name}"
+              seen_paths.add(path)
+
+          ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
+          target = ledger["target"]
+          assert target["model"] == "RMX5566RU"
+          assert target["device"] == "RE645F"
+          assert target["soc"] == "Qualcomm SM6225"
+          assert target["platform"] == "bengal"
+          assert target["android_api"] == 36
+          assert ledger["flashable"] is False
+          assert ledger["emulator_testing"] is False
+
+          gate = ledger["release_gate"]
+          assert gate["generic_build_may_be_created"] is True
+          assert gate["device_images_may_be_created"] is False
+          assert gate["ota_may_be_created"] is False
+          assert gate["flash_authorized"] is False
+
+          missing_or_unverified = [
+              item for item in ledger["items"]
+              if item["component"] in {
+                  "Exact RMX5566 device tree",
+                  "Exact OEM kernel source and defconfig",
+                  "Exact DTB/DTBO and module ABI",
+                  "Camera/display/touch/sensor proprietary blobs",
+                  "Modem/RIL/Wi-Fi/Bluetooth proprietary components",
+                  "AVB signing and rollback chain",
+                  "Stock restore and recovery validation",
+              }
+          ]
+          assert len(missing_or_unverified) == 7, "Device compatibility blockers must remain explicit"
+
+          strategy = strategy_path.read_text(encoding="utf-8").lower()
+          for phrase in ("not a flashable rom", "emulator/avd", "stock restore", "rollback"):
+              assert phrase in strategy, f"Strategy is missing required safety statement: {phrase}"
+
+          print(f"Validated {len(projects)} pinned SM6225 source projects.")
+          print("RMX5566RU target identity and Android API 36: OK.")
+          print("Device image / OTA / flashing gates remain CLOSED.")
+          print("Emulator/AVD testing remains disabled.")
+          PY
