@@ -70,7 +70,7 @@ class ManaMicroworldBridge(context: Context) {
             val spacesJson = json.getJSONArray("spaces")
             val spaces = List(spacesJson.length()) { i ->
                 val x = spacesJson.getJSONObject(i)
-                MicroworldSpace(x.getString("id"), x.getString("name"), x.optString("description"), x.optString("parentId").ifBlank { null }, instant(x, "createdAt"))
+                MicroworldSpace(x.getString("id"), x.getString("name"), x.optString("description"), x.optString("parentId").takeIf { it.isNotBlank() }, instant(x, "createdAt"))
             }
             val objectsJson = json.getJSONArray("objects")
             val objects = List(objectsJson.length()) { i ->
@@ -82,13 +82,13 @@ class ManaMicroworldBridge(context: Context) {
             val observationsJson = json.getJSONArray("observations")
             val observations = List(observationsJson.length()) { i ->
                 val x = observationsJson.getJSONObject(i)
-                MicroworldObservation(x.getString("id"), x.optString("subjectId").ifBlank { null }, MicroworldEvidenceKind.valueOf(x.getString("kind")), x.getString("statement"), x.getString("source"), instant(x, "observedAt"))
+                MicroworldObservation(x.getString("id"), x.optString("subjectId").takeIf { it.isNotBlank() }, MicroworldEvidenceKind.valueOf(x.getString("kind")), x.getString("statement"), x.getString("source"), instant(x, "observedAt"))
             }
             val experimentsJson = json.getJSONArray("experiments")
             val experiments = List(experimentsJson.length()) { i ->
                 val x = experimentsJson.getJSONObject(i)
                 val completed = if (x.isNull("completedAt")) null else Instant.ofEpochMilli(x.getLong("completedAt"))
-                MicroworldExperiment(x.getString("id"), x.getString("spaceId"), x.getString("hypothesis"), x.getString("procedure"), MicroworldExperimentState.valueOf(x.getString("state")), x.optString("outcome").ifBlank { null }, instant(x, "createdAt"), completed)
+                MicroworldExperiment(x.getString("id"), x.getString("spaceId"), x.getString("hypothesis"), x.getString("procedure"), MicroworldExperimentState.valueOf(x.getString("state")), x.optString("outcome").takeIf { it.isNotBlank() }, instant(x, "createdAt"), completed)
             }
             return MicroworldSnapshot(
                 revision = json.getLong("revision"),
