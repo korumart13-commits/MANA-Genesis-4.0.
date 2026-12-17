@@ -13,7 +13,7 @@ This file records reusable public Qualcomm platform sources found during the RMX
 | Audio Graph Manager | [android_hardware_qcom-caf_sm6225_audio_agm](https://github.com/uzbforce/android_hardware_qcom-caf_sm6225_audio_agm) | 0e2e45e0891bd8f0059e9c6af02868e66da26e4d | Common SM6225 audio graph manager |
 | Data / IPA config manager | [android_hardware_qcom-caf_sm6225_data-ipa-cfg-mgr](https://github.com/uzbforce/android_hardware_qcom-caf_sm6225_data-ipa-cfg-mgr) | 9252e280accd6a2799fa7e01969abd11104fe8c8 | Common SM6225 data/IPA integration |
 
-The manifest device/SM6226_COMMON_ANDROID16_SOURCE_MANIFEST.xml pins exact commits rather than floating branches, so future updates cannot silently change the source being audited.
+The manifest device/SM6225_COMMON_ANDROID16_SOURCE_MANIFEST.xml pins exact commits rather than floating branches, so future updates cannot silently change the source being audited.
 
 ## What this solves
 
