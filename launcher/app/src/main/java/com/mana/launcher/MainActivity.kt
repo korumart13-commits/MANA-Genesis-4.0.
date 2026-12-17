@@ -519,6 +519,7 @@ class MainActivity : Activity() {
         card.addView(action("Состояние MANA • диагностика и восстановление") {
             startActivity(Intent(this, ManaSystemStatusActivity::class.java))
         })
+        card.addView(action("Центр управления MANA • сеть, экран, звук и разрешения") { showControlCenter() })
         card.addView(action(if (getSharedPreferences("mana.settings", MODE_PRIVATE).getBoolean("floating_avatar_enabled", false)) "Выключить плавающий 3D-аватар" else "Включить плавающий 3D-аватар") { requestFloatingAvatar() })
         card.addView(action("Открыть полноценную 3D-модель MANA") {
             startActivity(Intent(this, ManaAvatarPreviewActivity::class.java))
@@ -682,6 +683,42 @@ class MainActivity : Activity() {
             })
         }
         content.addView(grid, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    /** All quick controls stay inside the single MANA APK; protected switches are delegated to Android. */
+    private fun showControlCenter() {
+        showingDrawer = false
+        search.setText("")
+        content.removeAllViews()
+        content.addView(label("MANA • ЦЕНТР УПРАВЛЕНИЯ", 22, textColor, true))
+        content.addView(label("MANA открывает штатные панели Android. Защищённые системные параметры не обходятся и меняются только самим Android.", 12, muted, false))
+        val settings = listOf(
+            "Wi-Fi и сеть" to Settings.ACTION_WIFI_SETTINGS,
+            "Bluetooth и устройства" to Settings.ACTION_BLUETOOTH_SETTINGS,
+            "Мобильная сеть" to Settings.ACTION_NETWORK_OPERATOR_SETTINGS,
+            "Экран и яркость" to Settings.ACTION_DISPLAY_SETTINGS,
+            "Звук и вибрация" to Settings.ACTION_SOUND_SETTINGS,
+            "Батарея и энергосбережение" to Settings.ACTION_BATTERY_SAVER_SETTINGS,
+            "Геолокация" to Settings.ACTION_LOCATION_SOURCE_SETTINGS,
+            "Безопасность" to Settings.ACTION_SECURITY_SETTINGS,
+            "Все настройки Android" to Settings.ACTION_SETTINGS
+        )
+        settings.forEach { (title, intentAction) ->
+            content.addView(action(title) {
+                try { startActivity(Intent(intentAction)) }
+                catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+            }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(7) })
+        }
+        content.addView(action("Уведомления MANA") {
+            try {
+                startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+            } catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(7) })
+        content.addView(action("Разрешения MANA") {
+            try { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
+            catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(7) })
+        content.addView(action("Назад на главный экран") { showHome() }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(16) })
     }
 
     private fun toggleAvatarPanel() {
