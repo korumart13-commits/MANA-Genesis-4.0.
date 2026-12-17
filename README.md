@@ -17,6 +17,7 @@
 - [Независимый контроль полноты](docs/MANA_COMPLETENESS_GUARD_RU.md)
 - [Последний автономный инженерный аудит](docs/MANA_AUTONOMOUS_AUDIT_LOG.md)
 - [Архитектура универсального приложения и правило одного нажатия](docs/MANA_ASI_UNIVERSAL_ARCHITECTURE_RU.md)
+- [Реестр сторонних ядер и компонентов (Nyral / Open Jarvis)](docs/MANA_THIRD_PARTY_CORE_INTEGRATION_RU.md)
 - [Реализационное задание](ai-collaboration/inbox/CLAUDE_MANA_ASI_UNIVERSAL_IMPLEMENTATION_TASK.md)
 - [Локальная LiteRT-LM модель](launcher/LOCAL_MODEL_SETUP.md)
 - [GitHub Actions engineering loop](docs/MANA_GITHUB_ACTIONS_AUTOMATION_2026-11-27.md)
