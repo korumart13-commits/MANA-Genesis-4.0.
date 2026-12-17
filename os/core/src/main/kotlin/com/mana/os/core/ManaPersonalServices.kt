@@ -300,7 +300,7 @@ class ManaMemoryService(private val store: ManaMemoryStore) {
     }
 
     private fun memoryTokens(value: String): Set<String> = value.lowercase(java.util.Locale.ROOT)
-        .split(Regex("[^\\\\p{L}\\\\p{N}]+"))
+.split(Regex("""[^\p{L}\p{N}]+"""))
         .filter { token ->
             (token.length >= 3 || token.any(Char::isDigit)) && token !in MEMORY_STOP_WORDS
         }
