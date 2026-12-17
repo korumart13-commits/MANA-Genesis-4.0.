@@ -52,7 +52,8 @@ for cycle in $(seq 1 30); do
   adb shell am start -W -n "$PACKAGE/.MainActivity"
   sleep 3
   adb shell pidof "$PACKAGE" >/dev/null
-  adb shell dumpsys activity services "$PACKAGE" | grep -q "ManaEngineService"
+  SERVICES="$(adb shell dumpsys activity services "$PACKAGE")"
+  grep -q "ManaEngineService" <<< "$SERVICES"
   sleep 54
 done
 
