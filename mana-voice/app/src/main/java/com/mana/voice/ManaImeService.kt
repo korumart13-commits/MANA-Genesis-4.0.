@@ -10,7 +10,6 @@ import androidx.core.view.inputmethod.InputConnectionCompat
 import androidx.core.view.inputmethod.EditorInfoCompat
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
