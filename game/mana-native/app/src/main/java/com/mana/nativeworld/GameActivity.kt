@@ -44,6 +44,7 @@ import java.util.concurrent.Executors
 
 class GameActivity : Activity() {
     private lateinit var world: NativeWorld
+    private lateinit var sharedEngine: ManaSharedEngineClient
     private lateinit var development: ManaDevelopmentLifecycle
     private lateinit var microworld: ManaMicroworldBridge
     private lateinit var gl: GLSurfaceView
@@ -91,6 +92,7 @@ class GameActivity : Activity() {
 
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
+        sharedEngine = ManaSharedEngineClient(this)
         window.decorView.systemUiVisibility=(View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
         development=ManaDevelopmentLifecycle(this)
         microworld=ManaMicroworldBridge(this)
@@ -812,7 +814,7 @@ class GameActivity : Activity() {
                 if(file.exists())require(file.delete()){"Не удалось заменить старый файл модели"}
                 require(temp.renameTo(file)){"Не удалось установить встроенную модель"}
             }
-            val loaded=MonoEngine(File(filesDir,"mana/world-memory.txt"),development,microworld)
+            val loaded=MonoEngine(File(filesDir,"mana/world-memory.txt"),development,microworld,sharedEngine)
             loaded.loadModel(file)
             mono=loaded
             android.util.Log.i("MANA_AI","Bundled local model loaded and ready offline")
@@ -899,12 +901,13 @@ class GameActivity : Activity() {
         modelNetworkCallback?.let{callback->runCatching{(getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(callback)}}
         modelNetworkCallback=null
         if(::manaAvatar.isInitialized)manaAvatar.dispose()
-        voiceInput?.stop();voiceInput=null;lan.close();mono?.close();worker.shutdown();saveWorker.shutdown();tts?.stop();tts?.shutdown();super.onDestroy()
+        voiceInput?.stop();voiceInput=null;lan.close();mono?.close();sharedEngine.close();worker.shutdown();saveWorker.shutdown();tts?.stop();tts?.shutdown();super.onDestroy()
     }
 }
 
 /** Small self-contained game-specific MonoEngine profile for the native app. */
-private class MonoEngine(private val memory:File, private val development:ManaDevelopmentLifecycle, private val microworld:ManaMicroworldBridge?=null):AutoCloseable{
+private class MonoEngine(private val memory:File, private val development:ManaDevelopmentLifecycle, private val microworld:ManaMicroworldBridge?=null, private val sharedEngine:ManaSharedEngineClient?=null):AutoCloseable{
+    private var fallbackModelFile:File?=null
     private var llamaRuntime:JniManaLlamaCppRuntime?=null
     private var llamaModelHandle:Long?=null
     private var brain:ManaBrain?=null
@@ -933,10 +936,19 @@ private class MonoEngine(private val memory:File, private val development:ManaDe
     }
 
     fun loadModel(file:File){
-        close()
+        releaseLocalModel()
         require(file.isFile&&file.canRead()&&file.extension.equals("gguf",ignoreCase=true)){
             "Для MANA требуется встроенная локальная модель GGUF."
         }
+        fallbackModelFile=file.canonicalFile
+        if(sharedEngine?.isReady()==true){
+            android.util.Log.i("MANA_AI","Using the shared signature-protected MANA Engine; bundled GGUF is retained as a fallback")
+            return
+        }
+        loadLocalModel(file)
+    }
+    private fun loadLocalModel(file:File){
+        if(llamaModelHandle!=null)return
         val runtime=JniManaLlamaCppRuntime()
         val threads=Runtime.getRuntime().availableProcessors().coerceAtLeast(1).coerceAtMost(6)
         val handle=runtime.loadModel(file.absolutePath,8_192,threads)
@@ -962,6 +974,18 @@ private class MonoEngine(private val memory:File, private val development:ManaDe
             }
         }
         brain=ManaBrain(provider,emptyList())
+    }
+    private fun ensureLocalModelLoaded(){
+        if(llamaModelHandle!=null)return
+        val file=fallbackModelFile?:error("Общий MANA Engine недоступен, а локальная GGUF-модель не подготовлена.")
+        loadLocalModel(file)
+    }
+    private fun releaseLocalModel(){
+        brain=null
+        val handle=llamaModelHandle
+        if(handle!=null)runCatching{llamaRuntime?.releaseModel(handle)}
+        llamaModelHandle=null
+        llamaRuntime=null
     }
     private val explicitFactsFile:File get()=File(memory.parentFile,"mana-explicit-memory.txt")
 
@@ -1046,7 +1070,6 @@ private class MonoEngine(private val memory:File, private val development:ManaDe
     }
 
     fun respond(message:String,state:String,imagePaths:List<String> = emptyList(),autonomous:Boolean=false,voiceInput:Boolean=false):Turn{
-        if(llamaModelHandle==null)error("Локальная модель не загружена")
         handleExplicitMemory(message)?.let{return Turn(it,null)}
         development.observeTurn(message,state,autonomous,if(voiceInput)InfantModality.AUDIO else InfantModality.TEXT)
         val developmentContext=development.promptContext()
@@ -1060,12 +1083,15 @@ private class MonoEngine(private val memory:File, private val development:ManaDe
         }
         val autonomyGuidance=if(autonomous) AUTONOMY_GUIDANCE else ""
         val prompt="$developmentContext\n$microworldContext\nДОЛГОВРЕМЕННАЯ ПАМЯТЬ (релевантные записи, могут содержать устаревшие сведения — сверяй с текущим контекстом):\n$retrieved\nСПРАВОЧНЫЕ ЗНАНИЯ (если релевантны):\n$knowledge\nСОХРАНЁННЫЕ ФАКТЫ ОТ ИГРОКА (только явно подтверждённые им):\n$facts\nПОСЛЕДНИЙ ДИАЛОГ: $history\nПРАВИЛА АВТОНОМНОГО ПОВЕДЕНИЯ: $autonomyGuidance\nСОСТОЯНИЕ МИРА: $state\n${if(autonomous)"ЗАДАЧА АВТОНОМНОГО ЦИКЛА" else "СООБЩЕНИЕ ИГРОКА"}: $message"
-        val router=brain?:error("MANA Brain не инициализирован")
         val imageNotice=if(imagePaths.any{File(it).isFile})
             "\n\nПРИЛОЖЕННЫЕ ИЗОБРАЖЕНИЯ: эта встроенная версия MANA использует текстовую локальную модель и пока не анализирует пиксели изображений. Не делай вид, что видела их; попроси текстовое описание, если оно необходимо."
             else ""
-        val raw=runBlocking{
-            router.respond(BrainRequest(prompt=prompt+imageNotice,allowCloud=false,sensitive=true)).text
+        val fullPrompt=prompt+imageNotice
+        val sharedResponse=sharedEngine?.think(fullPrompt)
+        val raw=sharedResponse?:runBlocking{
+            ensureLocalModelLoaded()
+            val router=brain?:error("MANA Brain не инициализирован")
+            router.respond(BrainRequest(prompt=fullPrompt,allowCloud=false,sensitive=true)).text
         }
         val match=Regex("""\[\[MANA_ACTION:(\{.*\})\]\]""").find(raw)
         val action=match?.groupValues?.get(1)?.let{runCatching{
@@ -1111,7 +1137,7 @@ private class MonoEngine(private val memory:File, private val development:ManaDe
         saveMemory(ManaMemoryRecord.Kind.EVENT,outcome,"world-action",if(success)1f else 0.8f)
     }
     data class Turn(val text:String,val worldAction:String?)
-    override fun close(){brain=null;val handle=llamaModelHandle;if(handle!=null)runCatching{llamaRuntime?.releaseModel(handle)};llamaModelHandle=null;llamaRuntime=null}
+    override fun close(){releaseLocalModel();fallbackModelFile=null}
     companion object{
         val ALLOWED=setOf("follow_player","explore","rest","gather","build_house","create_tree","plant_tree","create_rock","create_crystal","create_forest","build_village","create_lake","create_road","create_river","raise_land","lower_land","make_mountain","flatten_area","change_weather","set_time","spawn_deer","spawn_rabbit","spawn_villager","spawn_cow","spawn_chicken","spawn_golem","spawn_cat","spawn_dog","spawn_wolf","spawn_bear","spawn_horse","spawn_zombie","spawn_skeleton","spawn_spider","spawn_creeper","create_biome","cast_spell","world_program","set_goal")
         const val AUTONOMY_GUIDANCE="""Самостоятельно оценивай мир, собственную позицию, настроение, энергию, ресурсы, погоду и уже созданные места. Игрок — полноценный персонаж, а не точка: учитывай его позицию, высоту, поворот корпуса, направление взгляда, позу, приседание, ходьбу/бег, вектор движения, внимание к объектам и последнее сообщение. Не делай выводов о лице, эмоциях или жестах, которых нет в данных. Сохраняй непрерывность отношений. Создавай биомы из разрешённого списка только по смыслу, не дублируй зоны, не заселяй мир толпами. Развивай пространство постепенно, экономя батарею и память. При важном наблюдении говори кратко и естественно, не выдумывай события. За цикл максимум одно осмысленное действие. Поддерживай одну понятную долгосрочную цель в поле manaGoal; продолжай её между циклами, меняй только при завершении, блокировке или появлении более важного намерения. Если цель нужно изменить, верни единственное действие [[MANA_ACTION:{"type":"set_goal","goal":"краткая конкретная цель"}]]; не выдавай set_goal каждый цикл без причины. Художественный стиль — кинематографичный тёмно-сине-фиолетовый цифровой мир; не копируй защищённых персонажей и точные игровые локации."""
