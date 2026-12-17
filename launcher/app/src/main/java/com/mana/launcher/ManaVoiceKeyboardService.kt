@@ -284,7 +284,7 @@ class ManaVoiceKeyboardService : InputMethodService() {
                         toast("MANA не вернула перевод.")
                     }
                 }.onFailure { error ->
-                    toast("Перевод недоступен: \${error.message ?: "ошибка MANA"}")
+                    toast("Перевод недоступен: ${error.message ?: "ошибка MANA"}")
                 }
                 renderKeyboard()
             }
@@ -329,7 +329,7 @@ class ManaVoiceKeyboardService : InputMethodService() {
                 }
                 startListening(intent)
             }
-        }.onFailure { error -> toast("Не удалось запустить микрофон: \${error.message}") }
+        }.onFailure { error -> toast("Не удалось запустить микрофон: ${error.message}") }
     }
 
     private fun openKeyboardSettings() {
