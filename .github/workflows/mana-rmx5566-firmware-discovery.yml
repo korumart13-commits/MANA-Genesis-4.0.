@@ -74,14 +74,35 @@ jobs:
           source = pathlib.Path("tomboy_pro.py")
           source_text = source.read_text()
           source_text = source_text.replace(
-              "    md5: str\\n    auto_url: str",
-              "    md5: str\\n    auto_url: str\\n    component_type: str = \\"N/A\\""
+              """    md5: str
+              auto_url: str""",
+              """    md5: str
+              auto_url: str
+              component_type: str = "N/A""""
           )
           source_text = source_text.replace(
-              "                    auto_url=auto_url,\\n                    expires_time=expires,",
-              "                    auto_url=auto_url,\\n                    component_type=pkts.get(\\"type\\", \\"N/A\\"),\\n                    expires_time=expires,"
+              """                    auto_url=auto_url,
+                              expires_time=expires,""",
+              """                    auto_url=auto_url,
+                              component_type=pkts.get("type", "N/A"),
+                              expires_time=expires,"""
           )
           source.write_text(source_text)
+
+          def transport_probe(url):
+              if not url or url == "N/A":
+                  return None
+              try:
+                  response = requests.head(url, allow_redirects=True, timeout=20)
+                  return {
+                      "status_code": response.status_code,
+                      "content_length": response.headers.get("Content-Length"),
+                      "content_type": response.headers.get("Content-Type"),
+                      "accept_ranges": response.headers.get("Accept-Ranges"),
+                      "host": urlparse(response.url).hostname,
+                  }
+              except Exception as exc:
+                  return {"error": type(exc).__name__}
           ota = "RMX5566_11.F.03_2030_202610170441"
           region = "ru"
           processed_ota, model = process_ota_version(ota, region, "0", "0", "RMX5566RU")
@@ -109,13 +130,7 @@ jobs:
                   "size_bytes": int(c.size) if str(c.size).isdigit() else None,
                   "md5": c.md5, "component_type": getattr(c, "component_type", "N/A"),
                   "has_download_link": bool(c.link and c.link != "N/A"),
-                  "transport_probe": ({
-                      "status_code": probe.status_code,
-                      "content_length": probe.headers.get("Content-Length"),
-                      "content_type": probe.headers.get("Content-Type"),
-                      "accept_ranges": probe.headers.get("Accept-Ranges"),
-                      "host": urlparse(probe.url).hostname,
-                  } if c.link and c.link != "N/A" and (probe := requests.head(c.link, allow_redirects=True, timeout=20)) else None)
+                  "transport_probe": transport_probe(c.link)
               } for c in (result.components or [])],
               "opex_packages": [{
                   "version_name": o.version_name, "business_code": o.business_code,
