@@ -80,7 +80,7 @@ jobs:
           unzip -p "$APK" assets/mana-local-model.gguf | sha256sum | grep -F "d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5"
           unzip -l "$APK" | grep -F "assets/mana-local-model.gguf"
           unzip -l "$APK" | grep -F "assets/vosk-model-small-ru-0.22.zip"
-      # Emulator startup is intentionally deferred to the user's independent QA pass.
+      # Emulator startup is intentionally skipped; CI verifies build, unit tests and APK integrity.
       - name: Prepare uniquely named offline APK
         if: always() && !cancelled() && hashFiles('game/mana-native/app/build/outputs/apk/debug/app-debug.apk') != ''
         run: cp game/mana-native/app/build/outputs/apk/debug/app-debug.apk MANA-World-OfflineAI-v0.3.0.apk
@@ -92,13 +92,3 @@ jobs:
           path: MANA-World-OfflineAI-v0.3.0.apk
           if-no-files-found: ignore
           retention-days: 14
-      - name: Publish emulator evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: MANA-World-Native-Emulator-Evidence
-          path: |
-            native-logcat.txt
-            mana-native.png
-          if-no-files-found: ignore
-          retention-days: 7
