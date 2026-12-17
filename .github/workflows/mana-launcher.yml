@@ -175,7 +175,7 @@ jobs:
           ! grep -F 'ManaControlCenter' system/mana/mana_product.mk
           grep -F 'ManaVoiceKeyboardService' launcher/app/src/main/AndroidManifest.xml
           grep -F 'android.view.InputMethod' launcher/app/src/main/AndroidManifest.xml
-          grep -F 'mana_voice_keyboard' launcher/app/src/main/res/xml/mana_voice_keyboard.xml
+          grep -F '<input-method' launcher/app/src/main/res/xml/mana_voice_keyboard.xml
           grep -F 'private fun showControlCenter' launcher/app/src/main/java/com/mana/launcher/MainActivity.kt
           grep -F 'certificate: "platform"' system/mana/services/ManaBrainService/Android.bp
           grep -F 'privileged: false' system/mana/services/ManaBrainService/Android.bp
