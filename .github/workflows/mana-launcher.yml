@@ -117,7 +117,18 @@ jobs:
           assert "ManaMemoryService(" in owner
           assert "MANA Engine dependencies are already prepared" in owner
           assert "fun isPrepared(): Boolean = synchronized(lock)" in owner
-          print("Validated service-owned Brain, inference and encrypted memory creation plus Binder-only Activity access.")
+          local_runtime = Path("launcher/app/src/main/java/com/mana/launcher/LocalModelRuntime.kt").read_text()
+          brain_bridge = Path("launcher/app/src/main/java/com/mana/launcher/ManaBrainBridge.kt").read_text()
+          brain_tests = Path("launcher/app/src/test/java/com/mana/launcher/ManaBrainBridgeTest.kt").read_text()
+          assert "systemInstruction = Contents.of(ManaPersona.SYSTEM_PROMPT)" in local_runtime
+          assert "provider.generate(withPersona(prompt))" in brain_bridge
+          assert "private fun withPersona(prompt: String)" in brain_bridge
+          assert "conversation_memory_enabled" in activity
+          assert 'if (rememberConversation && !sensitive)' in activity
+          assert 'memoryService?.remember(' in activity
+          assert "cloudFallbackReceivesTheSameUnifiedMANAIdentity" in brain_tests
+          assert "localInferenceReceivesUserPromptWithoutDuplicatingRuntimeSystemInstruction" in brain_tests
+          print("Validated one MANA identity for local/cloud inference and owner-enabled encrypted episodic memory.")
           PY
       - name: Validate platform MANA Brain Binder contract
         run: |
