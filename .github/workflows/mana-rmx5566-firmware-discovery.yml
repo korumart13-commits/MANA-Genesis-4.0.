@@ -55,6 +55,12 @@ jobs:
           repository: JerryTse-OSS/OPlus-Tracker
           ref: 5fb63e1859f0c957b503e4fc941d142d46808e5a
           path: external/OPlus-Tracker
+      - name: Checkout read-only OTA ZIP inspector at pinned MIT revision
+        uses: actions/checkout@v4
+        with:
+          repository: nirupha/oplus-ota
+          ref: 418678b9d1ff3f734434cebaf1ac132093168ab5
+          path: external/oplus-ota
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -66,9 +72,36 @@ jobs:
         working-directory: external/OPlus-Tracker
         run: |
           python - <<'PY'
-          import json, os, pathlib, requests
-          from urllib.parse import urlparse
+          import importlib.util, json, os, pathlib
           from tomboy_pro import QueryConfig, query_update, process_ota_version
+          inspector_path = pathlib.Path("../oplus-ota/oplus-ota")
+          spec = importlib.util.spec_from_file_location("oplus_ota_inspector", inspector_path)
+          inspector = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(inspector)
+
+          # Extend the metadata-only ZIP probe to expose pre/post build constraints.
+          inspector_text = inspector_path.read_text()
+          nl = chr(10)
+          inspector_text = inspector_text.replace(
+              '"entries": None}',
+              '"entries": None, "pre_build": None, "pre_build_incremental": None, "post_build": None, "post_build_incremental": None}'
+          )
+          inspector_text = inspector_text.replace(
+              '                if k == "ota_version":',
+              '                if k == "pre-build":' + nl +
+              '                    info["pre_build"] = v' + nl +
+              '                elif k == "pre-build-incremental":' + nl +
+              '                    info["pre_build_incremental"] = v' + nl +
+              '                elif k == "post-build":' + nl +
+              '                    info["post_build"] = v' + nl +
+              '                elif k == "post-build-incremental":' + nl +
+              '                    info["post_build_incremental"] = v' + nl +
+              '                elif k == "ota_version":'
+          )
+          inspector_path.write_text(inspector_text)
+          spec = importlib.util.spec_from_file_location("oplus_ota_inspector", inspector_path)
+          inspector = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(inspector)
 
           # Retain the package transport type exposed by the upstream response model.
           source = pathlib.Path("tomboy_pro.py")
@@ -84,20 +117,36 @@ jobs:
           )
           source.write_text(source_text)
 
-          def transport_probe(url):
+          def inspect_package(url):
               if not url or url == "N/A":
                   return None
               try:
-                  response = requests.head(url, allow_redirects=True, timeout=20)
+                  source = inspector.Source(url)
+                  direct = source.direct()
+                  info = inspector.probe_ota(direct)
+                  names = [entry[0] for entry in (info.get("entries") or [])]
                   return {
-                      "status_code": response.status_code,
-                      "content_length": response.headers.get("Content-Length"),
-                      "content_type": response.headers.get("Content-Type"),
-                      "accept_ranges": response.headers.get("Accept-Ranges"),
-                      "host": urlparse(response.url).hostname,
+                      "probe_size_bytes": info.get("size"),
+                      "probe_md5": info.get("md5"),
+                      "ota_id": info.get("ota_id"),
+                      "product": info.get("product"),
+                      "version": info.get("version"),
+                      "device": info.get("device"),
+                      "android": info.get("android"),
+                      "security_patch": info.get("patch"),
+                      "pre_build": info.get("pre_build"),
+                      "pre_build_incremental": info.get("pre_build_incremental"),
+                      "post_build": info.get("post_build"),
+                      "post_build_incremental": info.get("post_build_incremental"),
+                      "zip_entry_count": len(names),
+                      "has_payload_bin": "payload.bin" in names,
+                      "has_android_metadata": "META-INF/com/android/metadata" in names,
+                      "has_boot_image": any(n.endswith("boot.img") for n in names),
+                      "has_vendor_image": any(n.endswith("vendor.img") for n in names),
                   }
               except Exception as exc:
                   return {"error": type(exc).__name__}
+
           ota = "RMX5566_11.F.03_2030_202610170441"
           region = "ru"
           processed_ota, model = process_ota_version(ota, region, "0", "0", "RMX5566RU")
@@ -125,7 +174,7 @@ jobs:
                   "size_bytes": int(c.size) if str(c.size).isdigit() else None,
                   "md5": c.md5, "component_type": getattr(c, "component_type", "N/A"),
                   "has_download_link": bool(c.link and c.link != "N/A"),
-                  "transport_probe": transport_probe(c.link)
+                  "package_probe": inspect_package(c.link)
               } for c in (result.components or [])],
               "opex_packages": [{
                   "version_name": o.version_name, "business_code": o.business_code,
