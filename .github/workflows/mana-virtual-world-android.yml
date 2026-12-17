@@ -122,6 +122,55 @@ jobs:
           path: release/shared-engine-install-set/*
           if-no-files-found: error
           retention-days: 14
+      - name: Assemble complete MANA app-level installer bundle (not firmware)
+        run: |
+          set -euo pipefail
+          ROOT=release/MANA-XZ-COMPLETE-APP-INSTALLER
+          mkdir -p "$ROOT/apk" "$ROOT/source" "$ROOT/docs/device"
+          cp release/shared-engine-install-set/MANA-XZ-debug.apk "$ROOT/apk/"
+          cp release/shared-engine-install-set/MANA-Voice-debug.apk "$ROOT/apk/"
+          cp release/shared-engine-install-set/MANA-World-debug.apk "$ROOT/apk/"
+          cp release/shared-engine-install-set/SIGNING-CERTIFICATE.txt "$ROOT/"
+          git archive --format=zip --output="$ROOT/source/MANA-Genesis-4.0-source.zip" HEAD
+          cp docs/MANA_GENESIS_4_0_NON_NEGOTIABLE_REQUIREMENTS_AND_GAPS.md "$ROOT/docs/"
+          cp device/RMX5566RU_FIRMWARE_BRINGUP_GATE_2026-11-27.md "$ROOT/docs/device/"
+          cp device/RMX5566RU_SOURCE_DISCOVERY_2026-11-27.md "$ROOT/docs/device/"
+          cp device/FLASHING_AND_RECOVERY_PLAN_RMX5566RU_2026-11-27.md "$ROOT/docs/device/"
+          cp game/mana-native/app/src/main/assets/MODEL_LICENSE_NOTICE.txt "$ROOT/docs/"
+          cat > "$ROOT/README-FIRST-RU.txt" <<'EOF'
+          MANA XZ — полный комплект приложений текущей ветки (engineering/debug)
+
+          СОДЕРЖИМОЕ:
+          apk/MANA-XZ-debug.apk — MANA XZ / общий Engine service.
+          apk/MANA-Voice-debug.apk — отдельная клавиатура MANA Voice.
+          apk/MANA-World-debug.apk — отдельный игровой мир; внутри APK находятся GGUF Qwen3-1.7B Q4_K_M и русская Vosk small ru 0.22.
+          source/ — снимок исходного проекта на commit этого CI.
+          docs/ — требования, device-port аудит, восстановление и лицензии моделей.
+          SIGNING-CERTIFICATE.txt — SHA-256 общего debug-сертификата и хеши APK.
+
+          УСТАНОВКА:
+          Устанавливать APK следует штатным установщиком Android по одному: сначала MANA XZ, затем MANA Voice, затем MANA World. Android может запросить отдельное разрешение на установку каждого приложения. Не смешивать APK с другими подписями.
+
+          ОГРАНИЧЕНИЯ AI:
+          Qwen GGUF и Vosk сейчас встроены в MANA World APK. Это не доказывает, что MANA XZ LiteRT-LM runtime использует эту GGUF-модель как модель общего Engine. Эту совместимость нельзя считать завершённой без отдельной интеграции и теста.
+
+          ВАЖНО: это полный текущий app-level engineering bundle, а НЕ прошивка MANA OS, НЕ AOSP ROM, НЕ OTA и НЕ flashable image. Не прошивать этот архив и не использовать его для записи разделов телефона.
+          Текущая прошивка RMX5566RU заблокирована от выпуска до получения точного OEM kernel/device tree/vendor/AVB/recovery набора и прохождения аппаратных тестов. Подробности находятся в docs/device/.
+          Все APK в комплекте — debug-сборки для инженерной проверки, не production release.
+          EOF
+          (cd "$ROOT" && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+          (cd release && zip -0 -q -r MANA-XZ-COMPLETE-APP-INSTALLER.zip MANA-XZ-COMPLETE-APP-INSTALLER/)
+          sha256sum release/MANA-XZ-COMPLETE-APP-INSTALLER.zip > release/MANA-XZ-COMPLETE-APP-INSTALLER.zip.sha256
+      - name: Upload complete MANA app-level installer as separate artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-XZ-COMPLETE-APP-INSTALLER-NOT-ROM
+          path: |
+            release/MANA-XZ-COMPLETE-APP-INSTALLER.zip
+            release/MANA-XZ-COMPLETE-APP-INSTALLER.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
       # Emulator startup is intentionally skipped; CI verifies build, unit tests and APK integrity.
       - name: Prepare uniquely named offline APK
         if: always() && !cancelled() && hashFiles('game/mana-native/app/build/outputs/apk/debug/app-debug.apk') != ''
