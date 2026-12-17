@@ -47,7 +47,7 @@ class ManaVoiceKeyboardService : InputMethodService() {
         keyboardRoot = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(7), dp(10), dp(7), dp(22))
-            background = rounded(Color.argb(244, 7, 20, 38), 20)
+            background = ManaKeyboardBackdropDrawable()
         }
         renderKeyboard()
         return keyboardRoot
