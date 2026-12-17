@@ -31,3 +31,11 @@ Standalone APK сохраняет все функции клавиатуры, г
 - Отдельная сборка standalone MANA Voice APK.
 - Проверка manifest declarations и package metadata.
 - Android emulator / AVD / connectedAndroidTest не используются.
+
+
+## Последняя проверка standalone APK
+
+- Workflow run: `50023474925` — SUCCESS.
+- Artifact: `MANA-Voice-Standalone-Keyboard`, размер 34,328,085 bytes.
+- SHA-256 архива: `e96724a9eb06af22f203fc0d51f6d346f086cdbf31f92c06bd27714840f71e41`.
+- Launcher APK с включённым IME и локальным AI-панелем ожидает отдельного успешного Gradle compile; его сборка ещё не подтверждена.
