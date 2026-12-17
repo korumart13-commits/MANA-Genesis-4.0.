@@ -23,6 +23,7 @@ class ManaPersonalServicesTest {
         assertFalse(String(file.readBytes(), Charsets.UTF_8).contains("secret diary text"))
         val reloaded = ManaDiaryService(EncryptedFileManaDiaryStore(file, provider))
         assertEquals("secret diary text", reloaded.search("secret").single().body)
+        assertEquals(setOf("personal"), reloaded.search("Private").single().tags)
         assertEquals(entry.id, reloaded.search("Private").single().id)
         directory.deleteRecursively()
     }
@@ -90,6 +91,24 @@ class ManaPersonalServicesTest {
     }
 
 
+
+    @Test fun lifeManagerPersistsDueDatesAcrossReload() {
+        val directory = java.nio.file.Files.createTempDirectory("mana-life-due-date").toFile()
+        val file = File(directory, "life.bin")
+        val key = diaryKey()
+        val provider = ManaSecretKeyProvider { key }
+        val due = Instant.parse("2026-12-15T18:30:00Z")
+        val first = ManaLifeManagerService(
+            EncryptedFileManaLifeTaskStore(EncryptedFileManaDiaryStore(file, provider, "mana.life.due-date.test"))
+        )
+        val task = first.add("Prepare MANA release", dueAt = due)
+        val reloaded = ManaLifeManagerService(
+            EncryptedFileManaLifeTaskStore(EncryptedFileManaDiaryStore(file, provider, "mana.life.due-date.test"))
+        )
+        assertEquals(due, reloaded.list().single().dueAt)
+        assertEquals(task.id, reloaded.list().single().id)
+        directory.deleteRecursively()
+    }
 
     @Test fun expiredMemoryIsExcludedFromRecallButRemainsAReviewCandidate() {
         val directory = java.nio.file.Files.createTempDirectory("mana-memory-expiry").toFile()

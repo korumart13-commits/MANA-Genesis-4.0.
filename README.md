@@ -4,9 +4,9 @@ The current deliverable is one Android application with the MANA launcher experi
 
 ## Current release scope (revised 2026-11-29)
 
-The immediate deliverable is the MANA Android app/launcher with a single MANA Brain, encrypted local memory, diary, learning/evolution services, Guardian permission-aware diagnostics, one shared avatar state/controller, and a local inference path using Gemma 4 E2B IT through LiteRT-LM. Optional cloud providers require user-supplied credentials and explicit routing consent.
+The immediate deliverable is the MANA Android app/launcher with a single MANA Brain, encrypted local memory, diary, learning/evolution services, Guardian permission-aware diagnostics, one shared avatar state/controller, and a model-independent MANA Engine with replaceable local inference adapters (GGUF/llama.cpp and LiteRT-LM). A starter local model is only one adapter; the Engine, tools, memory, planning, resource governance and recovery are MANA-owned. Optional cloud providers require user-supplied credentials and explicit routing consent.
 
-The APK contains the LiteRT-LM runtime and native libraries. The Gemma weights are a separate large model artifact and must be imported or downloaded, hash-verified, and loaded by the app. A successful APK build or presence of JNI libraries does **not** prove that Gemma can run. The dedicated Android instrumentation test must verify the model's exact size and SHA-256, load it through LiteRT-LM, and obtain a non-empty local-only response through MANA Brain before local AI is marked ready.
+The APK contains MANA-owned orchestration plus replaceable inference adapters. Local model weights are separate, replaceable artifacts. The starter LiteRT-LM profile is not the MANA Engine and does not define the system's capability ceiling. A successful APK build or presence of JNI libraries does **not** prove local inference works; the selected model must be hash-verified, loaded and exercised through MANA Brain before that backend is marked ready. The Engine's deterministic planning, registered tools, memory, resource governor and recovery remain separate from any one model.
 
 First-run setup explains required Android permissions, opens official system permission flows, and verifies the actual result. The app must not silently reboot, bypass permissions, claim to replace protected System UI/lock screen, or flash partitions. Visual direction uses the approved dark-navy MANA identity and the 27 November avatar/launcher design.
 
@@ -20,7 +20,7 @@ MANA's autonomous work is resource-aware and Android-managed: WorkManager/foregr
 
 ## Mana K — unified AI contract
 
-The single source of truth for MANA identity, brain routing, LiteRT-LM/Gemma integration, encrypted memory, emotion journal, continual learning, Guardian safety, Evolution updates, and crash/stability gates is [MANA_K_CORE.md](MANA_K_CORE.md). The earlier ManaK.md is retained only as historical context. All AI-related modules must implement this shared contract; do not create duplicate brains or personalities.
+The single source of truth for MANA identity, brain routing, replaceable local inference adapters, encrypted memory, emotion journal, continual learning, Guardian safety, Evolution updates, and crash/stability gates is [MANA_K_CORE.md](MANA_K_CORE.md). The earlier ManaK.md is retained only as historical context. All AI-related modules must implement this shared contract; do not create duplicate brains or personalities.
 
 ## Core architecture
 
@@ -32,7 +32,7 @@ Multi-model dialogue federation (OpenAI, Anthropic, Google, xAI and local infere
 
 The full implementation status, CI evidence, ROM blockers and next engineering stages are tracked in [docs/PROJECT_EXECUTION_STATUS_2026-11-27.md](docs/PROJECT_EXECUTION_STATUS_2026-11-27.md).
 
-This repository contains the MANA product requirements, Android application/runtime source, MANA Brain JVM foundation, platform Binder service contracts, AOSP packaging scripts, device profile and flashing/recovery research. The launcher workflow was corrected after run 1011 failed on an incorrect Gemma download filename; run 1012 is rebuilding with an official Hugging Face file URL and compiled-manifest checks for dialer removal. See [the CI remediation and RMX5566RU firmware gate report](docs/CI_REMEDIATION_AND_RMX5566RU_GATE_2026-11-27.md). The repository does **not** contain a complete AOSP source checkout or a validated bootable RMX5566RU ROM/kernel build.
+This repository contains the MANA product requirements, Android application/runtime source, MANA Brain JVM foundation, platform Binder service contracts, AOSP packaging scripts, device profile and flashing/recovery research. The launcher workflow includes optional, separately verified starter-model packaging and compiled-manifest checks for dialer removal. See [the CI remediation and RMX5566RU firmware gate report](docs/CI_REMEDIATION_AND_RMX5566RU_GATE_2026-11-27.md). The repository does **not** contain a complete AOSP source checkout or a validated bootable RMX5566RU ROM/kernel build.
 
 The device profile is in [device/RMX5566RU_TARGET_PROFILE.md](device/RMX5566RU_TARGET_PROFILE.md). The OS architecture and stages are in [os/README.md](os/README.md) and [os/BUILD_SEQUENCE.md](os/BUILD_SEQUENCE.md). Kernel source findings are in [kernel/DEVICE_KERNEL_SOURCE_AUDIT.md](kernel/DEVICE_KERNEL_SOURCE_AUDIT.md).
 

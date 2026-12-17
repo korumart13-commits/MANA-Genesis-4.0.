@@ -355,6 +355,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (voiceReady) applySavedVoicePreferences()
         activityResumed = true
         if (manaEngineBound && manaEngineBinder?.isInitialized() == true) {
             reconnectController?.onConnected()
@@ -461,6 +462,12 @@ class MainActivity : Activity() {
         card.addView(action("Состояние MANA • диагностика и восстановление") {
             startActivity(Intent(this, ManaSystemStatusActivity::class.java))
         })
+        card.addView(action("Открыть MANA Settings") {
+            startActivity(Intent(this, com.mana.settings.ManaSettingsActivity::class.java))
+        })
+        card.addView(action("Открыть MANA Control Center") {
+            startActivity(Intent(this, com.mana.controlcenter.ManaControlCenterActivity::class.java))
+        })
         card.addView(action(if (getSharedPreferences("mana.settings", MODE_PRIVATE).getBoolean("floating_avatar_enabled", false)) "Выключить плавающий 3D-аватар" else "Включить плавающий 3D-аватар") { requestFloatingAvatar() })
         card.addView(action("Открыть полноценную 3D-модель MANA") {
             startActivity(Intent(this, ManaAvatarPreviewActivity::class.java))
@@ -520,6 +527,18 @@ class MainActivity : Activity() {
         card.addView(label("Основной локальный профиль MANA — Gemma 4 E2B IT через LiteRT-LM с проверкой SHA-256; GGUF/llama.cpp доступен как дополнительный backend.", 12, accentSoft, true))
         card.addView(action("Установить основную локальную модель Gemma 4 E2B (2,59 ГБ)") { downloadOfficialModel() })
         card.addView(action("Открыть Smart Receptionist") { showReceptionist() })
+        card.addView(action("Открыть Contact Intelligence • поиск по контактам") {
+            startActivity(Intent(this, ManaContactIntelligenceActivity::class.java))
+        })
+        card.addView(action("Открыть Communication Manager • черновики SMS и email") {
+            startActivity(Intent(this, ManaCommunicationManagerActivity::class.java))
+        })
+        card.addView(action("MANA Keyboard • клавиатура и стикерпаки") {
+            startActivity(Intent(this, ManaKeyboardSettingsActivity::class.java))
+        })
+        card.addView(action("Настроить русский голос MANA") {
+            startActivity(Intent(this, ManaVoiceSettingsActivity::class.java))
+        })
         card.addView(label(if (localRuntime.isReady()) "Локальная модель активна: ${localRuntime.modelName()}" else "Основная модель Gemma не установлена; GGUF доступен как альтернативный локальный backend.", 12, muted, false))
         val p = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(19) }
         content.addView(card, p)
@@ -904,6 +923,7 @@ class MainActivity : Activity() {
         content.removeAllViews()
         content.addView(label("MANA LIFE MANAGER", 23, textColor, true))
         content.addView(label("Локальные задачи хранятся в зашифрованном файле. Завершение задачи требует нажатия владельца.", 12, muted, false))
+        content.addView(label("Сроки сохраняются вместе с задачами. Уведомления пока не планируются автоматически.", 11, accentSoft, false))
         val input = EditText(this).apply {
             hint = "Новая задача"
             setTextColor(textColor)
@@ -913,14 +933,44 @@ class MainActivity : Activity() {
             setPadding(dp(12), 0, dp(12), 0)
         }
         content.addView(input, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
+        var selectedDueAt: java.time.Instant? = null
+        val dueSummary = label("Срок: не установлен", 12, muted, false)
+        content.addView(dueSummary, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
+        content.addView(action("Выбрать дату и время") {
+            val current = java.util.Calendar.getInstance()
+            android.app.DatePickerDialog(this, { _, year, month, day ->
+                val chosen = java.util.Calendar.getInstance().apply {
+                    set(java.util.Calendar.YEAR, year)
+                    set(java.util.Calendar.MONTH, month)
+                    set(java.util.Calendar.DAY_OF_MONTH, day)
+                    set(java.util.Calendar.SECOND, 0)
+                    set(java.util.Calendar.MILLISECOND, 0)
+                }
+                android.app.TimePickerDialog(this, { _, hour, minute ->
+                    chosen.set(java.util.Calendar.HOUR_OF_DAY, hour)
+                    chosen.set(java.util.Calendar.MINUTE, minute)
+                    val dueInstant = java.time.Instant.ofEpochMilli(chosen.timeInMillis)
+                    selectedDueAt = dueInstant
+                    dueSummary.text = "Срок: " + java.text.DateFormat.getDateTimeInstance(
+                        java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT
+                    ).format(java.util.Date.from(dueInstant))
+                }, current.get(java.util.Calendar.HOUR_OF_DAY), current.get(java.util.Calendar.MINUTE), true).show()
+            }, current.get(java.util.Calendar.YEAR), current.get(java.util.Calendar.MONTH), current.get(java.util.Calendar.DAY_OF_MONTH)).show()
+        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(5) })
+        content.addView(action("Сбросить срок") {
+            selectedDueAt = null
+            dueSummary.text = "Срок: не установлен"
+        }, LinearLayout.LayoutParams(-1, dp(38)))
         val tasksBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         lateinit var refresh: () -> Unit
         content.addView(action("Добавить задачу") {
             val title = input.text.toString().trim()
             if (title.isBlank()) showMessage("Напиши название задачи.")
             else try {
-                manager.add(title)
+                manager.add(title, dueAt = selectedDueAt)
                 input.setText("")
+                selectedDueAt = null
+                dueSummary.text = "Срок: не установлен"
                 refresh()
             } catch (error: Exception) {
                 showMessage("Не удалось добавить задачу: ${error.message}")
@@ -937,6 +987,14 @@ class MainActivity : Activity() {
                     background = rounded(panelRaised, 12)
                 }
                 item.addView(label(if (task.completed) "✓ ${task.title}" else task.title, 13, textColor, true))
+                task.dueAt?.let { due ->
+                    val overdue = !task.completed && due.isBefore(java.time.Instant.now())
+                    val dueLabel = java.text.DateFormat.getDateTimeInstance(
+                        java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT
+                    ).format(java.util.Date.from(due))
+                    item.addView(label((if (overdue) "Просрочено • " else "Срок • ") + dueLabel,
+                        11, if (overdue) Color.rgb(255, 145, 145) else accentSoft, false))
+                }
                 if (!task.completed) {
                     item.addView(action("Отметить выполненной") {
                         try {
@@ -966,6 +1024,7 @@ class MainActivity : Activity() {
         content.removeAllViews()
         content.addView(label("Дневник MANA", 24, textColor, true))
         content.addView(label("Локально и с шифрованием AES-GCM. Записи не отправляются в облако.", 12, muted, false))
+        content.addView(label("Метки помогают группировать заметки и участвуют в поиске.", 11, accentSoft, false))
         val title = EditText(this).apply {
             hint = "Заголовок"
             setTextColor(textColor)
@@ -986,6 +1045,16 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
         content.addView(body, LinearLayout.LayoutParams(-1, dp(120)).apply { topMargin = dp(8) })
+        val tagsInput = EditText(this).apply {
+            hint = "Метки через запятую: идеи, дом, работа"
+            setTextColor(textColor)
+            setHintTextColor(muted)
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            background = rounded(panelRaised, 12)
+            setPadding(dp(12), 0, dp(12), 0)
+        }
+        content.addView(tagsInput, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
         val searchField = EditText(this).apply {
             hint = "Поиск по дневнику"
             setTextColor(textColor)
@@ -1003,12 +1072,14 @@ class MainActivity : Activity() {
             if (heading.isBlank() || text.isBlank()) {
                 showMessage("Добавь заголовок и текст записи.")
             } else try {
+                val tags = tagsInput.text.toString().split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet()
                 val currentId = editingDiaryId
-                if (currentId == null) diary.create(heading, text)
-                else diary.update(currentId, heading, text, emptySet())
+                if (currentId == null) diary.create(heading, text, tags)
+                else diary.update(currentId, heading, text, tags)
                 editingDiaryId = null
                 title.setText("")
                 body.setText("")
+                tagsInput.setText("")
                 renderEntries(searchField.text.toString())
                 showMessage("Запись сохранена в зашифрованном дневнике.")
             } catch (error: Exception) {
@@ -1034,12 +1105,19 @@ class MainActivity : Activity() {
                     background = rounded(panelRaised, 13)
                 }
                 item.addView(label(entry.title, 14, textColor, true))
-                item.addView(label(entry.body.take(180), 11, muted, false))
+                val metadata = buildString {
+                    append(java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+                        .format(java.util.Date.from(entry.createdAt)))
+                    if (entry.tags.isNotEmpty()) append(" • ").append(entry.tags.sorted().joinToString(" · "))
+                }
+                item.addView(label(metadata, 10, accentSoft, false))
+                item.addView(label(entry.body.take(240), 11, muted, false))
                 val actions = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
                 actions.addView(action("Открыть") {
                     editingDiaryId = entry.id
                     title.setText(entry.title)
                     body.setText(entry.body)
+                    tagsInput.setText(entry.tags.sorted().joinToString(", "))
                     save.text = "Сохранить изменения"
                 }, LinearLayout.LayoutParams(0, dp(38), 1f))
                 actions.addView(action("Удалить") {
@@ -1054,6 +1132,7 @@ class MainActivity : Activity() {
                                     editingDiaryId = null
                                     title.setText("")
                                     body.setText("")
+                                    tagsInput.setText("")
                                     save.text = "Сохранить запись"
                                 }
                                 renderEntries(searchField.text.toString())
@@ -1549,15 +1628,9 @@ class MainActivity : Activity() {
                 val engine = textToSpeech ?: return@TextToSpeech
                 val russian = Locale("ru", "RU")
                 val languageResult = engine.setLanguage(russian)
-                engine.setSpeechRate(0.92f)
-                engine.setPitch(1.06f)
-                val preferred = engine.voices?.firstOrNull { voice ->
-                    voice.locale.language == "ru" &&
-                        listOf("female", "woman", "жен", "alena", "irina").any { voice.name.contains(it, true) }
-                }
-                if (preferred != null) engine.voice = preferred
                 voiceReady = languageResult != TextToSpeech.LANG_MISSING_DATA &&
                     languageResult != TextToSpeech.LANG_NOT_SUPPORTED
+                if (voiceReady) applySavedVoicePreferences()
                 engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
                         ManaAvatar3DView.isSpeaking = true
@@ -1579,6 +1652,19 @@ class MainActivity : Activity() {
                 })
             }
         }
+    }
+
+    private fun applySavedVoicePreferences() {
+        val engine = textToSpeech ?: return
+        val preferences = getSharedPreferences(ManaVoiceSettingsActivity.PREFERENCES, MODE_PRIVATE)
+        engine.setSpeechRate(preferences.getFloat(ManaVoiceSettingsActivity.KEY_RATE, ManaVoiceSettingsActivity.DEFAULT_RATE))
+        engine.setPitch(preferences.getFloat(ManaVoiceSettingsActivity.KEY_PITCH, ManaVoiceSettingsActivity.DEFAULT_PITCH))
+        val selectedName = preferences.getString(ManaVoiceSettingsActivity.KEY_VOICE, null)
+        val selected = selectedName?.let { name -> engine.voices?.firstOrNull { it.name == name && it.locale.language == "ru" } }
+            ?: engine.voices?.firstOrNull { voice ->
+                voice.locale.language == "ru" && listOf("female", "woman", "жен", "alena", "irina").any { voice.name.contains(it, true) }
+            }
+        if (selected != null) engine.voice = selected
     }
 
     private fun speakResponse(text: String) {

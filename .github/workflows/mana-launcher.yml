@@ -2,6 +2,7 @@ name: MANA Launcher — Gradle source verification
 
 on:
   push:
+    branches: [main]
     paths:
       - 'ManaK.md'
       - 'MANA_K_CORE.md'
@@ -12,6 +13,7 @@ on:
       - 'tools/validate_rmx5566_profile.py'
       - 'engine/mana-brain/**'
       - 'os/core/**'
+      - 'tools/verify_mana_emulator.sh'
       - '.github/workflows/mana-launcher.yml'
       - 'tools/validate_mana_gltf.py'
       - 'tools/stage_mana_aosp_prebuilt.sh'
@@ -19,6 +21,9 @@ on:
       - 'tools/verify_mana_platform_signature.sh'
   pull_request:
     paths:
+      - 'README.md'
+      - 'MANA_K_CORE.md'
+      - 'docs/**'
       - 'launcher/**'
       - 'system/mana/**'
       - 'platform/**'
@@ -26,6 +31,7 @@ on:
       - 'tools/validate_rmx5566_profile.py'
       - 'engine/mana-brain/**'
       - 'os/core/**'
+      - 'tools/verify_mana_emulator.sh'
       - '.github/workflows/mana-launcher.yml'
   workflow_dispatch:
     inputs:
@@ -213,6 +219,45 @@ jobs:
           for model in launcher/app/src/main/assets/mana_avatar_genesis*.gltf; do
             python3 tools/validate_mana_gltf.py "$model"
           done
+      - name: Validate integrated MANA app-layer modules
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path("launcher/app/src/main")
+          manifest = (root / "AndroidManifest.xml").read_text()
+          activity = (root / "java/com/mana/launcher/MainActivity.kt").read_text()
+          contact = (root / "java/com/mana/launcher/ManaContactIntelligence.kt").read_text()
+          contact_ui = (root / "java/com/mana/launcher/ManaContactIntelligenceActivity.kt").read_text()
+          communication = (root / "java/com/mana/launcher/ManaCommunicationManagerActivity.kt").read_text()
+          voice = (root / "java/com/mana/launcher/ManaVoiceSettingsActivity.kt").read_text()
+          updates = (root / "java/com/mana/launcher/ManaFutureUpdatesActivity.kt").read_text()
+          settings = (root / "java/com/mana/settings/ManaSettingsActivity.java").read_text()
+          center = (root / "java/com/mana/controlcenter/ManaControlCenterActivity.java").read_text()
+          tile = (root / "java/com/mana/controlcenter/ManaControlCenterTileService.java").read_text()
+          for name in ("ManaVoiceSettingsActivity", "ManaContactIntelligenceActivity", "ManaCommunicationManagerActivity"):
+              assert f'android:name=".{name}"' in manifest, name
+              assert f"{name}::class.java" in activity, name
+          assert "fun search(query: String, limit: Int = 30)" in contact
+          assert "numbers.size < 4" in contact
+          assert "directory.search(query)" in contact_ui
+          assert "READ_CONTACTS" in contact_ui and "WRITE_CONTACTS" not in contact_ui
+          assert "Intent.ACTION_SENDTO" in communication
+          assert "android.permission.SEND_SMS" not in communication and "android.permission.READ_SMS" not in communication
+          assert "KEY_RATE" in voice and "KEY_PITCH" in voice and "KEY_VOICE" in voice
+          assert "applySavedVoicePreferences()" in activity
+          assert "tagsInput" in activity and "entry.tags" in activity
+          assert "manager.add(title, dueAt = selectedDueAt)" in activity
+          assert "task.dueAt" in activity
+          assert "filterInput" in updates and "stageProgress" in updates
+          assert "Владелец отметил установленным вручную" in updates
+          for name in ("com.mana.settings.ManaSettingsActivity", "com.mana.controlcenter.ManaControlCenterActivity"):
+              assert f'android:name="{name}"' in manifest and name.split(".")[-1] in activity
+          assert "ACTION_WIFI_SETTINGS" in settings and "openGeneralSettings" in settings
+          assert "ActivityManager.MemoryInfo" in center and "BatteryManager" in center and "StatFs" in center
+          assert "refreshMetrics()" in center and "не завершает фоновые приложения" in center
+          assert "BIND_QUICK_SETTINGS_TILE" in manifest and "startActivityAndCollapse(intent)" in tile
+          print("Validated contacts, communications, voice, diary, deadlines, updates, bundled Settings and Control Center.")
+          PY
       - name: Test canonical MANA Brain and OS core
         working-directory: launcher
         run: gradle --no-daemon :brain:test :core:test
@@ -230,6 +275,7 @@ jobs:
           test -n "$APKANALYZER"
           DEBUG_APK="app/build/outputs/apk/debug/app-debug.apk"
           test -f "$DEBUG_APK"
+          cp "$DEBUG_APK" "app/build/outputs/apk/debug/ManaOS.apk"
           for CANDIDATE in "$APK" "$DEBUG_APK"; do
             test "$("$APKANALYZER" manifest application-id "$CANDIDATE")" = "com.mana.launcher"
             MANIFEST="$("$APKANALYZER" manifest print "$CANDIDATE")"
@@ -250,27 +296,29 @@ jobs:
           set -euo pipefail
           mkdir -p release/offline
           git archive --format=zip --output=release/offline/MANA-Genesis-4.0-source-project.zip HEAD
-          MODEL="release/offline/MANA-Martynova-AI-Gemma4-E2B.litertlm"
+          MODEL="release/offline/ManaOS-Gemma4-E2B.litertlm"
           URL="https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/21c646194210256750db12cfa1e4fdf22bd3ddf1/gemma-4-E2B-it.litertlm"
           curl --fail --location --retry 5 --retry-all-errors --connect-timeout 30 --max-time 3600 "$URL" --output "$MODEL"
           echo "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c  $MODEL" | sha256sum --check -
           test "$(stat -c '%s' "$MODEL")" -gt 2500000000
           test "$(stat -c '%s' "$MODEL")" -lt 3000000000
-          cp launcher/app/build/outputs/apk/debug/app-debug.apk release/offline/MANA-Martynova-Genesis-4.0.apk
+          cp launcher/app/build/outputs/apk/debug/app-debug.apk release/offline/ManaOS.apk
           cat > release/offline/README-FIRST-RU.txt <<'EOF'
-          MANA Martynova — полный установочный комплект
+          ManaOS — полный установочный комплект
           
           Содержимое единого архива:
-          - MANA-Martynova-Genesis-4.0.apk — устанавливаемый APK приложения MANA.
-          - MANA-Martynova-AI-Gemma4-E2B.litertlm — локальная модель ИИ Gemma 4 E2B (это файл модели, не APK).
+          - ManaOS.apk — устанавливаемый APK приложения ManaOS с Brain/Engine, дневником, памятью,
+            голосом, контактами, черновиками сообщений, Life Manager, Settings и Control Center.
+          - В приложении есть пользовательская плитка MANA для панели быстрых настроек Android.
+          - ManaOS-Gemma4-E2B.litertlm — локальная модель ИИ Gemma 4 E2B (это файл модели, не APK).
           - MANA-Genesis-4.0-source-project.zip — полный отслеживаемый исходный проект, модули,
             системные интерфейсы, задачи, документация и GitHub Actions на момент сборки.
           
           Установка:
           1. Распакуйте этот архив в память телефона.
-          2. Установите MANA-Martynova-Genesis-4.0.apk (название приложения на телефоне: MANA Martynova).
+          2. Установите ManaOS.apk (название приложения на телефоне: ManaOS).
           3. Откройте MANA, предоставьте необходимые разрешения.
-          4. В разделе локальной модели выберите импорт файла .litertlm и укажите MANA-Martynova-AI-Gemma4-E2B.litertlm.
+          4. В разделе локальной модели выберите импорт файла .litertlm и укажите ManaOS-Gemma4-E2B.litertlm.
           5. Дождитесь проверки SHA-256 и загрузки модели в LiteRT-LM.
           
           Модель не встроена внутрь APK: она поставляется рядом в этом едином архиве,
@@ -284,9 +332,9 @@ jobs:
           
           Это APK + локальная модель + исходный проект, не прошивка и не OTA-образ RMX5566RU.
           EOF
-          (cd release/offline && sha256sum MANA-Martynova-Genesis-4.0.apk MANA-Martynova-AI-Gemma4-E2B.litertlm MANA-Genesis-4.0-source-project.zip > SHA256SUMS.txt)
-          (cd release/offline && zip -0 -q ../MANA-Martynova-FULL-PACKAGE.zip MANA-Martynova-Genesis-4.0.apk MANA-Martynova-AI-Gemma4-E2B.litertlm MANA-Genesis-4.0-source-project.zip README-FIRST-RU.txt SHA256SUMS.txt)
-          sha256sum release/MANA-Martynova-FULL-PACKAGE.zip > release/MANA-Martynova-FULL-PACKAGE.zip.sha256
+          (cd release/offline && sha256sum ManaOS.apk ManaOS-Gemma4-E2B.litertlm MANA-Genesis-4.0-source-project.zip > SHA256SUMS.txt)
+          (cd release/offline && zip -0 -q ../ManaOS-FULL-PACKAGE.zip ManaOS.apk ManaOS-Gemma4-E2B.litertlm MANA-Genesis-4.0-source-project.zip README-FIRST-RU.txt SHA256SUMS.txt)
+          sha256sum release/ManaOS-FULL-PACKAGE.zip > release/ManaOS-FULL-PACKAGE.zip.sha256
       - name: Verify primary Gemma local inference on Pixel 6 / Android 16
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_model_smoke }}
         uses: reactivecircus/android-emulator-runner@v2
@@ -313,10 +361,10 @@ jobs:
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_model_smoke }}
         uses: actions/upload-artifact@v4
         with:
-          name: MANA-Martynova-FULL-PACKAGE-APK-AND-AI
+          name: ManaOS-FULL-PACKAGE-APK-AND-AI
           path: |
-            release/MANA-Martynova-FULL-PACKAGE.zip
-            release/MANA-Martynova-FULL-PACKAGE.zip.sha256
+            release/ManaOS-FULL-PACKAGE.zip
+            release/ManaOS-FULL-PACKAGE.zip.sha256
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
@@ -328,12 +376,67 @@ jobs:
           cat > release/BUILD_SCOPE.txt <<'EOF'
           MANA Genesis 4.0 — source bundle
           This archive contains the tracked source project at the workflow commit.
-          The Android debug APK, if produced, is a launcher/application prototype only.
+          The installable ManaOS.apk bundles the app-level Brain/Engine UI, memory, diary, voice,
+          contacts, communication drafts, Life Manager, Settings, Control Center and a user-addable tile.
+          The AOSP product also contains separate non-privileged ManaSettings and ManaControlCenter modules.
+          This is not a replacement for privileged Realme SystemUI or a complete operating system image.
           This archive is NOT a complete AOSP checkout, device ROM, OTA package or flashable image.
           Target: RMX5566RU / RE645F / Qualcomm SM6225 / Android 16.
           Device-specific kernel, device tree, vendor blobs, VINTF, AVB signing,
           recovery and stock-restore validation remain release blockers.
           EOF
+      - name: Package installable ManaOS APK and source bundle
+        run: |
+          set -euo pipefail
+          mkdir -p release/ManaOS-installer
+          cp launcher/app/build/outputs/apk/debug/ManaOS.apk release/ManaOS-installer/ManaOS.apk
+          cp release/MANA-Genesis-4.0-source.zip release/ManaOS-installer/ManaOS-source.zip
+          cp release/BUILD_SCOPE.txt release/ManaOS-installer/BUILD_SCOPE.txt
+          cat > release/ManaOS-installer/README-FIRST-RU.txt <<'EOF'
+          ManaOS — установочный пакет приложения
+          
+          Содержимое:
+          - ManaOS.apk — устанавливаемое Android-приложение ManaOS (debug-сборка): Brain/Engine UI,
+            память, дневник, голос, контакты, черновики SMS/email, Life Manager, Settings и Control Center.
+          - Пользовательская плитка MANA может быть добавлена в панель быстрых настроек Android.
+          - ManaOS-source.zip — исходный проект MANA Genesis 4.0 на момент сборки.
+          - BUILD_SCOPE.txt — точные границы этой сборки.
+          - SHA256SUMS.txt — контрольные суммы файлов.
+          
+          Установка:
+          1. Распакуй архив в память телефона.
+          2. Открой ManaOS.apk и подтверди установку в системном установщике Android.
+          3. Запусти ManaOS. Разрешения запрашиваются по мере использования соответствующих функций.
+          4. Для локального ИИ открой установку Gemma 4 E2B, ознакомься с условиями модели и подтверди загрузку.
+          5. Загружай модель по Wi-Fi; требуется около 2,59 ГБ для файла и дополнительное свободное место.
+          
+          Важно:
+          - Это приложение и оболочка MANA, не прошивка, не OTA и не замена Realme SystemUI.
+          - Settings и Control Center внутри APK открывают штатные экраны Android; они не обходят защиту
+            и не обещают прямое управление системными переключателями.
+          - Работа на RMX5566RU ещё должна быть проверена непосредственно на телефоне.
+          - APK также содержит Contact Intelligence и Communication Manager: поиск локальный,
+            SMS/email только передаются в системные приложения как черновики; MANA их не отправляет.
+          - Эта сборка подписана временным CI debug-ключом. Для обновлений поверх неё потребуется
+            сохранить и повторно использовать тот же ключ; не удаляй приложение, если в нём уже
+            появились важные данные, пока не подготовлен стабильный ключ обновления.
+          - Пока Gemma не загружена и не проверена, локальный чат может сообщать об отсутствии модели.
+          EOF
+          (cd release/ManaOS-installer && sha256sum ManaOS.apk ManaOS-source.zip BUILD_SCOPE.txt README-FIRST-RU.txt > SHA256SUMS.txt)
+          (cd release/ManaOS-installer && zip -q ../ManaOS-INSTALLER-PACKAGE.zip ManaOS.apk ManaOS-source.zip BUILD_SCOPE.txt README-FIRST-RU.txt SHA256SUMS.txt)
+          sha256sum release/ManaOS-INSTALLER-PACKAGE.zip > release/ManaOS-INSTALLER-PACKAGE.zip.sha256
+          (cd release/ManaOS-installer && sha256sum --check SHA256SUMS.txt)
+          unzip -tq release/ManaOS-INSTALLER-PACKAGE.zip
+          sha256sum --check release/ManaOS-INSTALLER-PACKAGE.zip.sha256
+      - name: Upload installable ManaOS package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ManaOS-installable-package
+          path: |
+            release/ManaOS-INSTALLER-PACKAGE.zip
+            release/ManaOS-INSTALLER-PACKAGE.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
       - name: Upload source project bundle
         uses: actions/upload-artifact@v4
         with:
@@ -347,7 +450,7 @@ jobs:
       - name: Upload unsigned release APK for AOSP platform signing
         uses: actions/upload-artifact@v4
         with:
-          name: MANA-Android-release-unsigned-for-AOSP-platform-signing
+          name: ManaOS-release-unsigned-for-AOSP-platform-signing
           path: |
             launcher/app/build/outputs/apk/release/app-release-unsigned.apk
             launcher/app/build/outputs/apk/release/SHA256SUMS.txt
@@ -356,7 +459,7 @@ jobs:
       - name: Upload Android debug prototype separately
         uses: actions/upload-artifact@v4
         with:
-          name: MANA-Android-debug-prototype-NOT-ROM
+          name: ManaOS-installable-debug-prototype-NOT-ROM
           path: launcher/app/build/outputs/apk/debug/*.apk
           if-no-files-found: warn
           retention-days: 14
