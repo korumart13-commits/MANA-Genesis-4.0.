@@ -6,6 +6,7 @@ on:
       - 'chatgpt/**'
     paths:
       - 'launcher/**'
+      - 'mana-voice/**'
       - 'system/mana/**'
       - 'platform/**'
       - 'device/**'
