@@ -179,6 +179,8 @@ jobs:
           grep -F 'private fun showControlCenter' launcher/app/src/main/java/com/mana/launcher/MainActivity.kt
           grep -F 'ManaKeyboardBackdropDrawable()' launcher/app/src/main/java/com/mana/launcher/ManaVoiceKeyboardService.kt
           grep -F 'Signature lightning through the infinity mark' launcher/app/src/main/java/com/mana/launcher/ManaKeyboardBackdropDrawable.kt
+          grep -F 'SpeechRecognizer.createOnDeviceSpeechRecognizer' launcher/app/src/main/java/com/mana/launcher/ManaVoiceKeyboardService.kt
+          grep -F 'allowCloud = false' launcher/app/src/main/java/com/mana/launcher/ManaVoiceKeyboardService.kt
           grep -F 'certificate: "platform"' system/mana/services/ManaBrainService/Android.bp
           grep -F 'privileged: false' system/mana/services/ManaBrainService/Android.bp
           ! grep -F 'privileged: true' system/mana/services/ManaBrainService/Android.bp
