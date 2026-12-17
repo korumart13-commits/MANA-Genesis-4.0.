@@ -69,7 +69,7 @@ public final class ManaBrainBinderIntegrationTest extends InstrumentationTestCas
         };
 
         Intent intent = new Intent("com.mana.action.BIND_BRAIN").setComponent(
-                new ComponentName("com.mana.system.brain",
+                new ComponentName("com.mana.launcher",
                         "com.mana.system.brain.ManaBrainService"));
 
         assertTrue("ManaBrainService must be installed and resolvable.",
