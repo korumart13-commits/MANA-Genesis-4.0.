@@ -520,6 +520,9 @@ class MainActivity : Activity() {
             startActivity(Intent(this, ManaSystemStatusActivity::class.java))
         })
         card.addView(action("Центр управления MANA • сеть, экран, звук и разрешения") { showControlCenter() })
+        card.addView(action("Включить клавиатуру MANA Voice • RU / EN / 日本語") {
+            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+        })
         card.addView(action(if (getSharedPreferences("mana.settings", MODE_PRIVATE).getBoolean("floating_avatar_enabled", false)) "Выключить плавающий 3D-аватар" else "Включить плавающий 3D-аватар") { requestFloatingAvatar() })
         card.addView(action("Открыть полноценную 3D-модель MANA") {
             startActivity(Intent(this, ManaAvatarPreviewActivity::class.java))
