@@ -292,7 +292,7 @@ jobs:
           проверена на самом устройстве.
           
           Базовые веса: Gemma 4 E2B LiteRT-LM. Поставщик и лицензия указаны прозрачно; собственные обученные веса MANA ещё не созданы.
-Источник: https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm
+          Источник: https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm
           Лицензия модели: Apache-2.0. Движок LiteRT-LM поставляется как Android dependency.
           
           Это APK + локальная модель + исходный проект, не прошивка и не OTA-образ RMX5566RU.
@@ -362,7 +362,7 @@ jobs:
           cat > release/BUILD_SCOPE.txt <<'EOF'
           MANA Genesis 4.0 — source bundle
           This archive contains the tracked source project at the workflow commit.
-          The Android debug APK, if produced, is a launcher/application prototype only.
+          The Android debug APK, if produced, is the single integrated MANA application/runtime prototype, not a complete AOSP operating system image.
           This archive is NOT a complete AOSP checkout, device ROM, OTA package or flashable image.
           Target: RMX5566RU / RE645F / Qualcomm SM6225 / Android 16.
           Device-specific kernel, device tree, vendor blobs, VINTF, AVB signing,
