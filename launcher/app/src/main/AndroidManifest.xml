@@ -24,7 +24,7 @@
     </queries>
     <application
         android:allowBackup="false"
-        android:label="MANA Martynova"
+        android:label="MANA"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:usesCleartextTraffic="false">
         <service
