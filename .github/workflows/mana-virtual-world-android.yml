@@ -7,6 +7,8 @@ on:
       - chatgpt/mana-offline-ai-bundle
     paths:
       - 'game/mana-native/**'
+      - 'mana-voice/**'
+      - 'mana-voice-standalone/**'
       - '.github/workflows/mana-virtual-world-android.yml'
   pull_request:
     paths:
@@ -38,6 +40,8 @@ jobs:
       # The signature-level Binder permission intentionally rejects separately signed packages.
       - name: Build MANA XZ debug APK with the game signing identity
         run: gradle -p launcher :app:assembleDebug --no-daemon --max-workers=2
+      - name: Build standalone MANA Voice with the same signing identity
+        run: gradle -p mana-voice-standalone :app:assembleDebug --no-daemon --max-workers=2
       - name: Bundle pinned offline GGUF model
         run: |
           ASSETS=game/mana-native/app/src/main/assets
@@ -84,30 +88,36 @@ jobs:
           unzip -p "$APK" assets/mana-local-model.gguf | sha256sum | grep -F "d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5"
           unzip -l "$APK" | grep -F "assets/mana-local-model.gguf"
           unzip -l "$APK" | grep -F "assets/vosk-model-small-ru-0.22.zip"
-      - name: Verify same-signature MANA XZ and game APK pair
+      - name: Verify same-signature MANA XZ, Voice and game APK install set
         run: |
           set -euo pipefail
           APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           LAUNCHER="launcher/app/build/outputs/apk/debug/app-debug.apk"
+          VOICE="mana-voice-standalone/app/build/outputs/apk/debug/app-debug.apk"
           GAME="game/mana-native/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$LAUNCHER"
+          test -s "$VOICE"
           test -s "$GAME"
           "$APKSIGNER" verify --verbose --print-certs "$LAUNCHER" > "$RUNNER_TEMP/launcher-cert.txt"
+          "$APKSIGNER" verify --verbose --print-certs "$VOICE" > "$RUNNER_TEMP/voice-cert.txt"
           "$APKSIGNER" verify --verbose --print-certs "$GAME" > "$RUNNER_TEMP/game-cert.txt"
           LAUNCHER_CERT="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/launcher-cert.txt" | head -n 1)"
+          VOICE_CERT="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/voice-cert.txt" | head -n 1)"
           GAME_CERT="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/game-cert.txt" | head -n 1)"
           test -n "$LAUNCHER_CERT"
+          test "$LAUNCHER_CERT" = "$VOICE_CERT"
           test "$LAUNCHER_CERT" = "$GAME_CERT"
-          mkdir -p release/shared-engine-pair
-          cp "$LAUNCHER" release/shared-engine-pair/MANA-XZ-debug.apk
-          cp "$GAME" release/shared-engine-pair/MANA-World-debug.apk
-          printf 'SHA-256 signing certificate: %s\n' "$LAUNCHER_CERT" > release/shared-engine-pair/SIGNING-CERTIFICATE.txt
-          sha256sum release/shared-engine-pair/*.apk >> release/shared-engine-pair/SIGNING-CERTIFICATE.txt
-      - name: Upload same-signature MANA XZ and game APK pair
+          mkdir -p release/shared-engine-install-set
+          cp "$LAUNCHER" release/shared-engine-install-set/MANA-XZ-debug.apk
+          cp "$VOICE" release/shared-engine-install-set/MANA-Voice-debug.apk
+          cp "$GAME" release/shared-engine-install-set/MANA-World-debug.apk
+          printf 'SHA-256 signing certificate: %s\n' "$LAUNCHER_CERT" > release/shared-engine-install-set/SIGNING-CERTIFICATE.txt
+          sha256sum release/shared-engine-install-set/*.apk >> release/shared-engine-install-set/SIGNING-CERTIFICATE.txt
+      - name: Upload same-signature MANA Engine install set
         uses: actions/upload-artifact@v4
         with:
-          name: MANA-Shared-Engine-Debug-Pair
-          path: release/shared-engine-pair/*
+          name: MANA-Shared-Engine-Install-Set
+          path: release/shared-engine-install-set/*
           if-no-files-found: error
           retention-days: 14
       # Emulator startup is intentionally skipped; CI verifies build, unit tests and APK integrity.
