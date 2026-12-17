@@ -167,8 +167,8 @@ jobs:
                   "name": c.name, "version": c.version,
                   "size_bytes": int(c.size) if str(c.size).isdigit() else None,
                   "md5": c.md5, "component_type": getattr(c, "component_type", "N/A"),
-                  "has_download_link": bool(c.link and c.link != "N/A"),
-                  "package_probe": inspect_package(c.link)
+                  "has_download_link": bool(c.original_link and c.original_link != "N/A"),
+                  "package_probe": inspect_package(c.original_link)
               } for c in (result.components or [])],
               "opex_packages": [{
                   "version_name": o.version_name, "business_code": o.business_code,
