@@ -10,6 +10,7 @@ import androidx.core.view.inputmethod.InputConnectionCompat
 import androidx.core.view.inputmethod.EditorInfoCompat
 import android.content.ClipboardManager
 import android.content.Context
+import android.widget.Toast
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -217,6 +218,9 @@ class ManaImeService : InputMethodService() {
         private var translatedText = ""
         private var translationStatus = "Выдели текст в сообщении и нажми Перевести"
         private var translating = false
+        private var aiLoading = false
+        private var aiStatus = "Выдели текст и нажми AI"
+        private var aiResult = ""
 
         private fun dp(v: Float) = v * d
         private fun drawText(c: Canvas, value: String, x: Float, y: Float, size: Float,
@@ -267,6 +271,7 @@ class ManaImeService : InputMethodService() {
                 1 -> drawEmojiPanel(canvas, w)
                 2 -> drawStickerPanel(canvas, w)
                 3 -> drawTranslatorPanel(canvas, w)
+                4 -> drawAiPanel(canvas, w)
                 else -> drawKeys(canvas, w, h)
             }
             if (punctuationPicker && panelMode == 0) drawPunctuationPicker(canvas, w)
@@ -363,6 +368,9 @@ class ManaImeService : InputMethodService() {
             val languageButton = button(.372f, .435f)
             drawGlobeIcon(c, languageButton.centerX(), languageButton.centerY())
             drawText(c, if (english) "EN" else "RU", languageButton.centerX(), dp(35f), 5.5f, silver)
+
+            val aiButton = button(.460f, .525f, panelMode == 4)
+            drawText(c, "AI", aiButton.centerX(), aiButton.centerY(), 13f, Color.rgb(130, 224, 255))
 
             // Infinity crossed by lightning sits immediately to the left of the MANA wordmark.
             drawManaMark(c, w * .565f, dp(21f), dp(10f))
@@ -734,6 +742,57 @@ class ManaImeService : InputMethodService() {
             if (translatedText.isNotBlank()) drawText(c, translatedText.take(70), w * .5f, dp(247f), 8f, Color.rgb(105, 218, 255))
         }
 
+        private fun drawAiPanel(c: Canvas, w: Float) {
+            drawText(c, "MANA AI", w * .5f, dp(58f), 13f, Color.rgb(90, 205, 255))
+            drawText(c, "Локальная обработка выделенного текста", w * .5f, dp(79f), 8f, silver)
+            drawText(c, aiStatus.take(66), w * .5f, dp(113f), 9f, ink)
+            if (aiResult.isNotBlank()) {
+                drawText(c, aiResult.take(66), w * .5f, dp(151f), 9f, Color.rgb(135, 225, 255))
+                drawText(c, aiResult.drop(66).take(66), w * .5f, dp(169f), 8f, silver)
+            }
+            val insert = RectF(w * .12f, dp(191f), w * .48f, dp(229f))
+            val close = RectF(w * .52f, dp(191f), w * .88f, dp(229f))
+            p.color = if (aiResult.isNotBlank()) Color.rgb(5, 55, 112) else Color.rgb(18, 30, 48)
+            c.drawRoundRect(insert, dp(8f), dp(8f), p); outline(c, insert)
+            p.color = Color.rgb(5, 35, 75)
+            c.drawRoundRect(close, dp(8f), dp(8f), p); outline(c, close)
+            drawText(c, if (aiLoading) "..." else "Вставить", insert.centerX(), insert.centerY(), 10f,
+                if (aiResult.isNotBlank()) ink else silver)
+            drawText(c, "Закрыть", close.centerX(), close.centerY(), 10f, ink)
+        }
+
+        private fun requestManaAssist(input: InputConnection) {
+            val selected = input.getSelectedText(0)?.toString()?.trim().orEmpty()
+            if (selected.isBlank()) {
+                Toast.makeText(this@ManaImeService, "Сначала выдели текст, который нужно обработать", Toast.LENGTH_SHORT).show()
+                return
+            }
+            val host = applicationContext as? ManaVoiceEngineHost
+            if (host == null) {
+                Toast.makeText(this@ManaImeService, "Открой MANA XZ и используй клавиатуру из единого пакета", Toast.LENGTH_LONG).show()
+                return
+            }
+            aiResult = ""
+            aiStatus = "Обрабатываю локально..."
+            aiLoading = true
+            panelMode = 4
+            invalidate()
+            val prompt = "Отредактируй выделенный фрагмент текста. Сохрани исходный смысл и язык. Верни только готовый исправленный текст без пояснений:\n\n$selected"
+            host.requestTextAssist(prompt) { result ->
+                post {
+                    aiLoading = false
+                    result.onSuccess { answer ->
+                        aiResult = answer.trim().take(4000)
+                        aiStatus = if (aiResult.isBlank()) "MANA не вернула текст" else "Готово. Проверь результат и нажми «Вставить»."
+                    }.onFailure { error ->
+                        aiResult = ""
+                        aiStatus = error.message?.take(66) ?: "MANA Engine пока недоступен"
+                    }
+                    invalidate()
+                }
+            }
+        }
+
         private fun runTranslation() {
             if (translating) return
             if (selectedSourceText.isBlank()) {
@@ -901,9 +960,22 @@ class ManaImeService : InputMethodService() {
                     }
                     x in (w * .300f)..(w * .363f) -> { panelMode = if (panelMode == 1) 0 else 1; invalidate() }
                     x in (w * .372f)..(w * .435f) -> { english = !english; shifted = false; invalidate() }
+                    x in (w * .460f)..(w * .525f) -> requestManaAssist(input)
                     x in (w * .925f)..(w * .988f) -> try {
                         startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     } catch (_: Exception) { }
+                }
+                return true
+            }
+            if (panelMode == 4) {
+                if (y in dp(191f)..dp(229f)) {
+                    if (x < w * .5f && aiResult.isNotBlank() && !aiLoading) {
+                        input.commitText(aiResult, 1)
+                        panelMode = 0
+                    } else if (x >= w * .5f) {
+                        panelMode = 0
+                    }
+                    invalidate()
                 }
                 return true
             }
