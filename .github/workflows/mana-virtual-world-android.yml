@@ -13,6 +13,8 @@ on:
   pull_request:
     paths:
       - 'game/mana-native/**'
+      - 'mana-voice/**'
+      - 'mana-voice-standalone/**'
       - '.github/workflows/mana-virtual-world-android.yml'
   workflow_dispatch:
 permissions:
