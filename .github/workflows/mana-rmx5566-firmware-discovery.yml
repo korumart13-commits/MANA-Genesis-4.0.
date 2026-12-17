@@ -1,0 +1,44 @@
+name: MANA RMX5566 firmware and vendor-source discovery
+
+on:
+  push:
+    branches:
+      - chatgpt/mana-offline-ai-bundle
+    paths:
+      - 'tools/discover_rmx5566_firmware.py'
+      - '.github/workflows/mana-rmx5566-firmware-discovery.yml'
+      - 'device/**'
+  pull_request:
+    paths:
+      - 'tools/discover_rmx5566_firmware.py'
+      - '.github/workflows/mana-rmx5566-firmware-discovery.yml'
+      - 'device/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mana-rmx5566-firmware-discovery-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Query exact RMX5566 OTA catalog and public source indexes
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python tools/discover_rmx5566_firmware.py --output firmware-discovery-report.json
+      - name: Upload sanitized firmware discovery report
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANA-RMX5566-Firmware-and-Vendor-Source-Discovery
+          path: firmware-discovery-report.json
+          if-no-files-found: error
+          retention-days: 30
