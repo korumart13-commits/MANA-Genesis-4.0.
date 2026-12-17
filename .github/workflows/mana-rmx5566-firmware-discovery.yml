@@ -73,13 +73,14 @@ jobs:
           # Retain the package transport type exposed by the upstream response model.
           source = pathlib.Path("tomboy_pro.py")
           source_text = source.read_text()
+          nl = chr(10)
           source_text = source_text.replace(
-              "    md5: str\\n    auto_url: str",
-              "    md5: str\\n    auto_url: str\\n    component_type: str = \\"N/A\\""
+              "    md5: str" + nl + "    auto_url: str",
+              "    md5: str" + nl + "    auto_url: str" + nl + '    component_type: str = "N/A"'
           )
           source_text = source_text.replace(
-              "                    auto_url=auto_url,\\n                    expires_time=expires,",
-              "                    auto_url=auto_url,\\n                    component_type=pkts.get(\\"type\\", \\"N/A\\"),\\n                    expires_time=expires,"
+              "                    auto_url=auto_url," + nl + "                    expires_time=expires,",
+              "                    auto_url=auto_url," + nl + '                    component_type=pkts.get("type", "N/A"),' + nl + "                    expires_time=expires,"
           )
           source.write_text(source_text)
 
