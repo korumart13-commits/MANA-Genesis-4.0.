@@ -165,3 +165,17 @@ Regression tests cover playful requests, positive greetings/thanks, explicit ser
 ## 14. Encrypted avatar emotion journal — implementation
 
 The Brain-selected avatar directive is now recorded through a dedicated AES-GCM encrypted diary file at the app-private path `mana/avatar-emotions.bin`, with its own Android Keystore alias `mana.avatar.emotions.v1`. Journal writes are best-effort and must not interrupt inference. Only Brain decisions are recorded; transient TTS speaking toggles and manual preview changes are not logged as emotional events. A read-only in-app journal screen displays timestamps, selected animation, intensity, and the Brain policy reason. These are expressive UI states, not claims of subjective human feelings.
+
+## 15. One user-facing MANA application — no product splitting
+
+The release product is one installable MANA APK with package `com.mana.launcher`. MANA Brain, Engine, memory, diary, avatar, Life Manager, adaptive knowledge, Future Updates, receptionist, diagnostics, settings and control-center screens are internal modules, activities or services inside that one application. Internal code modules do not become separate user-facing MANA apps.
+
+For the AOSP product manifest:
+- `ManaLauncher` is the single user-facing APK module and is staged from the Gradle-built integrated MANA application.
+- `ManaBrainService` may remain as an internal platform Binder bridge only; it is not a second user-facing app.
+- Standalone `ManaSettings` and `ManaControlCenter` packages are excluded from `PRODUCT_PACKAGES`; their controls are provided inside the MANA application.
+- Do not add a separate MANA Assistant, launcher, settings, control-center, voice or avatar APK as a parallel product.
+
+**Mana Voice keyboard requirement:** the custom Russian/English/Japanese keyboard, voice input, number row, emoji/sticker panel, translator entry and MANA visual theme must be implemented as an InputMethodService inside the same `com.mana.launcher` APK. A separate keyboard APK is not acceptable. This keyboard service is not yet integrated in the current branch and remains a required implementation item.
+
+The in-app Control Center now opens the official Android settings panels for Wi-Fi, Bluetooth, mobile network, display, sound, battery, location, notifications, security and MANA permissions. It never writes protected system settings directly or bypasses Android permission flows.
