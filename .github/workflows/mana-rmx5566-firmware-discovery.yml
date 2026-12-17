@@ -73,7 +73,6 @@ jobs:
         run: |
           python - <<'PY'
           import importlib.util, json, os, pathlib
-          from tomboy_pro import QueryConfig, query_update, process_ota_version
           inspector_path = pathlib.Path("../oplus-ota/oplus-ota")
           spec = importlib.util.spec_from_file_location("oplus_ota_inspector", inspector_path)
           inspector = importlib.util.module_from_spec(spec)
@@ -116,6 +115,7 @@ jobs:
               "                    auto_url=auto_url," + nl + '                    component_type=pkts.get("type", "N/A"),' + nl + "                    expires_time=expires,"
           )
           source.write_text(source_text)
+          from tomboy_pro import QueryConfig, query_update, process_ota_version
 
           def inspect_package(url):
               if not url or url == "N/A":
