@@ -27,6 +27,7 @@ import android.widget.*
 import android.opengl.GLSurfaceView
 import com.mana.brain.*
 import com.mana.os.core.JniManaLlamaCppRuntime
+import com.mana.os.core.*
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import com.mana.nativeworld.memory.ManaEncryptedMemoryStore
@@ -44,6 +45,7 @@ import java.util.concurrent.Executors
 class GameActivity : Activity() {
     private lateinit var world: NativeWorld
     private lateinit var development: ManaDevelopmentLifecycle
+    private lateinit var microworld: ManaMicroworldBridge
     private lateinit var gl: GLSurfaceView
     private lateinit var renderer: WorldRenderer
     private lateinit var manaAvatar:ManaFilamentAvatar
@@ -91,6 +93,7 @@ class GameActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.decorView.systemUiVisibility=(View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
         development=ManaDevelopmentLifecycle(this)
+        microworld=ManaMicroworldBridge(this)
         world=NativeWorld()
         world.load(this)
         world.observationMode=false // The game is first-person only; the minimap tracks MANA.
@@ -745,6 +748,7 @@ class GameActivity : Activity() {
             return
         }
         world.recordConversation(message)
+        microworld.recordPlayerTurn()
         world.save(this)
         if(::manaAvatar.isInitialized)manaAvatar.think()
         if(message.trim().equals("маст",ignoreCase=true)){world.enableCreativeMode(!world.creativeMode);saveWorldAsync();Toast.makeText(this,if(world.creativeMode)"Творческий режим включён" else "Творческий режим выключен",Toast.LENGTH_LONG).show();gl.requestRender();return}
@@ -755,7 +759,7 @@ class GameActivity : Activity() {
                 val promptMessage=if(attached.isBlank())message else "$message\n\nФАЙЛЫ, ПЕРЕДАННЫЕ ИГРОКОМ:\n$attached"
                 val images=synchronized(attachmentImages){attachmentImages.toList().also{attachmentImages.clear()}}
                 val turn=engine.respond(promptMessage,world.snapshot(),images,voiceInput=fromVoice)
-                turn.worldAction?.let{json->val command=JSONObject(json);val type=command.optString("type");runOnUiThread{val ok=when(type){"cast_spell"->castManaSpell(command.optString("spell"));"world_program"->GameCommands.executeManaProgram(command,world);"set_goal"->world.setManaGoal(command.optString("goal"));else->world.applyAction(type,command)};world.recordManaAction(type,ok);development.recordWorldOutcome(type,ok);saveWorldAsync();val outcomeState=world.snapshot();runCatching{worker.execute{mono?.recordOutcome(type,ok,outcomeState)}};gl.requestRender()}}
+                turn.worldAction?.let{json->val command=JSONObject(json);val type=command.optString("type");runOnUiThread{val ok=when(type){"cast_spell"->castManaSpell(command.optString("spell"));"world_program"->GameCommands.executeManaProgram(command,world);"set_goal"->world.setManaGoal(command.optString("goal"));else->world.applyAction(type,command)};world.recordManaAction(type,ok);development.recordWorldOutcome(type,ok);microworld.recordWorldOutcome(type,ok,world.snapshot());saveWorldAsync();val outcomeState=world.snapshot();runCatching{worker.execute{mono?.recordOutcome(type,ok,outcomeState)}};gl.requestRender()}}
                 runOnUiThread{val answer=turn.text.ifBlank{"Я обдумываю следующий шаг…"};AlertDialog.Builder(this).setTitle("MANA").setMessage(answer).setPositiveButton("Хорошо",null).show();tts?.speak(answer,TextToSpeech.QUEUE_FLUSH,null,"mana-reply")}
             }catch(e:Exception){runOnUiThread{Toast.makeText(this,e.message?: "Ошибка MANA",Toast.LENGTH_LONG).show()}}
         }
@@ -808,7 +812,7 @@ class GameActivity : Activity() {
                 if(file.exists())require(file.delete()){"Не удалось заменить старый файл модели"}
                 require(temp.renameTo(file)){"Не удалось установить встроенную модель"}
             }
-            val loaded=MonoEngine(File(filesDir,"mana/world-memory.txt"),development)
+            val loaded=MonoEngine(File(filesDir,"mana/world-memory.txt"),development,microworld)
             loaded.loadModel(file)
             mono=loaded
             android.util.Log.i("MANA_AI","Bundled local model loaded and ready offline")
@@ -900,7 +904,7 @@ class GameActivity : Activity() {
 }
 
 /** Small self-contained game-specific MonoEngine profile for the native app. */
-private class MonoEngine(private val memory:File, private val development:ManaDevelopmentLifecycle):AutoCloseable{
+private class MonoEngine(private val memory:File, private val development:ManaDevelopmentLifecycle, private val microworld:ManaMicroworldBridge?=null):AutoCloseable{
     private var llamaRuntime:JniManaLlamaCppRuntime?=null
     private var llamaModelHandle:Long?=null
     private var brain:ManaBrain?=null
@@ -1046,6 +1050,7 @@ private class MonoEngine(private val memory:File, private val development:ManaDe
         handleExplicitMemory(message)?.let{return Turn(it,null)}
         development.observeTurn(message,state,autonomous,if(voiceInput)InfantModality.AUDIO else InfantModality.TEXT)
         val developmentContext=development.promptContext()
+        val microworldContext=microworld?.promptContext().orEmpty()
         val history=if(memory.exists())memory.readText().takeLast(5000)else ""
         val facts=explicitFacts().joinToString("\n").ifBlank{"Пока нет фактов, которые игрок отдельно попросил сохранить."}
         val knowledge=ManaKnowledge.retrieve("$message $state")
@@ -1054,7 +1059,7 @@ private class MonoEngine(private val memory:File, private val development:ManaDe
             is ManaMemoryRepository.SearchResult.Failure->""
         }
         val autonomyGuidance=if(autonomous) AUTONOMY_GUIDANCE else ""
-        val prompt="$developmentContext\nДОЛГОВРЕМЕННАЯ ПАМЯТЬ (релевантные записи, могут содержать устаревшие сведения — сверяй с текущим контекстом):\n$retrieved\nСПРАВОЧНЫЕ ЗНАНИЯ (если релевантны):\n$knowledge\nСОХРАНЁННЫЕ ФАКТЫ ОТ ИГРОКА (только явно подтверждённые им):\n$facts\nПОСЛЕДНИЙ ДИАЛОГ: $history\nПРАВИЛА АВТОНОМНОГО ПОВЕДЕНИЯ: $autonomyGuidance\nСОСТОЯНИЕ МИРА: $state\n${if(autonomous)"ЗАДАЧА АВТОНОМНОГО ЦИКЛА" else "СООБЩЕНИЕ ИГРОКА"}: $message"
+        val prompt="$developmentContext\n$microworldContext\nДОЛГОВРЕМЕННАЯ ПАМЯТЬ (релевантные записи, могут содержать устаревшие сведения — сверяй с текущим контекстом):\n$retrieved\nСПРАВОЧНЫЕ ЗНАНИЯ (если релевантны):\n$knowledge\nСОХРАНЁННЫЕ ФАКТЫ ОТ ИГРОКА (только явно подтверждённые им):\n$facts\nПОСЛЕДНИЙ ДИАЛОГ: $history\nПРАВИЛА АВТОНОМНОГО ПОВЕДЕНИЯ: $autonomyGuidance\nСОСТОЯНИЕ МИРА: $state\n${if(autonomous)"ЗАДАЧА АВТОНОМНОГО ЦИКЛА" else "СООБЩЕНИЕ ИГРОКА"}: $message"
         val router=brain?:error("MANA Brain не инициализирован")
         val imageNotice=if(imagePaths.any{File(it).isFile})
             "\n\nПРИЛОЖЕННЫЕ ИЗОБРАЖЕНИЯ: эта встроенная версия MANA использует текстовую локальную модель и пока не анализирует пиксели изображений. Не делай вид, что видела их; попроси текстовое описание, если оно необходимо."
