@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="mana_voice_keyboard">MANA Voice</string>
+    <string name="mana_brain_service">MANA Brain Binder</string>
+    <string name="mana_brain_service_description">Internal platform Binder bridge to the single MANA Engine runtime.</string>
     <string name="mana_voice_russian">Русский</string>
     <string name="mana_voice_english">English</string>
     <string name="mana_voice_japanese">日本語</string>
