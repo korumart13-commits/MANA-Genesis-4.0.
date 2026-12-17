@@ -25,6 +25,9 @@ android {
     sourceSets {
         getByName("main") {
             aidl.srcDir("../../system/mana/interfaces/src")
+            // Bundle the approved standalone MANA Voice IME into the unified launcher APK.
+            java.srcDir("../../mana-voice/app/src/main/java")
+            res.srcDir("../../mana-voice/app/src/main/res")
         }
     }
 }
