@@ -74,7 +74,9 @@ jobs:
           assert "ManaEngineProcessOwner.acquire(this, ManaAndroidKeyProvider())" in service
           assert "ManaEngineProcessOwner.release()" in service
           assert "IManaEngineBackend.Stub()" in bridge
-          assert "ManaEngineProcessOwner.acquire(this, ManaAndroidKeyProvider())" in bridge
+          assert "ManaEngineProcessOwner.acquire(this@ManaEngineBridgeService, ManaAndroidKeyProvider())" in bridge
+          assert "initializationExecutor.execute" in bridge
+          assert "ENGINE_STARTING" in bridge
           assert "ManaEngineProcessOwner.release()" in bridge
           assert "checkCallingPermission(BIND_PERMISSION)" in bridge
           assert "allowPersonalMemoryToCloud = request.allowPersonalMemoryToCloud" in bridge
@@ -84,7 +86,8 @@ jobs:
           assert "fun release()" in owner
           assert "if (serviceOwners == 0) shutdownResourcesLocked()" in owner
           assert "fun ensureSavedModelLoaded(" in owner
-          assert "ManaEngineProcessOwner.ensureSavedModelLoaded(this)" in bridge
+          assert "ManaEngineProcessOwner.ensureSavedModelLoaded(this@ManaEngineBridgeService)" in bridge
+          assert "releaseOwnerIfAcquired()" in bridge
           assert "MANA-Model-Bootstrap" in owner
           assert "initializeFromService(" not in activity
           assert "initializeDependenciesFromService(" not in activity
