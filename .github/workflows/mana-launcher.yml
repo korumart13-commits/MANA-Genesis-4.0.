@@ -24,6 +24,8 @@ on:
   pull_request:
     paths:
       - 'launcher/**'
+      - 'mana-voice/**'
+      - 'mana-voice-standalone/**'
       - 'system/mana/**'
       - 'platform/**'
       - 'device/**'
