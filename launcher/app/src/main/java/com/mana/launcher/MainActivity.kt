@@ -1718,11 +1718,6 @@ class MainActivity : Activity() {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
-    companion object {
-        private const val ENGINE_INITIALIZATION_POLL_MS = 250L
-        private const val ENGINE_INITIALIZATION_TIMEOUT_MS = 90_000L
-    }
-
     private inner class AvatarDragListener : View.OnTouchListener {
         private var downX = 0f
         private var downY = 0f
@@ -1802,6 +1797,8 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        private const val ENGINE_INITIALIZATION_POLL_MS = 250L
+        private const val ENGINE_INITIALIZATION_TIMEOUT_MS = 90_000L
         private const val OFFICIAL_GEMMA_4_E2B_SHA256 =
             "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c"
         const val EXTRA_OPEN_AVATAR = "com.mana.launcher.OPEN_AVATAR_FROM_SYSTEM_ASSISTANT"
