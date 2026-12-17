@@ -47,7 +47,7 @@ jobs:
           installed_legacy = [name for name in excluded if name in product]
           assert not missing, f'Missing MANA product packages: {missing}'
           assert not installed_legacy, f'Standalone MANA apps must stay out of the one-app product: {installed_legacy}'
-          print('One user-facing MANA APK plus the internal Brain Binder bridge are declared; standalone UI APKs are excluded.')
+          print('Exactly one MANA APK is declared; Brain Binder, Control Center, settings and voice keyboard are inside it.')
           PY
       - name: Validate manifests and permission surface
         run: |
