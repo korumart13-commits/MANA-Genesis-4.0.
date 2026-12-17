@@ -73,6 +73,7 @@ jobs:
         run: |
           python - <<'PY'
           import json, os, pathlib, runpy
+          from urllib.parse import urlparse
           inspector_path = pathlib.Path("../oplus-ota/oplus-ota")
           # Extend the metadata-only ZIP probe to expose pre/post build constraints.
           inspector_text = inspector_path.read_text()
@@ -92,6 +93,22 @@ jobs:
               '                elif k == "post-build-incremental":' + nl +
               '                    info["post_build_incremental"] = v' + nl +
               '                elif k == "ota_version":'
+          )
+          inspector_text = inspector_text.replace(
+              'http_head(url, {"User-Agent": UA})',
+              "http_head(url, OTA_HEADERS)"
+          )
+          inspector_text = inspector_text.replace(
+              '"User-Agent": UA},',
+              '"User-Agent": UA, "userId": "oplus-ota|16002018"},'
+          )
+          inspector_text = inspector_text.replace(
+              '"entries": None, "pre_build": None, "pre_build_incremental": None, "post_build": None, "post_build_incremental": None}',
+              '"entries": None, "pre_build": None, "pre_build_incremental": None, "post_build": None, "post_build_incremental": None, "probe_error": None}'
+          )
+          inspector_text = inspector_text.replace(
+              '    except Exception:' + nl + '        pass' + nl + '    return info',
+              '    except Exception as exc:' + nl + '        info["probe_error"] = type(exc).__name__' + nl + '    return info'
           )
           inspector_path.write_text(inspector_text)
           inspector = runpy.run_path(str(inspector_path))
