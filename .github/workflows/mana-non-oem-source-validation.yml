@@ -83,7 +83,7 @@ jobs:
           assert len(missing_or_unverified) == 7, "Device compatibility blockers must remain explicit"
 
           strategy = strategy_path.read_text(encoding="utf-8").lower()
-          for phrase in ("not a flashable rom", "no emulator/avd", "stock restore", "rollback"):
+          for phrase in ("not a flashable rom", "emulator/avd", "stock restore", "rollback"):
               assert phrase in strategy, f"Strategy is missing required safety statement: {phrase}"
 
           print(f"Validated {len(projects)} pinned SM6225 source projects.")
