@@ -103,7 +103,7 @@ jobs:
               "signed_urls_in_report": False,
           }
           out = pathlib.Path(os.environ["GITHUB_WORKSPACE"]) / "rmx5566-ru-route-report.json"
-          out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\\n")
+          out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
           print(json.dumps({k:v for k,v in report.items() if k not in ("components","opex_packages")}, ensure_ascii=False))
           PY
       - name: Upload sanitized RU route report
