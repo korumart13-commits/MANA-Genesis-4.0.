@@ -48,6 +48,7 @@ import kotlin.math.floor
 class ManaImeService : InputMethodService() {
     private var keyboard: ManaKeyboardView? = null
     private var speechRecognizer: SpeechRecognizer? = null
+    private var sharedEngineClient: ManaVoiceSharedEngineClient? = null
 
     fun startVoiceRecognition(useEnglish: Boolean) {
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -92,6 +93,8 @@ class ManaImeService : InputMethodService() {
     override fun onDestroy() {
         speechRecognizer?.destroy()
         speechRecognizer = null
+        sharedEngineClient?.close()
+        sharedEngineClient = null
         super.onDestroy()
     }
 
@@ -767,17 +770,22 @@ class ManaImeService : InputMethodService() {
                 return
             }
             val host = applicationContext as? ManaVoiceEngineHost
-            if (host == null) {
-                Toast.makeText(this@ManaImeService, "Открой MANA XZ и используй клавиатуру из единого пакета", Toast.LENGTH_LONG).show()
-                return
-            }
             aiResult = ""
             aiStatus = "Обрабатываю локально..."
             aiLoading = true
             panelMode = 4
             invalidate()
             val prompt = "Отредактируй выделенный фрагмент текста. Сохрани исходный смысл и язык. Верни только готовый исправленный текст без пояснений:\n\n$selected"
-            host.requestTextAssist(prompt) { result ->
+            val complete: ((Result<String>) -> Unit) -> Unit = if (host != null) {
+                { callback -> host.requestTextAssist(prompt, callback) }
+            } else {
+                { callback ->
+                    val client = sharedEngineClient ?: ManaVoiceSharedEngineClient(this@ManaImeService)
+                        .also { sharedEngineClient = it }
+                    client.requestTextAssist(prompt, callback)
+                }
+            }
+            complete { result ->
                 post {
                     aiLoading = false
                     result.onSuccess { answer ->
