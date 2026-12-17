@@ -45,6 +45,9 @@ jobs:
           assert 'test_suites: ["device-tests"]' in bp
 
           test = pathlib.Path("system/mana/tests/ManaBrainBinderIntegration/src/com/mana/system/brain/tests/ManaBrainBinderIntegrationTest.java").read_text()
+          test_manifest = ET.parse("system/mana/tests/ManaBrainBinderIntegration/AndroidManifest.xml").getroot()
+          assert 'new ComponentName("com.mana.launcher"' in test, "Binder integration must target the unified MANA APK package."
+          assert 'android:targetPackage="com.mana.launcher"' in pathlib.Path("system/mana/tests/ManaBrainBinderIntegration/AndroidManifest.xml").read_text()
           assert '"com.mana.action.BIND_BRAIN"' in test
           assert "brain.getProtocolVersion()" in test
           assert "brain.getEngineState()" in test
