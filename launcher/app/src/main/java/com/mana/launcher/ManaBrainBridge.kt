@@ -43,7 +43,7 @@ class ManaBrainBridge(
                 suspendCancellableCoroutine { continuation ->
                     val output = StringBuilder()
                     val cancellation = localRuntime.generate(
-                        withPersona(prompt),
+                        prompt,
                         onChunk = { chunk ->
                             output.append(chunk)
                             onChunk(chunk)
