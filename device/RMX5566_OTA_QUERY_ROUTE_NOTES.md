@@ -26,3 +26,8 @@ Third-party query implementation: JerryTse-OSS/OPlus-Tracker, pinned revision `5
 A successful metadata query is not a full firmware package. Component/delta results must be reconciled against the exact currently installed build and all required partitions before extraction or image construction. No C85 5G / RMX5253, unrelated Realme, Xiaomi, or Android 15/Indonesia files are acceptable substitutes.
 
 The workflow is discovery-only. It does not unlock the bootloader, disable AVB, flash, sideload, or alter the handset.
+
+
+## Package identity inspection
+
+The discovery workflow now performs metadata-only HTTP range inspection of the returned OTA ZIP using a pinned MIT-licensed inspector. It reads only the ZIP central directory and META-INF/com/android/metadata fields; it does not fetch package payload bytes or download the firmware. The report records whether payload.bin and image entries are present, plus pre/post build constraints where available. This is used to distinguish a complete package from an incremental package before any full download or extraction is considered.
