@@ -19,6 +19,23 @@ class CloudEngineerTests(unittest.TestCase):
             "direct",
         )
 
+    def test_model_result_requires_typed_fields(self):
+        raw = '{"summary":"ok","unifiedDiff":"diff","testPlan":["run tests"],"riskNotes":[]}'
+        self.assertEqual(main.parse_model_result(raw)["summary"], "ok")
+
+    def test_model_result_rejects_non_string_test_plan(self):
+        raw = '{"summary":"ok","unifiedDiff":"diff","testPlan":[{"command":"unsafe"}],"riskNotes":[]}'
+        with self.assertRaises(ValueError):
+            main.parse_model_result(raw)
+
+    def test_model_result_rejects_oversized_patch(self):
+        raw = __import__("json").dumps({
+            "summary": "ok", "unifiedDiff": "x" * (main.MAX_PATCH_CHARS + 1),
+            "testPlan": ["run tests"], "riskNotes": []
+        })
+        with self.assertRaises(ValueError):
+            main.parse_model_result(raw)
+
     def test_secret_redaction(self):
         redacted = main.redact("OPENAI_API_KEY=sk-abcdefghijklmnopqrstuvwxyz")
         self.assertNotIn("abcdefghijklmnopqrstuvwxyz", redacted)
