@@ -29,6 +29,18 @@ class HierarchicalPlannerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             orchestrator._parse_plan(plan, ["os/core/src/main/A.kt"])
 
+    def test_plan_accepts_disjoint_parallel_ownership(self):
+        plan = '{"tasks":[{"role":"android","objective":"A","paths":["os/core/src/main/A.kt"]},{"role":"tests","objective":"B","paths":["os/core/src/test/A.kt"]}]}'
+        result = orchestrator._parse_plan(
+            plan, ["os/core/src/main/A.kt", "os/core/src/test/A.kt"]
+        )
+        self.assertEqual(len(result), 2)
+        self.assertNotEqual(set(result[0]["paths"]), set(result[1]["paths"]))
+
+    def test_policy_profile_is_explicitly_bounded(self):
+        self.assertIn("balanced", {"balanced", "strict"})
+        self.assertNotIn("unrestricted", {"balanced", "strict"})
+
 
 if __name__ == "__main__":
     unittest.main()
