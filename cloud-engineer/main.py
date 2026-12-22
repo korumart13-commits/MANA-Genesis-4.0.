@@ -97,6 +97,34 @@ def extract_response_text(payload: dict[str, Any]) -> str:
     return "\n".join(chunks).strip()
 
 
+def parse_model_result(raw: str) -> dict[str, Any]:
+    """Parse and strictly validate the model's structured patch proposal."""
+    if not raw or len(raw) > 100_000:
+        raise ValueError("Model output is empty or exceeds the 100,000-character limit.")
+    try:
+        result = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ValueError("Model output was not valid JSON.") from exc
+    if not isinstance(result, dict):
+        raise ValueError("Model output must be a JSON object.")
+    summary = result.get("summary")
+    patch = result.get("unifiedDiff")
+    tests = result.get("testPlan")
+    risks = result.get("riskNotes")
+    if not isinstance(summary, str) or not summary.strip() or len(summary) > 2000:
+        raise ValueError("Model output summary must be a non-empty string of at most 2,000 characters.")
+    if not isinstance(patch, str) or not patch.strip() or len(patch) > MAX_PATCH_CHARS:
+        raise ValueError("Model output unifiedDiff must be a non-empty string within the patch limit.")
+    if (not isinstance(tests, list) or not 1 <= len(tests) <= 30
+            or any(not isinstance(item, str) or not item.strip() or len(item) > 500 for item in tests)):
+        raise ValueError("Model output testPlan must contain 1–30 non-empty strings of at most 500 characters.")
+    if (not isinstance(risks, list) or len(risks) > 30
+            or any(not isinstance(item, str) or len(item) > 500 for item in risks)):
+        raise ValueError("Model output riskNotes must contain at most 30 strings of at most 500 characters.")
+    return {"summary": summary.strip(), "unifiedDiff": patch.strip(),
+            "testPlan": tests, "riskNotes": risks}
+
+
 def call_responses_api(instructions: str, prompt: str) -> str:
     api_key = os.environ.get("OPENAI_API_KEY", "").strip()
     model = os.environ.get("OPENAI_MODEL", "").strip()
@@ -209,20 +237,11 @@ def propose_patch(
         + "\n".join(source_blocks)
     )
     raw = call_responses_api(instructions, prompt)
-    try:
-        result = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise ValueError("Model output was not valid JSON.") from exc
-    if not isinstance(result, dict):
-        raise ValueError("Model output must be a JSON object.")
-    summary = str(result.get("summary", "")).strip()
-    patch = str(result.get("unifiedDiff", "")).strip()
-    tests = result.get("testPlan", [])
-    risks = result.get("riskNotes", [])
-    if not summary or len(summary) > 2000 or not isinstance(tests, list) or not tests or len(tests) > 30:
-        raise ValueError("Model output is missing a bounded summary or test plan.")
-    if not isinstance(risks, list) or len(risks) > 30:
-        raise ValueError("Model output riskNotes must be a list of at most 30 items.")
+    result = parse_model_result(raw)
+    summary = result["summary"]
+    patch = result["unifiedDiff"]
+    tests = result["testPlan"]
+    risks = result["riskNotes"]
     changed_paths = validate_patch_text(patch)
     return {
         "status": "REVIEW_REQUIRED",
