@@ -55,6 +55,12 @@ class CloudEngineerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             main.safe_repo_file("kernel/README.md")
 
+    def test_policy_profiles_cover_balanced_and_strict_modes(self):
+        self.assertIn("balanced", main.POLICY_PROFILES)
+        self.assertIn("strict", main.POLICY_PROFILES)
+        self.assertIn("ordinary software engineering", main.POLICY_PROFILES["balanced"])
+        self.assertIn("least privilege", main.POLICY_PROFILES["strict"])
+
 
 if __name__ == "__main__":
     unittest.main()
