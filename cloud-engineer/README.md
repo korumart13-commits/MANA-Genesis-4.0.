@@ -18,7 +18,7 @@ The planner assigns each selected source file to exactly one specialist. File ow
 
 If a specialist fails, the workflow returns the successful proposals and the failure details; it does not silently pretend the task completed. If the combined patch conflicts, it returns an integration-conflict status and no patch bundle. Specialists may leave an assigned file unchanged, but may not edit files owned by another specialist.
 
-## Systems architect and invention mode\n\nThe `systems` specialist is available for tasks that go beyond conventional apps and operating systems. It designs new computational structures such as custom file formats, domain-specific languages, protocols, virtual environments, engines, data models, and hybrid software systems. A proposal must include:\n\n- a precise specification and the problem the construct solves;\n- a compatibility and hosting plan for Android;\n- a parser, interpreter, runtime, engine, or adapter that makes the construct executable;\n- versioning, validation, security boundaries, test fixtures, and migration/rollback;\n- a clear distinction between a novel design and an established technology being recombined.\n\nAn unfamiliar extension or renamed format is not sufficient. Claims that something has never existed require prior-art research and must remain qualified. Android cannot natively execute arbitrary unknown formats: MANA must provide the runtime or translate them into supported operations.\n\n## Policy profiles
+## Policy profiles
 
 - `balanced` — normal engineering workflow: concise explanations, practical alternatives, and no unnecessary refusals for ordinary development, debugging, authorized testing, and defensive security.
 - `strict` — conservative change scope and risk handling.
