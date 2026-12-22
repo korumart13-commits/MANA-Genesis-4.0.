@@ -86,10 +86,16 @@ def extract_response_text(payload: dict[str, Any]) -> str:
     if isinstance(direct, str) and direct.strip():
         return direct.strip()
     chunks: list[str] = []
-    for item in payload.get("output", []):
+    output = payload.get("output", [])
+    if not isinstance(output, list):
+        return ""
+    for item in output:
         if not isinstance(item, dict):
             continue
-        for part in item.get("content", []):
+        content = item.get("content", [])
+        if not isinstance(content, list):
+            continue
+        for part in content:
             if isinstance(part, dict) and part.get("type") in ("output_text", "text"):
                 value = part.get("text")
                 if isinstance(value, str):
