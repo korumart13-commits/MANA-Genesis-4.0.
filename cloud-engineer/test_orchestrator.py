@@ -37,9 +37,10 @@ class HierarchicalPlannerTests(unittest.TestCase):
         self.assertEqual(len(result), 2)
         self.assertNotEqual(set(result[0]["paths"]), set(result[1]["paths"]))
 
-    def test_policy_profile_is_explicitly_bounded(self):
-        self.assertIn("balanced", {"balanced", "strict"})
-        self.assertNotIn("unrestricted", {"balanced", "strict"})
+    def test_specialist_roles_are_explicit_and_bounded(self):
+        self.assertIn("android", orchestrator.SPECIALISTS)
+        self.assertIn("security", orchestrator.SPECIALISTS)
+        self.assertNotIn("unrestricted", orchestrator.SPECIALISTS)
 
 
 if __name__ == "__main__":
