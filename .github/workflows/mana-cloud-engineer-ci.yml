@@ -33,6 +33,15 @@ jobs:
       - name: Run policy and helper tests
         working-directory: cloud-engineer
         run: python -m unittest -v
-      - name: Verify task registration imports
+      - name: Verify single-agent and hierarchical task registration
         working-directory: cloud-engineer
-        run: python -c "import main; print('MANA Cloud Engineer tasks imported')"
+        run: |
+          python - <<'PY'
+          import main
+          import agent_orchestrator
+          assert callable(agent_orchestrator.run_hierarchical)
+          print("MANA single-agent and hierarchical tasks imported")
+          PY
+      - name: Verify all unit tests were discovered
+        working-directory: cloud-engineer
+        run: python -m unittest discover -v
