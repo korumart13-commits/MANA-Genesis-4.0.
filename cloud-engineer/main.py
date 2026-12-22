@@ -39,7 +39,7 @@ ALLOWED_ROOTS = (
 )
 BLOCKED_PARTS = {".git", "build", "out", "vendor", "keys", "secrets", "credentials"}
 SECRET_PATTERNS = (
-    re.compile(r"(?i)(api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password)(\s*[:=]\s*)[\"']?[^\s,\"']+"),
+    re.compile(r"(?i)(api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password)(\s*[:=]\s*)[^\s,]+"),
     re.compile(r"sk-[A-Za-z0-9_-]{16,}"),
     re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
 )
