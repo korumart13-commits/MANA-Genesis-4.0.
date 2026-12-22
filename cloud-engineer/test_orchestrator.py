@@ -1,0 +1,34 @@
+import unittest
+
+import agent_orchestrator as orchestrator
+
+
+class HierarchicalPlannerTests(unittest.TestCase):
+    def test_plan_requires_every_path_exactly_once(self):
+        plan = '{"tasks":[{"role":"android","objective":"Update Android","paths":["os/core/src/main/A.kt"]}]}'
+        result = orchestrator._parse_plan(plan, ["os/core/src/main/A.kt"])
+        self.assertEqual(result[0]["role"], "android")
+
+    def test_plan_rejects_overlapping_file_ownership(self):
+        plan = '{"tasks":[{"role":"android","objective":"A","paths":["os/core/src/main/A.kt"]},{"role":"tests","objective":"B","paths":["os/core/src/main/A.kt"]}]}'
+        with self.assertRaises(ValueError):
+            orchestrator._parse_plan(plan, ["os/core/src/main/A.kt"])
+
+    def test_plan_rejects_missing_paths(self):
+        plan = '{"tasks":[{"role":"android","objective":"A","paths":["os/core/src/main/A.kt"]}]}'
+        with self.assertRaises(ValueError):
+            orchestrator._parse_plan(plan, ["os/core/src/main/A.kt", "os/core/src/test/A.kt"])
+
+    def test_plan_rejects_unknown_role(self):
+        plan = '{"tasks":[{"role":"root","objective":"A","paths":["os/core/src/main/A.kt"]}]}'
+        with self.assertRaises(ValueError):
+            orchestrator._parse_plan(plan, ["os/core/src/main/A.kt"])
+
+    def test_plan_rejects_untrusted_path_injection(self):
+        plan = '{"tasks":[{"role":"android","objective":"A","paths":["../../etc/passwd"]}]}'
+        with self.assertRaises(ValueError):
+            orchestrator._parse_plan(plan, ["os/core/src/main/A.kt"])
+
+
+if __name__ == "__main__":
+    unittest.main()
