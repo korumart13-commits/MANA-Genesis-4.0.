@@ -42,6 +42,12 @@ class HierarchicalPlannerTests(unittest.TestCase):
         self.assertIn("security", orchestrator.SPECIALISTS)
         self.assertNotIn("unrestricted", orchestrator.SPECIALISTS)
 
+    def test_policy_profiles_are_bounded_and_actionable(self):
+        self.assertIn("balanced", orchestrator.POLICY_PROFILES)
+        self.assertIn("strict", orchestrator.POLICY_PROFILES)
+        self.assertIn("authorized testing", orchestrator.POLICY_PROFILES["balanced"])
+        self.assertIn("least privilege", orchestrator.POLICY_PROFILES["strict"])
+
 
 if __name__ == "__main__":
     unittest.main()
