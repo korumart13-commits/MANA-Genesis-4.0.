@@ -13,6 +13,10 @@ class CloudEngineerTests(unittest.TestCase):
         }
         self.assertEqual(main.extract_response_text(payload), "first\nsecond")
 
+    def test_malformed_output_payload_returns_empty_text(self):
+        self.assertEqual(main.extract_response_text({"output": None}), "")
+        self.assertEqual(main.extract_response_text({"output": "not-a-list"}), "")
+
     def test_direct_output_text_takes_precedence(self):
         self.assertEqual(
             main.extract_response_text({"output_text": "direct", "output": []}),
