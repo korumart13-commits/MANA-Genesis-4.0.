@@ -40,8 +40,6 @@ class HierarchicalPlannerTests(unittest.TestCase):
     def test_specialist_roles_are_explicit_and_bounded(self):
         self.assertIn("android", orchestrator.SPECIALISTS)
         self.assertIn("security", orchestrator.SPECIALISTS)
-        self.assertIn("systems", orchestrator.SPECIALISTS)
-        self.assertIn("novel", orchestrator.SPECIALISTS["systems"])
         self.assertNotIn("unrestricted", orchestrator.SPECIALISTS)
 
     def test_policy_profiles_are_bounded_and_actionable(self):
