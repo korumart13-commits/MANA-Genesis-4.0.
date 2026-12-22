@@ -39,9 +39,9 @@ ALLOWED_ROOTS = (
 )
 BLOCKED_PARTS = {".git", "build", "out", "vendor", "keys", "secrets", "credentials"}
 SECRET_PATTERNS = (
-    re.compile(r"(?i)(api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password)(\\s*[:=]\\s*)[\"']?[^\\s,\"']+"),
+    re.compile(r"(?i)(api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password)(\s*[:=]\s*)[\"']?[^\s,\"']+"),
     re.compile(r"sk-[A-Za-z0-9_-]{16,}"),
-    re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----[\\s\\S]*?-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
+    re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
 )
 
 app = Workflows(
@@ -51,7 +51,7 @@ app = Workflows(
 
 
 def safe_repo_file(raw: str) -> Path:
-    if not raw or raw.startswith(("/", "\\\\")) or "\\\\" in raw:
+    if not raw or raw.startswith(("/", "\\")) or "\\" in raw:
         raise ValueError("Paths must be relative POSIX paths.")
     parts = raw.split("/")
     if any(part in ("", ".", "..") for part in parts):
@@ -94,7 +94,7 @@ def extract_response_text(payload: dict[str, Any]) -> str:
                 value = part.get("text")
                 if isinstance(value, str):
                     chunks.append(value)
-    return "\\n".join(chunks).strip()
+    return "\n".join(chunks).strip()
 
 
 def call_responses_api(instructions: str, prompt: str) -> str:
@@ -147,7 +147,7 @@ def validate_patch_text(patch: str) -> list[str]:
             cwd=REPO_ROOT, capture_output=True, text=True, timeout=30, check=False,
         )
         if check.returncode:
-            raise ValueError((check.stdout + "\\n" + check.stderr).strip()[:3000])
+            raise ValueError((check.stdout + "\n" + check.stderr).strip()[:3000])
         apply_check = subprocess.run(
             ["git", "apply", "--check", "--whitespace=error-all", str(patch_path)],
             cwd=REPO_ROOT, capture_output=True, text=True, timeout=30, check=False,
@@ -189,7 +189,7 @@ def propose_patch(
         if len(content) > MAX_FILE_CHARS:
             raise ValueError(f"Source file exceeds {MAX_FILE_CHARS} characters: {relative}")
         source_blocks.append(
-            f"\\n--- SOURCE FILE: {relative} ---\\n{redact(content)}\\n--- END SOURCE FILE ---"
+            f"\n--- SOURCE FILE: {relative} ---\n{redact(content)}\n--- END SOURCE FILE ---"
         )
 
     instructions = (
@@ -203,10 +203,10 @@ def propose_patch(
         "Do not mark firmware or device readiness as proven without evidence."
     )
     prompt = (
-        f"Objective: {objective}\\nTarget device: {target_device}\\n"
-        f"Target build: {target_build}\\n"
-        "Repository source follows. Propose the smallest correct implementation.\\n"
-        + "\\n".join(source_blocks)
+        f"Objective: {objective}\nTarget device: {target_device}\n"
+        f"Target build: {target_build}\n"
+        "Repository source follows. Propose the smallest correct implementation.\n"
+        + "\n".join(source_blocks)
     )
     raw = call_responses_api(instructions, prompt)
     try:
