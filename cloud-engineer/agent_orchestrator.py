@@ -106,11 +106,14 @@ def _run_specialist(task: dict[str, Any], policy_profile: str) -> dict[str, Any]
     )
     result = main.parse_model_result(main.call_responses_api(instructions, prompt))
     changed = main.validate_patch_text(result["unifiedDiff"])
-    if set(changed) != set(task["paths"]):
+    unexpected = set(changed) - set(task["paths"])
+    if unexpected:
         raise ValueError(
             f"{role} agent changed paths outside its exact ownership set: "
-            + ", ".join(changed)
+            + ", ".join(sorted(unexpected))
         )
+    if not changed:
+        raise ValueError(f"{role} agent returned no validated changed paths.")
     return {
         "role": role,
         "summary": result["summary"],
