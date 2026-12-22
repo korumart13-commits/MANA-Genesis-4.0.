@@ -1,0 +1,38 @@
+name: MANA Cloud Engineer CI
+
+on:
+  pull_request:
+    paths:
+      - "cloud-engineer/**"
+      - ".github/workflows/mana-cloud-engineer-ci.yml"
+  push:
+    paths:
+      - "cloud-engineer/**"
+      - ".github/workflows/mana-cloud-engineer-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: cloud-engineer/requirements.txt
+      - name: Install Render Workflows SDK
+        run: python -m pip install -r cloud-engineer/requirements.txt
+      - name: Compile workflow and tests
+        run: python -m compileall -q cloud-engineer
+      - name: Run policy and helper tests
+        working-directory: cloud-engineer
+        run: python -m unittest -v
+      - name: Verify task registration imports
+        working-directory: cloud-engineer
+        run: python -c "import main; print('MANA Cloud Engineer tasks imported')"
