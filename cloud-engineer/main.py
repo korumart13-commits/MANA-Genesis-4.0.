@@ -276,5 +276,20 @@ def validate_patch(ctx: TaskContext, patch: str) -> dict[str, Any]:
     }
 
 
+@app.task(name="develop_hierarchical")
+def develop_hierarchical(
+    ctx: TaskContext,
+    objective: str,
+    paths: list[str],
+    policy_profile: str = "balanced",
+) -> dict[str, Any]:
+    """Coordinate isolated specialist agents and return one reviewable patch bundle."""
+    from agent_orchestrator import run_hierarchical
+
+    result = run_hierarchical(objective, paths, policy_profile)
+    result["task_id"] = getattr(ctx, "run_id", None)
+    return result
+
+
 if __name__ == "__main__":
     app.start()
