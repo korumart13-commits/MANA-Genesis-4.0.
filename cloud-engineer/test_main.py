@@ -1,0 +1,39 @@
+import unittest
+
+import main
+
+
+class CloudEngineerTests(unittest.TestCase):
+    def test_extract_response_text_from_responses_output(self):
+        payload = {
+            "output": [
+                {"content": [{"type": "output_text", "text": "first"}]},
+                {"content": [{"type": "output_text", "text": "second"}]},
+            ]
+        }
+        self.assertEqual(main.extract_response_text(payload), "first\nsecond")
+
+    def test_direct_output_text_takes_precedence(self):
+        self.assertEqual(
+            main.extract_response_text({"output_text": "direct", "output": []}),
+            "direct",
+        )
+
+    def test_secret_redaction(self):
+        redacted = main.redact("OPENAI_API_KEY=sk-abcdefghijklmnopqrstuvwxyz")
+        self.assertNotIn("abcdefghijklmnopqrstuvwxyz", redacted)
+        self.assertIn("[REDACTED]", redacted)
+
+    def test_path_traversal_is_rejected(self):
+        for path in ("../README.md", "/etc/passwd", "docs/../../README.md"):
+            with self.subTest(path=path):
+                with self.assertRaises(ValueError):
+                    main.safe_repo_file(path)
+
+    def test_unapproved_root_is_rejected(self):
+        with self.assertRaises(ValueError):
+            main.safe_repo_file("kernel/README.md")
+
+
+if __name__ == "__main__":
+    unittest.main()
