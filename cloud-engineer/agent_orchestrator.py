@@ -38,7 +38,7 @@ SPECIALISTS = {
     "security": "Defensive security, privacy and reliability specialist",
     "docs": "Technical documentation specialist",
     "integrator": "Architecture and compatibility specialist",
-    "systems": "Systems architect and digital invention specialist",
+    "systems": "Novel systems architect and digital invention specialist",
 }
 
 
