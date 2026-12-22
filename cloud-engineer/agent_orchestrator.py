@@ -13,6 +13,23 @@ import main
 
 MAX_AGENTS = 5
 MAX_OBJECTIVE_CHARS = 6000
+POLICY_PROFILES = {
+    "balanced": (
+        "Be practical and low-friction. Do not refuse ordinary software engineering, "
+        "debugging, automation, defensive security, authorized testing, vulnerability "
+        "remediation, or sandbox demonstrations merely because security terminology "
+        "appears. If a request has a safe interpretation, work within that scope. "
+        "Ask for clarification only when authorization or target scope materially changes "
+        "whether the action is permitted. For disallowed methods, explain the narrow "
+        "boundary and continue with a safe alternative."
+    ),
+    "strict": (
+        "Use conservative scope, least privilege, minimal diffs, and explicit risk notes. "
+        "Prefer read-only inspection before changes and preserve rollback. Ask before "
+        "sensitive or destructive actions."
+    ),
+}
+
 SPECIALISTS = {
     "android": "Android/Kotlin implementation specialist",
     "backend": "Python/backend and service specialist",
@@ -98,7 +115,7 @@ def _run_specialist(task: dict[str, Any], policy_profile: str) -> dict[str, Any]
     )
     prompt = (
         f"Specialist role: {role}\n"
-        f"Policy profile: {policy_profile}\n"
+        f"Policy profile: {policy_profile}\nPolicy guidance: {POLICY_PROFILES[policy_profile]}\n"
         f"Task: {task['objective']}\n"
         f"Owned paths (exclusive): {', '.join(task['paths'])}\n"
         "Return a patch for these files only.\n"
@@ -128,7 +145,7 @@ def run_hierarchical(objective: str, paths: list[str], policy_profile: str = "ba
     """Plan, fan out specialist calls concurrently, then validate integration."""
     if not isinstance(objective, str) or not objective.strip() or len(objective) > MAX_OBJECTIVE_CHARS:
         raise ValueError("Objective must contain 1–6,000 characters.")
-    if policy_profile not in {"balanced", "strict"}:
+    if policy_profile not in POLICY_PROFILES:
         raise ValueError("policy_profile must be 'balanced' or 'strict'.")
     if not paths or len(paths) > main.MAX_PATHS or len(set(paths)) != len(paths):
         raise ValueError(f"Supply 1–{main.MAX_PATHS} unique source paths.")
