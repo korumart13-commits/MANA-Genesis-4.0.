@@ -1,0 +1,70 @@
+name: MANA llama.cpp Android JNI build validation
+
+on:
+  pull_request:
+    paths:
+      - 'os/native/llama-jni/**'
+      - 'os/core/src/main/kotlin/com/mana/os/core/ManaLlamaCppConnector.kt'
+      - '.github/workflows/mana-llama-native.yml'
+  push:
+    paths:
+      - 'os/native/llama-jni/**'
+      - 'os/core/src/main/kotlin/com/mana/os/core/ManaLlamaCppConnector.kt'
+      - '.github/workflows/mana-llama-native.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-jni:
+    name: Build Android JNI (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    concurrency:
+      group: mana-llama-native-${{ github.ref }}-${{ matrix.abi }}
+      cancel-in-progress: true
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, x86_64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'ndk;27.2.12479018 cmake;3.22.1'
+      - name: Configure Android NDK environment
+        shell: bash
+        run: |
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          test -x "$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
+      - name: Configure pinned llama.cpp JNI build
+        shell: bash
+        run: |
+          cmake -S os/native/llama-jni -B "build/llama-${{ matrix.abi }}" \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI="${{ matrix.abi }}" \
+            -DANDROID_PLATFORM=android-26 \
+            -DANDROID_STL=c++_shared \
+            -DCMAKE_BUILD_TYPE=Release
+      - name: Compile JNI library
+        run: cmake --build "build/llama-${{ matrix.abi }}" --target mana_llama_jni --parallel 2
+      - name: Verify exported JNI contract and artifact
+        shell: bash
+        run: |
+          LIB="$(find "build/llama-${{ matrix.abi }}" -type f -name 'libmana_llama_jni.so' -print -quit)"
+          test -n "$LIB"
+          test -s "$LIB"
+          NM="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
+          "$NM" -D --defined-only "$LIB" | grep -F 'Java_com_mana_os_core_JniManaLlamaCppRuntime_nativeLoadModel'
+          "$NM" -D --defined-only "$LIB" | grep -F 'Java_com_mana_os_core_JniManaLlamaCppRuntime_nativeGenerate'
+          "$NM" -D --defined-only "$LIB" | grep -F 'Java_com_mana_os_core_JniManaLlamaCppRuntime_nativeReleaseModel'
+          mkdir -p "artifacts/${{ matrix.abi }}"
+          cp "$LIB" "artifacts/${{ matrix.abi }}/"
+          file "artifacts/${{ matrix.abi }}/libmana_llama_jni.so"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mana-llama-jni-${{ matrix.abi }}
+          path: artifacts/${{ matrix.abi }}/libmana_llama_jni.so
+          if-no-files-found: error
+          retention-days: 14
