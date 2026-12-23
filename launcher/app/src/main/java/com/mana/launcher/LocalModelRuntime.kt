@@ -96,8 +96,11 @@ class LocalModelRuntime(
         }
         try {
             executor.execute {
-                if (cancellation.isCancelled()) {
-                    complete(Result.failure(IllegalStateException("Локальный запрос MANA отменён до начала выполнения.")))
+                if (closed.get() || cancellation.isCancelled()) {
+                    complete(Result.failure(IllegalStateException(
+                        if (closed.get()) "Локальный запрос MANA отклонён: движок завершает работу."
+                        else "Локальный запрос MANA отменён до начала выполнения."
+                    )))
                     return@execute
                 }
                 try {
