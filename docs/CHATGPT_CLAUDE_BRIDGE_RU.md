@@ -59,7 +59,7 @@ ChatGPT и Claude Code работают над одним репозиторие
 
 ```bash
 claude plugin marketplace add korumart13-commits/MANA-Genesis-4.0.
-/* then */
+# then
 claude plugin install mana-development-bridge@mana-tools
 ```
 
