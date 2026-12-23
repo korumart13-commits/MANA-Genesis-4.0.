@@ -10,7 +10,7 @@ In Claude Code, add this repository as a plugin marketplace, then install `mana-
 
 Typical Claude Code flow:
 1. Open Claude Code in a clone of this repository.
-2. Add the GitHub repository as a marketplace source using Claude Code's `/plugin marketplace add` command.
+2. Add the GitHub repository and review branch as a marketplace source using Claude Code's `/plugin marketplace add` command. For this draft PR, pin the marketplace source to `#claude-code/mana-hierarchical-tool-suite` until the PR is merged.
 3. Install `mana-development-bridge` using `/plugin install`.
 4. Restart/reload Claude Code if requested.
 5. Try `/mana-status`, then use `/mana-task` for a scoped implementation task and `/mana-handoff` to publish a reviewable handoff.
