@@ -43,10 +43,27 @@ ChatGPT и Claude Code работают над одним репозиторие
 ## Установка
 
 ### ChatGPT
-Открыть приватный плагин **MANA Development Bridge** по ссылке из сообщения о создании и добавить его в ChatGPT. GitHub должен быть подключён отдельно; плагин не хранит токены и не создаёт собственный GitHub backend.
+1. Открыть приватный плагин **MANA Development Bridge** по ссылке из сообщения о создании.
+2. Добавить/включить его в ChatGPT.
+3. Убедиться, что GitHub-подключение доступно отдельно. Плагин не хранит токены и не создаёт собственный GitHub backend.
 
 ### Claude Code
-Из корня клона репозитория добавить этот репозиторий как marketplace через команду Claude Code `/plugin marketplace add korumart13-commits/MANA-Genesis-4.0.`, затем установить `mana-development-bridge` через `/plugin install mana-development-bridge@mana-tools`. Точный синтаксис может зависеть от версии Claude Code; проверить `/plugin` и список доступных команд после установки.
+Из корня клона репозитория добавить marketplace и установить bridge:
+
+```text
+/plugin marketplace add korumart13-commits/MANA-Genesis-4.0.
+/plugin install mana-development-bridge@mana-tools
+```
+
+Эквивалентные команды в терминале:
+
+```bash
+claude plugin marketplace add korumart13-commits/MANA-Genesis-4.0.
+/* then */
+claude plugin install mana-development-bridge@mana-tools
+```
+
+После установки проверить `/plugin`, наличие команд/skills и выполнить безопасную read-only проверку статуса. Синтаксис команд подтверждён официальной документацией Claude Code; фактическая установка на устройстве пользователя ещё не проверена.
 
 ## Ограничение текущего этапа
 
