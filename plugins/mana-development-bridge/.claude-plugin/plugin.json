@@ -1,0 +1,6 @@
+{
+  "name": "mana-development-bridge",
+  "version": "1.0.0",
+  "description": "Keeps Claude Code aligned with the MANA Genesis architecture and coordinates work through GitHub.",
+  "author": { "name": "MANA project" }
+}
