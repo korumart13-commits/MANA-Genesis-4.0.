@@ -1,6 +1,8 @@
 # MANA Development Bridge for Claude Code
 
-This plugin gives Claude Code the MANA project contract, scoped development commands and a GitHub handoff workflow. It does not create a live private channel between Claude and ChatGPT; GitHub branches, commits and handoff notes are the shared exchange.
+This plugin gives Claude Code the MANA project contract, scoped development commands and a GitHub handoff workflow. It coordinates with the private ChatGPT **MANA Development Bridge** plugin through the same repository. It does not create a live private channel between Claude and ChatGPT; GitHub branches, commits, pull requests and handoff notes are the shared asynchronous exchange.
+
+The cross-agent contract is documented in [docs/CHATGPT_CLAUDE_BRIDGE_RU.md](../../docs/CHATGPT_CLAUDE_BRIDGE_RU.md), with a reusable handoff template at [docs/handoffs/TEMPLATE.md](../../docs/handoffs/TEMPLATE.md).
 
 ## Install from this repository
 
