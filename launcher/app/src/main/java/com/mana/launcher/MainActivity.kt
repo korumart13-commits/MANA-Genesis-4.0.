@@ -9,6 +9,9 @@ import android.content.Intent
 import android.content.ComponentName
 import android.content.ServiceConnection
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.content.pm.ResolveInfo
 import android.graphics.Canvas
 import android.graphics.Color
@@ -99,31 +102,21 @@ class MainActivity : Activity() {
     private var reconnectController: ManaEngineReconnectController? = null
     private var activityResumed = false
     private var uiInitialized = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var engineInitializationPoll: Runnable? = null
     private val manaEngineConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
-            val binder = service as? ManaEngineService.LocalBinder ?: return
-            if (!binder.isInitialized()) {
-                runCatching { unbindService(this) }
-                manaEngineBound = false
-                reconnectController?.onFailure()
-                showEngineUnavailableScreen("MANA Engine не смог запуститься. Доступна диагностика; ядро не будет имитировать готовность.")
+            val binder = service as? ManaEngineService.LocalBinder
+            if (binder == null) {
+                failEngineConnection("Android вернул несовместимый Binder для MANA Engine.")
                 return
             }
-            reconnectController?.onConnected()
             manaEngineBinder = binder
-            localRuntime = binder.localModelRuntime()
-            cloudGateway = binder.cloudGateway()
-            yandexProvider = binder.yandexProvider()
-            memoryService = binder.memoryService()
-            initializeUiAfterEngineConnected()
-            modelStatus?.text = if (binder.isReady()) {
-                "MANA Engine подключён и готов."
-            } else {
-                "MANA Engine подключён; выполняется инициализация."
-            }
+            awaitEngineInitialization(binder)
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
+            cancelEngineInitializationPoll()
             manaEngineBinder = null
             manaEngineBound = false
             runCatching { unbindService(this) }
@@ -132,6 +125,7 @@ class MainActivity : Activity() {
         }
 
         override fun onBindingDied(name: ComponentName?) {
+            cancelEngineInitializationPoll()
             manaEngineBinder = null
             modelStatus?.text = "Соединение со службой MANA Engine завершилось."
             if (manaEngineBound) {
@@ -142,6 +136,7 @@ class MainActivity : Activity() {
         }
 
         override fun onNullBinding(name: ComponentName?) {
+            cancelEngineInitializationPoll()
             manaEngineBinder = null
             modelStatus?.text = "Служба MANA Engine не предоставила Binder-интерфейс."
             if (manaEngineBound) {
@@ -241,6 +236,71 @@ class MainActivity : Activity() {
             showEngineUnavailableScreen("Не удалось подключиться: ${error.message ?: error.javaClass.simpleName}")
             reconnectController?.onFailure()
         }
+    }
+
+    private fun cancelEngineInitializationPoll() {
+        engineInitializationPoll?.let(mainHandler::removeCallbacks)
+        engineInitializationPoll = null
+    }
+
+    private fun failEngineConnection(message: String) {
+        cancelEngineInitializationPoll()
+        manaEngineBinder = null
+        if (manaEngineBound) {
+            runCatching { unbindService(manaEngineConnection) }
+            manaEngineBound = false
+        }
+        showEngineUnavailableScreen(message)
+        reconnectController?.onFailure()
+    }
+
+    /**
+     * Engine composition is asynchronous. Keep the Binder connected while Keystore,
+     * encrypted memory and runtime startup finish; never mistake "not ready yet" for failure.
+     */
+    private fun awaitEngineInitialization(binder: ManaEngineService.LocalBinder) {
+        cancelEngineInitializationPoll()
+        val startedAt = SystemClock.elapsedRealtime()
+        val poll = object : Runnable {
+            override fun run() {
+                if (manaEngineBinder !== binder || !manaEngineBound) return
+                if (!binder.isInitializationComplete()) {
+                    if (SystemClock.elapsedRealtime() - startedAt >= ENGINE_INITIALIZATION_TIMEOUT_MS) {
+                        failEngineConnection("Запуск MANA Engine занял больше 90 секунд. Служба не объявлена готовой; можно повторить подключение или открыть диагностику.")
+                    } else {
+                        mainHandler.postDelayed(this, ENGINE_INITIALIZATION_POLL_MS)
+                    }
+                    return
+                }
+
+                engineInitializationPoll = null
+                val initializationError = binder.initializationError()
+                if (initializationError != null || !binder.isInitialized()) {
+                    failEngineConnection(
+                        "MANA Engine не запустился: ${initializationError ?: "служба завершила инициализацию без готового ядра"}"
+                    )
+                    return
+                }
+
+                try {
+                    reconnectController?.onConnected()
+                    localRuntime = binder.localModelRuntime()
+                    cloudGateway = binder.cloudGateway()
+                    yandexProvider = binder.yandexProvider()
+                    memoryService = binder.memoryService()
+                    initializeUiAfterEngineConnected()
+                    modelStatus?.text = if (binder.isReady()) {
+                        "MANA Engine подключён. Статус локальной модели проверяется отдельно."
+                    } else {
+                        "MANA Engine запущен; локальная модель ещё не готова."
+                    }
+                } catch (error: Exception) {
+                    failEngineConnection("MANA Engine запустился не полностью: ${error.message ?: error.javaClass.simpleName}")
+                }
+            }
+        }
+        engineInitializationPoll = poll
+        mainHandler.post(poll)
     }
 
     private fun showEngineUnavailableScreen(message: String) {
@@ -459,6 +519,10 @@ class MainActivity : Activity() {
         card.addView(action("Состояние MANA • диагностика и восстановление") {
             startActivity(Intent(this, ManaSystemStatusActivity::class.java))
         })
+        card.addView(action("Центр управления MANA • сеть, экран, звук и разрешения") { showControlCenter() })
+        card.addView(action("Включить клавиатуру MANA Voice • RU / EN / 日本語") {
+            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+        })
         card.addView(action(if (getSharedPreferences("mana.settings", MODE_PRIVATE).getBoolean("floating_avatar_enabled", false)) "Выключить плавающий 3D-аватар" else "Включить плавающий 3D-аватар") { requestFloatingAvatar() })
         card.addView(action("Открыть полноценную 3D-модель MANA") {
             startActivity(Intent(this, ManaAvatarPreviewActivity::class.java))
@@ -515,10 +579,10 @@ class MainActivity : Activity() {
         })
         card.addView(action("Настроить Yandex AI Studio и VK") { startActivity(Intent(this, ManaIntegrationSettingsActivity::class.java)) })
         card.addView(action("Устройства MANA • часы, наушники, автомобиль") { startActivity(Intent(this, ManaDevicesActivity::class.java)) })
-        card.addView(label("Локальный движок LiteRT-LM включён в APK. Для офлайн-ответов отдельно загрузи официальную модель Gemma 4 E2B (2,59 ГБ).", 12, accentSoft, true))
-        card.addView(action("Загрузить и подключить локальную модель Gemma 4 E2B (2,59 ГБ)") { downloadOfficialModel() })
+        card.addView(label("Локальный движок LiteRT-LM включён в APK. Для офлайн-ответов отдельно загрузи модель MANA Local Core E2B (базовые веса Gemma 4 E2B, 2,59 ГБ).", 12, accentSoft, true))
+        card.addView(action("Загрузить и подключить MANA Local Core E2B (базовые веса Gemma 4 E2B, 2,59 ГБ)") { downloadOfficialModel() })
         card.addView(action("Открыть Smart Receptionist") { showReceptionist() })
-        card.addView(label(if (localRuntime.isReady()) "Локальная модель активна: ${localRuntime.modelName()}" else "Движок готов; веса модели ещё не установлены. Подключи Gemma 4 E2B через Wi-Fi.", 12, muted, false))
+        card.addView(label(if (localRuntime.isReady()) "Локальная модель активна: ${localRuntime.modelName()}" else "Движок готов; веса модели ещё не установлены. Подключи MANA Local Core E2B через Wi-Fi.", 12, muted, false))
         val p = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(19) }
         content.addView(card, p)
 
@@ -624,6 +688,42 @@ class MainActivity : Activity() {
         content.addView(grid, LinearLayout.LayoutParams(-1, -2))
     }
 
+    /** All quick controls stay inside the single MANA APK; protected switches are delegated to Android. */
+    private fun showControlCenter() {
+        showingDrawer = false
+        search.setText("")
+        content.removeAllViews()
+        content.addView(label("MANA • ЦЕНТР УПРАВЛЕНИЯ", 22, textColor, true))
+        content.addView(label("MANA открывает штатные панели Android. Защищённые системные параметры не обходятся и меняются только самим Android.", 12, muted, false))
+        val settings = listOf(
+            "Wi-Fi и сеть" to Settings.ACTION_WIFI_SETTINGS,
+            "Bluetooth и устройства" to Settings.ACTION_BLUETOOTH_SETTINGS,
+            "Мобильная сеть" to Settings.ACTION_NETWORK_OPERATOR_SETTINGS,
+            "Экран и яркость" to Settings.ACTION_DISPLAY_SETTINGS,
+            "Звук и вибрация" to Settings.ACTION_SOUND_SETTINGS,
+            "Батарея и энергосбережение" to Settings.ACTION_BATTERY_SAVER_SETTINGS,
+            "Геолокация" to Settings.ACTION_LOCATION_SOURCE_SETTINGS,
+            "Безопасность" to Settings.ACTION_SECURITY_SETTINGS,
+            "Все настройки Android" to Settings.ACTION_SETTINGS
+        )
+        settings.forEach { (title, intentAction) ->
+            content.addView(action(title) {
+                try { startActivity(Intent(intentAction)) }
+                catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+            }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(7) })
+        }
+        content.addView(action("Уведомления MANA") {
+            try {
+                startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+            } catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(7) })
+        content.addView(action("Разрешения MANA") {
+            try { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
+            catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(7) })
+        content.addView(action("Назад на главный экран") { showHome() }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(16) })
+    }
+
     private fun toggleAvatarPanel() {
         avatarPanel?.let {
             rootFrame.removeView(it)
@@ -656,13 +756,33 @@ class MainActivity : Activity() {
         })
         modelStatus = label(if (localRuntime.isReady()) "Модель: ${localRuntime.modelName()}" else "Модель не выбрана • импортируй .litertlm", 11, muted, false)
         overlay.addView(modelStatus)
+        var conversationMemoryAction: TextView? = null
+        conversationMemoryAction = action(
+            if (getSharedPreferences("mana.settings", MODE_PRIVATE).getBoolean("conversation_memory_enabled", false))
+                "Память разговоров: ВКЛ • только локально"
+            else "Память разговоров: ВЫКЛ"
+        ) {
+            val preferences = getSharedPreferences("mana.settings", MODE_PRIVATE)
+            val enabled = !preferences.getBoolean("conversation_memory_enabled", false)
+            preferences.edit().putBoolean("conversation_memory_enabled", enabled).apply()
+            conversationMemoryAction?.text = if (enabled) {
+                "Память разговоров: ВКЛ • только локально"
+            } else {
+                "Память разговоров: ВЫКЛ"
+            }
+            showMessage(
+                if (enabled) "MANA будет сохранять обычные диалоги в зашифрованную память телефона. Чувствительные запросы сохраняться не будут."
+                else "Автоматическое сохранение новых разговоров выключено. Уже сохранённые записи остаются в разделе «Память»."
+            )
+        }
+        overlay.addView(checkNotNull(conversationMemoryAction), LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(4) })
         overlay.addView(action("Выбрать локальную модель (.litertlm)") { chooseModelFile() }.apply {
             setPadding(0, dp(10), 0, dp(10))
         })
-        overlay.addView(action("Каталог Gemma 4 E2B • около 2,58 ГБ") {
+        overlay.addView(action("Каталог MANA Local Core E2B • около 2,58 ГБ") {
             AlertDialog.Builder(this)
                 .setTitle("Локальная модель MANA")
-                .setMessage("Gemma 4 E2B IT — кандидат для проверки на этом телефоне. Загрузка около 2,58 ГБ. Производительность на RMX5566RU ещё не измерена. Открыть официальный репозиторий модели?")
+                .setMessage("MANA Local Core E2B использует базовые веса Gemma 4 E2B; совместимость ещё проверяется на этом телефоне. Загрузка около 2,58 ГБ. Производительность на RMX5566RU ещё не измерена. Открыть официальный репозиторий модели?")
                 .setNegativeButton("Не сейчас", null)
                 .setPositiveButton("Открыть источник") { _, _ ->
                     startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm")))
@@ -1327,8 +1447,8 @@ class MainActivity : Activity() {
         val catalog = modelCatalog
         if (catalog == null) { showMessage("Хранилище загрузок Android недоступно."); return }
         AlertDialog.Builder(this)
-            .setTitle("Условия модели Gemma 4 E2B")
-            .setMessage("Gemma 4 E2B распространяется под Apache 2.0. Перед загрузкой ознакомься с лицензией и официальной карточкой модели. Модель занимает 2,59 ГБ. Загрузка идёт только по Wi-Fi; после неё MANA проверит точный размер и SHA-256. Продолжая, ты подтверждаешь, что прочитал лицензию Apache 2.0.")
+            .setTitle("Условия базовых весов MANA Local Core")
+            .setMessage("Базовые веса MANA Local Core (Gemma 4 E2B) распространяются под Apache 2.0. Перед загрузкой ознакомься с лицензией и официальной карточкой модели. Модель занимает 2,59 ГБ. Загрузка идёт только по Wi-Fi; после неё MANA проверит точный размер и SHA-256. Продолжая, ты подтверждаешь, что прочитал лицензию Apache 2.0.")
             .setNegativeButton("Отмена", null)
              .setNeutralButton("Открыть карточку модели") { _, _ ->
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm")))
@@ -1340,7 +1460,7 @@ class MainActivity : Activity() {
                         activateCompletedModelDownload()
                         showMessage("Официальная модель проверена. Подключаю её к локальному движку…")
                     } else {
-                        showMessage("Загрузка Gemma 4 E2B началась через Android Download Manager. Загрузка разрешена только по Wi-Fi. После завершения вернись в MANA — файл будет проверен и подключён.")
+                        showMessage("Загрузка MANA Local Core E2B началась через Android Download Manager. Загрузка разрешена только по Wi-Fi. После завершения вернись в MANA — файл будет проверен и подключён.")
                     }
                 } catch (error: Exception) {
                     showMessage("Не удалось начать загрузку: " + error.message)
@@ -1358,7 +1478,7 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         result.onSuccess { name ->
                             modelStatus?.text = "Официальная модель проверена и активна: " + name
-                            showMessage("Gemma 4 E2B прошла проверку SHA-256 и подключена к локальному MANA Brain.")
+                            showMessage("MANA Local Core E2B прошла проверку SHA-256 и подключена к локальному MANA Brain.")
                         }.onFailure { error ->
                             modelStatus?.text = "Модель скачана, но не запустилась: " + error.message
                             showMessage("LiteRT-LM не смог загрузить модель: " + error.message)
@@ -1402,6 +1522,18 @@ class MainActivity : Activity() {
                                 includePersonalMemory = true,
                                 memoryQuery = prompt
                             )
+                        }
+                        val rememberConversation = getSharedPreferences("mana.settings", MODE_PRIVATE)
+                            .getBoolean("conversation_memory_enabled", false)
+                        if (rememberConversation && !sensitive) {
+                            runCatching {
+                                memoryService?.remember(
+                                    category = "Эпизод общения",
+                                    content = "Вопрос владельца: ${prompt.take(1800)}\nОтвет MANA: ${response.text.take(3200)}"
+                                )
+                            }.onFailure { error ->
+                                android.util.Log.w("MANA-Memory", "Conversation memory was not saved", error)
+                            }
                         }
                         runOnUiThread {
                             chatOutput?.text = "Ты: $prompt\n\n${response.text}"
@@ -1611,6 +1743,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        cancelEngineInitializationPoll()
         reconnectController?.cancel()
         if (manaEngineBound) {
             runCatching { unbindService(manaEngineConnection) }
@@ -1736,6 +1869,8 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        private const val ENGINE_INITIALIZATION_POLL_MS = 250L
+        private const val ENGINE_INITIALIZATION_TIMEOUT_MS = 90_000L
         private const val OFFICIAL_GEMMA_4_E2B_SHA256 =
             "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c"
         const val EXTRA_OPEN_AVATAR = "com.mana.launcher.OPEN_AVATAR_FROM_SYSTEM_ASSISTANT"

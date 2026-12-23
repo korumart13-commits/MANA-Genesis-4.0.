@@ -66,9 +66,7 @@ class ManaBrainBridge(
             object : InferenceProvider {
                 override val id: String get() = provider.id
                 override fun isAvailable(): Boolean = provider.isAvailable()
-                override suspend fun generate(prompt: String): String = provider.generate(
-                    ManaPersona.SYSTEM_PROMPT + "\n\nЗапрос владельца:\n" + prompt
-                )
+                override suspend fun generate(prompt: String): String = provider.generate(withPersona(prompt))
             }
         }
         val response = ManaBrain(localProvider, personaCloudProviders).respond(
@@ -84,6 +82,9 @@ class ManaBrainBridge(
         if (!response.local) onChunk(response.text)
         return response
     }
+
+    private fun withPersona(prompt: String): String =
+        ManaPersona.SYSTEM_PROMPT + "\n\nЗапрос владельца:\n" + prompt
 
     fun respond(
         prompt: String,

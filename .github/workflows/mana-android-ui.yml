@@ -41,11 +41,13 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           product = Path('system/mana/mana_product.mk').read_text()
-          expected = ['ManaLauncher', 'ManaBrainService', 'ManaSettings', 'ManaControlCenter']
-          assert 'ManaAssistant' not in product, 'Legacy duplicate ManaAssistant must remain excluded'
+          expected = ['ManaLauncher']
+          excluded = ['ManaAssistant', 'ManaSettings', 'ManaControlCenter', 'ManaBrainService']
           missing = [name for name in expected if name not in product]
+          installed_legacy = [name for name in excluded if name in product]
           assert not missing, f'Missing MANA product packages: {missing}'
-          print('All four intended MANA product modules are declared; legacy duplicate assistant is excluded.')
+          assert not installed_legacy, f'Standalone MANA apps must stay out of the one-app product: {installed_legacy}'
+          print('Exactly one MANA APK is declared; Brain Binder, Control Center, settings and voice keyboard are inside it.')
           PY
       - name: Validate manifests and permission surface
         run: |

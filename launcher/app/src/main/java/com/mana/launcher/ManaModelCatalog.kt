@@ -7,7 +7,7 @@ import android.os.Environment
 import java.io.File
 
 /**
- * Official owner-initiated Gemma 4 E2B LiteRT-LM download.
+ * Owner-initiated MANA Local Core E2B download (Gemma 4 base weights, transparently licensed).
  * Uses DownloadManager for resumable background transfer, then verifies the
  * publisher's SHA-256 before making the model selectable.
  */
@@ -31,8 +31,8 @@ class ManaModelCatalog(context: Context) {
             "Для модели Gemma 4 E2B требуется около 2,59 ГБ и дополнительный запас свободного места."
         }
         val request = DownloadManager.Request(Uri.parse(MODEL_URL))
-            .setTitle("MANA · Gemma 4 E2B")
-            .setDescription("Официальная модель LiteRT-LM, 2,59 ГБ. Загрузка только через Wi-Fi.")
+            .setTitle("MANA · Local Core E2B")
+            .setDescription("Базовые веса Gemma 4 E2B LiteRT-LM, 2,59 ГБ. Загрузка только через Wi-Fi.")
             .setMimeType("application/octet-stream")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setAllowedOverMetered(false)
@@ -96,7 +96,7 @@ class ManaModelCatalog(context: Context) {
 
     companion object {
         const val MODEL_URL = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/21c646194210256750db12cfa1e4fdf22bd3ddf1/gemma-4-E2B-it.litertlm"
-        const val MODEL_FILE = "gemma-4-E2B-it.litertlm"
+        const val MODEL_FILE = "mana-local-core-e2b.litertlm"
         const val SHA256 = "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c"
         private val KEY_DOWNLOAD_ID = "gemma4_download_id"
         private val KEY_LICENSE_ACCEPTED = "gemma4_license_accepted"

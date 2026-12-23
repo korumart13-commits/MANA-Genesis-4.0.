@@ -46,6 +46,27 @@ class ManaPersonalServicesTest {
 
 
 
+    @Test fun naturalLanguageMemoryRecallMatchesWordsAndRanksTheMostRelevantItem() {
+        val directory = java.nio.file.Files.createTempDirectory("mana-memory-relevance").toFile()
+        val key = diaryKey()
+        val provider = ManaSecretKeyProvider { key }
+        val file = File(directory, "memory.bin")
+        val service = ManaMemoryService(
+            EncryptedFileManaMemoryStore(EncryptedFileManaDiaryStore(file, provider, "mana.memory.relevance"))
+        )
+        val relevant = service.remember(
+            "проект",
+            "MANA использует локальную модель LiteRT и автономную память",
+            pinned = true
+        )
+        service.remember("случайная заметка", "Кофе и прогулка")
+
+        val results = service.recall("Подскажи про локальную модель MANA")
+        assertEquals(relevant.id, results.first().id)
+        assertEquals(1, results.size)
+        directory.deleteRecursively()
+    }
+
     @Test fun expiredMemoryIsExcludedFromRecallButRemainsAReviewCandidate() {
         val directory = java.nio.file.Files.createTempDirectory("mana-memory-expiry").toFile()
         val key = diaryKey()

@@ -241,6 +241,19 @@ class EncryptedFileManaMemoryStore(private val diaryStore: ManaDiaryStore) : Man
 class ManaMemoryService(private val store: ManaMemoryStore) {
     private val items = store.readAll().associateByTo(linkedMapOf()) { it.id }
 
+    private companion object {
+        val MEMORY_STOP_WORDS = setOf(
+            "как", "что", "это", "мне", "меня", "тебе", "тебя", "для", "или", "про",
+            "при", "над", "под", "когда", "где", "который", "которая", "которые", "какой",
+            "какая", "какие", "быть", "есть", "был", "была", "были", "будет", "будут",
+            "они", "она", "его", "её", "вам", "нас", "моя", "мой", "твой", "свой",
+            "все", "всё", "уже", "только", "ещё", "очень", "просто", "пожалуйста",
+            "you", "the", "and", "for", "with", "that", "this", "are", "was", "have",
+            "what", "how", "why", "can", "could", "would", "from", "into", "about",
+            "your", "our", "not", "mana"
+        )
+    }
+
     @Synchronized fun remember(
         category: String,
         content: String,
@@ -258,11 +271,40 @@ class ManaMemoryService(private val store: ManaMemoryStore) {
 
     @Synchronized fun recall(query: String = "", now: Instant = Instant.now()): List<ManaMemoryItem> {
         val term = query.trim()
-        return items.values.filter { item ->
-            (item.expiresAt == null || now.isBefore(item.expiresAt)) &&
-                (term.isEmpty() || item.category.contains(term, true) || item.content.contains(term, true))
-        }.sortedByDescending { it.createdAt }
+        val active = items.values.filter { item ->
+            item.expiresAt == null || now.isBefore(item.expiresAt)
+        }
+        if (term.isEmpty()) return active.sortedByDescending { it.createdAt }
+
+        val queryTokens = memoryTokens(term)
+        if (queryTokens.isEmpty()) {
+            return active.filter { item ->
+                item.category.contains(term, ignoreCase = true) ||
+                    item.content.contains(term, ignoreCase = true)
+            }.sortedByDescending { it.createdAt }
+        }
+
+        return active.mapNotNull { item ->
+            val categoryTokens = memoryTokens(item.category)
+            val contentTokens = memoryTokens(item.content)
+            val categoryMatches = queryTokens.count { it in categoryTokens }
+            val contentMatches = queryTokens.count { it in contentTokens }
+            val matched = categoryMatches + contentMatches
+            if (matched == 0) return@mapNotNull null
+            val score = matched * 10 + categoryMatches * 4 + if (item.pinned) 2 else 0
+            item to score
+        }.sortedWith(
+            compareByDescending<Pair<ManaMemoryItem, Int>> { it.second }
+                .thenByDescending { it.first.createdAt }
+        ).map { it.first }
     }
+
+    private fun memoryTokens(value: String): Set<String> = value.lowercase(java.util.Locale.ROOT)
+.split(Regex("""[^\p{L}\p{N}]+"""))
+        .filter { token ->
+            (token.length >= 3 || token.any(Char::isDigit)) && token !in MEMORY_STOP_WORDS
+        }
+        .toSet()
 
     @Synchronized fun expiredCandidates(now: Instant = Instant.now()): List<ManaMemoryItem> =
         items.values.filter { !it.pinned && it.expiresAt != null && !now.isBefore(it.expiresAt) }

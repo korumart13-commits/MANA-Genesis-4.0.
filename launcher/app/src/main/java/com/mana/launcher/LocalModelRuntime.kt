@@ -8,6 +8,7 @@ import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.SamplerConfig
 import java.io.File
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -16,9 +17,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 class LocalModelRuntime(
     private val cacheDirectory: File,
     private val preferGpu: Boolean = true,
-    private val maxOutputTokens: Int = DEFAULT_MAX_OUTPUT_TOKENS
+    private val maxOutputTokens: Int = DEFAULT_MAX_OUTPUT_TOKENS,
+    private val executor: ExecutorService = Executors.newSingleThreadExecutor { task -> Thread(task, "MANA-LiteRT-LM") }
 ) : LocalInferenceRuntime {
-    private val executor = Executors.newSingleThreadExecutor { task -> Thread(task, "MANA-LiteRT-LM") }
     private val closed = AtomicBoolean(false)
     @Volatile private var engine: Engine? = null
     @Volatile private var conversation: Conversation? = null
@@ -95,7 +96,13 @@ class LocalModelRuntime(
         }
         try {
             executor.execute {
-                if (cancellation.isCancelled()) return@execute
+                if (closed.get() || cancellation.isCancelled()) {
+                    complete(Result.failure(IllegalStateException(
+                        if (closed.get()) "Локальный запрос MANA отклонён: движок завершает работу."
+                        else "Локальный запрос MANA отменён до начала выполнения."
+                    )))
+                    return@execute
+                }
                 try {
                     val active = conversation ?: error("Сначала загрузи файл модели .litertlm.")
                     require(prompt.isNotBlank()) { "Пустой запрос." }

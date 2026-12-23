@@ -10,15 +10,34 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.Binder
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Owns MANA Engine initialization and exposes a narrow local Binder API to app clients.
  * This is an app-level foreground service, not a privileged Android system daemon.
+ *
+ * Keystore, encrypted-memory and runtime composition are deliberately initialized off
+ * the Android main thread so the first MANA screen can render without waiting on I/O.
  */
 class ManaEngineService : Service() {
+    private val initializationExecutor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "MANA-Engine-Initialization")
+    }
+    private val ownerAcquired = AtomicBoolean(false)
+    private val destroyed = AtomicBoolean(false)
+    @Volatile private var initializationComplete = false
+    @Volatile private var initializationFailure: String? = null
+
     inner class LocalBinder : Binder() {
-        fun isInitialized(): Boolean = ManaEngineProcessOwner.isPrepared() && ManaEngineProcessOwner.isInstalled()
-        fun isReady(): Boolean = ManaEngineProcessOwner.isRunning()
+        fun isInitializationComplete(): Boolean = initializationComplete
+        fun initializationError(): String? = initializationFailure
+        fun isInitialized(): Boolean =
+            initializationComplete &&
+                initializationFailure == null &&
+                ManaEngineProcessOwner.isPrepared() &&
+                ManaEngineProcessOwner.isInstalled()
+        fun isReady(): Boolean = isInitialized() && ManaEngineProcessOwner.isRunning()
         fun localModelRuntime(): LocalModelRuntime = checkNotNull(ManaEngineProcessOwner.localModelRuntime())
         fun memoryService(): com.mana.os.core.ManaMemoryService? = ManaEngineProcessOwner.memoryService()
         fun cloudGateway(): ManaCloudGateway = checkNotNull(ManaEngineProcessOwner.cloudGateway())
@@ -59,7 +78,7 @@ class ManaEngineService : Service() {
         })
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("MANA Engine активен")
-            .setContentText("Центральный движок работает в фоновой службе приложения")
+            .setContentText("Центральный движок запускается в фоновой службе приложения")
             .setContentIntent(openPending)
             .setOngoing(true)
             .build()
@@ -69,18 +88,39 @@ class ManaEngineService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
-        try {
-            ManaEngineProcessOwner.acquire(this, ManaAndroidKeyProvider())
-            startGenesisBootstrapJobs()
-        } catch (error: Exception) {
-            android.util.Log.e("MANA", "Unable to initialize MANA Engine in service", error)
-            stopSelf()
+
+        initializationExecutor.execute {
+            try {
+                ManaEngineProcessOwner.acquire(this, ManaAndroidKeyProvider())
+                ownerAcquired.set(true)
+                if (destroyed.get()) {
+                    releaseOwnerIfAcquired()
+                    return@execute
+                }
+                startGenesisBootstrapJobs()
+            } catch (error: Exception) {
+                initializationFailure = error.message ?: error.javaClass.simpleName
+                android.util.Log.e("MANA", "Unable to initialize MANA Engine in service", error)
+                stopSelf()
+            } catch (error: OutOfMemoryError) {
+                initializationFailure = "Недостаточно памяти для запуска MANA Engine"
+                android.util.Log.e("MANA", "MANA Engine initialization ran out of memory", error)
+                stopSelf()
+            } finally {
+                initializationComplete = true
+            }
+        }
+    }
+
+    private fun releaseOwnerIfAcquired() {
+        if (ownerAcquired.compareAndSet(true, false)) {
+            ManaEngineProcessOwner.release()
         }
     }
 
     /**
-     * Connects the already-implemented first-boot inventory and discovery workers
-     * to the real Engine startup path. Checkpoint failure must not prevent scheduling.
+     * Connects the first-boot inventory and discovery workers to the real Engine startup path.
+     * Checkpoint failure must not prevent scheduling or stop the interactive app.
      */
     private fun startGenesisBootstrapJobs() {
         ManaEngineProcessOwner.ensureSavedModelLoaded(this) { result ->
@@ -108,15 +148,15 @@ class ManaEngineService : Service() {
         }
     }
 
-    // The service is started explicitly by the user-facing app as a foreground service.
-    // If Android reclaims the process, request a restart with a null intent; platform
-    // background-start restrictions and explicit user stops still take precedence.
+    // Keep Android's managed restart policy; startup still has to re-check consent and resources.
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
     override fun onBind(intent: Intent?): IBinder = localBinder
 
     override fun onDestroy() {
-        ManaEngineProcessOwner.release()
+        destroyed.set(true)
+        initializationExecutor.shutdownNow()
+        releaseOwnerIfAcquired()
         super.onDestroy()
     }
 
