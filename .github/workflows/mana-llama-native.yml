@@ -16,15 +16,14 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: mana-llama-native-${{ github.ref }}-${{ matrix.abi }}
-  cancel-in-progress: true
-
 jobs:
   android-jni:
     name: Build Android JNI (${{ matrix.abi }})
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    concurrency:
+      group: mana-llama-native-${{ github.ref }}-${{ matrix.abi }}
+      cancel-in-progress: true
     strategy:
       fail-fast: false
       matrix:
@@ -33,7 +32,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: android-actions/setup-android@v3
         with:
-          packages: 'ndk;27.2.12479018 cmake;3.22.1'
+          packages: |
+            ndk;27.2.12479018
+            cmake;3.22.1
       - name: Configure Android NDK environment
         shell: bash
         run: |
