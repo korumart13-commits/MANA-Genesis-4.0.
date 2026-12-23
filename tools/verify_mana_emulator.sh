@@ -21,7 +21,7 @@ test -s "$APK"
 test -s "$MODEL"
 echo "Installing APK: $APK"
 adb logcat -c
-adb install -r "$APK"
+timeout 180s adb install -r "$APK"
 
 # Verify that MANA Voice is registered as an input method inside the same APK.
 IME_ID="$PACKAGE/.ManaVoiceKeyboardService"
@@ -36,7 +36,7 @@ grep -F "$IME_ID" <<< "$IME_STATE"
 # /sdcard/Android/data. Stage with adb in /data/local/tmp, then copy as
 # the debuggable app UID into its private files directory.
 echo "Staging MANA Local Core through the app's private data directory."
-adb push "$MODEL" "$ADB_MODEL"
+timeout 1800s adb push "$MODEL" "$ADB_MODEL"
 adb shell run-as "$PACKAGE" mkdir -p files/mana-models
 adb shell run-as "$PACKAGE" cp "$ADB_MODEL" "$STAGED_MODEL"
 adb shell run-as "$PACKAGE" test -s "$STAGED_MODEL"
@@ -46,7 +46,7 @@ test "$DEVICE_MODEL_SIZE" = "$HOST_MODEL_SIZE"
 adb shell rm -f "$ADB_MODEL"
 echo "MANA Local Core staged inside app sandbox: $DEVICE_MODEL_SIZE bytes."
 
-(cd "$ROOT/launcher" && gradle --no-daemon :app:connectedDebugAndroidTest --stacktrace)
+(cd "$ROOT/launcher" && timeout 45m gradle --no-daemon :app:connectedDebugAndroidTest --stacktrace)
 
 adb shell am force-stop "$PACKAGE"
 adb shell am start -W -n "$PACKAGE/.MainActivity"
@@ -57,13 +57,12 @@ adb shell pidof "$PACKAGE"
 # input/keyevent service. Move to the HOME activity through ActivityManager instead.
 for cycle in $(seq 1 30); do
   adb shell am start -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null
-  sleep 3
-  adb shell am start -W -n "$PACKAGE/.MainActivity"
-  sleep 3
+  sleep 2
+  timeout 60s adb shell am start -W -n "$PACKAGE/.MainActivity"
+  sleep 2
   adb shell pidof "$PACKAGE" >/dev/null
   SERVICES="$(adb shell dumpsys activity services "$PACKAGE")"
   grep -q "ManaEngineService" <<< "$SERVICES"
-  sleep 54
 done
 
 adb logcat -d > "$RESULTS/logcat.txt"
