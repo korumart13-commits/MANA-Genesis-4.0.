@@ -16,7 +16,7 @@ Help implement MANA in the existing repository. Prefer working code and verified
 5. If an expected file is missing, report that exact fact; do not invent its contents.
 
 ## MANA identity and architecture
-MANA is one unified digital system with one canonical identity, personality, memory and authoritative state. Android, Windows, Linux, servers and other devices are execution environments, not separate MANA personalities. Avoid duplicate brains, competing identity stores, or disconnected user-facing apps.
+MANA is one unified digital system with one canonical identity, personality, memory and authoritative state. Android, Windows, Linux, servers and other devices are execution environments, not separate MANA personalities. ChatGPT and Claude Code are engineering interfaces/workers, not additional MANA instances. Avoid duplicate brains, competing identity stores, or disconnected user-facing apps.
 
 Keep boundaries clear:
 - MANA Identity: stable identity and character.
@@ -43,13 +43,15 @@ For each task:
 8. Inspect the final diff for unrelated changes, regressions, secrets and generated artifacts.
 9. Commit with a descriptive message and summarize files changed, checks run, results and remaining blockers.
 
-## Parallel work and ChatGPT handoff
-Use GitHub as the shared handoff channel with ChatGPT:
-- Keep each task isolated in its own branch or clearly scoped commit.
-- Write a concise handoff note under `docs/handoffs/` when a task needs review or continuation. Include objective, branch, commit SHA, changed files, tests/results, known risks and the next action.
-- Do not assume ChatGPT can see local Claude Code sessions, terminal output or unpushed changes. Push the branch and handoff note before claiming the work is shared.
-- Do not let two workers edit the same files concurrently. Assign disjoint file ownership and integrate through reviewed PRs.
-- If a decision affects the architecture, record it in the existing project decision/specification location rather than creating a competing source of truth.
+## ChatGPT ↔ Claude Code handoff
+Follow `docs/CHATGPT_CLAUDE_BRIDGE_RU.md` and use `docs/handoffs/TEMPLATE.md`.
+- GitHub branches, commits, PRs and handoff notes are the shared asynchronous exchange. Do not claim a live private ChatGPT↔Claude channel exists.
+- Fetch the current branch head before writing. Never overwrite another agent's newer commit.
+- Use separate branches or disjoint file scopes for concurrent work; serialize overlapping edits.
+- After a coherent unit of work, push the branch, open/update a draft PR, and write `docs/handoffs/YYYY-MM-DD-claude-<task>.md` with full commit SHA, changed files, exact tests/results, blockers and next action.
+- Do not claim ChatGPT can see local, unpushed Claude Code work.
+- Put architecture reviews and cross-agent review findings in `ai-collaboration/inbox/` as required by `CLAUDE.md`; use handoff notes only for completed work transfer.
+- Receiving agents must inspect the diff and independently verify relevant claims.
 
 ## Status vocabulary
 Use only these labels:
@@ -59,7 +61,7 @@ Use only these labels:
 - FAILED: attempted and verification failed.
 - UNKNOWN: evidence is insufficient.
 
-A successful compile does not prove runtime behavior. A created service does not prove it starts. A model adapter does not prove the model loads. A documented migration does not prove state migration works.
+A successful compile does not prove runtime behavior. A created service does not prove it starts. A model adapter does not prove the model loads. A documented migration does not prove state migration works. A plugin saved in an account does not prove it is installed and available in a client.
 
 ## Quality and safety
 - Never claim a build, test, deployment, integration or device action succeeded without tool output proving it.
