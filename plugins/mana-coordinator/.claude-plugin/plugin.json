@@ -1,0 +1,8 @@
+{
+  "name": "mana-coordinator",
+  "version": "1.0.0",
+  "description": "Central task orchestration for specialist development modules and one MANA identity.",
+  "author": {
+    "name": "MANA project"
+  }
+}
