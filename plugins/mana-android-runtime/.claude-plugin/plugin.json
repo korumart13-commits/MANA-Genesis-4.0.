@@ -1,0 +1,8 @@
+{
+  "name": "mana-android-runtime",
+  "version": "1.0.0",
+  "description": "Android services, Binder/AIDL, lifecycle and platform adapters.",
+  "author": {
+    "name": "MANA project"
+  }
+}
