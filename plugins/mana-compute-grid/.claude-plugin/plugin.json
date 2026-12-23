@@ -1,0 +1,8 @@
+{
+  "name": "mana-compute-grid",
+  "version": "1.0.0",
+  "description": "Opt-in distributed compute scheduling and task/result contracts.",
+  "author": {
+    "name": "MANA project"
+  }
+}

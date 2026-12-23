@@ -1,0 +1,8 @@
+{
+  "name": "mana-experience-ui",
+  "version": "1.0.0",
+  "description": "MANA interface, accessibility, avatar and interaction design.",
+  "author": {
+    "name": "MANA project"
+  }
+}

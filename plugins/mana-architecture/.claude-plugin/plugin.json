@@ -1,0 +1,8 @@
+{
+  "name": "mana-architecture",
+  "version": "1.0.0",
+  "description": "Architecture maps, dependency boundaries and interface consistency.",
+  "author": {
+    "name": "MANA project"
+  }
+}

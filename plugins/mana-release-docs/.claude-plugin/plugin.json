@@ -1,0 +1,8 @@
+{
+  "name": "mana-release-docs",
+  "version": "1.0.0",
+  "description": "Release readiness, changelogs, handoffs and dependency provenance.",
+  "author": {
+    "name": "MANA project"
+  }
+}
