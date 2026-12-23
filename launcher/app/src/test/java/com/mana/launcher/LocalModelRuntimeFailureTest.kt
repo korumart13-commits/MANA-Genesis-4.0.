@@ -1,5 +1,6 @@
 package com.mana.launcher
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -7,7 +8,9 @@ import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.AtomicInteger
 
 class LocalModelRuntimeFailureTest {
     @Test
@@ -76,4 +79,46 @@ class LocalModelRuntimeFailureTest {
         assertTrue("A closed runtime must reject model loads", requireNotNull(result.get()).isFailure)
         root.deleteRecursively()
     }
+
+    @Test
+    fun queuedInferenceCancellationCompletesCallbackExactlyOnce() {
+        val root = Files.createTempDirectory("mana-runtime-queued-cancel").toFile()
+        val executor = Executors.newSingleThreadExecutor()
+        val blockerStarted = CountDownLatch(1)
+        val releaseBlocker = CountDownLatch(1)
+        executor.execute {
+            blockerStarted.countDown()
+            releaseBlocker.await(5, TimeUnit.SECONDS)
+        }
+        assertTrue("Executor blocker did not start", blockerStarted.await(5, TimeUnit.SECONDS))
+
+        val runtime = LocalModelRuntime(File(root, "cache"), executor = executor)
+        val completed = CountDownLatch(1)
+        val callbackCount = AtomicInteger(0)
+        val result = AtomicReference<Result<Unit>?>(null)
+
+        try {
+            val cancellation = runtime.generate(
+                prompt = "queued request",
+                onChunk = {},
+                callback = {
+                    result.set(it)
+                    callbackCount.incrementAndGet()
+                    completed.countDown()
+                }
+            )
+            cancellation.cancel()
+            releaseBlocker.countDown()
+
+            assertTrue("Cancelled queued request did not complete its callback", completed.await(5, TimeUnit.SECONDS))
+            assertTrue("Cancelled queued request must report failure", requireNotNull(result.get()).isFailure)
+            assertEquals("Cancellation callback must be delivered exactly once", 1, callbackCount.get())
+            assertFalse("Runtime must remain unavailable without a model", runtime.isReady())
+        } finally {
+            releaseBlocker.countDown()
+            runtime.shutdown()
+            root.deleteRecursively()
+        }
+    }
+
 }
