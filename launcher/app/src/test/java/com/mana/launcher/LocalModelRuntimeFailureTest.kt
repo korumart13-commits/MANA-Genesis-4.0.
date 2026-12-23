@@ -121,4 +121,43 @@ class LocalModelRuntimeFailureTest {
         }
     }
 
+
+    @Test
+    fun shutdownRejectsQueuedInferenceBeforeItStarts() {
+        val root = Files.createTempDirectory("mana-runtime-shutdown-queued").toFile()
+        val executor = Executors.newSingleThreadExecutor()
+        val blockerStarted = CountDownLatch(1)
+        val releaseBlocker = CountDownLatch(1)
+        executor.execute {
+            blockerStarted.countDown()
+            releaseBlocker.await(5, TimeUnit.SECONDS)
+        }
+        assertTrue("Executor blocker did not start", blockerStarted.await(5, TimeUnit.SECONDS))
+
+        val runtime = LocalModelRuntime(File(root, "cache"), executor = executor)
+        val completed = CountDownLatch(1)
+        val result = AtomicReference<Result<Unit>?>(null)
+
+        try {
+            runtime.generate(
+                prompt = "request queued before shutdown",
+                onChunk = {},
+                callback = {
+                    result.set(it)
+                    completed.countDown()
+                }
+            )
+            runtime.shutdown()
+            releaseBlocker.countDown()
+
+            assertTrue("Shutdown did not complete queued request callback", completed.await(5, TimeUnit.SECONDS))
+            assertTrue("Queued inference must fail after shutdown begins", requireNotNull(result.get()).isFailure)
+            assertFalse("Runtime must not become ready after shutdown", runtime.isReady())
+        } finally {
+            releaseBlocker.countDown()
+            runtime.shutdown()
+            root.deleteRecursively()
+        }
+    }
+
 }
