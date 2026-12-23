@@ -1,0 +1,8 @@
+{
+  "name": "mana-builder",
+  "version": "1.0.0",
+  "description": "Gradle build orchestration, diagnostics, packaging and reproducible verification.",
+  "author": {
+    "name": "MANA project"
+  }
+}
