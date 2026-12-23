@@ -1,0 +1,8 @@
+{
+  "name": "mana-recovery",
+  "version": "1.0.0",
+  "description": "Versioned checkpoints, backup/restore, migration and rollback verification.",
+  "author": {
+    "name": "MANA project"
+  }
+}
