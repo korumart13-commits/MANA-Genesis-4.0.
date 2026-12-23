@@ -28,6 +28,10 @@ The requested Shogun MANA brain, MANA Hydra capability orchestration and MANA En
 
 Multi-model dialogue federation (OpenAI, Anthropic, Google, xAI and local inference) is specified in [docs/MANA_MULTI_GPT_DIALOGUE_ARCHITECTURE.md](docs/MANA_MULTI_GPT_DIALOGUE_ARCHITECTURE.md). This is an architecture specification; provider adapters and live multi-model dialogue still require implementation and testing.
 
+## Reusing mature open-source components
+
+The candidate projects, licenses, exact MANA adapter points, exclusions and integration order are tracked in [docs/EXTERNAL_COMPONENT_ADOPTION_RU.md](docs/EXTERNAL_COMPONENT_ADOPTION_RU.md). The list distinguishes dependencies already present from candidates that still require Android/device verification; a project is never marked integrated merely because it appears in the architecture.
+
 ## Project status
 
 The full implementation status, CI evidence, ROM blockers and next engineering stages are tracked in [docs/PROJECT_EXECUTION_STATUS_2026-11-27.md](docs/PROJECT_EXECUTION_STATUS_2026-11-27.md).
