@@ -1,0 +1,17 @@
+{
+  "name": "mana-tools",
+  "owner": { "name": "MANA project" },
+  "metadata": {
+    "description": "Development tools for the MANA Genesis project",
+    "version": "1.0.0"
+  },
+  "plugins": [
+    {
+      "name": "mana-development-bridge",
+      "source": "./plugins/mana-development-bridge",
+      "description": "Shared development workflow, architecture guardrails and GitHub handoff for MANA",
+      "version": "1.0.0",
+      "strict": true
+    }
+  ]
+}
