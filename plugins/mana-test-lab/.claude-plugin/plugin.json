@@ -1,0 +1,8 @@
+{
+  "name": "mana-test-lab",
+  "version": "1.0.0",
+  "description": "Unit, integration, regression and acceptance testing.",
+  "author": {
+    "name": "MANA project"
+  }
+}
