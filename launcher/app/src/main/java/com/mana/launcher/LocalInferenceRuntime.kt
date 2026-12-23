@@ -32,6 +32,6 @@ interface LocalInferenceRuntime {
     fun modelName(): String?
     fun load(modelFile: File, callback: (Result<String>) -> Unit)
     fun generate(prompt: String, onChunk: (String) -> Unit, callback: (Result<Unit>) -> Unit): LocalInferenceCancellation
-    /** Cancels all outstanding work and releases native resources. */
+    /** Rejects queued work and releases native resources after any in-flight call returns. */
     fun shutdown()
 }
