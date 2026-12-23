@@ -228,6 +228,7 @@ jobs:
           grep -F 'requests.shutdownNow()' system/mana/services/ManaBrainService/src/com/mana/system/brain/ManaBrainService.java
       - name: Validate AOSP prebuilt staging workflow
         run: |
+          bash -n tools/verify_mana_emulator.sh
           bash tools/test_stage_mana_aosp_prebuilt.sh
           grep -F 'certificate: "platform"' tools/stage_mana_aosp_prebuilt.sh
           grep -F 'privileged: false' tools/stage_mana_aosp_prebuilt.sh
