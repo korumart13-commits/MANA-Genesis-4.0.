@@ -73,10 +73,10 @@ MANA остаётся одним продуктом, одной идентичн
 
 ## Лицензии и происхождение
 
-- LiteRT-LM: Apache-2.0.
+- LiteRT-LM: Apache-2.0. Upstream repository currently lists v0.21.0; MANA remains pinned to 0.17.1 until a deliberate compatibility and device test.
 - llama.cpp: MIT.
-- sherpa-onnx: Apache-2.0.
-- libp2p JVM: dual MIT / Apache-2.0 (Permissive License Stack).
+- sherpa-onnx: Apache-2.0. Android package 2.0.4 is published; its native libraries and model assets must be budgeted separately.
+- libp2p JVM 1.4.0: dual MIT / Apache-2.0 (Permissive License Stack); Android sample exists, but upstream says production Android use is not known.
 - P2pKit: Apache-2.0; опубликованный RC должен быть зафиксирован по tag/commit и checksum.
 - Cognee: Apache-2.0.
 - MCP Kotlin SDK: проект переходит с MIT на Apache-2.0; отдельные ранее внесённые файлы могут сохранять MIT. Нужна проверка конкретной ревизии и notices.
@@ -104,3 +104,12 @@ MANA остаётся одним продуктом, одной идентичн
 6. Нет второй личности, второго источника canonical memory или обхода Hydra/Android permission boundary.
 
 До выполнения этих пунктов компонент остаётся PARTIAL, PLANNED или EXPERIMENTAL.
+
+
+## Fresh compatibility checks (2026-12-23)
+
+- Google AI Edge currently documents LiteRT-LM Android 0.20.0 and upstream README reports v0.21.0. MANA's app currently pins 0.17.1. Keep the existing pin until a controlled upgrade build and RMX5566 inference comparison pass; do not equate upstream latest with device-ready.
+- The current LiteRT-LM Android guidance requires Engine initialization off the UI thread, a single-thread owner for Engine/Conversation operations, exactly-once close semantics, and model files outside the APK. The existing `LocalModelRuntime` already uses a dedicated single-thread executor and keeps weights outside the APK; the cancellation/lifecycle behavior still needs more tests.
+- MCP Kotlin SDK 0.16.0 is published to Maven Central. Its published metadata declares Kotlin stdlib 2.4.21; the MANA Gradle build currently uses Kotlin plugin 2.4.0. Keep MCP in compatibility hold rather than forcing a dependency update through the app.
+- sherpa-onnx Android 2.0.4 has an Android artifact, but its model assets and native ABI payload need a separate size/performance trial before adoption.
+- libp2p JVM 1.4.0 has an Android example; upstream notes no known production Android use. Treat it as experimental transport, not a proven phone mesh stack.
