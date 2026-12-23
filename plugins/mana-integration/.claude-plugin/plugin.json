@@ -1,0 +1,8 @@
+{
+  "name": "mana-integration",
+  "version": "1.0.0",
+  "description": "Reuse and integrate compatible repositories and libraries into MANA.",
+  "author": {
+    "name": "MANA project"
+  }
+}
