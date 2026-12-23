@@ -330,23 +330,34 @@ jobs:
             kill "$EMULATOR_PID" >/dev/null 2>&1 || true
           }
           trap cleanup EXIT
-          adb start-server
-          adb wait-for-device
-          BOOTED=""
-          for attempt in $(seq 1 900); do
-            BOOTED="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r' || true)"
-            if [[ "$BOOTED" == "1" ]]; then break; fi
-            sleep 2
-          done
-          if [[ "$BOOTED" != "1" ]]; then
-            cat "$RUNNER_TEMP/mana-emulator.log"
-            echo "Android 16 emulator did not finish booting." >&2
+          timeout 30s adb start-server
+          if ! timeout 180s adb wait-for-device; then
+            echo "ADB did not detect the Android 16 emulator within 180 seconds." >&2
+            adb devices -l || true
+            cat "$RUNNER_TEMP/mana-emulator.log" || true
             exit 1
           fi
-          adb shell settings put global window_animation_scale 0
-          adb shell settings put global transition_animation_scale 0
-          adb shell settings put global animator_duration_scale 0
-          bash tools/verify_mana_emulator.sh
+          BOOTED=""
+          for attempt in $(seq 1 120); do
+            BOOTED="$(timeout 15s adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r' || true)"
+            if [[ "$BOOTED" == "1" ]]; then break; fi
+            if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
+              echo "Android emulator process exited before boot completed." >&2
+              cat "$RUNNER_TEMP/mana-emulator.log" || true
+              exit 1
+            fi
+            sleep 5
+          done
+          if [[ "$BOOTED" != "1" ]]; then
+            echo "Android 16 emulator did not finish booting within 10 minutes." >&2
+            adb devices -l || true
+            cat "$RUNNER_TEMP/mana-emulator.log" || true
+            exit 1
+          fi
+          timeout 30s adb shell settings put global window_animation_scale 0
+          timeout 30s adb shell settings put global transition_animation_scale 0
+          timeout 30s adb shell settings put global animator_duration_scale 0
+          timeout 60m bash tools/verify_mana_emulator.sh
       - name: Upload Pixel 6 emulator diagnostics
         if: always()
         uses: actions/upload-artifact@v4
