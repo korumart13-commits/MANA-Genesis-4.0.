@@ -1,15 +1,87 @@
 {
   "name": "mana-tools",
-  "owner": { "name": "MANA project" },
+  "owner": {
+    "name": "MANA project"
+  },
   "metadata": {
-    "description": "Development tools for the MANA Genesis project",
-    "version": "1.0.0"
+    "description": "Hierarchical development tool suite for MANA Genesis",
+    "version": "2.0.0"
   },
   "plugins": [
     {
       "name": "mana-development-bridge",
       "source": "./plugins/mana-development-bridge",
-      "description": "Shared development workflow, architecture guardrails and GitHub handoff for MANA",
+      "description": "Shared development workflow and GitHub handoff for MANA",
+      "version": "1.0.0",
+      "strict": true
+    },
+    {
+      "name": "mana-coordinator",
+      "source": "./plugins/mana-coordinator",
+      "description": "Central task orchestration for specialist development modules and one MANA identity.",
+      "version": "1.0.0",
+      "strict": true
+    },
+    {
+      "name": "mana-builder",
+      "source": "./plugins/mana-builder",
+      "description": "Gradle build orchestration, diagnostics, packaging and reproducible verification.",
+      "version": "1.0.0",
+      "strict": true
+    },
+    {
+      "name": "mana-test-lab",
+      "source": "./plugins/mana-test-lab",
+      "description": "Unit, integration, regression and acceptance testing.",
+      "version": "1.0.0",
+      "strict": true
+    },
+    {
+      "name": "mana-integration",
+      "source": "./plugins/mana-integration",
+      "description": "Reuse and integrate compatible repositories and libraries into MANA.",
+      "version": "1.0.0",
+      "strict": true
+    },
+    {
+      "name": "mana-architecture",
+      "source": "./plugins/mana-architecture",
+      "description": "Architecture maps, dependency boundaries and interface consistency.",
+      "version": "1.0.0",
+      "strict": true
+    },
+    {
+      "name": "mana-android-runtime",
+      "source": "./plugins/mana-android-runtime",
+      "description": "Android services, Binder/AIDL, lifecycle and platform adapters.",
+      "version": "1.0.0",
+      "strict": true
+    },
+    {
+      "name": "mana-compute-grid",
+      "source": "./plugins/mana-compute-grid",
+      "description": "Opt-in distributed compute scheduling and task/result contracts.",
+      "version": "1.0.0",
+      "strict": true
+    },
+    {
+      "name": "mana-recovery",
+      "source": "./plugins/mana-recovery",
+      "description": "Versioned checkpoints, backup/restore, migration and rollback verification.",
+      "version": "1.0.0",
+      "strict": true
+    },
+    {
+      "name": "mana-experience-ui",
+      "source": "./plugins/mana-experience-ui",
+      "description": "MANA interface, accessibility, avatar and interaction design.",
+      "version": "1.0.0",
+      "strict": true
+    },
+    {
+      "name": "mana-release-docs",
+      "source": "./plugins/mana-release-docs",
+      "description": "Release readiness, changelogs, handoffs and dependency provenance.",
       "version": "1.0.0",
       "strict": true
     }
