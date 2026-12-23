@@ -47,6 +47,9 @@ ChatGPT и Claude Code работают над одним репозиторие
 2. Добавить/включить его в ChatGPT.
 3. Убедиться, что GitHub-подключение доступно отдельно. Плагин не хранит токены и не создаёт собственный GitHub backend.
 
+### Claude chat / Claude Desktop / Cowork
+В Claude открыть **Customize → Plugins → Add → Upload plugin**, загрузить архив `mana-development-bridge` и включить его. Плагин добавляет общий MANA skill; для чтения/изменения GitHub-репозитория отдельно подключить GitHub в Claude. Skills доступны в chat и Cowork; локальные MCP/agent-компоненты требуют соответствующей поверхности.
+
 ### Claude Code
 Из корня клона репозитория добавить marketplace и установить bridge:
 
