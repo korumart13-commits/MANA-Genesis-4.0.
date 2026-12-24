@@ -3,6 +3,7 @@ package com.mana.launcher
 import android.content.Context
 import android.os.Build
 import com.mana.os.core.EncryptedFileMicroworldStore
+import com.mana.os.core.EncryptedFileManaDiaryStore
 import com.mana.os.core.ManaEngineHealth
 import com.mana.os.core.ManaEngineRequest
 import com.mana.os.core.ManaEngineRuntime
@@ -13,6 +14,9 @@ import com.mana.os.core.ManaReasoningPort
 import com.mana.os.core.ManaReasoningRequest
 import com.mana.os.core.ManaReasoningResult
 import com.mana.os.core.ManaSecurityService
+import com.mana.os.core.ManaSkillEvolutionEngine
+import com.mana.os.core.EncryptedFileManaSkillStore
+import com.mana.os.core.InMemoryManaSkillStore
 import com.mana.os.core.ManaShogun
 import com.mana.os.core.ManaSystemCore
 import com.mana.os.core.ManaSystemContext
@@ -59,6 +63,29 @@ class ManaEngineAndroidRuntime(
     private val security = ManaSecurityService()
     private val hydra = ManaHydraRegistry(security)
     private val shogun = ManaShogun(hydra)
+    private val skillEvolution = run {
+        val skillFile = File(appContext.filesDir, "mana/skills.bin")
+        try {
+            val store = EncryptedFileManaSkillStore(
+                EncryptedFileManaDiaryStore(skillFile, keyProvider, "mana.skills.v1")
+            )
+            ManaSkillEvolutionEngine(store, shogun, hydra)
+        } catch (error: Exception) {
+            val recovery = runCatching {
+                ManaEncryptedDataRecovery.preserve(
+                    skillFile,
+                    File(appContext.filesDir, "mana/recovery"),
+                    "skills"
+                )
+            }.getOrNull()
+            android.util.Log.e(
+                "MANA-Skills",
+                "Encrypted skill library could not be opened; using an empty in-memory library. Recovery: ${recovery?.name ?: "unavailable"}",
+                error
+            )
+            ManaSkillEvolutionEngine(InMemoryManaSkillStore(), shogun, hydra)
+        }
+    }
     private val reasoning = ManaReasoningPort { request ->
         val result = brain.respondDetailed(
             prompt = request.prompt,
@@ -101,7 +128,17 @@ class ManaEngineAndroidRuntime(
                 context.services["hydra"] = hydra
             }
         })
-        runtime = ManaEngineRuntime(system, reasoning, memory, microworld, shogun)
+        system.register(object : ManaSystemModule {
+            override val id = "engine.skills"
+            override val dependencies = setOf("engine.shogun")
+            override fun start(context: ManaSystemContext) {
+                context.services["verified-skills"] = skillEvolution
+            }
+        })
+        runtime = ManaEngineRuntime(
+            system, reasoning, memory, microworld, shogun,
+            skillEvolution = skillEvolution
+        )
     }
 
     fun start(): ManaEngineHealth {
@@ -135,6 +172,14 @@ class ManaEngineAndroidRuntime(
     )
 
     fun health(): ManaEngineHealth = runtime.health()
+
+    fun availableSkills(query: String, limit: Int = 5) = runtime.availableSkills(query, limit)
+
+    fun executeSkill(skillId: String, principal: String, variables: Map<String, String> = emptyMap()) =
+        runtime.executeSkill(skillId, principal, variables)
+
+    fun learnSkill(draft: com.mana.os.core.ManaSkillDraft, evidence: com.mana.os.core.ManaSkillEvidence) =
+        runtime.learnSkill(draft, evidence)
 
     override fun close() {
         runtime.stop()

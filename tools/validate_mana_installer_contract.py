@@ -20,7 +20,9 @@ for required in (
     '"ПРОДОЛЖИТЬ УСТАНОВКУ MANA XZ"',
     "private fun chooseModelFile()",
     "private fun importModel(uri: Uri)",
-    'File(directory, "selected-model.litertlm")',
+    'File(directory, "selected-model.$extension")',
+    'selected-model.active',
+    'extension == "gguf" || extension == "litertlm"',
     "copied > 0L",
     "MessageDigest.getInstance(\"SHA-256\")",
 ):
@@ -40,9 +42,11 @@ for required in (
 for forbidden in ("Build.FINGERPRINT.startsWith", "Build.DEVICE.equals", "Build.PRODUCT.equals"):
     assert forbidden not in coordinator, f"Overly narrow OEM profile check found: {forbidden}"
 
-assert 'File(app.filesDir, "mana-models/selected-model.litertlm")' in owner
+for required in ('selected-model.active', 'selected-model.gguf', 'selected-model.litertlm'):
+    assert required in owner, f"Selected local model restore contract missing: {required}"
 assert "не поставляется с предустановленной языковой моделью" in setup_doc
 assert "не загружает её автоматически" in setup_doc
+assert ".gguf" in setup_doc and ".litertlm" in setup_doc
 assert vendor_model_name not in setup_doc and vendor_model_name.lower() not in setup_doc
 assert "УСТАНОВИТЬ MANA XZ" in requirements
 assert vendor_model_name not in requirements and vendor_model_name.lower() not in requirements

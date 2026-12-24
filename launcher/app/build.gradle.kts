@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "com.mana.launcher"
     compileSdk = 36
+    ndkVersion = "27.2.12479018"
     defaultConfig {
         applicationId = "com.mana.launcher"
         minSdk = 29
@@ -13,6 +14,10 @@ android {
         versionCode = 4
         versionName = "4.0.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        externalNativeBuild {
+            cmake { cppFlags += "-std=c++17" }
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -22,6 +27,12 @@ android {
         jvmTarget = "17"
     }
     buildFeatures { buildConfig = true; compose = true; aidl = true }
+    externalNativeBuild {
+        cmake {
+            path = file("../../os/native/llama-jni/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
     sourceSets {
         getByName("main") {
             aidl.srcDir("../../system/mana/interfaces/src")

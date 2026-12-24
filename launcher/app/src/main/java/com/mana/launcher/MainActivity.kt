@@ -822,9 +822,9 @@ class MainActivity : Activity() {
         overlay.addView(label("MANA • локальный интеллект", 13, textColor, true).apply {
             setPadding(0, dp(12), 0, dp(5))
         })
-        modelStatus = label(if (localRuntime.isReady()) "Модель: ${localRuntime.modelName()}" else "Модель не выбрана • импортируй .litertlm", 11, muted, false)
+        modelStatus = label(if (localRuntime.isReady()) "Модель: ${localRuntime.modelName()}" else "Модель не выбрана • импортируй .gguf или .litertlm", 11, muted, false)
         overlay.addView(modelStatus)
-        overlay.addView(action("Выбрать локальную модель (.litertlm)") { chooseModelFile() }.apply {
+        overlay.addView(action("Выбрать локальную модель (.gguf / .litertlm)") { chooseModelFile() }.apply {
             setPadding(0, dp(10), 0, dp(10))
         })
         chatOutput = TextView(this).apply {
@@ -1242,15 +1242,31 @@ class MainActivity : Activity() {
     }
 
     private fun importModel(uri: Uri) {
-        showMessage("Импортирую файл модели…")
+        showMessage("Импортирую локальную модель…")
         Thread {
             try {
+                val sourceName = contentResolver.query(
+                    uri,
+                    arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                } ?: uri.lastPathSegment.orEmpty()
+                val extension = sourceName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                require(extension == "gguf" || extension == "litertlm") {
+                    "MANA поддерживает .gguf (llama.cpp) и .litertlm (LiteRT-LM). Выбранный файл имеет другой формат."
+                }
+
                 val directory = File(filesDir, "mana-models").apply { mkdirs() }
-                val target = File(directory, "selected-model.litertlm")
+                val target = File(directory, "selected-model.$extension")
                 val temp = File.createTempFile("mana-model-", ".part", directory)
                 try {
                     val freeBytes = directory.usableSpace
-                    require(freeBytes > 256L * 1024L * 1024L) { "Недостаточно свободного места: оставь не менее 256 МБ резерва." }
+                    require(freeBytes > 256L * 1024L * 1024L) {
+                        "Недостаточно свободного места: оставь не менее 256 МБ резерва."
+                    }
                     val digest = MessageDigest.getInstance("SHA-256")
                     var copied = 0L
                     contentResolver.openInputStream(uri).use { raw ->
@@ -1263,8 +1279,12 @@ class MainActivity : Activity() {
                                         val read = input.read(buffer)
                                         if (read < 0) break
                                         copied += read
-                                        require(copied <= 16L * 1024L * 1024L * 1024L) { "Файл модели превышает безопасный лимит импорта 16 ГБ." }
-                                        require(copied + 256L * 1024L * 1024L <= freeBytes) { "Недостаточно места для безопасного импорта модели." }
+                                        require(copied <= 16L * 1024L * 1024L * 1024L) {
+                                            "Файл модели превышает безопасный лимит импорта 16 ГБ."
+                                        }
+                                        require(copied + 256L * 1024L * 1024L <= freeBytes) {
+                                            "Недостаточно места для безопасного импорта модели."
+                                        }
                                         output.write(buffer, 0, read)
                                     }
                                     output.flush()
@@ -1275,8 +1295,24 @@ class MainActivity : Activity() {
                     }
                     require(copied > 0L) { "Выбранный файл модели пуст." }
                     val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
-                    Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-                    File(directory, "selected-model.sha256").writeText("$hash  selected-model.litertlm\n")
+                    try {
+                        Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+                    } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                        Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                    }
+                    val activePointer = File(directory, "selected-model.active")
+                    val pointerTemp = File.createTempFile("mana-model-active-", ".part", directory)
+                    try {
+                        pointerTemp.writeText(target.name)
+                        try {
+                            Files.move(pointerTemp.toPath(), activePointer.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+                        } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                            Files.move(pointerTemp.toPath(), activePointer.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                        }
+                    } finally {
+                        if (pointerTemp.exists()) pointerTemp.delete()
+                    }
+                    File(directory, "selected-model.sha256").writeText("$hash  ${target.name}\n")
                 } finally {
                     if (temp.exists()) temp.delete()
                 }
@@ -1286,7 +1322,7 @@ class MainActivity : Activity() {
                         runOnUiThread {
                             result.onSuccess { name ->
                                 modelStatus?.text = "Локальная модель готова: $name"
-                                chatOutput?.text = "MANA подключена к локальному движку LiteRT-LM. Можешь написать сообщение."
+                                chatOutput?.text = "MANA подключена к локальному движку. Можешь написать сообщение."
                                 showMessage("Локальная модель загружена.")
                             }.onFailure { error ->
                                 modelStatus?.text = "Ошибка загрузки модели"
@@ -1296,7 +1332,9 @@ class MainActivity : Activity() {
                         }
                     }
                 }
-            } catch (error: Exception) { runOnUiThread { showMessage("Ошибка импорта: ${error.message}") } }
+            } catch (error: Exception) {
+                runOnUiThread { showMessage("Ошибка импорта: ${error.message}") }
+            }
         }.start()
     }
 

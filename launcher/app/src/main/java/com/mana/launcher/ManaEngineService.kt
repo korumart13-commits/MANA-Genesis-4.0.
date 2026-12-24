@@ -39,6 +39,10 @@ class ManaEngineService : Service() {
         fun isReady(): Boolean = isInitialized() && ManaEngineProcessOwner.isRunning()
         fun localModelRuntime(): LocalModelRuntime = checkNotNull(ManaEngineProcessOwner.localModelRuntime())
         fun memoryService(): com.mana.os.core.ManaMemoryService? = ManaEngineProcessOwner.memoryService()
+        fun availableSkills(query: String, limit: Int = 5) =
+            checkNotNull(ManaEngineProcessOwner.engineRuntime()) { "MANA Engine is not initialized" }.availableSkills(query, limit)
+        fun executeSkill(skillId: String, principal: String, variables: Map<String, String> = emptyMap()) =
+            checkNotNull(ManaEngineProcessOwner.engineRuntime()) { "MANA Engine is not initialized" }.executeSkill(skillId, principal, variables)
         fun cloudGateway(): ManaCloudGateway = checkNotNull(ManaEngineProcessOwner.cloudGateway())
         fun yandexProvider(): ManaYandexAiStudioProvider = checkNotNull(ManaEngineProcessOwner.yandexProvider())
         suspend fun think(
