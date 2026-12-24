@@ -115,14 +115,23 @@ object ManaEngineProcessOwner {
             }
 
             try {
-                val model = java.io.File(app.filesDir, "mana-models/selected-model.litertlm")
-                    .takeIf { it.isFile && it.canRead() && it.length() > 0L }
+                val modelDirectory = java.io.File(app.filesDir, "mana-models")
+                val activeName = java.io.File(modelDirectory, "selected-model.active")
+                    .takeIf { it.isFile && it.canRead() }
+                    ?.readText()
+                    ?.trim()
+                    ?.takeIf { it == "selected-model.gguf" || it == "selected-model.litertlm" }
+                val model = (listOfNotNull(activeName) + listOf("selected-model.gguf", "selected-model.litertlm"))
+                    .distinct()
+                    .asSequence()
+                    .map { java.io.File(modelDirectory, it) }
+                    .firstOrNull { it.isFile && it.canRead() && it.length() > 0L }
 
                 if (model == null) {
                     complete(
                         Result.failure(
                             IllegalStateException(
-                                "Локальная модель ещё не установлена. Для локальной работы выбери совместимый файл модели в настройках MANA."
+                                "Локальная модель ещё не установлена. Импортируй совместимый файл .gguf или .litertlm в настройках MANA."
                             )
                         )
                     )
