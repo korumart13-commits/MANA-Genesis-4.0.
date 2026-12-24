@@ -105,14 +105,14 @@ class ManaEngineBridgeService : Service() {
         super.onCreate()
         initializationExecutor.execute {
             try {
-                ManaEngineProcessOwner.acquire(this@ManaEngineBridgeService, ManaAndroidKeyProvider())
+                ManaEngineProcessOwner.acquire(this, ManaAndroidKeyProvider())
                 ownerAcquired.set(true)
                 if (destroyed.get()) {
                     releaseOwnerIfAcquired()
                     return@execute
                 }
                 initialized = true
-                ManaEngineProcessOwner.ensureSavedModelLoaded(this@ManaEngineBridgeService) { result ->
+                ManaEngineProcessOwner.ensureSavedModelLoaded(this) { result ->
                     result.onFailure { error ->
                         android.util.Log.w(TAG, "Verified local model is not ready", error)
                     }
