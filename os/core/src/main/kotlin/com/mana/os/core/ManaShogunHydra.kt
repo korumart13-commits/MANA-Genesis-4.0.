@@ -63,6 +63,8 @@ data class ShogunTaskReport(
  * no generated shell/code is executed. Each Hydra call independently passes authorization.
  */
 class ManaShogun(private val hydra: ManaHydraRegistry) {
+    fun registeredTools(): List<String> = hydra.registeredTools()
+
     fun execute(task: ShogunTask): ShogunTaskReport {
         val results = mutableListOf<ManaHydraResult>()
         for (call in task.calls) {
