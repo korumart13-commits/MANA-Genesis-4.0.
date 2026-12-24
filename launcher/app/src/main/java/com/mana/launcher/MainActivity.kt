@@ -52,14 +52,10 @@ import android.widget.ScrollView
 import android.widget.TextView
 import java.util.Locale
 import kotlin.math.max
-import com.mana.os.core.EncryptedFileManaDiaryStore
 import com.mana.os.core.ManaDiaryService
-import com.mana.os.core.EncryptedFileManaLifeTaskStore
 import com.mana.os.core.ManaLifeManagerService
-import com.mana.os.core.EncryptedFileManaMemoryStore
 import com.mana.os.core.ManaMemoryService
 import com.mana.os.core.ManaSmartReceptionistPolicy
-import com.mana.os.core.EncryptedFileManaFutureUpdateStore
 import com.mana.os.core.ManaFutureUpdateService
 import com.mana.os.core.ManaUpdateStage
 
@@ -288,6 +284,10 @@ class MainActivity : Activity() {
                     cloudGateway = binder.cloudGateway()
                     yandexProvider = binder.yandexProvider()
                     memoryService = binder.memoryService()
+                    diaryService = binder.diaryService()
+                    lifeManager = binder.lifeManagerService()
+                    adaptiveKnowledgeService = binder.adaptiveKnowledgeService()
+                    futureUpdateService = binder.futureUpdateService()
                     initializeUiAfterEngineConnected()
                     modelStatus?.text = if (binder.isReady()) {
                         "MANA Engine подключён. Статус локальной модели проверяется отдельно."
@@ -328,47 +328,8 @@ class MainActivity : Activity() {
 
     private fun initializeUiAfterEngineConnected() {
         if (uiInitialized) return
-        uiInitialized = true
         contactIntelligence = ManaContactIntelligence(this)
         modelCatalog = runCatching { ManaModelCatalog(this) }.getOrNull()
-        diaryService = try { ManaDiaryService(EncryptedFileManaDiaryStore(File(filesDir, "mana/diary.bin"), ManaAndroidKeyProvider())) } catch (error: Exception) {
-            showMessage("Дневник пока недоступен: ${error.message}")
-            null
-        }
-        lifeManager = try {
-            ManaLifeManagerService(
-                EncryptedFileManaLifeTaskStore(
-                    EncryptedFileManaDiaryStore(File(filesDir, "mana/life.bin"), ManaAndroidKeyProvider(), "mana.life.v1")
-                )
-            )
-        } catch (error: Exception) {
-            showMessage("Планировщик пока недоступен: ${error.message}")
-            null
-        }
-        adaptiveKnowledgeService = try {
-            com.mana.os.core.ManaAdaptiveKnowledgeService(
-                com.mana.os.core.EncryptedFileManaAdaptiveKnowledgeStore(
-                    EncryptedFileManaDiaryStore(
-                        File(filesDir, "mana/knowledge.bin"),
-                        ManaAndroidKeyProvider(),
-                        "mana.knowledge.v1"
-                    )
-                )
-            )
-        } catch (error: Exception) {
-            showMessage("Локальная база знаний пока недоступна: " + error.message)
-            null
-        }
-        futureUpdateService = try {
-            ManaFutureUpdateService(
-                EncryptedFileManaFutureUpdateStore(
-                    EncryptedFileManaDiaryStore(File(filesDir, "mana/future-updates.bin"), ManaAndroidKeyProvider(), "mana.future-updates.v1")
-                )
-            )
-        } catch (error: Exception) {
-            showMessage("Хранилище будущих обновлений недоступно: " + error.message)
-            null
-        }
         initializeVoice()
         loadApps()
         buildShell()
@@ -380,6 +341,7 @@ class MainActivity : Activity() {
                     .onFailure { error -> modelStatus?.text = "Модель сохранена, но не загрузилась: ${error.message}" }
             }
         }
+        uiInitialized = true
     }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
