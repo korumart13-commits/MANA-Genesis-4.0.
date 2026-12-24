@@ -7,5 +7,7 @@ dependencyResolutionManagement {
 }
 rootProject.name = "MANA-Launcher"
 include(":app", ":core", ":brain")
+include(":mana-voice")
+project(":mana-voice").projectDir = file("../mana-voice/app")
 project(":core").projectDir = file("../os/core")
 project(":brain").projectDir = file("../engine/mana-brain")

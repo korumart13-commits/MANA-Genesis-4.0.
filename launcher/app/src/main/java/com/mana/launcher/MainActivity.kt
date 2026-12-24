@@ -193,19 +193,6 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Start MANA's own safe completion loop from the single app entry point.
-        // WorkManager persists schedules across process death/reboot; Android controls
-        // execution timing and may defer work under battery/network restrictions.
-        runCatching {
-            ManaGenesisFirstBootService(applicationContext).refresh()
-        }.onFailure { error ->
-            android.util.Log.e("MANA", "Unable to checkpoint Genesis development backlog", error)
-        }
-        runCatching {
-            ManaGenesisWorkScheduler.ensureScheduled(applicationContext)
-        }.onFailure { error ->
-            android.util.Log.e("MANA", "Unable to schedule Genesis background tasks", error)
-        }
         window.statusBarColor = bg
         window.navigationBarColor = bg
         window.decorView.setBackgroundColor(bg)
@@ -288,6 +275,10 @@ class MainActivity : Activity() {
                     cloudGateway = binder.cloudGateway()
                     yandexProvider = binder.yandexProvider()
                     memoryService = binder.memoryService()
+                    diaryService = binder.diaryService()
+                    lifeManager = binder.lifeManagerService()
+                    adaptiveKnowledgeService = binder.adaptiveKnowledgeService()
+                    futureUpdateService = binder.futureUpdateService()
                     initializeUiAfterEngineConnected()
                     modelStatus?.text = if (binder.isReady()) {
                         "MANA Engine подключён. Статус локальной модели проверяется отдельно."
@@ -328,47 +319,8 @@ class MainActivity : Activity() {
 
     private fun initializeUiAfterEngineConnected() {
         if (uiInitialized) return
-        uiInitialized = true
         contactIntelligence = ManaContactIntelligence(this)
         modelCatalog = runCatching { ManaModelCatalog(this) }.getOrNull()
-        diaryService = try { ManaDiaryService(EncryptedFileManaDiaryStore(File(filesDir, "mana/diary.bin"), ManaAndroidKeyProvider())) } catch (error: Exception) {
-            showMessage("Дневник пока недоступен: ${error.message}")
-            null
-        }
-        lifeManager = try {
-            ManaLifeManagerService(
-                EncryptedFileManaLifeTaskStore(
-                    EncryptedFileManaDiaryStore(File(filesDir, "mana/life.bin"), ManaAndroidKeyProvider(), "mana.life.v1")
-                )
-            )
-        } catch (error: Exception) {
-            showMessage("Планировщик пока недоступен: ${error.message}")
-            null
-        }
-        adaptiveKnowledgeService = try {
-            com.mana.os.core.ManaAdaptiveKnowledgeService(
-                com.mana.os.core.EncryptedFileManaAdaptiveKnowledgeStore(
-                    EncryptedFileManaDiaryStore(
-                        File(filesDir, "mana/knowledge.bin"),
-                        ManaAndroidKeyProvider(),
-                        "mana.knowledge.v1"
-                    )
-                )
-            )
-        } catch (error: Exception) {
-            showMessage("Локальная база знаний пока недоступна: " + error.message)
-            null
-        }
-        futureUpdateService = try {
-            ManaFutureUpdateService(
-                EncryptedFileManaFutureUpdateStore(
-                    EncryptedFileManaDiaryStore(File(filesDir, "mana/future-updates.bin"), ManaAndroidKeyProvider(), "mana.future-updates.v1")
-                )
-            )
-        } catch (error: Exception) {
-            showMessage("Хранилище будущих обновлений недоступно: " + error.message)
-            null
-        }
         initializeVoice()
         loadApps()
         buildShell()
@@ -377,9 +329,10 @@ class MainActivity : Activity() {
         ManaEngineProcessOwner.ensureSavedModelLoaded(this) { result ->
             runOnUiThread {
                 result.onSuccess { name -> modelStatus?.text = "Локальная модель готова: $name" }
-                    .onFailure { error -> modelStatus?.text = "Модель сохранена, но не загрузилась: ${error.message}" }
+                    .onFailure { error -> modelStatus?.text = "Локальная модель недоступна: ${error.message}" }
             }
         }
+        uiInitialized = true
     }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -526,6 +479,9 @@ class MainActivity : Activity() {
         card.addView(action(if (getSharedPreferences("mana.settings", MODE_PRIVATE).getBoolean("floating_avatar_enabled", false)) "Выключить плавающий 3D-аватар" else "Включить плавающий 3D-аватар") { requestFloatingAvatar() })
         card.addView(action("Открыть полноценную 3D-модель MANA") {
             startActivity(Intent(this, ManaAvatarPreviewActivity::class.java))
+        })
+        card.addView(action("MANA Voice — клавиатура и переводчик") {
+            startActivity(Intent().setClassName(packageName, "com.mana.voice.MainActivity"))
         })
         card.addView(action("Сменить наряд MANA") {
             val preferences = getSharedPreferences("mana.settings", MODE_PRIVATE)
