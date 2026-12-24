@@ -25,6 +25,23 @@ class ManaModelManagerServiceTest {
         dir.deleteRecursively()
     }
 
+    @Test fun installsGgufArtifactsWithTheSameIntegrityChecks() {
+        val dir = Files.createTempDirectory("mana-gguf-test").toFile()
+        val bytes = "valid GGUF test bytes".toByteArray()
+        val artifact = ManaModelArtifact("sample-gguf", "sample-gguf.gguf", bytes.size.toLong(), hash(bytes), "test-license", true)
+        val result = ManaModelManagerService(dir, 0).install(artifact, ByteArrayInputStream(bytes))
+        assertTrue(result.modelFile.isFile)
+        assertEquals("sample-gguf.gguf", result.modelFile.name)
+        assertEquals(hash(bytes), result.sha256)
+        dir.deleteRecursively()
+    }
+
+    @Test fun rejectsUnsupportedModelFormats() {
+        assertFailsWith<IllegalArgumentException> {
+            ManaModelArtifact("bad-format", "model.bin", 1, "0".repeat(64), "license", true)
+        }
+    }
+
     @Test fun rejectsUnacceptedLicenseWithoutWritingModel() {
         val dir = Files.createTempDirectory("mana-model-license").toFile()
         val bytes = byteArrayOf(1, 2, 3)
