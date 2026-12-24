@@ -5,6 +5,12 @@ import com.mana.os.core.ManaMemoryService
 import com.mana.os.core.EncryptedFileManaMemoryStore
 import com.mana.os.core.EncryptedFileManaDiaryStore
 import com.mana.os.core.ManaDiaryService
+import com.mana.os.core.EncryptedFileManaLifeTaskStore
+import com.mana.os.core.ManaLifeManagerService
+import com.mana.os.core.EncryptedFileManaAdaptiveKnowledgeStore
+import com.mana.os.core.ManaAdaptiveKnowledgeService
+import com.mana.os.core.EncryptedFileManaFutureUpdateStore
+import com.mana.os.core.ManaFutureUpdateService
 
 /**
  * Process-level owner for the service-created MANA Engine and its shared dependencies.
@@ -19,6 +25,11 @@ object ManaEngineProcessOwner {
     @Volatile private var cloud: ManaCloudGateway? = null
     @Volatile private var yandex: ManaYandexAiStudioProvider? = null
     @Volatile private var avatarEmotionJournal: ManaDiaryService? = null
+    @Volatile private var diary: ManaDiaryService? = null
+    @Volatile private var lifeManager: ManaLifeManagerService? = null
+    @Volatile private var adaptiveKnowledge: ManaAdaptiveKnowledgeService? = null
+    @Volatile private var futureUpdates: ManaFutureUpdateService? = null
+    private val modelLoadCallbacks = mutableListOf<(Result<String>) -> Unit>()
     private var serviceOwners = 0
     private var modelLoadRequested = false
 
@@ -74,12 +85,29 @@ object ManaEngineProcessOwner {
         callback: ((Result<String>) -> Unit)? = null
     ) {
         val app = context.applicationContext
-        val local = synchronized(lock) {
-            val runtime = inference ?: return
-            if (runtime.isReady() || modelLoadRequested) return
-            modelLoadRequested = true
-            runtime
+        var startRuntime: LocalModelRuntime? = null
+        var immediateResult: Result<String>? = null
+        synchronized(lock) {
+            val runtime = inference
+            when {
+                runtime == null -> immediateResult = Result.failure(
+                    IllegalStateException("MANA local inference runtime is not initialized.")
+                )
+                runtime.isReady() -> immediateResult = Result.success(runtime.modelName() ?: "Локальная модель")
+                else -> {
+                    callback?.let(modelLoadCallbacks::add)
+                    if (!modelLoadRequested) {
+                        modelLoadRequested = true
+                        startRuntime = runtime
+                    }
+                }
+            }
         }
+        immediateResult?.let { result ->
+            callback?.invoke(result)
+            return
+        }
+        val local = startRuntime ?: return
         Thread({
             try {
                 val catalog = ManaModelCatalog(app)
@@ -87,20 +115,34 @@ object ManaEngineProcessOwner {
                     ?: java.io.File(app.filesDir, "mana-models/selected-model.litertlm")
                         .takeIf { it.isFile && it.canRead() }
                 if (model == null) {
-                    synchronized(lock) { modelLoadRequested = false }
+                    completeModelLoad(Result.failure(IllegalStateException(
+                        "Локальная модель ещё не установлена. Импортируй совместимый файл .litertlm в настройках MANA."
+                    )))
                     return@Thread
                 }
-                local.load(model) { result ->
-                    synchronized(lock) { modelLoadRequested = false }
-                    callback?.invoke(result)
-                }
+                local.load(model) { result -> completeModelLoad(result) }
             } catch (error: Exception) {
-                synchronized(lock) { modelLoadRequested = false }
-                callback?.invoke(Result.failure(error))
+                completeModelLoad(Result.failure(error))
+            } catch (error: OutOfMemoryError) {
+                completeModelLoad(Result.failure(IllegalStateException(
+                    "Недостаточно памяти для загрузки локальной модели MANA.", error
+                )))
             }
         }, "MANA-Model-Bootstrap").apply {
             isDaemon = true
             start()
+        }
+    }
+
+    private fun completeModelLoad(result: Result<String>) {
+        val callbacks = synchronized(lock) {
+            modelLoadRequested = false
+            modelLoadCallbacks.toList().also { modelLoadCallbacks.clear() }
+        }
+        callbacks.forEach { callback ->
+            runCatching { callback(result) }.onFailure {
+                android.util.Log.e("MANA-Model", "Model-load callback failed", it)
+            }
         }
     }
 
@@ -133,6 +175,32 @@ object ManaEngineProcessOwner {
                     error
                 )
             }
+            val diaryService = runCatching {
+                ManaDiaryService(
+                    EncryptedFileManaDiaryStore(java.io.File(app.filesDir, "mana/diary.bin"), keyProvider)
+                )
+            }.onFailure { android.util.Log.w("MANA-Diary", "Encrypted diary unavailable", it) }.getOrNull()
+            val lifeManagerService = runCatching {
+                ManaLifeManagerService(
+                    EncryptedFileManaLifeTaskStore(
+                        EncryptedFileManaDiaryStore(java.io.File(app.filesDir, "mana/life.bin"), keyProvider, "mana.life.v1")
+                    )
+                )
+            }.onFailure { android.util.Log.w("MANA-Life", "Life Manager unavailable", it) }.getOrNull()
+            val adaptiveKnowledgeService = runCatching {
+                ManaAdaptiveKnowledgeService(
+                    EncryptedFileManaAdaptiveKnowledgeStore(
+                        EncryptedFileManaDiaryStore(java.io.File(app.filesDir, "mana/knowledge.bin"), keyProvider, "mana.knowledge.v1")
+                    )
+                )
+            }.onFailure { android.util.Log.w("MANA-Knowledge", "Adaptive knowledge unavailable", it) }.getOrNull()
+            val futureUpdateService = runCatching {
+                ManaFutureUpdateService(
+                    EncryptedFileManaFutureUpdateStore(
+                        EncryptedFileManaDiaryStore(java.io.File(app.filesDir, "mana/future-updates.bin"), keyProvider, "mana.future-updates.v1")
+                    )
+                )
+            }.onFailure { android.util.Log.w("MANA-Updates", "Future updates store unavailable", it) }.getOrNull()
             val emotionJournal = runCatching {
                 ManaDiaryService(
                     EncryptedFileManaDiaryStore(
@@ -155,6 +223,10 @@ object ManaEngineProcessOwner {
             cloud = cloudGateway
             yandex = yandexProvider
             memory = memoryService
+            diary = diaryService
+            lifeManager = lifeManagerService
+            adaptiveKnowledge = adaptiveKnowledgeService
+            futureUpdates = futureUpdateService
             brain = brainBridge
         }
     }
@@ -182,6 +254,10 @@ object ManaEngineProcessOwner {
     fun brainBridge(): ManaBrainBridge? = brain
     fun localModelRuntime(): LocalModelRuntime? = inference
     fun memoryService(): ManaMemoryService? = memory
+    fun diaryService(): ManaDiaryService? = diary
+    fun lifeManagerService(): ManaLifeManagerService? = lifeManager
+    fun adaptiveKnowledgeService(): ManaAdaptiveKnowledgeService? = adaptiveKnowledge
+    fun futureUpdateService(): ManaFutureUpdateService? = futureUpdates
     fun cloudGateway(): ManaCloudGateway? = cloud
     fun yandexProvider(): ManaYandexAiStudioProvider? = yandex
     fun isRunning(): Boolean = engine?.health()?.state == com.mana.os.core.ManaEngineState.READY
@@ -201,10 +277,15 @@ object ManaEngineProcessOwner {
         inference?.shutdown()
         inference = null
         memory = null
+        diary = null
+        lifeManager = null
+        adaptiveKnowledge = null
+        futureUpdates = null
         cloud = null
         yandex = null
         avatarEmotionJournal = null
         ManaAvatarState.setEmotionJournalSink(null)
+        modelLoadCallbacks.clear()
         modelLoadRequested = false
     }
 }

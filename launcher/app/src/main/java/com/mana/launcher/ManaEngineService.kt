@@ -40,6 +40,10 @@ class ManaEngineService : Service() {
         fun isReady(): Boolean = isInitialized() && ManaEngineProcessOwner.isRunning()
         fun localModelRuntime(): LocalModelRuntime = checkNotNull(ManaEngineProcessOwner.localModelRuntime())
         fun memoryService(): com.mana.os.core.ManaMemoryService? = ManaEngineProcessOwner.memoryService()
+        fun diaryService(): com.mana.os.core.ManaDiaryService? = ManaEngineProcessOwner.diaryService()
+        fun lifeManagerService(): com.mana.os.core.ManaLifeManagerService? = ManaEngineProcessOwner.lifeManagerService()
+        fun adaptiveKnowledgeService(): com.mana.os.core.ManaAdaptiveKnowledgeService? = ManaEngineProcessOwner.adaptiveKnowledgeService()
+        fun futureUpdateService(): com.mana.os.core.ManaFutureUpdateService? = ManaEngineProcessOwner.futureUpdateService()
         fun cloudGateway(): ManaCloudGateway = checkNotNull(ManaEngineProcessOwner.cloudGateway())
         fun yandexProvider(): ManaYandexAiStudioProvider = checkNotNull(ManaEngineProcessOwner.yandexProvider())
         suspend fun think(

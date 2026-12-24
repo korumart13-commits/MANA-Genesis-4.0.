@@ -14,14 +14,25 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Signature-protected cross-process endpoint for the platform MANA Brain service.
  * The process owner remains the only owner of inference, encrypted memory and Microworld.
+ * Heavy Keystore/storage/runtime setup is asynchronous so binding this endpoint never blocks
+ * Android's main service thread. The platform client treats ENGINE_STARTING as retryable.
  */
 class ManaEngineBridgeService : Service() {
     private val work = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val initializationExecutor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "MANA-Bridge-Initialization").apply { isDaemon = true }
+    }
+    private val ownerAcquired = AtomicBoolean(false)
+    private val destroyed = AtomicBoolean(false)
     @Volatile private var initialized = false
+    @Volatile private var initializationComplete = false
+    @Volatile private var initializationFailure: String? = null
 
     private val binder = object : IManaEngineBackend.Stub() {
         override fun getProtocolVersion(): Int {
@@ -31,7 +42,8 @@ class ManaEngineBridgeService : Service() {
 
         override fun getEngineState(): String {
             enforceAuthorizedCaller()
-            if (!initialized) return "UNAVAILABLE_ENGINE_NOT_INITIALIZED"
+            if (!initializationComplete) return "ENGINE_STARTING"
+            if (!initialized || initializationFailure != null) return "UNAVAILABLE_ENGINE_NOT_INITIALIZED"
             if (!ManaEngineProcessOwner.isRunning()) return "ENGINE_DEGRADED"
             return if (ManaEngineProcessOwner.localModelRuntime()?.isReady() == true) {
                 "READY"
@@ -52,8 +64,15 @@ class ManaEngineBridgeService : Service() {
                 callback.onError("POLICY_DENIED", policyError)
                 return
             }
+            if (!initializationComplete) {
+                callback.onError("ENGINE_STARTING", "MANA Engine is still initializing; retry shortly.")
+                return
+            }
             if (!initialized || !ManaEngineProcessOwner.isRunning()) {
-                callback.onError("ENGINE_NOT_READY", "The local MANA Engine is not ready.")
+                callback.onError(
+                    "ENGINE_NOT_READY",
+                    initializationFailure ?: "The local MANA Engine is not ready."
+                )
                 return
             }
             work.launch {
@@ -84,17 +103,31 @@ class ManaEngineBridgeService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        try {
-            ManaEngineProcessOwner.acquire(this, ManaAndroidKeyProvider())
-            initialized = true
-            ManaEngineProcessOwner.ensureSavedModelLoaded(this) { result ->
-                result.onFailure { error ->
-                    android.util.Log.w(TAG, "Verified local model is not ready", error)
+        initializationExecutor.execute {
+            try {
+                ManaEngineProcessOwner.acquire(this, ManaAndroidKeyProvider())
+                ownerAcquired.set(true)
+                if (destroyed.get()) {
+                    releaseOwnerIfAcquired()
+                    return@execute
                 }
+                initialized = true
+                ManaEngineProcessOwner.ensureSavedModelLoaded(this) { result ->
+                    result.onFailure { error ->
+                        android.util.Log.w(TAG, "Verified local model is not ready", error)
+                    }
+                }
+            } catch (error: Exception) {
+                initializationFailure = error.message ?: error.javaClass.simpleName
+                initialized = false
+                android.util.Log.e(TAG, "Unable to acquire MANA Engine for platform bridge", error)
+            } catch (error: OutOfMemoryError) {
+                initializationFailure = "Недостаточно памяти для запуска MANA Engine"
+                initialized = false
+                android.util.Log.e(TAG, "MANA Engine bridge initialization ran out of memory", error)
+            } finally {
+                initializationComplete = true
             }
-        } catch (error: Exception) {
-            initialized = false
-            android.util.Log.e(TAG, "Unable to acquire MANA Engine for platform bridge", error)
         }
     }
 
@@ -104,10 +137,18 @@ class ManaEngineBridgeService : Service() {
     }
 
     override fun onDestroy() {
+        destroyed.set(true)
+        initializationExecutor.shutdownNow()
         work.cancel()
-        if (initialized) ManaEngineProcessOwner.release()
+        releaseOwnerIfAcquired()
         initialized = false
         super.onDestroy()
+    }
+
+    private fun releaseOwnerIfAcquired() {
+        if (ownerAcquired.compareAndSet(true, false)) {
+            ManaEngineProcessOwner.release()
+        }
     }
 
     private fun enforceAuthorizedCaller() {
