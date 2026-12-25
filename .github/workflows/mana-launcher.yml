@@ -320,8 +320,13 @@ jobs:
           IMAGE="system-images;android-36;google_apis;x86_64"
           yes | sdkmanager --licenses >/dev/null || true
           sdkmanager --install "$IMAGE" "platform-tools" "emulator"
+          # Keep AVD creation and emulator lookup on the same explicit directory.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           echo "no" | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
-            --name mana-api36 --package "$IMAGE" --device pixel_6 --force
+            --name mana-api36 --package "$IMAGE" --device pixel_6 \
+            --path "$ANDROID_AVD_HOME/mana-api36.avd" --force
+          test -s "$ANDROID_AVD_HOME/mana-api36.ini"
           "$ANDROID_HOME/emulator/emulator" -avd mana-api36 -no-window -no-audio \
             -no-boot-anim -no-snapshot -wipe-data -gpu swiftshader_indirect \
             -memory 6144 -cores 4 > "$RUNNER_TEMP/mana-emulator.log" 2>&1 &
