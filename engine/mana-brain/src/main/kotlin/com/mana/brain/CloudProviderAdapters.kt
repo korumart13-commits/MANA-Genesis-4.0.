@@ -45,6 +45,10 @@ data class CloudHttpRequest(
 
 data class CloudHttpResponse(val statusCode: Int, val body: String)
 
+/** Sanitized provider HTTP failure; response bodies and credentials are never retained. */
+class CloudProviderHttpException(val statusCode: Int) :
+    IllegalStateException("Cloud provider returned HTTP $statusCode.")
+
 fun interface CloudHttpTransport {
     suspend fun post(request: CloudHttpRequest): CloudHttpResponse
 }
@@ -102,7 +106,7 @@ class CloudInferenceProvider(
         val request = buildRequest(prompt, key)
         val response = transport.post(request)
         if (response.statusCode !in 200..299) {
-            throw IllegalStateException("Cloud provider ${config.kind.id} returned HTTP ${response.statusCode}. Check provider settings and quota.")
+            throw CloudProviderHttpException(response.statusCode)
         }
         return extractText(response.body).ifBlank { error("Cloud provider ${config.kind.id} returned an empty response.") }
     }
