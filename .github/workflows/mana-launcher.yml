@@ -317,6 +317,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # GitHub-hosted Linux runners may expose KVM without granting the runner user access.
+          if [[ -e /dev/kvm ]]; then
+            sudo chmod 666 /dev/kvm || true
+          fi
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            echo "::notice title=Android 16 emulator skipped::This runner has no usable KVM device; build and JVM checks remain authoritative, but device validation is NOT RUN."
+            {
+              echo "### Android 16 emulator validation: BLOCKED"
+              echo "Runner does not have usable access to /dev/kvm. The emulator test was not run; this is not a device-test pass."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           IMAGE="system-images;android-36;google_apis;x86_64"
           yes | sdkmanager --licenses >/dev/null || true
           sdkmanager --install "$IMAGE" "platform-tools" "emulator"
