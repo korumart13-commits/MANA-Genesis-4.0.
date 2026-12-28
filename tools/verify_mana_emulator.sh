@@ -24,13 +24,34 @@ adb logcat -c
 timeout 180s adb install -r "$APK"
 
 # Verify that MANA Voice is registered as an input method inside the same APK.
-IME_ID="$PACKAGE/.ManaVoiceKeyboardService"
-IME_LIST="$(adb shell ime list -a)"
-grep -F "$IME_ID" <<< "$IME_LIST"
+# Android may print either the shortened or fully-qualified component name.
+IME_LIST="$(adb shell ime list -a 2>&1 | tr -d '\r')"
+echo "Android registered input methods:"
+printf '%s\n' "$IME_LIST"
+IME_SHORT="$PACKAGE/.ManaVoiceKeyboardService"
+IME_FULL="$PACKAGE/com.mana.launcher.ManaVoiceKeyboardService"
+if grep -Fq "$IME_SHORT" <<< "$IME_LIST"; then
+  IME_ID="$IME_SHORT"
+elif grep -Fq "$IME_FULL" <<< "$IME_LIST"; then
+  IME_ID="$IME_FULL"
+else
+  echo "MANA Voice IME was not found in Android's registered input-method list." >&2
+  echo "Package service query:"
+  adb shell cmd package query-services --brief -a android.view.InputMethod --user 0 2>&1 || true
+  echo "Installed MANA package service declarations:"
+  adb shell dumpsys package "$PACKAGE" 2>&1 | grep -A8 -B4 -E 'ManaVoiceKeyboardService|android.view.InputMethod|BIND_INPUT_METHOD' || true
+  echo "Installed APK paths:"
+  adb shell pm path "$PACKAGE" 2>&1 || true
+  exit 1
+fi
+echo "Resolved MANA Voice IME component: $IME_ID"
 adb shell ime enable "$IME_ID"
 adb shell ime set "$IME_ID"
-IME_STATE="$(adb shell dumpsys input_method)"
-grep -F "$IME_ID" <<< "$IME_STATE"
+IME_STATE="$(adb shell dumpsys input_method 2>&1 | tr -d '\r')"
+printf '%s\n' "$IME_STATE" | grep -F "$IME_ID" || {
+  echo "Android did not retain the requested MANA Voice IME selection." >&2
+  exit 1
+}
 
 # Android 11+ restricts the adb shell user from creating files below
 # /sdcard/Android/data. Stage with adb in /data/local/tmp, then copy as
