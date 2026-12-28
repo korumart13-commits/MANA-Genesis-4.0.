@@ -28,8 +28,13 @@ timeout 180s adb install -r "$APK"
 IME_LIST="$(adb shell ime list -a 2>&1 | tr -d '\r')"
 echo "Android registered input methods:"
 printf '%s\n' "$IME_LIST"
-IME_ID="$(printf '%s\n' "$IME_LIST" | sed -nE 's#.*(com\\.mana\\.launcher/(\\.ManaVoiceKeyboardService|com\\.mana\\.launcher\\.ManaVoiceKeyboardService)).*#\\1#p' | head -n 1)"
-if [[ -z "$IME_ID" ]]; then
+IME_SHORT="$PACKAGE/.ManaVoiceKeyboardService"
+IME_FULL="$PACKAGE/com.mana.launcher.ManaVoiceKeyboardService"
+if grep -Fq "$IME_SHORT" <<< "$IME_LIST"; then
+  IME_ID="$IME_SHORT"
+elif grep -Fq "$IME_FULL" <<< "$IME_LIST"; then
+  IME_ID="$IME_FULL"
+else
   echo "MANA Voice IME was not found in Android's registered input-method list." >&2
   echo "Package service query:"
   adb shell cmd package query-services --brief -a android.view.InputMethod --user 0 2>&1 || true
