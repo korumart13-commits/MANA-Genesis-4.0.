@@ -73,8 +73,8 @@ echo "MANA Local Core staged inside app sandbox: $DEVICE_MODEL_SIZE bytes."
 # state. Reinstall the exact verified debug APK before exercising the app entry.
 echo "Reinstalling the verified MANA target APK after instrumentation tests."
 timeout 180s adb install -r "$APK"
-PACKAGE_PATHS="$(adb shell pm path "$PACKAGE" 2>&1 | tr -d '\\r')"
-printf '%s\\n' "$PACKAGE_PATHS"
+PACKAGE_PATHS="$(adb shell pm path "$PACKAGE" 2>&1 | tr -d '\r')"
+printf '%s\n' "$PACKAGE_PATHS"
 grep -q '^package:' <<< "$PACKAGE_PATHS" || {
   echo "MANA target package is not installed after instrumentation tests." >&2
   adb shell dumpsys package "$PACKAGE" 2>&1 || true
@@ -83,14 +83,11 @@ grep -q '^package:' <<< "$PACKAGE_PATHS" || {
 
 launch_mana() {
   local output
-  output="$(adb shell am start -W -a android.intent.action.MAIN \\
-    -c android.intent.category.LAUNCHER -p "$PACKAGE" 2>&1 | tr -d '\\r')"
-  printf '%s\\n' "$output"
+  output="$(adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$PACKAGE" 2>&1 | tr -d '\r')"
+  printf '%s\n' "$output"
   grep -q 'Status: ok' <<< "$output" || {
     echo "Android could not resolve and launch MANA's exported launcher activity." >&2
-    adb shell cmd package resolve-activity --brief \\
-      -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \\
-      -p "$PACKAGE" 2>&1 || true
+    adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$PACKAGE" 2>&1 || true
     adb shell dumpsys package "$PACKAGE" 2>&1 || true
     exit 1
   }
@@ -106,8 +103,7 @@ adb shell pidof "$PACKAGE"
 for cycle in $(seq 1 30); do
   adb shell am start -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null
   sleep 2
-  timeout 60s adb shell am start -W -a android.intent.action.MAIN \\
-    -c android.intent.category.LAUNCHER -p "$PACKAGE"
+  timeout 60s adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$PACKAGE"
   sleep 2
   adb shell pidof "$PACKAGE" >/dev/null
   SERVICES="$(adb shell dumpsys activity services "$PACKAGE")"
