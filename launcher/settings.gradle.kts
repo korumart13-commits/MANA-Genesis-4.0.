@@ -6,6 +6,7 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "MANA-Launcher"
-include(":app", ":core", ":brain")
+include(":app", ":core", ":brain", ":kora-bridge")
 project(":core").projectDir = file("../os/core")
 project(":brain").projectDir = file("../engine/mana-brain")
+project(":kora-bridge").projectDir = file("../kora/bridge")
