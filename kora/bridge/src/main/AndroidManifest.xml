@@ -1,0 +1,26 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <permission
+        android:name="com.kora.permission.BIND_BRIDGE"
+        android:protectionLevel="signature" />
+
+    <application
+        android:allowBackup="false"
+        android:label="KORA Bridge"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <provider
+            android:name=".KoraBridgeProvider"
+            android:authorities="com.kora.bridge.provider"
+            android:exported="true"
+            android:permission="com.kora.permission.BIND_BRIDGE"
+            android:grantUriPermissions="false" />
+    </application>
+</manifest>
