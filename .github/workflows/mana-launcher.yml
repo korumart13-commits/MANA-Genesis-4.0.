@@ -21,6 +21,7 @@ on:
   pull_request:
     paths:
       - 'launcher/**'
+      - 'kora/**'
       - 'system/mana/**'
       - 'platform/**'
       - 'device/**'
@@ -214,7 +215,7 @@ jobs:
         run: gradle --no-daemon :brain:test :core:test
       - name: Compile Android launcher and test app
         working-directory: launcher
-        run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest :kora-bridge:assembleDebug
+        run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest :kora-bridge:assembleDebug :kora-memory:assembleDebug
 
       - name: Build unsigned release APK for AOSP platform signing
         working-directory: launcher
