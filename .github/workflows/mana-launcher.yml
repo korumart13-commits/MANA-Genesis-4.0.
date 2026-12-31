@@ -6,6 +6,7 @@ on:
       - 'ManaK.md'
       - 'MANA_K_CORE.md'
       - 'launcher/**'
+      - 'kora/**'
       - 'system/mana/**'
       - 'platform/**'
       - 'device/**'
@@ -56,7 +57,8 @@ jobs:
       - name: Verify canonical MANA Brain module is included
         working-directory: .
         run: |
-          grep -F 'include(":app", ":core", ":brain")' launcher/settings.gradle.kts
+          grep -F 'include(":app", ":core", ":brain", ":kora-bridge")' launcher/settings.gradle.kts
+          grep -F 'project(":kora-bridge").projectDir = file("../kora/bridge")' launcher/settings.gradle.kts
           grep -F 'project(":brain").projectDir = file("../engine/mana-brain")' launcher/settings.gradle.kts
           grep -F 'implementation(project(":brain"))' launcher/app/build.gradle.kts
           test ! -e launcher/app/src/main/java/com/mana/brain/ManaBrain.kt
@@ -212,7 +214,7 @@ jobs:
         run: gradle --no-daemon :brain:test :core:test
       - name: Compile Android launcher and test app
         working-directory: launcher
-        run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest
+        run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest :kora-bridge:assembleDebug
 
       - name: Build unsigned release APK for AOSP platform signing
         working-directory: launcher
